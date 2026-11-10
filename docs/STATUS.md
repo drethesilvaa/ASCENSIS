@@ -94,7 +94,7 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 
 **Art**
 
-- No painted illustrations. The reference image mentioned in the brief was not attached. The app ships original vector art and the pipeline to replace it; see [ART_PIPELINE.md](ART_PIPELINE.md).
+- The app now ships original painted Human and Wakened masculine portraits plus Human and Wakened full-body references, with responsive vector fallback for ungenerated forms and editor previews. The remaining race and specialization artwork is intentionally not generated yet; see [ART_PIPELINE.md](ART_PIPELINE.md).
 
 **Process**
 
