@@ -94,7 +94,7 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 
 **Art**
 
-- The app now ships original painted Human and Wakened masculine portraits plus Human and Wakened full-body references, with responsive vector fallback for ungenerated forms and editor previews. The remaining race and specialization artwork is intentionally not generated yet; see [ART_PIPELINE.md](ART_PIPELINE.md).
+- The app now ships original painted Human, Wakened, Stoneblood, Galeborn and Emberheart masculine portraits, three painted benchmark heroes, plus Human and Wakened full-body references. Responsive vector fallback remains for ungenerated forms and editor previews. The remaining race and specialization artwork is intentionally not generated yet; see [ART_PIPELINE.md](ART_PIPELINE.md).
 
 **Process**
 
