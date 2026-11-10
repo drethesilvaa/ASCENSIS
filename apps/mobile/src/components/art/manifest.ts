@@ -24,7 +24,8 @@ const ART: Record<string, ImageSourcePropType> = {
   // continue to use the deterministic vector fallback in Portrait.
   'portrait/human-masculine': require('@/assets/art/portrait/human-masculine.png'),
   'portrait/human-feminine': require('@/assets/art/portrait/human.png'),
-  'portrait/wakened': require('@/assets/art/portrait/wakened.png'),
+  'portrait/wakened-masculine': require('@/assets/art/portrait/wakened-masculine.png'),
+  'portrait/wakened-feminine': require('@/assets/art/portrait/wakened.png'),
   'fullbody/human': require('@/assets/art/fullbody/human.png'),
 };
 
