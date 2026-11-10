@@ -72,6 +72,17 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "672974c4-5021-4c79-a1bd-06315668a47d"
+      }
+    },
+    "owner": "drethesilva"
   }
 }

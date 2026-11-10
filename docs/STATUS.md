@@ -101,6 +101,12 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 - The whole codebase went in as a single initial commit on `main` (2026-11-10). Generated native folders (`ios/`, `android/`), `.env` files and build output are git-ignored.
 - Dependency versions are the current releases at the time of writing (Expo SDK 58, React Native 0.88, NestJS 12, Prisma 7.10). Prisma's CLI refuses `migrate reset` when run by an AI agent; the integration tests were designed around that by creating a throwaway database per run instead of resetting one.
 
+## Deployment configuration
+
+The Expo project is linked to `@drethesilva/ascensis` (EAS project ID `672974c4-5021-4c79-a1bd-06315668a47d`) and build profiles are defined in `apps/mobile/eas.json`. Production builds still require `EXPO_PUBLIC_API_URL` to be supplied through EAS environment variables.
+
+`render.yaml` defines a production NestJS API and PostgreSQL database with migrations on startup and push delivery enabled. The Render service still needs to be created from the GitHub repository, with `EXPO_ACCESS_TOKEN` supplied as a secret. The mobile production profile must point to that deployed API before store submission.
+
 ## Suggested next steps
 
 1. Run the iOS development build on a device with Health data and verify the Apple Health sync end to end; then the same for Android and Health Connect.
