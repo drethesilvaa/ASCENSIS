@@ -181,7 +181,15 @@ export default function Dashboard() {
 const styles = StyleSheet.create({
   heroCard: { padding: 0, overflow: 'hidden' },
   heroArt: { minHeight: 236, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
-  heroArtCaption: { position: 'absolute', left: space.lg, bottom: space.lg },
+  heroArtCaption: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    backgroundColor: 'rgba(12,12,14,0.82)',
+  },
   heroCopy: { padding: space.lg },
   statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.lg },
   statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },

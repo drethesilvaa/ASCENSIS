@@ -129,6 +129,14 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row' },
   identityCard: { padding: 0, overflow: 'hidden' },
   identityArt: { minHeight: 250, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
-  formLabel: { position: 'absolute', left: space.lg, bottom: space.lg },
+  formLabel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    backgroundColor: 'rgba(12,12,14,0.82)',
+  },
   identityCopy: { padding: space.lg },
 });
