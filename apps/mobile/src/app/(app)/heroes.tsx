@@ -1,9 +1,10 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { useHeroes } from '@/api/hooks';
 import { RankCrest } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
+import { artFor } from '@/components/art/manifest';
 import { Async, Card, Notice, Pill, ProgressBar, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -20,10 +21,11 @@ export default function Heroes() {
             {list.map((h) => {
               const expanded = open === h.key;
               const race = getRace(h.raceKey);
+              const heroArt = artFor('hero', h.key);
               return (
                 <Card key={h.key} onPress={() => setOpen(expanded ? null : h.key)} style={{ marginBottom: space.md }} accent={closest === h.key ? h.palette.primary : undefined} label={h.name}>
                   <Row align="flex-start">
-                    <Portrait raceKey={h.raceKey} size={64} round appearance={{ accentColor: 'gilt', hairStyle: h.key.length % 2 ? 'long' : 'tied', hairColor: ['raven', 'auburn', 'frost', 'chestnut', 'umber', 'wheat'][h.name.length % 6], outfit: h.classKey === 'pathfinder' ? 'trail' : h.classKey === 'stillhand' ? 'studio' : h.classKey === 'shadeblade' ? 'city' : 'training' }} />
+                    {heroArt ? <Image source={heroArt} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" accessibilityLabel={`${h.name} portrait`} /> : <Portrait raceKey={h.raceKey} size={64} round appearance={{ accentColor: 'gilt', hairStyle: h.key.length % 2 ? 'long' : 'tied', hairColor: ['raven', 'auburn', 'frost', 'chestnut', 'umber', 'wheat'][h.name.length % 6], outfit: h.classKey === 'pathfinder' ? 'trail' : h.classKey === 'stillhand' ? 'studio' : h.classKey === 'shadeblade' ? 'city' : 'training' }} />}
                     <View style={{ flex: 1 }}>
                       <T variant="heading" color={h.palette.primary}>{h.name}</T>
                       <T variant="lore" style={{ fontSize: 15, lineHeight: 19 }}>{h.epithet}</T>

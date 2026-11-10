@@ -28,6 +28,9 @@ const ART: Record<string, ImageSourcePropType> = {
   'portrait/wakened-feminine': require('@/assets/art/portrait/wakened.png'),
   'fullbody/human': require('@/assets/art/fullbody/human.png'),
   'fullbody/wakened-masculine': require('@/assets/art/fullbody/wakened-masculine.png'),
+  'hero/brannoch': require('@/assets/art/hero/brannoch.png'),
+  'hero/ysolde': require('@/assets/art/hero/ysolde.png'),
+  'hero/oryn': require('@/assets/art/hero/oryn.png'),
 };
 
 export type ArtSlot = 'portrait' | 'fullbody' | 'hero' | 'background' | 'quest';
