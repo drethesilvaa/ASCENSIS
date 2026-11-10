@@ -1,0 +1,212 @@
+import {
+  bracketForRank,
+  CORE_ATTRIBUTES,
+  DISCIPLINES,
+  getDiscipline,
+  LEADERBOARD_METRICS,
+  percentile,
+  RANK_BRACKETS,
+  weekStart,
+  type ProgressionResult,
+} from '@ascensis/engine';
+import { BadRequestException, Controller, Get, NotFoundException, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { todayFor } from '../../common/dates.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { cardsFor, friendIds } from './players.js';
+
+const RANKABLE = ['developing', 'established'];
+const PAGE = 50;
+
+const query = z.object({
+  metric: z.enum(LEADERBOARD_METRICS.map((m) => m.key) as [string, ...string[]]).default('overall_power'),
+  universe: z.string().max(40).optional(),
+  discipline: z.enum(DISCIPLINES.map((d) => d.key) as [string, ...string[]]).optional(),
+  bracket: z.enum(RANK_BRACKETS.map((b) => b.key) as [string, ...string[]]).optional(),
+  scope: z.enum(['realm', 'friends', 'guild']).default('realm'),
+});
+
+interface Row {
+  userId: string;
+  value: number;
+}
+
+@Controller()
+export class LeaderboardsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly progression: ProgressionService,
+  ) {}
+
+  /**
+   * Leaderboards.
+   *
+   * Capability boards (power) list only athletes whose rating rests on
+   * enough evidence, inside one rank bracket, and always use *current*
+   * capability. Progress boards (Ascent Rate) compare athletes against their
+   * own starting point. The Hall of Legacy recognises lifetime mastery and is
+   * kept apart from current standing.
+   */
+  @Get('leaderboards')
+  async board(@CurrentUser() user: AuthUser, @Query(new ZodPipe(query)) q: z.infer<typeof query>) {
+    await this.progression.ensureFresh(user.id);
+    const me = await this.prisma.character.findUnique({ where: { userId: user.id } });
+    if (!me) throw new NotFoundException('Create your character first.');
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
+    const metric = LEADERBOARD_METRICS.find((m) => m.key === q.metric)!;
+
+    const universe = q.universe ? await this.prisma.universe.findFirst({ where: { key: q.universe, active: true } }) : await this.prisma.universe.findFirst({ where: { isDefault: true } });
+    if (!universe) throw new NotFoundException('Unknown realm.');
+    const universeDisciplines = universe.disciplineKeys as string[] | null;
+
+    // ── who is eligible to appear ──
+    let scopeIds: string[] | null = null;
+    if (q.scope === 'friends') scopeIds = [...(await friendIds(this.prisma, user.id)), user.id];
+    if (q.scope === 'guild') {
+      const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
+      if (!membership) throw new BadRequestException('Join a guild to see its leaderboard.');
+      scopeIds = (await this.prisma.guildMember.findMany({ where: { guildId: membership.guildId }, select: { userId: true } })).map((m) => m.userId);
+    }
+    // Brackets apply to realm-wide capability boards; among friends or guild mates everyone is shown.
+    const bracket = q.scope === 'realm' && (q.metric === 'overall_power' || q.metric === 'physical_power' || q.metric === 'specialization_power' || q.metric === 'weekly_xp') ? (q.bracket ?? me.bracketKey) : null;
+
+    const characterWhere: Prisma.CharacterWhereInput = {
+      user: { profile: { leaderboardVisible: true }, ...(universeDisciplines ? { specializationRatings: { some: { disciplineKey: { in: universeDisciplines } } } } : {}) },
+      ...(scopeIds ? { userId: { in: scopeIds } } : {}),
+      ...(bracket ? { bracketKey: bracket } : {}),
+    };
+
+    let rows: Row[] = [];
+    let disciplineKey: string | null = null;
+    let note: string | null = null;
+
+    if (q.metric === 'overall_power' || q.metric === 'physical_power') {
+      const field = q.metric === 'overall_power' ? 'overallPower' : 'physicalPower';
+      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE } }, orderBy: [{ [field]: 'desc' }, { calculatedAt: 'asc' }], take: 500, select: { userId: true, overallPower: true, physicalPower: true } });
+      rows = found.map((c) => ({ userId: c.userId, value: c[field] }));
+      if (!RANKABLE.includes(me.powerConfidence)) note = 'Your rating is still provisional. Record a few more results and it will be ranked.';
+    } else if (q.metric === 'specialization_power' || q.metric === 'legacy_mastery') {
+      const mine = await this.prisma.userDiscipline.findFirst({ where: { userId: user.id, ...(universeDisciplines ? { disciplineKey: { in: universeDisciplines } } : {}) }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] });
+      disciplineKey = q.discipline ?? mine?.disciplineKey ?? universeDisciplines?.[0] ?? DISCIPLINES[0]!.key;
+      if (universeDisciplines && !universeDisciplines.includes(disciplineKey)) throw new BadRequestException('That discipline is not part of this realm.');
+      const legacy = q.metric === 'legacy_mastery';
+      const found = await this.prisma.specializationRating.findMany({
+        where: {
+          disciplineKey,
+          ...(legacy ? { masteryHours: { gt: 0 } } : { confidenceLevel: { in: RANKABLE } }),
+          user: { profile: { leaderboardVisible: true }, character: legacy ? { isNot: null } : bracket ? { bracketKey: bracket } : { isNot: null } },
+          ...(scopeIds ? { userId: { in: scopeIds } } : {}),
+        },
+        orderBy: legacy ? { masteryHours: 'desc' } : { power: 'desc' },
+        take: 500,
+      });
+      rows = found.map((r) => ({ userId: r.userId, value: legacy ? Math.round(r.masteryHours) : r.power }));
+      if (!legacy && !rows.some((r) => r.userId === user.id)) note = `Your ${getDiscipline(disciplineKey)?.name ?? 'discipline'} rating is not ranked yet. It needs more evidence.`;
+    } else if (q.metric === 'ascent_rate') {
+      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE }, ascentRate: { gt: 0 } }, orderBy: { ascentRate: 'desc' }, take: 500, select: { userId: true, ascentRate: true } });
+      rows = found.map((c) => ({ userId: c.userId, value: Math.round(c.ascentRate * 10_000) / 100 }));
+      if (!rows.some((r) => r.userId === user.id)) note = 'Ascent Rate compares you with where you stood four weeks ago. It appears once you have a month of history.';
+    } else {
+      const eligible = (await this.prisma.character.findMany({ where: characterWhere, select: { userId: true }, take: 5000 })).map((c) => c.userId);
+      const since = weekStart(todayFor(profile.utcOffsetMinutes));
+      const sums = await this.prisma.xpEntry.groupBy({ by: ['userId'], where: { userId: { in: eligible }, localDate: { gte: since } }, _sum: { amount: true }, orderBy: { _sum: { amount: 'desc' } }, take: 500 });
+      rows = sums.map((s) => ({ userId: s.userId, value: s._sum.amount ?? 0 })).filter((r) => r.value > 0);
+    }
+
+    const cards = await cardsFor(this.prisma, [...rows.slice(0, PAGE).map((r) => r.userId), user.id]);
+    const myIndex = rows.findIndex((r) => r.userId === user.id);
+    const population = rows.map((r) => r.value);
+    return {
+      metric: { ...metric, unit: q.metric === 'ascent_rate' ? '%' : q.metric === 'weekly_xp' ? 'XP' : q.metric === 'legacy_mastery' ? 'h' : '' },
+      universe: { key: universe.key, name: universe.name, tagline: universe.tagline },
+      scope: q.scope,
+      bracket: bracket ? RANK_BRACKETS.find((b) => b.key === bracket) : null,
+      brackets: RANK_BRACKETS,
+      discipline: disciplineKey ? { key: disciplineKey, name: getDiscipline(disciplineKey)?.name } : null,
+      total: rows.length,
+      entries: rows.slice(0, PAGE).map((r, i) => ({ position: i + 1, value: r.value, isMe: r.userId === user.id, player: cards.get(r.userId) })).filter((e) => e.player),
+      me: {
+        position: myIndex >= 0 ? myIndex + 1 : null,
+        value: myIndex >= 0 ? rows[myIndex]!.value : null,
+        percentile: myIndex >= 0 ? percentile(rows[myIndex]!.value, population) : null,
+        bracket: bracketForRank(me.rankKey),
+        note,
+        player: cards.get(user.id),
+      },
+    };
+  }
+
+  /** Realms (universes): themed competition environments, each with its own boards. */
+  @Get('universes')
+  async universes(@CurrentUser() user: AuthUser) {
+    const [universes, mine, home] = await Promise.all([
+      this.prisma.universe.findMany({ where: { active: true }, orderBy: { order: 'asc' } }),
+      this.prisma.userDiscipline.findMany({ where: { userId: user.id }, select: { disciplineKey: true } }),
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { universeKey: true } }),
+    ]);
+    const practised = new Set(mine.map((d) => d.disciplineKey));
+    const result = [];
+    for (const u of universes) {
+      const keys = u.disciplineKeys as string[] | null;
+      const population = await this.prisma.character.count({
+        where: { user: { profile: { leaderboardVisible: true }, ...(keys ? { specializationRatings: { some: { disciplineKey: { in: keys } } } } : {}) } },
+      });
+      result.push({
+        key: u.key, name: u.name, tagline: u.tagline, description: u.description, palette: u.palette, defaultMetric: u.defaultMetric, isDefault: u.isDefault,
+        disciplines: keys?.map((k) => ({ key: k, name: getDiscipline(k)?.name ?? k })) ?? null,
+        member: !keys || keys.some((k) => practised.has(k)),
+        isHome: home?.universeKey === u.key,
+        population,
+      });
+    }
+    return { universes: result };
+  }
+
+  /**
+   * Heroes: original fictional benchmarks. The comparison uses the athlete's
+   * current core attributes; unassessed attributes are reported as such
+   * rather than as zero.
+   */
+  @Get('heroes')
+  async heroes(@CurrentUser() user: AuthUser) {
+    const [heroes, character] = await Promise.all([
+      this.prisma.hero.findMany({ where: { active: true }, orderBy: { order: 'asc' } }),
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { snapshot: true } }),
+    ]);
+    const result = character?.snapshot as unknown as ProgressionResult | null;
+    const mine = new Map((result?.attributes ?? []).filter((a) => a.layer === 'core').map((a) => [a.key, a]));
+
+    const view = heroes.map((h) => {
+      const benchmark = h.attributes as Record<string, number>;
+      const comparison = CORE_ATTRIBUTES.map((def) => {
+        const a = mine.get(def.key);
+        const hero = benchmark[def.key] ?? 0;
+        return { key: def.key, name: def.name, hero, you: a?.current ?? null, confidenceLevel: a?.confidenceLevel ?? 'none', ratio: a?.current != null && hero > 0 ? Math.round((a.current / hero) * 100) / 100 : null };
+      });
+      const assessed = comparison.filter((c) => c.you !== null);
+      // Similarity of *shape*: how alike the two profiles are, ignoring overall level.
+      let resemblance: number | null = null;
+      if (assessed.length >= 3) {
+        const dot = assessed.reduce((s, c) => s + c.you! * c.hero, 0);
+        const na = Math.sqrt(assessed.reduce((s, c) => s + c.you! ** 2, 0));
+        const nb = Math.sqrt(assessed.reduce((s, c) => s + c.hero ** 2, 0));
+        resemblance = na > 0 && nb > 0 ? Math.round((dot / (na * nb)) * 100) : null;
+      }
+      return {
+        key: h.key, name: h.name, epithet: h.epithet, archetype: h.archetype, raceKey: h.raceKey, classKey: h.classKey, rankKey: h.rankKey, lore: h.lore, quote: h.quote,
+        disciplineKey: h.disciplineKey, palette: h.palette, art: h.art, comparison, resemblance,
+        progress: assessed.length ? Math.round((assessed.reduce((s, c) => s + Math.min(1, c.ratio ?? 0), 0) / comparison.length) * 100) : 0,
+      };
+    });
+    const ranked = view.filter((v) => v.resemblance !== null).sort((a, b) => b.resemblance! - a.resemblance!);
+    return {
+      heroes: view,
+      closest: ranked[0]?.key ?? null,
+      notice: 'Heroes are fictional characters of Ilvaren. Their attributes are reference points for the game, not real people or real records.',
+    };
+  }
+}

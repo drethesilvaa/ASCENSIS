@@ -1,0 +1,30 @@
+import type { ImageSourcePropType } from 'react-native';
+
+/**
+ * Art manifest — the single place where painted illustrations are wired in.
+ *
+ * Asset ids follow `<slot>/<subject>[_<variant>]`, mirroring the file layout
+ * under assets/art (see docs/ART_PIPELINE.md):
+ *
+ *   portrait/<raceKey>          character portrait, per form
+ *   fullbody/<raceKey>          full-body illustration, per form
+ *   hero/<heroKey>              hero benchmark portrait
+ *   background/<name>           atmospheric backgrounds
+ *   quest/<questKey>            quest illustrations
+ *
+ * Metro needs static `require` calls, so each delivered asset is registered
+ * here by hand. Anything not registered falls back to the vector artwork
+ * that ships with the app, so the UI never has a hole in it.
+ *
+ * Example, once assets/art/portrait/wakened.png exists:
+ *   'portrait/wakened': require('@/assets/art/portrait/wakened.png'),
+ */
+const ART: Record<string, ImageSourcePropType> = {};
+
+export type ArtSlot = 'portrait' | 'fullbody' | 'hero' | 'background' | 'quest';
+
+export function artFor(slot: ArtSlot, subject: string): ImageSourcePropType | null {
+  return ART[`${slot}/${subject}`] ?? null;
+}
+
+export const registeredArt = (): string[] => Object.keys(ART);

@@ -1,0 +1,168 @@
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { errorMessage } from '@/api/client';
+import { useApiMutation, useHealthStatus } from '@/api/hooks';
+import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { relativeTime, sourceLabel } from '@/lib/format';
+import { healthProvider } from '@/services/health/provider';
+import { syncHealth, type SyncSummary } from '@/services/health/sync';
+import type { HealthAvailability } from '@/services/health/types';
+import { colors, space } from '@/theme';
+
+export default function Integrations() {
+  const status = useHealthStatus();
+  const [availability, setAvailability] = useState<HealthAvailability | null>(null);
+  const [busy, setBusy] = useState<'connect' | 'sync' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<SyncSummary | null>(null);
+  const [confirmPurge, setConfirmPurge] = useState(false);
+  const disconnect = useApiMutation<boolean, { removed: number }>((purge) => ({ path: `/integrations/health/${healthProvider.key}`, method: 'DELETE', query: { purge } }));
+  const markConnected = useApiMutation<string[]>((scopes) => ({ path: `/integrations/health/${healthProvider.key}`, method: 'PUT', body: { status: 'connected', scopes } }));
+
+  useEffect(() => {
+    void healthProvider.availability().then(setAvailability);
+  }, []);
+
+  const connection = status.data?.connections.find((c) => c.provider === healthProvider.key);
+  const connected = connection?.status === 'connected';
+
+  const sync = async () => {
+    setBusy('sync');
+    setError(null);
+    try {
+      setSummary(await syncHealth(connection?.lastSyncAt ?? null));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(null);
+  };
+
+  const connect = async () => {
+    setBusy('connect');
+    setError(null);
+    try {
+      const { granted, scopes } = await healthProvider.requestPermissions();
+      if (!granted) {
+        setError(`Ascensis was not given access. You can allow it in ${healthProvider.name} and try again.`);
+      } else {
+        await markConnected.mutateAsync(scopes);
+        setBusy('sync');
+        setSummary(await syncHealth(connection?.lastSyncAt ?? null));
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(null);
+  };
+
+  return (
+    <Screen title="Health data" subtitle="Let your watch and health apps do the logging." back refreshing={status.isRefetching} onRefresh={() => void status.refetch()}>
+      {availability === null ? <Loading label="Checking this device…" /> : (
+        <Card accent={connected && availability.available ? colors.success : undefined}>
+          <Row align="flex-start">
+            <Icon name="heart" color={availability.available ? colors.gold : colors.textFaint} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">{healthProvider.name}</T>
+              <View style={{ marginTop: space.xs }}>
+                <Pill label={!availability.available ? 'Not available here' : connected ? 'Connected' : 'Not connected'} color={!availability.available ? colors.textMuted : connected ? colors.success : colors.warning} />
+              </View>
+            </View>
+          </Row>
+
+          {!availability.available ? (
+            <T variant="small" style={{ marginTop: space.md }}>{availability.reason}</T>
+          ) : (
+            <>
+              <T variant="small" style={{ marginTop: space.md }}>Ascensis reads: {healthProvider.reads.join(', ').toLowerCase()}. It never writes to {healthProvider.name}.</T>
+              {error ? <View style={{ marginTop: space.md }}><Notice tone="danger">{error}</Notice></View> : null}
+              {summary ? (
+                <View style={{ marginTop: space.md }}>
+                  <Notice tone="success" title="Sync complete">
+                    {`${summary.imported + summary.samplesImported} new · ${summary.alreadyImported} already imported · ${summary.duplicates} matched something you logged by hand` +
+                      (summary.flagged ? ` · ${summary.flagged} held for review` : '') +
+                      (summary.rejected ? ` · ${summary.rejected} rejected as implausible` : '')}
+                  </Notice>
+                </View>
+              ) : null}
+              {connection?.lastSyncAt ? <T variant="tiny" style={{ marginTop: space.sm }}>Last synced {relativeTime(connection.lastSyncAt)}</T> : null}
+              <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
+                {connected ? (
+                  <Button label="Sync now" icon="refresh" small loading={busy === 'sync'} onPress={() => void sync()} />
+                ) : (
+                  <Button label={`Connect ${healthProvider.name}`} small loading={busy !== null} onPress={() => void connect()} />
+                )}
+                {connected ? <Button label="Review access" variant="ghost" small loading={busy === 'connect'} onPress={() => (healthProvider.openSettings ? healthProvider.openSettings() : void connect())} /> : null}
+              </Row>
+            </>
+          )}
+        </Card>
+      )}
+
+      <Section title="How imported data is treated">
+        <Card>
+          {[
+            ['Same rules as manual entries', 'Every imported record passes the same plausibility checks. Impossible values are rejected; unusual ones are held for review.'],
+            ['Never counted twice', 'A record already imported is skipped. A workout that matches one you logged by hand is kept for reference but not counted.'],
+            ['Device evidence, not a verified result', 'Imported measurements count for more than a typed-in estimate and less than a standardized test. They never count as verified.'],
+            ['Always attributed', 'Each imported activity shows the app and device it came from.'],
+          ].map(([title, body]) => (
+            <Row key={title} align="flex-start" style={{ paddingVertical: space.sm }}>
+              <Icon name="check" size={16} color={colors.success} />
+              <View style={{ flex: 1 }}><T variant="bodyStrong">{title}</T><T variant="small">{body}</T></View>
+            </Row>
+          ))}
+        </Card>
+      </Section>
+
+      <Async query={status}>
+        {(s) => (
+          <>
+            {s.importedCounts.length > 0 ? (
+              <Section title="Imported so far">
+                <Card style={{ paddingVertical: space.sm }}>
+                  {s.importedCounts.map((c) => <Row key={c.source} style={{ paddingVertical: space.sm, justifyContent: 'space-between' }}><T variant="body">{sourceLabel[c.source] ?? c.source}</T><T variant="bodyStrong">{c.count} activities</T></Row>)}
+                </Card>
+              </Section>
+            ) : null}
+            {s.recentSyncs.length > 0 ? (
+              <Section title="Recent syncs">
+                <Card style={{ paddingVertical: space.sm }}>
+                  {s.recentSyncs.map((b) => (
+                    <View key={b.id} style={{ paddingVertical: space.sm }}>
+                      <Row style={{ justifyContent: 'space-between' }}><T variant="body">{sourceLabel[b.provider] ?? b.provider}</T><T variant="tiny">{relativeTime(b.createdAt)}</T></Row>
+                      <T variant="tiny">{b.received} read · {b.imported} imported · {b.duplicates} skipped as duplicates{b.flagged ? ` · ${b.flagged} held` : ''}{b.rejected ? ` · ${b.rejected} rejected` : ''}</T>
+                    </View>
+                  ))}
+                </Card>
+              </Section>
+            ) : null}
+            {connection && healthProvider.key ? (
+              <Section title="Disconnect">
+                <Card accent={confirmPurge ? colors.danger : undefined}>
+                  {disconnect.error ? <Notice tone="danger">{errorMessage(disconnect.error)}</Notice> : null}
+                  {confirmPurge ? (
+                    <>
+                      <T variant="small">Remove every activity and measurement imported from {healthProvider.name}? Your XP, attributes and quests are recalculated without them. Anything you logged by hand stays.</T>
+                      <Row style={{ marginTop: space.md }}>
+                        <Button label="Cancel" variant="ghost" onPress={() => setConfirmPurge(false)} style={{ flex: 1 }} />
+                        <Button label="Remove imported data" variant="danger" loading={disconnect.isPending} onPress={() => disconnect.mutate(true, { onSuccess: () => { setConfirmPurge(false); setSummary(null); } })} style={{ flex: 1 }} />
+                      </Row>
+                    </>
+                  ) : (
+                    <>
+                      <T variant="small">Stop syncing. You can keep what was imported, or remove it.</T>
+                      <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
+                        {connected ? <Button label="Stop syncing" variant="secondary" small loading={disconnect.isPending} onPress={() => disconnect.mutate(false)} /> : null}
+                        <Button label="Remove imported data…" variant="ghost" small onPress={() => setConfirmPurge(true)} />
+                      </Row>
+                    </>
+                  )}
+                </Card>
+              </Section>
+            ) : null}
+          </>
+        )}
+      </Async>
+    </Screen>
+  );
+}

@@ -1,0 +1,131 @@
+import { CLASSES } from '../config/classes.js';
+import { getRace, RACES, REATTUNE_COOLDOWN_DAYS, type RaceDef } from '../config/races.js';
+import { RANKS } from '../config/ranks.js';
+import type { AttributeResult, ClassAffinity, EvolutionOption, RequirementCheck } from '../types.js';
+import { DAY_MS, round, toMs } from '../util/math.js';
+
+export interface EvolutionFacts {
+  level: number;
+  rankIndex: number;
+  /** Core attributes (peak values are used). */
+  coreAttributes: readonly AttributeResult[];
+  bestSpecializationPower: number;
+  maxDisciplineMasteryHours: number;
+  lifestyleIndex: number;
+}
+
+export function checkEvolution(race: RaceDef, facts: EvolutionFacts): RequirementCheck[] {
+  const r = race.requirements;
+  const checks: RequirementCheck[] = [];
+  const peakOf = (key: string) => facts.coreAttributes.find((a) => a.key === key)?.peak ?? 0;
+
+  if (r.minLevel) checks.push({ key: 'level', label: 'Level', met: facts.level >= r.minLevel, current: facts.level, required: r.minLevel });
+  if (r.minRankKey) {
+    const requiredIndex = RANKS.findIndex((x) => x.key === r.minRankKey);
+    checks.push({
+      key: 'rank',
+      label: 'Rank',
+      met: facts.rankIndex >= requiredIndex,
+      current: RANKS[facts.rankIndex]?.name ?? 'Dormant',
+      required: RANKS[requiredIndex]?.name ?? r.minRankKey,
+    });
+  }
+  for (const a of r.attributes ?? []) {
+    const name = facts.coreAttributes.find((x) => x.key === a.key)?.name ?? a.key;
+    checks.push({ key: `attribute:${a.key}`, label: `${name} (peak)`, met: peakOf(a.key) >= a.minScore, current: round(peakOf(a.key), 0), required: a.minScore });
+  }
+  if (r.anyCoreAttributes) {
+    const have = facts.coreAttributes.filter((a) => (a.peak ?? 0) >= r.anyCoreAttributes!.minScore).length;
+    checks.push({
+      key: 'core_attributes',
+      label: `Core attributes at ${r.anyCoreAttributes.minScore}+`,
+      met: have >= r.anyCoreAttributes.count,
+      current: have,
+      required: r.anyCoreAttributes.count,
+    });
+  }
+  if (r.minSpecializationPower) {
+    checks.push({ key: 'specialization_power', label: 'Specialization power', met: facts.bestSpecializationPower >= r.minSpecializationPower, current: facts.bestSpecializationPower, required: r.minSpecializationPower });
+  }
+  if (r.minDisciplineMasteryHours) {
+    checks.push({ key: 'mastery', label: 'Mastery hours in one discipline', met: facts.maxDisciplineMasteryHours >= r.minDisciplineMasteryHours, current: round(facts.maxDisciplineMasteryHours, 0), required: r.minDisciplineMasteryHours });
+  }
+  if (r.minLifestyleIndex) {
+    checks.push({ key: 'lifestyle', label: 'Lifestyle index', met: facts.lifestyleIndex >= r.minLifestyleIndex, current: round(facts.lifestyleIndex, 0), required: r.minLifestyleIndex });
+  }
+  return checks;
+}
+
+/**
+ * Forms reachable from the current race: the next stage along the tree, and
+ * (for Attuned forms) the sibling forms, which can be re-attuned to.
+ */
+export function evolutionOptions(currentRaceKey: string, facts: EvolutionFacts): EvolutionOption[] {
+  const current = getRace(currentRaceKey) ?? RACES[0]!;
+  return RACES.filter((race) => {
+    if (race.key === current.key) return false;
+    if (race.from.includes(current.key)) return true;
+    return race.stage === current.stage && current.stage === 2; // re-attunement
+  }).map((race) => {
+    const requirements = checkEvolution(race, facts);
+    return { raceKey: race.key, name: race.name, stage: race.stage, eligible: requirements.every((c) => c.met), requirements };
+  });
+}
+
+export interface EvolveDecision {
+  allowed: boolean;
+  reason?: string;
+  reattunement: boolean;
+}
+
+/** Final gate used by the API before applying an evolution. */
+export function canEvolve(
+  currentRaceKey: string,
+  targetRaceKey: string,
+  facts: EvolutionFacts,
+  lastEvolvedAt: string | null,
+  now: string,
+): EvolveDecision {
+  const option = evolutionOptions(currentRaceKey, facts).find((o) => o.raceKey === targetRaceKey);
+  const current = getRace(currentRaceKey);
+  const target = getRace(targetRaceKey);
+  if (!option || !current || !target) return { allowed: false, reason: 'That form cannot be reached from your current one.', reattunement: false };
+  const reattunement = target.stage === current.stage;
+  if (!option.eligible) {
+    const missing = option.requirements.filter((r) => !r.met).map((r) => r.label);
+    return { allowed: false, reason: `Requirements not met: ${missing.join(', ')}.`, reattunement };
+  }
+  if (reattunement && lastEvolvedAt) {
+    const days = (toMs(now) - toMs(lastEvolvedAt)) / DAY_MS;
+    if (days < REATTUNE_COOLDOWN_DAYS) {
+      return { allowed: false, reason: `Re-attunement is possible ${Math.ceil(REATTUNE_COOLDOWN_DAYS - days)} days from now.`, reattunement };
+    }
+  }
+  return { allowed: true, reattunement };
+}
+
+/**
+ * Class affinities from the measured attribute profile.
+ * A class unlocks only when enough of its drivers have actually been assessed.
+ */
+export function classAffinities(attributes: readonly AttributeResult[]): ClassAffinity[] {
+  const byKey = new Map(attributes.map((a) => [a.key, a]));
+  return CLASSES.map((c) => {
+    const drivers = Object.entries(c.drivers).map(([attributeKey, weight]) => ({
+      attributeKey,
+      weight,
+      value: byKey.get(attributeKey)?.effective ?? 0,
+      assessed: (byKey.get(attributeKey)?.current ?? null) !== null,
+    }));
+    const totalWeight = drivers.reduce((s, d) => s + d.weight, 0);
+    const affinity = totalWeight > 0 ? drivers.reduce((s, d) => s + d.weight * d.value, 0) / totalWeight : 0;
+    const assessed = drivers.filter((d) => d.assessed).length;
+    return {
+      classKey: c.key,
+      name: c.name,
+      affinity: round(affinity, 1),
+      unlocked: affinity >= c.unlockAffinity && assessed >= c.minAssessed,
+      drivers: drivers.map(({ attributeKey, value, weight }) => ({ attributeKey, value: round(value, 1), weight })),
+    };
+  }).sort((a, b) => b.affinity - a.affinity);
+}

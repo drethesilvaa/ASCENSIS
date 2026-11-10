@@ -1,0 +1,91 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { errorMessage } from '@/api/client';
+import { useAchievements, useChallenges, useClaimQuest, useQuests } from '@/api/hooks';
+import type { Quest } from '@/api/types';
+import { CollectiveQuestCard, QuestCard } from '@/components/game';
+import { Async, Card, EmptyState, Icon, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { colors, space } from '@/theme';
+
+type Tab = 'daily' | 'weekly' | 'monthly' | 'milestones';
+
+export default function Quests() {
+  const quests = useQuests();
+  const challenges = useChallenges();
+  const achievements = useAchievements();
+  const claim = useClaimQuest();
+  const [tab, setTab] = useState<Tab>('daily');
+
+  const count = (list: Quest[] | undefined) => list?.filter((q) => q.status === 'completed').length ?? 0;
+  return (
+    <Screen title="Quests" subtitle="Small, honest errands. Do what suits today." bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
+      <Async query={quests}>
+        {(q) => {
+          const list = q[tab];
+          return (
+            <>
+              <Segmented<Tab>
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: 'daily', label: `Daily${count(q.daily) ? ' •' : ''}` },
+                  { value: 'weekly', label: `Weekly${count(q.weekly) ? ' •' : ''}` },
+                  { value: 'monthly', label: `Monthly${count(q.monthly) ? ' •' : ''}` },
+                  { value: 'milestones', label: `Lifetime${count(q.milestones) ? ' •' : ''}` },
+                ]}
+              />
+              <View style={{ marginTop: space.lg }}>
+                {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
+                {list.length === 0 ? (
+                  <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : 'New quests arrive with the next day, week or month.'} />
+                ) : (
+                  list.map((quest) => <QuestCard key={quest.id} quest={quest} onClaim={() => claim.mutate(quest.id)} claiming={claim.isPending && claim.variables === quest.id} />)
+                )}
+                {tab === 'daily' ? <T variant="tiny" center>Missed a day? Nothing is taken away. Tomorrow brings a fresh three.</T> : null}
+              </View>
+
+              {q.events.length > 0 ? (
+                <Section title="Events">
+                  {q.events.map((quest) => <QuestCard key={quest.id} quest={quest} onClaim={() => claim.mutate(quest.id)} claiming={claim.isPending && claim.variables === quest.id} />)}
+                </Section>
+              ) : null}
+
+              <Section title="Shared goals">
+                {q.collective.map((c) => <CollectiveQuestCard key={`${c.scope}:${c.key}`} quest={c} />)}
+                {!q.collective.some((c) => c.scope === 'guild') ? (
+                  <Card onPress={() => router.push('/guilds')}>
+                    <Row><Icon name="banner" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading">Join a guild</T><T variant="small">Guilds take on weekly quests together.</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
+                  </Card>
+                ) : null}
+              </Section>
+            </>
+          );
+        }}
+      </Async>
+
+      <Section title="More">
+        <Card onPress={() => router.push('/challenges')} style={{ marginBottom: space.md }}>
+          <Row>
+            <Icon name="flag" color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">Challenges</T>
+              <T variant="small">{challenges.data ? `${challenges.data.active.length} active${challenges.data.invitations.length ? ` · ${challenges.data.invitations.length} invitation${challenges.data.invitations.length === 1 ? '' : 's'}` : ''}` : 'Personal, friends, guild and realm challenges'}</T>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.textFaint} />
+          </Row>
+        </Card>
+        <Card onPress={() => router.push('/achievements')}>
+          <Row>
+            <Icon name="trophy" color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">Achievements</T>
+              <T variant="small">{achievements.data ? `${achievements.data.unlocked} of ${achievements.data.total} unlocked` : 'Marks of the road behind you'}</T>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.textFaint} />
+          </Row>
+        </Card>
+      </Section>
+    </Screen>
+  );
+}

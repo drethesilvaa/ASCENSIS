@@ -1,0 +1,98 @@
+import { createTestApp, registerAthlete, resetData, type TestApp } from './helpers.js';
+
+describe('authentication', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp();
+    await resetData(t.prisma);
+  });
+  afterAll(() => t.close());
+
+  it('registers, normalises the email and never returns the password hash', async () => {
+    const res = await t.api().post('/api/v1/auth/register').send({ email: '  Mixed.Case@Example.TEST ', password: 'a-long-enough-password', displayName: 'Ysolde' }).expect(201);
+    expect(res.body.user).toMatchObject({ email: 'mixed.case@example.test', role: 'USER', onboarded: false, hasCharacter: false });
+    expect(res.body.accessToken).toEqual(expect.any(String));
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
+    const stored = await t.prisma.user.findUniqueOrThrow({ where: { email: 'mixed.case@example.test' } });
+    expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
+  });
+
+  it('rejects weak passwords, bad emails and duplicate accounts', async () => {
+    const weak = await t.api().post('/api/v1/auth/register').send({ email: 'weak@example.test', password: 'short', displayName: 'Weak' }).expect(400);
+    expect(weak.body.issues.map((i: { field: string }) => i.field)).toContain('password');
+    await t.api().post('/api/v1/auth/register').send({ email: 'not-an-email', password: 'a-long-enough-password', displayName: 'Bad' }).expect(400);
+    await t.api().post('/api/v1/auth/register').send({ email: 'MIXED.case@example.test', password: 'a-long-enough-password', displayName: 'Dup' }).expect(409);
+  });
+
+  it('cannot self-assign a role at registration', async () => {
+    const res = await t.api().post('/api/v1/auth/register').send({ email: 'sneaky@example.test', password: 'a-long-enough-password', displayName: 'Sneaky', role: 'ADMIN' }).expect(201);
+    expect(res.body.user.role).toBe('USER');
+  });
+
+  it('signs in with the right password and gives the same error for a wrong password or unknown email', async () => {
+    const a = await registerAthlete(t, 'Login');
+    await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(200);
+    const wrong = await t.api().post('/api/v1/auth/login').send({ email: a.email, password: 'not-the-password' }).expect(401);
+    const unknown = await t.api().post('/api/v1/auth/login').send({ email: 'nobody@example.test', password: 'not-the-password' }).expect(401);
+    expect(wrong.body.message).toBe(unknown.body.message);
+  });
+
+  it('requires a valid access token on protected routes', async () => {
+    await t.api().get('/api/v1/me').expect(401);
+    await t.api().get('/api/v1/me').set('Authorization', 'Bearer not-a-token').expect(401);
+    const a = await registerAthlete(t, 'Token');
+    // A refresh token is not an access token.
+    await t.api().get('/api/v1/me').set('Authorization', `Bearer ${a.refreshToken}`).expect(401);
+    const me = await t.api().get('/api/v1/me').set(a.auth).expect(200);
+    expect(me.body.id).toBe(a.id);
+  });
+
+  it('leaves public routes open', async () => {
+    await t.api().get('/api/v1/health').expect(200);
+    const catalog = await t.api().get('/api/v1/catalog').expect(200);
+    expect(catalog.body.ranks).toHaveLength(10);
+  });
+
+  it('rotates refresh tokens and revokes the whole session when a used token is replayed', async () => {
+    const a = await registerAthlete(t, 'Rotate');
+    const first = await t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken }).expect(200);
+    expect(first.body.refreshToken).not.toBe(a.refreshToken);
+
+    // Replaying the original (already rotated) token is treated as theft…
+    await t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken }).expect(401);
+    // …and the token issued from it stops working too.
+    await t.api().post('/api/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }).expect(401);
+  });
+
+  it('signs out by revoking the refresh token', async () => {
+    const a = await registerAthlete(t, 'Logout');
+    await t.api().post('/api/v1/auth/logout').send({ refreshToken: a.refreshToken }).expect(204);
+    await t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken }).expect(401);
+  });
+
+  it('changing the password requires the current one and ends other sessions', async () => {
+    const a = await registerAthlete(t, 'Change');
+    await t.api().post('/api/v1/auth/change-password').set(a.auth).send({ currentPassword: 'wrong-password-here', newPassword: 'another-long-password' }).expect(401);
+    await t.api().post('/api/v1/auth/change-password').set(a.auth).send({ currentPassword: a.password, newPassword: 'another-long-password' }).expect(204);
+    await t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken }).expect(401);
+    await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(401);
+    await t.api().post('/api/v1/auth/login').send({ email: a.email, password: 'another-long-password' }).expect(200);
+  });
+
+  it('stores refresh tokens hashed', async () => {
+    const a = await registerAthlete(t, 'Hashed');
+    const rows = await t.prisma.refreshToken.findMany({ where: { userId: a.id } });
+    expect(rows).toHaveLength(1);
+    expect(a.refreshToken).not.toContain(rows[0]!.tokenHash);
+    expect(rows[0]!.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('deleting an account requires the password and removes everything', async () => {
+    const a = await registerAthlete(t, 'Gone');
+    await t.api().delete('/api/v1/me').set(a.auth).send({ password: 'wrong-password-here' }).expect(401);
+    await t.api().delete('/api/v1/me').set(a.auth).send({ password: a.password }).expect(204);
+    expect(await t.prisma.user.findUnique({ where: { id: a.id } })).toBeNull();
+    expect(await t.prisma.profile.findUnique({ where: { userId: a.id } })).toBeNull();
+    await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(401);
+  });
+});

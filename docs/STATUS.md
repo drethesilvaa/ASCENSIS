@@ -1,0 +1,111 @@
+# Status
+
+State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| Engine unit tests | 130 passed |
+| API unit tests | 6 passed |
+| API integration tests (real PostgreSQL) | 86 passed, 6 files |
+| Type checking (engine, API, mobile) | clean |
+| Linting (oxlint for engine and API, ESLint + Expo config for mobile) | clean |
+| Migrations | Applied from zero to an empty database on every integration run; migrated database has no drift from the Prisma schema; constraints, cascades and indexes asserted |
+| App walkthrough (web build against the real API) | Completed — see below |
+| Native iOS build (simulator, debug) | Builds with 0 errors, installs and launches; only the welcome screen was observed |
+| Native Android build | Not attempted |
+
+Integration tests cover: registration, sign-in, refresh rotation and reuse detection, sign-out, password change, account deletion; ownership of every private resource (404 for others); staff-only routes; the full activity lifecycle including edit and delete with XP, evidence, records, quests and challenge rewards reverting; assessments, self-report caps, bodyweight rules, belts; ranks, classes and evolution; quests including claim and revocation; friends, guilds, rivalries (with settlement), challenges, leaderboards, realms, heroes; notification preferences and push-token ownership; health sync idempotency, cross-source duplicates and purge.
+
+## App walkthrough
+
+Performed in the browser build of the app against the running API and database, with an account created for the purpose:
+
+1. Welcome → sign-up → session restored after reload.
+2. Onboarding (story intro, profile, disciplines) → character creation with live portrait.
+3. Dashboard at the documented baseline: Overall Power 1,225, Dormant, level 1.
+4. Logged a 5 km run through the form: server validated it, +39 XP, power 1,225 → 1,609, "The First Step" completed.
+5. Claimed the quest: XP paid, achievement celebration shown.
+6. Logged a strength session with the sets editor: second session of the day paid at half rate, level 2 reached, rank **Stirring** earned with its celebration.
+7. Opened every screen (dashboard, quests, realm, character, attribute detail, power and rank, calculation history, records, assessments, milestones, evolution, classes, appearance, achievements, challenges and creation, guilds and creation, rivalries and creation, leaderboards, heroes, codex, friends, profile, settings, health data, notifications, activity history): all load from the API with no runtime error.
+
+Not exercised by hand in the UI (covered by integration tests at the API level only): guild membership flows, rivalry acceptance and settlement, challenge invitations, evolution, class selection, account deletion.
+
+## Implemented
+
+**Engine** — activity validation and duplicate detection; evidence scoring with reference groups, bodyweight normalisation, bounds and self-report caps (65 assessment types); derived evidence and personal records from activities; three attribute layers (8 core, 41 specialization across 10 disciplines, 4 lifestyle) with current / peak / mastery, confidence and freshness; Physical, Specialization and Overall power with an inspectable breakdown; XP rules and level curve; ten ranks with eligibility; potential; nine forms and six classes; reassessment triggers; rediscovery; quest objectives and safety guardrails; fair-comparison helpers; seed content (26 quests, 30 achievements, 6 heroes, 5 realms, 10 lore entries).
+
+**API** — 100 endpoints: authentication with rotating refresh tokens; profile, onboarding, export and deletion; character, class, evolution, titles; activities with atomic recalculation; assessments and milestones; progression read models and audit history; quests, collective goals, achievements; friends, guilds, rivalries, challenges, leaderboards, realms, heroes; codex and staff content management; notifications with preferences and Expo push delivery; health sync.
+
+**Mobile** — 46 screens covering all nineteen areas in the brief; design system and icon set; vector character portrait with appearance editor; celebration overlay for milestones; activity logging in two taps with a sets editor, sleep and nutrition forms; offline outbox for activity logs; Apple Health and Health Connect providers; push registration.
+
+## Implemented but not verified on a device
+
+These are written against the real libraries' type definitions and compile, but have **not** been run where they can actually work. Treat them as untested until someone does.
+
+| Area | What has not been verified |
+| --- | --- |
+| **Apple Health** (`services/health/provider.ios.ts`) | Requesting HealthKit authorization and reading workouts, sleep, water and resting heart rate on a real device or simulator with data. Needs a development build; cannot run in Expo Go or the browser. |
+| **Health Connect** (`services/health/provider.android.ts`) | Everything on Android: permission flow, reading sessions, aggregates. No Android build was made. |
+| **Push notifications** | Obtaining an Expo push token needs a physical device and `EXPO_PUBLIC_EAS_PROJECT_ID`; server-side delivery needs `PUSH_ENABLED=true`. The server path is covered up to (not including) the call to Expo's service. |
+| **Offline outbox on native** | Verified in the browser build's code path only by reading; the file-system branch has not been run on a device. |
+| **Haptics, safe areas, keyboard avoidance, native modal presentation** | Web cannot show these. |
+
+The server side of health sync (validation, idempotency, duplicate handling, attribution, purge) *is* integration-tested.
+
+## Native builds
+
+iOS: `expo run:ios` generated the native project from `app.json` (HealthKit entitlement and usage strings, notifications, splash, icons), compiled it with Xcode 27.1 with 0 errors — including the HealthKit and Nitro native modules — and installed it on an iPhone 17 Pro simulator. The app launched, loaded its bundle from Metro (2,251 modules) and rendered the welcome screen with the custom fonts and vector art. **Nothing beyond that first screen was driven on the simulator**: sign-in, logging and the HealthKit permission flow remain unexercised on native.
+
+Two things to know when building on this machine:
+
+- CocoaPods fails with `Unicode Normalization not appropriate for ASCII-8BIT` unless the shell has a UTF-8 locale. Run builds with `LANG=en_US.UTF-8`.
+- `ios/` and `android/` are generated (Continuous Native Generation) and git-ignored. Change native settings in `app.json`, not in those folders.
+
+Before a store build: set real bundle identifiers if `com.ascensis.app` is not the one you own, configure signing, create the EAS project, and add `eas.json`.
+
+## Known limitations
+
+**Game design**
+
+- **No age grading.** Scores adjust for the reference group (sex) but not for age. A 55-year-old is scored on the same tables as a 25-year-old. Leaderboards mitigate this only through rank brackets. The assessment definition has room for an age factor; none is implemented.
+- **Benchmarks are judgement calls.** The tables are plausible reference points, not validated norms. They should be reviewed by a qualified coach or sports scientist before commercial launch, and the app already says the scores are game scores.
+- **Skill attributes rest on ratings.** Grappling, Fight IQ, ball mastery and similar have no objective test; they come from self-ratings capped at 65 until verified by staff. Until a coach-verification flow exists, combat and ball-sport athletes will see lower discipline power than runners or lifters with timed, measured results. This is honest but will feel uneven.
+- **Rank uses peaks from different times.** Rank power combines the best validated result of each attribute across all time, so it can reflect a profile never held all at once. This was chosen so that changing sport never costs a rank; current standing uses current values.
+- **Flagged data needs a reviewer.** Unusual entries are held at reduced weight until a staff member accepts or rejects them through the API. There is no review UI and no queue.
+- **Nutrition is logging only.** Meals are free text with optional macros; there is no food database, barcode scanning or calorie target, by design for now.
+
+**Verification of results**
+
+- "Verified" results exist in the model and in ranks 9–10, but the only way to verify is a staff endpoint. No federation, timing-system or competition integration exists. Ranks Zenithbound and Apex Ascendant are therefore unreachable without manual staff action.
+
+**Platform**
+
+- **No scheduler.** Daily quest assignment, expiry and rivalry settlement happen on the athlete's next request. A rivalry settles when either participant next opens the app.
+- **No realtime.** No websockets; screens refetch after writes and on pull-to-refresh.
+- **Recalculation loads all of an athlete's activities.** Fine for thousands of rows; at larger volumes mastery should become an incrementally maintained ledger.
+- **Staff tooling is API-only.** Content management has endpoints but no admin interface.
+- **No email.** No verification, no password reset. A forgotten password cannot currently be recovered.
+- **No localisation.** UI strings are English literals.
+- **Units.** A metric/imperial preference is stored but the interface shows metric.
+- **Web is a development convenience.** Tokens fall back to `localStorage` there; it is not a hardened target.
+- **Timezones.** The athlete's calendar day comes from a stored UTC offset set at registration and per activity; it does not follow daylight-saving changes automatically.
+
+**Art**
+
+- No painted illustrations. The reference image mentioned in the brief was not attached. The app ships original vector art and the pipeline to replace it; see [ART_PIPELINE.md](ART_PIPELINE.md).
+
+**Process**
+
+- The whole codebase went in as a single initial commit on `main` (2026-11-10). Generated native folders (`ios/`, `android/`), `.env` files and build output are git-ignored.
+- Dependency versions are the current releases at the time of writing (Expo SDK 58, React Native 0.88, NestJS 12, Prisma 7.10). Prisma's CLI refuses `migrate reset` when run by an AI agent; the integration tests were designed around that by creating a throwaway database per run instead of resetting one.
+
+## Suggested next steps
+
+1. Run the iOS development build on a device with Health data and verify the Apple Health sync end to end; then the same for Android and Health Connect.
+2. Have the benchmark tables reviewed; add age grading.
+3. Commission the first character reference sheets and register portraits in the manifest.
+4. Add email (verification, password reset) and an EAS project for push.
+5. Build the staff console: flagged-data review, result verification, content editing.
+6. Add a scheduler for daily quest assignment and rivalry settlement, and move mastery to an incremental ledger.

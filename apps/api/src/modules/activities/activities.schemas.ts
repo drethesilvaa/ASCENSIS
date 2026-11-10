@@ -1,0 +1,82 @@
+import { z } from 'zod';
+
+// Shape and generous outer bounds only. Plausibility (impossible pace,
+// excessive load, future dates…) is the engine's job, so the same rules
+// apply to manual entries and imports alike.
+
+const num = (min: number, max: number) => z.number().min(min).max(max);
+
+export const setSchema = z.object({
+  exerciseKey: z.string().min(1).max(60),
+  reps: z.number().int().min(0).max(2000),
+  weightKg: num(0, 2000).default(0),
+  holdSec: z.number().int().min(0).max(36_000).nullish(),
+  rpe: num(0, 20).nullish(),
+  restSec: z.number().int().min(0).max(7200).nullish(),
+  isWarmup: z.boolean().default(false),
+});
+
+const foodSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  kcal: num(0, 20_000).nullish(),
+  proteinG: num(0, 2000).nullish(),
+  carbsG: num(0, 4000).nullish(),
+  fatG: num(0, 2000).nullish(),
+});
+
+const metricsObject = z
+  .object({
+    distanceKm: num(0, 5000).nullish(),
+    avgHeartRate: num(0, 400).nullish(),
+    maxHeartRate: num(0, 400).nullish(),
+    rpe: num(0, 20).nullish(),
+    elevationGainM: num(0, 100_000).nullish(),
+    avgPowerW: num(0, 10_000).nullish(),
+    splitsSecPerKm: z.array(num(0, 36_000)).max(400).nullish(),
+    sets: z.array(setSchema).max(300).nullish(),
+    sleepQuality: num(0, 10).nullish(),
+    meals: z.array(z.object({ name: z.string().trim().max(80), items: z.array(foodSchema).max(40).optional() })).max(30).nullish(),
+    waterMl: num(0, 50_000).nullish(),
+    label: z.string().trim().max(80).nullish(),
+    rounds: num(0, 500).nullish(),
+  });
+
+/** Metrics of a new activity: absent means "none". */
+export const metricsSchema = metricsObject.default({});
+
+const instant = z.iso.datetime({ offset: true });
+
+export const createActivitySchema = z.object({
+  typeKey: z.string().min(1).max(40),
+  startedAt: instant,
+  durationSec: z.number().int().min(0).max(7 * 86_400).default(0),
+  /** Offset of the athlete's local time when the activity happened. Defaults to the profile's. */
+  utcOffsetMinutes: z.number().int().min(-720).max(840).optional(),
+  metrics: metricsSchema,
+  notes: z.string().trim().max(2000).nullish(),
+  /** Log it even though it looks like an activity that already exists. */
+  force: z.boolean().default(false),
+});
+
+export const updateActivitySchema = z.object({
+  startedAt: instant.optional(),
+  durationSec: z.number().int().min(0).max(7 * 86_400).optional(),
+  utcOffsetMinutes: z.number().int().min(-720).max(840).optional(),
+  /** Absent = keep the stored metrics. Present = replace them. */
+  metrics: metricsObject.optional(),
+  notes: z.string().trim().max(2000).nullish(),
+});
+
+export const listActivitiesSchema = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  typeKey: z.string().max(40).optional(),
+  category: z.enum(['fitness', 'sport', 'lifestyle']).optional(),
+  status: z.enum(['accepted', 'flagged', 'duplicate']).optional(),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+export type CreateActivityDto = z.infer<typeof createActivitySchema>;
+export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;
+export type ListActivitiesDto = z.infer<typeof listActivitiesSchema>;

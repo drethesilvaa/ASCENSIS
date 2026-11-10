@@ -1,0 +1,54 @@
+import { View } from 'react-native';
+import { useAchievements } from '@/api/hooks';
+import { Async, Card, hasIcon, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { formatDate } from '@/lib/format';
+import { colors, space } from '@/theme';
+
+const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy' };
+
+export default function Achievements() {
+  const achievements = useAchievements();
+  return (
+    <Screen title="Achievements" back refreshing={achievements.isRefetching} onRefresh={() => void achievements.refetch()}>
+      <Async query={achievements}>
+        {({ items, unlocked, total }) => (
+          <>
+            <Card>
+              <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
+                <T variant="heading">{unlocked} of {total} unlocked</T>
+                <T variant="small">{Math.round((unlocked / Math.max(1, total)) * 100)}%</T>
+              </Row>
+              <ProgressBar value={unlocked} max={total} />
+              <T variant="tiny" style={{ marginTop: space.sm }}>None of these is a streak. They count what you have done, and nothing is taken back for time away.</T>
+            </Card>
+            {Object.keys(CATEGORY).map((category) => {
+              const list = items.filter((a) => a.category === category);
+              if (list.length === 0) return null;
+              return (
+                <Section key={category} title={CATEGORY[category]!}>
+                  {list.map((a) => {
+                    const icon: IconName = hasIcon(a.icon) ? a.icon : 'trophy';
+                    const done = !!a.unlockedAt;
+                    return (
+                      <Card key={a.key} style={{ marginBottom: space.sm, opacity: done ? 1 : 0.55 }} accent={done ? colors.goldDeep : undefined}>
+                        <Row>
+                          <Icon name={done ? icon : 'lock'} color={done ? colors.gold : colors.textFaint} />
+                          <View style={{ flex: 1 }}>
+                            <T variant="heading" color={done ? colors.text : colors.textMuted}>{a.title}</T>
+                            <T variant="small">{a.description}</T>
+                            {done ? <T variant="tiny">Unlocked {formatDate(a.unlockedAt!, false)}</T> : null}
+                          </View>
+                          {a.xp > 0 ? <Pill label={`${a.xp} XP`} color={done ? colors.gold : colors.textFaint} /> : null}
+                        </Row>
+                      </Card>
+                    );
+                  })}
+                </Section>
+              );
+            })}
+          </>
+        )}
+      </Async>
+    </Screen>
+  );
+}

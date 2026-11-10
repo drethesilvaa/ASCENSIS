@@ -1,0 +1,21 @@
+import { z } from 'zod';
+
+export const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.').max(254));
+
+/** At least 10 characters. Length beats composition rules; a 128 cap bounds hashing cost. */
+export const password = z.string().min(10, 'Use at least 10 characters.').max(128, 'Use at most 128 characters.');
+
+export const registerSchema = z.object({
+  email,
+  password,
+  displayName: z.string().trim().min(2, 'Use at least 2 characters.').max(40),
+  utcOffsetMinutes: z.number().int().min(-720).max(840).default(0),
+  timezone: z.string().max(64).default('UTC'),
+});
+
+export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
+export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(2048) });
+export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: password });
+
+export type RegisterDto = z.infer<typeof registerSchema>;
+export type LoginDto = z.infer<typeof loginSchema>;

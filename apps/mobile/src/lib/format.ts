@@ -1,0 +1,108 @@
+/** Formatting helpers. Units follow the athlete's preference where one exists. */
+
+export const formatNumber = (n: number): string => n.toLocaleString('en-US');
+
+export function formatDuration(seconds: number): string {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return r > 0 && m < 10 ? `${m}m ${String(r).padStart(2, '0')}s` : `${m}m`;
+  return `${r}s`;
+}
+
+/** mm:ss or h:mm:ss — for times and paces. */
+export function formatClock(seconds: number): string {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
+export function formatPace(distanceKm: number, seconds: number): string | null {
+  if (!distanceKm || !seconds) return null;
+  return `${formatClock(seconds / distanceKm)} /km`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Tue 10 Nov" from an ISO instant (device local time) or a YYYY-MM-DD date. */
+export function formatDate(iso: string, withWeekday = true): string {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const base = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const year = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : '';
+  return `${withWeekday ? `${DAYS[d.getDay()]} ` : ''}${base}${year}`;
+}
+
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const minutes = Math.round(diff / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return formatDate(iso, false);
+}
+
+export function daysUntil(localDate: string): number {
+  const end = new Date(`${localDate}T23:59:59`).getTime();
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+}
+
+/** A raw assessment value in its natural form: times as clocks, others with their unit. */
+export function formatAssessmentValue(value: number, unit: string): string {
+  switch (unit) {
+    case 'sec':
+      return value >= 60 ? formatClock(value) : `${Math.round(value * 100) / 100} s`;
+    case 'kg':
+      return `${Math.round(value * 10) / 10} kg`;
+    case 'm':
+      return `${formatNumber(Math.round(value))} m`;
+    case 'km':
+      return `${Math.round(value * 100) / 100} km`;
+    case 'cm':
+      return `${Math.round(value * 10) / 10} cm`;
+    case 'reps':
+      return `${Math.round(value)} reps`;
+    case 'bpm':
+      return `${Math.round(value)} bpm`;
+    case 'ms':
+      return `${Math.round(value)} ms`;
+    case 'rating':
+      return `${value} / 10`;
+    case 'w_per_kg':
+      return `${Math.round(value * 100) / 100} W/kg`;
+    case 'pct':
+      return `${Math.round(value * 10) / 10}%`;
+    case 'level':
+      return `Level ${value}`;
+    default:
+      return String(Math.round(value * 1000) / 1000);
+  }
+}
+
+export const titleCase = (s: string): string => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+export const sourceLabel: Record<string, string> = {
+  manual: 'Logged by hand',
+  apple_health: 'Apple Health',
+  health_connect: 'Health Connect',
+  wearable: 'Wearable',
+  verified_competition: 'Verified result',
+  standardized_test: 'Standardized test',
+  wearable_import: 'Imported from device',
+  workout_record: 'Workout record',
+  manual_activity: 'Logged activity',
+  self_reported: 'Self-reported',
+};

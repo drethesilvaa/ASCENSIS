@@ -1,0 +1,49 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { JwtAuthGuard } from './common/auth.js';
+import { PrismaModule } from './common/prisma.module.js';
+import { validateEnv } from './config/env.js';
+import { ActivitiesModule } from './modules/activities/activities.module.js';
+import { AssessmentsModule } from './modules/assessments/assessments.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { CharactersModule } from './modules/characters/characters.module.js';
+import { ContentModule } from './modules/content/content.module.js';
+import { IntegrationsModule } from './modules/integrations/integrations.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { ProgressionModule } from './modules/progression/progression.module.js';
+import { QuestsModule } from './modules/quests/quests.module.js';
+import { SocialModule } from './modules/social/social.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // Global ceiling per client; credential endpoints set a much lower one.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }],
+      // The integration suite registers many accounts from one address.
+      skipIf: () => process.env.NODE_ENV === 'test',
+    }),
+    PrismaModule,
+    AuthModule,
+    NotificationsModule,
+    ProgressionModule,
+    CatalogModule,
+    UsersModule,
+    CharactersModule,
+    ActivitiesModule,
+    AssessmentsModule,
+    QuestsModule,
+    SocialModule,
+    ContentModule,
+    IntegrationsModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
+})
+export class AppModule {}

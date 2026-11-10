@@ -1,0 +1,296 @@
+import {
+  ASSESSMENT_TYPES,
+  assessmentXpDue,
+  ENGINE_VERSION,
+  getAssessmentType,
+  getDiscipline,
+  ladderLevel,
+  localDateFor,
+  scoreAssessment,
+  XP_RULES,
+  XP_RULES_VERSION,
+} from '@ascensis/engine';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UnprocessableEntityException } from '@nestjs/common';
+import { z } from 'zod';
+import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
+import { PrismaService, type Tx } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { toAthleteProfile } from '../progression/mappers.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { recomputeRecords } from '../progression/xp-sync.js';
+
+const instant = z.iso.datetime({ offset: true });
+
+const createSchema = z.object({
+  typeKey: z.string().max(60),
+  rawValue: z.number(),
+  /** `standardized_test`: the in-app protocol was followed. `self_reported`: an estimate or a remembered result. */
+  source: z.enum(['standardized_test', 'self_reported']).default('standardized_test'),
+  measuredAt: instant.optional(),
+  bodyweightKg: z.number().min(30).max(300).optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+const milestoneSchema = z.object({
+  disciplineKey: z.string().max(40),
+  kind: z.enum(['belt', 'competition', 'certification', 'event']),
+  /** For belts: the ladder step key (e.g. "blue"). Otherwise a short slug. */
+  key: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1).max(120).optional(),
+  achievedAt: instant,
+  stripes: z.number().int().min(0).max(10).optional(),
+  federation: z.string().trim().max(120).optional(),
+  details: z.string().trim().max(500).optional(),
+});
+
+const listQuery = z.object({ typeKey: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) });
+const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+
+@Controller()
+export class AssessmentsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly progression: ProgressionService,
+  ) {}
+
+  /** Record a test result. The score is computed here; a client-supplied score is not accepted. */
+  @Post('assessments')
+  async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
+    const def = getAssessmentType(body.typeKey);
+    if (!def) throw new NotFoundException('Unknown assessment.');
+    if (def.key === 'bjj_belt') throw new BadRequestException('Record belts as milestones.');
+    // A protocol that is not a standardized field test can only ever be self-reported.
+    const source = def.standardized ? body.source : 'self_reported';
+
+    const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
+      const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
+      const now = new Date();
+      const measuredAt = body.measuredAt ? new Date(body.measuredAt) : now;
+      if (measuredAt.getTime() > now.getTime() + 10 * 60_000) throw new UnprocessableEntityException({ message: 'A result cannot be dated in the future.', issues: [{ code: 'in_future', severity: 'error', field: 'measuredAt', message: 'A result cannot be dated in the future.' }] });
+
+      const scored = scoreAssessment(def.key, body.rawValue, { profile: toAthleteProfile(profile), source, bodyweightKg: body.bodyweightKg });
+      if (!scored.ok || scored.score === undefined) {
+        throw new UnprocessableEntityException({ message: scored.issues[0]?.message ?? 'This result could not be recorded.', issues: scored.issues, code: 'assessment_rejected' });
+      }
+      const localDate = localDateFor(measuredAt, profile.utcOffsetMinutes);
+      const assessment = await tx.assessment.create({
+        data: {
+          userId: user.id,
+          typeKey: def.key,
+          disciplineKey: def.disciplineKey,
+          rawValue: body.rawValue,
+          unit: def.unit,
+          normalizedValue: scored.normalizedValue,
+          score: scored.score,
+          measuredAt,
+          localDate,
+          source,
+          status: scored.status,
+          bodyweightKg: body.bodyweightKg ?? profile.bodyweightKg,
+          note: body.note,
+          issues: scored.issues.length ? json(scored.issues) : undefined,
+          engineVersion: ENGINE_VERSION,
+        },
+      });
+      const xp = await this.awardXp(tx, user.id, assessment.id, def.key, def.name, localDateFor(now, profile.utcOffsetMinutes), now, scored.status === 'flagged');
+      return { value: { assessment, scored, xp }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
+    });
+    return {
+      assessment: { ...value.assessment, typeName: def.name },
+      score: value.scored.score,
+      capped: value.scored.capped ?? false,
+      issues: value.scored.issues,
+      xpAwarded: value.xp,
+      progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank },
+    };
+  }
+
+  /** XP for taking a test: once per type per cooldown, capped per day, never for a flagged result. */
+  private async awardXp(tx: Tx, userId: string, assessmentId: string, typeKey: string, typeName: string, today: string, now: Date, flagged: boolean): Promise<number> {
+    if (flagged) return 0;
+    const lastPaid = await tx.xpEntry.findFirst({ where: { userId, sourceType: 'assessment', detail: { path: ['typeKey'], equals: typeKey } }, orderBy: { createdAt: 'desc' } });
+    if (!assessmentXpDue(lastPaid?.createdAt.toISOString(), now.toISOString())) return 0;
+    const paidToday = await tx.xpEntry.count({ where: { userId, sourceType: 'assessment', localDate: today } });
+    if (paidToday >= XP_RULES.assessment.maxPerDay) return 0;
+    await tx.xpEntry.create({
+      data: { userId, amount: XP_RULES.assessment.xp, sourceType: 'assessment', sourceId: assessmentId, localDate: today, reason: `Assessment: ${typeName}`, detail: { typeKey }, rulesVersion: XP_RULES_VERSION },
+    });
+    return XP_RULES.assessment.xp;
+  }
+
+  @Get('assessments')
+  async list(@CurrentUser() user: AuthUser, @Query(new ZodPipe(listQuery)) query: z.infer<typeof listQuery>) {
+    const rows = await this.prisma.assessment.findMany({
+      where: { userId: user.id, deletedAt: null, ...(query.typeKey ? { typeKey: query.typeKey } : {}) },
+      orderBy: { measuredAt: 'desc' },
+      take: query.limit,
+    });
+    return { items: rows.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey, derived: !!a.activityId })) };
+  }
+
+  /** The assessment catalogue with the athlete's latest result for each type. */
+  @Get('assessments/catalog')
+  async catalog(@CurrentUser() user: AuthUser) {
+    const latest = await this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { measuredAt: 'desc' }, distinct: ['typeKey'] });
+    const byType = new Map(latest.map((a) => [a.typeKey, a]));
+    return { types: ASSESSMENT_TYPES.filter((t) => t.key !== 'bjj_belt').map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
+  }
+
+  /** Remove a recorded result. Results derived from an activity are removed by deleting that activity. */
+  @Delete('assessments/:id')
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const { outcome } = await this.progression.mutate(user.id, async (tx) => {
+      const existing = await tx.assessment.findFirst({ where: { id, userId: user.id, deletedAt: null } });
+      if (!existing) throw new NotFoundException('Result not found.');
+      if (existing.activityId) throw new ConflictException('This result comes from an activity. Delete the activity to remove it.');
+      if (existing.milestoneId) throw new ConflictException('This result comes from a milestone. Delete the milestone to remove it.');
+      await tx.assessment.update({ where: { id }, data: { deletedAt: new Date() } });
+      await tx.xpEntry.deleteMany({ where: { userId: user.id, sourceType: 'assessment', sourceId: id } });
+      return { value: null, trigger: { type: 'assessment_deleted', ref: id }, events: [{ type: 'assessment_removed', payload: { assessmentId: id, typeKey: existing.typeKey } }] };
+    });
+    return { progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
+  }
+
+  // ───────────────────────── milestones ─────────────────────────
+
+  /**
+   * Record a belt, a competition result or a certification.
+   * A belt informs the discipline's Technical Mastery only (as self-reported
+   * evidence until verified) and is never converted into a physical attribute.
+   */
+  @Post('milestones')
+  async createMilestone(@CurrentUser() user: AuthUser, @Body(new ZodPipe(milestoneSchema)) body: z.infer<typeof milestoneSchema>) {
+    const discipline = getDiscipline(body.disciplineKey);
+    if (!discipline) throw new NotFoundException('Unknown discipline.');
+    const achievedAt = new Date(body.achievedAt);
+    if (achievedAt.getTime() > Date.now() + 10 * 60_000) throw new BadRequestException('A milestone cannot be dated in the future.');
+
+    let level: number | null = null;
+    let label = body.label ?? body.key;
+    if (body.kind === 'belt') {
+      const ladder = discipline.milestoneLadder;
+      const step = ladder?.steps.find((s) => s.key === body.key);
+      if (!ladder || !step) throw new BadRequestException(`${discipline.name} has no "${body.key}" belt.`);
+      level = ladderLevel(discipline, body.key, body.stripes ?? 0);
+      label = body.stripes ? `${step.name}, ${body.stripes} stripe${body.stripes === 1 ? '' : 's'}` : step.name;
+    }
+
+    const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
+      const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
+      const milestone = await tx.milestone.create({
+        data: { userId: user.id, disciplineKey: discipline.key, kind: body.kind, key: body.key, label, achievedAt, data: json({ stripes: body.stripes, federation: body.federation, details: body.details }) },
+      });
+      await tx.userDiscipline.upsert({
+        where: { userId_disciplineKey: { userId: user.id, disciplineKey: discipline.key } },
+        create: { userId: user.id, disciplineKey: discipline.key, origin: 'declared' },
+        update: {},
+      });
+      if (level !== null && discipline.milestoneLadder) {
+        const typeKey = discipline.milestoneLadder.assessmentType;
+        const scored = scoreAssessment(typeKey, level, { profile: toAthleteProfile(profile), source: 'self_reported' });
+        if (scored.ok && scored.score !== undefined) {
+          await tx.assessment.create({
+            data: {
+              userId: user.id, typeKey, disciplineKey: discipline.key, rawValue: level, unit: 'level', score: scored.score, measuredAt: achievedAt,
+              localDate: localDateFor(achievedAt, profile.utcOffsetMinutes), source: 'self_reported', status: scored.status, milestoneId: milestone.id,
+              note: `${label}${body.federation ? ` · ${body.federation}` : ''}`, engineVersion: ENGINE_VERSION,
+            },
+          });
+        }
+      }
+      // A milestone is paid once, on the day it is recorded.
+      const today = localDateFor(new Date(), profile.utcOffsetMinutes);
+      const already = await tx.xpEntry.count({ where: { userId: user.id, sourceType: 'milestone', localDate: today } });
+      if (already === 0) {
+        await tx.xpEntry.create({ data: { userId: user.id, amount: XP_RULES.milestone.xp, sourceType: 'milestone', sourceId: milestone.id, localDate: today, reason: `Milestone: ${label}`, rulesVersion: XP_RULES_VERSION } });
+      }
+      return { value: milestone, trigger: { type: 'milestone_recorded', ref: milestone.id } };
+    });
+    return { milestone: value, progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
+  }
+
+  @Get('milestones')
+  async listMilestones(@CurrentUser() user: AuthUser) {
+    const rows = await this.prisma.milestone.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { achievedAt: 'desc' } });
+    return { items: rows.map((m) => ({ ...m, disciplineName: getDiscipline(m.disciplineKey)?.name ?? m.disciplineKey })) };
+  }
+
+  @Delete('milestones/:id')
+  async removeMilestone(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const { outcome } = await this.progression.mutate(user.id, async (tx) => {
+      const existing = await tx.milestone.findFirst({ where: { id, userId: user.id, deletedAt: null } });
+      if (!existing) throw new NotFoundException('Milestone not found.');
+      await tx.assessment.deleteMany({ where: { milestoneId: id } });
+      await tx.milestone.update({ where: { id }, data: { deletedAt: new Date() } });
+      await tx.xpEntry.deleteMany({ where: { userId: user.id, sourceType: 'milestone', sourceId: id } });
+      return { value: null, trigger: { type: 'milestone_deleted', ref: id } };
+    });
+    return { progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
+  }
+
+  // ───────────────────────── verification (staff) ─────────────────────────
+
+  /**
+   * Mark a result as verified by a third party. This is the integration
+   * boundary for federation / timing-system imports; until one is connected
+   * it is a staff action.
+   */
+  @Roles('ADMIN')
+  @Post('admin/assessments/:id/verify')
+  async verifyAssessment(@Param('id', ParseUUIDPipe) id: string) {
+    const existing = await this.prisma.assessment.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Result not found.');
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: existing.userId } });
+    const scored = scoreAssessment(existing.typeKey, existing.rawValue, { profile: toAthleteProfile(profile), source: 'verified_competition', bodyweightKg: existing.bodyweightKg });
+    if (!scored.ok || scored.score === undefined) throw new UnprocessableEntityException('This result cannot be scored.');
+    await this.prisma.assessment.update({ where: { id }, data: { source: 'verified_competition', status: 'verified', score: scored.score } });
+    await this.progression.recalculate(existing.userId, { type: 'assessment_verified', ref: id });
+    return { verified: true };
+  }
+
+  /** Resolve a flagged result: accept it as valid or reject it. */
+  @Roles('ADMIN')
+  @Post('admin/assessments/:id/review')
+  async reviewAssessment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
+    const existing = await this.prisma.assessment.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Result not found.');
+    await this.prisma.assessment.update({ where: { id }, data: { status: body.decision === 'accept' ? 'accepted' : 'rejected' } });
+    await this.progression.recalculate(existing.userId, { type: 'assessment_reviewed', ref: id });
+    return { status: body.decision === 'accept' ? 'accepted' : 'rejected' };
+  }
+
+  @Roles('ADMIN')
+  @Post('admin/milestones/:id/verify')
+  async verifyMilestone(@Param('id', ParseUUIDPipe) id: string) {
+    const existing = await this.prisma.milestone.findFirst({ where: { id, deletedAt: null }, include: { assessments: true } });
+    if (!existing) throw new NotFoundException('Milestone not found.');
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: existing.userId } });
+    await this.prisma.milestone.update({ where: { id }, data: { verification: 'verified' } });
+    for (const a of existing.assessments) {
+      const scored = scoreAssessment(a.typeKey, a.rawValue, { profile: toAthleteProfile(profile), source: 'verified_competition' });
+      if (scored.ok && scored.score !== undefined) await this.prisma.assessment.update({ where: { id: a.id }, data: { source: 'verified_competition', status: 'verified', score: scored.score } });
+    }
+    await this.progression.recalculate(existing.userId, { type: 'milestone_verified', ref: id });
+    return { verified: true };
+  }
+
+  /** Resolve a flagged activity (and the evidence derived from it). */
+  @Roles('ADMIN')
+  @Post('admin/activities/:id/review')
+  async reviewActivity(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
+    const existing = await this.prisma.activity.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Activity not found.');
+    const status = body.decision === 'accept' ? 'accepted' : 'rejected';
+    await this.prisma.$transaction([
+      this.prisma.activity.update({ where: { id }, data: { status } }),
+      this.prisma.assessment.updateMany({ where: { activityId: id, status: 'flagged' }, data: { status } }),
+    ]);
+    const keys = (await this.prisma.recordEntry.findMany({ where: { activityId: id }, select: { key: true } })).map((r) => r.key);
+    await this.progression.mutate(existing.userId, async (tx) => {
+      const changed = await recomputeRecords({ tx, userId: existing.userId }, keys);
+      return { value: null, trigger: { type: 'activity_reviewed', ref: id, dates: [existing.localDate, ...changed] } };
+    });
+    return { status };
+  }
+}

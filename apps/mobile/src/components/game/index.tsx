@@ -1,0 +1,223 @@
+import { getActivityType, getRank, type AttributeResult, type LevelInfo, type RequirementCheck } from '@ascensis/engine';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
+import { Portrait } from '@/components/art/Portrait';
+import { RankCrest } from '@/components/art/Crest';
+import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
+import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
+
+// ───────────────────────── Level / XP ─────────────────────────
+
+export function XpBar({ level, compact }: { level: LevelInfo; compact?: boolean }) {
+  return (
+    <View accessibilityLabel={`Level ${level.level}. ${level.xpIntoLevel} of ${level.xpForNextLevel} experience to the next level.`}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
+        <T variant={compact ? 'label' : 'heading'} color={colors.gold}>Level {level.level}</T>
+        <T variant="tiny">{level.xpForNextLevel > 0 ? `${formatNumber(level.xpIntoLevel)} / ${formatNumber(level.xpForNextLevel)} XP` : 'Maximum level'}</T>
+      </Row>
+      <ProgressBar value={level.progress} max={1} height={compact ? 4 : 6} />
+    </View>
+  );
+}
+
+// ───────────────────────── Attributes ─────────────────────────
+
+/**
+ * One attribute: current value as the bar, peak as a tick, and confidence as
+ * a labelled pill — the score and how much it can be trusted are shown apart.
+ */
+export function AttributeBar({ attribute, onPress, color = colors.gold }: { attribute: AttributeResult; onPress?: () => void; color?: string }) {
+  const assessed = attribute.current !== null;
+  const iconName: IconName = attribute.layer === 'specialization' ? 'sparkle' : attributeIcon(attribute.key);
+  const body = (
+    <View style={styles.attribute}>
+      <Row gap={space.sm}>
+        <Icon name={iconName} size={18} color={assessed ? color : colors.textFaint} />
+        <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{attribute.name}</T>
+        {attribute.needsReassessment && assessed ? <Icon name="refresh" size={14} color={colors.warning} /> : null}
+        <T variant="numberSmall" color={assessed ? colors.text : colors.textFaint}>{assessed ? Math.round(attribute.current!) : '—'}</T>
+      </Row>
+      <View style={{ marginTop: space.sm }}>
+        <ProgressBar value={attribute.current ?? 0} marker={attribute.peak !== null && attribute.current !== null && attribute.peak - attribute.current >= 1 ? attribute.peak : null} color={assessed ? color : colors.line} />
+      </View>
+      <Row style={{ marginTop: space.xs, justifyContent: 'space-between' }}>
+        <T variant="tiny" color={confidenceColor[attribute.confidenceLevel]}>{confidenceLabel[attribute.confidenceLevel]}</T>
+        <T variant="tiny">
+          {attribute.peak !== null && attribute.current !== null && attribute.peak - attribute.current >= 1 ? `Peak ${Math.round(attribute.peak)} · ` : ''}
+          {attribute.masteryTier !== 'Untested' ? `${attribute.masteryTier}` : assessed ? '' : 'Tap to assess'}
+        </T>
+      </Row>
+    </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}, ${confidenceLabel[attribute.confidenceLevel]}`}
+      onPress={onPress}
+      style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}>
+      {body}
+    </Pressable>
+  );
+}
+
+export function RequirementList({ requirements }: { requirements: RequirementCheck[] }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      {requirements.map((r) => (
+        <Row key={r.key} gap={space.sm}>
+          <Icon name={r.met ? 'check' : 'lock'} size={16} color={r.met ? colors.success : colors.textFaint} />
+          <T variant="small" color={r.met ? colors.text : colors.textMuted} style={{ flex: 1 }}>{r.label}</T>
+          <T variant="small" color={r.met ? colors.success : colors.textMuted}>{typeof r.current === 'number' ? formatNumber(r.current) : r.current} / {typeof r.required === 'number' ? formatNumber(r.required) : r.required}</T>
+        </Row>
+      ))}
+    </View>
+  );
+}
+
+// ───────────────────────── Quests ─────────────────────────
+
+const formatProgress = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+export function QuestCard({ quest, onClaim, claiming }: { quest: Quest; onClaim?: () => void; claiming?: boolean }) {
+  const done = quest.status === 'completed';
+  const claimed = quest.status === 'claimed';
+  const left = quest.category === 'milestone' ? null : daysUntil(quest.windowEnd);
+  return (
+    <Card accent={done ? colors.gold : undefined} style={{ marginBottom: space.md }}>
+      <Row align="flex-start">
+        <View style={{ flex: 1 }}>
+          <T variant="heading" color={claimed ? colors.textMuted : colors.text}>{quest.title}</T>
+          <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
+        </View>
+        <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+      </Row>
+      {quest.lore && !claimed ? <T variant="lore" style={{ fontSize: 15, lineHeight: 21, marginTop: space.sm }}>{quest.lore}</T> : null}
+      <View style={{ marginTop: space.md }}>
+        <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />
+        <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
+          <T variant="tiny">{formatProgress(quest.progress)} / {formatProgress(quest.target)}</T>
+          <T variant="tiny">{claimed ? 'Claimed' : left === null ? 'No time limit' : left <= 1 ? 'Ends today' : `${left} days left`}</T>
+        </Row>
+      </View>
+      {done && onClaim ? <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} /> : null}
+    </Card>
+  );
+}
+
+export function CollectiveQuestCard({ quest }: { quest: CollectiveQuest }) {
+  return (
+    <Card style={{ marginBottom: space.md }} accent={quest.completed ? colors.gold : undefined}>
+      <Row align="flex-start">
+        <View style={{ flex: 1 }}>
+          <Row gap={space.xs}><Icon name={quest.scope === 'guild' ? 'banner' : 'users'} size={14} color={colors.lume} /><T variant="label" color={colors.lume}>{quest.scope === 'guild' ? 'Guild quest' : 'Realm event'}</T></Row>
+          <T variant="heading" style={{ marginTop: 2 }}>{quest.title}</T>
+          <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
+        </View>
+        <Pill label={`${quest.reward.xp} XP`} color={colors.gold} />
+      </Row>
+      <View style={{ marginTop: space.md }}>
+        <ProgressBar value={quest.progress} max={quest.target} color={quest.completed ? colors.gold : colors.lume} />
+        <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
+          <T variant="tiny">{formatNumber(Math.round(quest.progress))} / {formatNumber(quest.target)} · {quest.contributors} contributing</T>
+          <T variant="tiny">You: {formatProgress(quest.myContribution)}</T>
+        </Row>
+      </View>
+    </Card>
+  );
+}
+
+// ───────────────────────── Activities ─────────────────────────
+
+export function activitySummary(a: Activity): string {
+  const parts: string[] = [];
+  const m = a.metrics ?? {};
+  if (m.distanceKm) parts.push(`${Math.round(m.distanceKm * 100) / 100} km`);
+  if (a.durationSec > 0) parts.push(formatDuration(a.durationSec));
+  if (a.typeKey === 'running' && m.distanceKm && a.durationSec) parts.push(formatPace(m.distanceKm, a.durationSec)!);
+  if (a.sets?.length) parts.push(`${a.sets.length} sets`);
+  if (m.waterMl) parts.push(`${m.waterMl} ml`);
+  if (m.meals?.length) parts.push(`${m.meals.length} meal${m.meals.length === 1 ? '' : 's'}`);
+  if (m.rounds) parts.push(`${m.rounds} rounds`);
+  if (m.label && !['nutrition', 'hydration'].includes(a.typeKey)) parts.unshift(m.label);
+  return parts.join(' · ') || 'Logged';
+}
+
+export function ActivityRow({ activity, showDate = true }: { activity: Activity; showDate?: boolean }) {
+  const type = getActivityType(activity.typeKey);
+  const flagged = activity.status === 'flagged';
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${type?.name ?? activity.typeKey}, ${activitySummary(activity)}`} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
+      <View style={[styles.activityIcon, flagged ? { borderColor: colors.warning } : null]}>
+        <Icon name={activityIcon(activity.typeKey)} size={20} color={flagged ? colors.warning : colors.gold} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong" numberOfLines={1}>{type?.name ?? activity.typeKey}</T>
+        <T variant="small" numberOfLines={1}>{activitySummary(activity)}</T>
+        <T variant="tiny" numberOfLines={1}>
+          {showDate ? `${formatDate(activity.startedAt)} · ` : ''}{formatTime(activity.startedAt)}
+          {activity.source !== 'manual' ? ` · ${sourceLabel[activity.source]}` : ''}
+          {flagged ? ' · Held for review' : ''}
+        </T>
+      </View>
+      {activity.xp !== undefined ? <T variant="small" color={activity.xp > 0 ? colors.gold : colors.textFaint}>{activity.xp > 0 ? `+${activity.xp}` : '0'} XP</T> : null}
+      <Icon name="chevronRight" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
+}
+
+// ───────────────────────── Players ─────────────────────────
+
+export function PlayerRow({ player, right, onPress, position, highlight }: { player: PlayerCard; right?: React.ReactNode; onPress?: () => void; position?: number; highlight?: boolean }) {
+  const go = onPress ?? (() => router.push(`/players/${player.userId}`));
+  return (
+    <Pressable accessibilityRole={containerRole} accessibilityLabel={`${player.name}, ${player.rankName}, level ${player.level}`} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
+      {position !== undefined ? <T variant="numberSmall" color={position <= 3 ? colors.gold : colors.textMuted} style={{ width: 30, textAlign: 'center' }}>{position}</T> : null}
+      <Portrait appearance={player.appearance} raceKey={player.raceKey} size={40} round />
+      <View style={{ flex: 1 }}>
+        <Row gap={space.xs}>
+          <T variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{player.name}</T>
+          {player.guild ? <T variant="tiny" color={colors.lume}>[{player.guild.tag}]</T> : null}
+        </Row>
+        <T variant="tiny" color={player.rankColor} numberOfLines={1}>{player.rankName} · Lv {player.level} · {player.raceName}{player.className ? ` · ${player.className}` : ''}</T>
+      </View>
+      {right ?? <Icon name="chevronRight" size={16} color={colors.textFaint} />}
+    </Pressable>
+  );
+}
+
+export function RankBadge({ rankKey, size = 44 }: { rankKey: string; size?: number }) {
+  const rank = getRank(rankKey);
+  return (
+    <Row gap={space.sm}>
+      <RankCrest rankKey={rankKey} size={size} />
+      <View>
+        <T variant="heading" color={rank?.color}>{rank?.name ?? rankKey}</T>
+        <T variant="tiny">{rank?.epithet}</T>
+      </View>
+    </Row>
+  );
+}
+
+/** A big number with a label under it (power ratings, counters). */
+export function Stat({ label, value, color = colors.text, onPress, hint }: { label: string; value: string | number; color?: string; onPress?: () => void; hint?: string }) {
+  const body = (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <T variant="numberSmall" color={color}>{typeof value === 'number' ? formatNumber(value) : value}</T>
+      <T variant="label" center>{label}</T>
+      {hint ? <T variant="tiny" center>{hint}</T> : null}
+    </View>
+  );
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={{ flex: 1 }}>{body}</Pressable> : body;
+}
+
+export { formatClock };
+
+const styles = StyleSheet.create({
+  attribute: { paddingVertical: space.md },
+  activity: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  activityIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.goldDeep, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  player: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.xs, minHeight: 56 },
+});

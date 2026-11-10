@@ -1,0 +1,83 @@
+import { getClass, getRace, getRank, isRankable, type ConfidenceLevel } from '@ascensis/engine';
+import type { Tx } from '../../common/prisma.service.js';
+
+export interface PlayerCard {
+  userId: string;
+  name: string;
+  title: string | null;
+  raceKey: string;
+  raceName: string;
+  rankKey: string;
+  rankName: string;
+  rankColor: string;
+  classKey: string | null;
+  className: string | null;
+  level: number;
+  /** null while the rating is provisional — a number that rests on too little evidence is not shown to others. */
+  overallPower: number | null;
+  powerConfidence: string;
+  appearance: unknown;
+  guild: { id: string; name: string; tag: string } | null;
+}
+
+export const cardSelect = {
+  userId: true,
+  name: true,
+  title: true,
+  raceKey: true,
+  rankKey: true,
+  classKey: true,
+  level: true,
+  overallPower: true,
+  powerConfidence: true,
+  appearance: true,
+  user: { select: { guildMembership: { select: { guild: { select: { id: true, name: true, tag: true } } } } } },
+} as const;
+
+type CardRow = {
+  userId: string;
+  name: string;
+  title: string | null;
+  raceKey: string;
+  rankKey: string;
+  classKey: string | null;
+  level: number;
+  overallPower: number;
+  powerConfidence: string;
+  appearance: unknown;
+  user: { guildMembership: { guild: { id: string; name: string; tag: string } } | null };
+};
+
+/** The public face of a character: game identity only, never health data. */
+export function toCard(row: CardRow): PlayerCard {
+  const rank = getRank(row.rankKey);
+  return {
+    userId: row.userId,
+    name: row.name,
+    title: row.title,
+    raceKey: row.raceKey,
+    raceName: getRace(row.raceKey)?.name ?? row.raceKey,
+    rankKey: row.rankKey,
+    rankName: rank?.name ?? row.rankKey,
+    rankColor: rank?.color ?? '#7B8794',
+    classKey: row.classKey,
+    className: row.classKey ? (getClass(row.classKey)?.name ?? null) : null,
+    level: row.level,
+    overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,
+    powerConfidence: row.powerConfidence,
+    appearance: row.appearance,
+    guild: row.user.guildMembership?.guild ?? null,
+  };
+}
+
+export async function cardsFor(tx: Tx, userIds: readonly string[]): Promise<Map<string, PlayerCard>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await tx.character.findMany({ where: { userId: { in: [...userIds] } }, select: cardSelect });
+  return new Map(rows.map((r) => [r.userId, toCard(r)]));
+}
+
+/** Ids of accepted friends. */
+export async function friendIds(tx: Tx, userId: string): Promise<string[]> {
+  const rows = await tx.friendship.findMany({ where: { status: 'accepted', OR: [{ requesterId: userId }, { addresseeId: userId }] }, select: { requesterId: true, addresseeId: true } });
+  return rows.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId));
+}

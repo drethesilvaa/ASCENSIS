@@ -1,0 +1,155 @@
+import { deleteSecret, getSecret, setSecret } from './storage';
+
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3333/api/v1').replace(/\/$/, '');
+
+const ACCESS_KEY = 'ascensis.access';
+const REFRESH_KEY = 'ascensis.refresh';
+
+export interface ApiIssue {
+  code?: string;
+  severity?: 'error' | 'warning';
+  field?: string;
+  message: string;
+}
+
+/** An error response from the API, or a failure to reach it. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly issues: ApiIssue[] = [],
+    readonly code?: string,
+    readonly body?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+
+  /** True when the request never reached the server. */
+  get isNetwork(): boolean {
+    return this.status === 0;
+  }
+
+  issueFor(field: string): string | undefined {
+    return this.issues.find((i) => i.field === field)?.message;
+  }
+}
+
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+let refreshing: Promise<boolean> | null = null;
+let onSessionLost: (() => void) | null = null;
+
+export function setSessionLostHandler(handler: () => void): void {
+  onSessionLost = handler;
+}
+
+export async function loadTokens(): Promise<boolean> {
+  [accessToken, refreshToken] = await Promise.all([getSecret(ACCESS_KEY), getSecret(REFRESH_KEY)]);
+  return !!refreshToken;
+}
+
+export async function saveTokens(tokens: { accessToken: string; refreshToken: string }): Promise<void> {
+  accessToken = tokens.accessToken;
+  refreshToken = tokens.refreshToken;
+  await Promise.all([setSecret(ACCESS_KEY, tokens.accessToken), setSecret(REFRESH_KEY, tokens.refreshToken)]);
+}
+
+export async function clearTokens(): Promise<void> {
+  accessToken = null;
+  refreshToken = null;
+  await Promise.all([deleteSecret(ACCESS_KEY), deleteSecret(REFRESH_KEY)]);
+}
+
+export const currentRefreshToken = (): string | null => refreshToken;
+
+async function parse(response: Response): Promise<unknown> {
+  if (response.status === 204) return null;
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: text };
+  }
+}
+
+async function raw(path: string, init: RequestInit, token: string | null): Promise<Response> {
+  try {
+    return await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        accept: 'application/json',
+        ...(init.body ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError('You appear to be offline, or the Ascensis server cannot be reached.', 0);
+  }
+}
+
+/** Exchange the refresh token for a new pair. Single-flight: concurrent 401s share one refresh. */
+async function refresh(): Promise<boolean> {
+  if (!refreshToken) return false;
+  refreshing ??= (async () => {
+    try {
+      const response = await raw('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }, null);
+      if (!response.ok) return false;
+      await saveTokens((await response.json()) as { accessToken: string; refreshToken: string });
+      return true;
+    } catch (error) {
+      // A network failure is not a lost session: keep the tokens and let the caller surface "offline".
+      if (error instanceof ApiError && error.isNetwork) throw error;
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined | null>;
+  /** Skip the Authorization header (sign-in, registration). */
+  anonymous?: boolean;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const query = options.query
+    ? '?' +
+      Object.entries(options.query)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+        .join('&')
+    : '';
+  const init: RequestInit = { method: options.method ?? 'GET', body: options.body === undefined ? undefined : JSON.stringify(options.body) };
+
+  let response = await raw(path + query, init, options.anonymous ? null : accessToken);
+  if (response.status === 401 && !options.anonymous) {
+    if (await refresh()) {
+      response = await raw(path + query, init, accessToken);
+    } else {
+      await clearTokens();
+      onSessionLost?.();
+    }
+  }
+
+  const data = (await parse(response)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    throw new ApiError(
+      typeof data?.message === 'string' ? data.message : 'Something went wrong. Try again.',
+      response.status,
+      Array.isArray(data?.issues) ? (data.issues as ApiIssue[]) : [],
+      typeof data?.code === 'string' ? data.code : undefined,
+      data ?? undefined,
+    );
+  }
+  return data as T;
+}
+
+export const errorMessage = (error: unknown): string =>
+  error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Something went wrong. Try again.';

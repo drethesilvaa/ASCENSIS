@@ -1,0 +1,28 @@
+{
+  "name": "@ascensis/engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ascensis progression engine — deterministic, versioned, UI- and transport-independent game rules.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src test",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "oxlint": "^1.58.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.2"
+  }
+}

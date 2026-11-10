@@ -1,0 +1,477 @@
+import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { type ReactNode, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  type StyleProp,
+  type TextInputProps,
+  type TextProps,
+  type TextStyle,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { ApiError, errorMessage } from '@/api/client';
+import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
+import { Icon, type IconName } from './Icon';
+
+export { Icon, activityIcon, attributeIcon, hasIcon, type IconName } from './Icon';
+
+/**
+ * Role for pressable *containers* (cards, rows). On web a role of "button"
+ * renders a real <button>, which may not contain another button — and these
+ * containers often hold one. Native has no such restriction.
+ */
+export const containerRole = Platform.OS === 'web' ? undefined : ('button' as const);
+
+const tap = () => {
+  if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => undefined);
+};
+
+// ───────────────────────── Text ─────────────────────────
+
+export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean }) {
+  return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color } : null, center ? { textAlign: 'center' } : null, style]} />;
+}
+
+// ───────────────────────── Screen ─────────────────────────
+
+/** The single atmospheric glow used behind screen headers. */
+export function Glow({ color = colors.gold, height = 320, opacity = 0.16 }: { color?: string; height?: number; opacity?: number }) {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { height }]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <RadialGradient id="glow" cx="50%" cy="0%" rx="85%" ry="100%" fx="50%" fy="0%">
+            <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
+      </Svg>
+    </View>
+  );
+}
+
+export interface ScreenProps {
+  title?: string;
+  subtitle?: string;
+  /** Show a back button (pushed screens) or a close button (modals). */
+  back?: boolean | 'close';
+  right?: ReactNode;
+  children: ReactNode;
+  scroll?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  glow?: string | false;
+  footer?: ReactNode;
+  /** Extra space at the bottom (e.g. above the tab bar). */
+  bottomInset?: number;
+  contentStyle?: StyleProp<ViewStyle>;
+}
+
+export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const header =
+    title || back || right ? (
+      <View style={styles.header}>
+        {back ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={back === 'close' ? 'Close' : 'Back'} hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.headerButton}>
+            <Icon name={back === 'close' ? 'close' : 'chevronLeft'} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          {title ? <T variant="title" numberOfLines={1} accessibilityRole="header">{title}</T> : null}
+          {subtitle ? <T variant="small" numberOfLines={2}>{subtitle}</T> : null}
+        </View>
+        {right}
+      </View>
+    ) : null;
+
+  const padding = { paddingTop: insets.top + space.sm, paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset };
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {glow ? <Glow color={glow} /> : null}
+      {scroll ? (
+        <ScrollView
+          contentContainerStyle={[styles.content, padding, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.gold} /> : undefined}>
+          {header}
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={[styles.content, padding, { flex: 1 }, contentStyle]}>
+          {header}
+          {children}
+        </View>
+      )}
+      {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>{footer}</View> : null}
+    </KeyboardAvoidingView>
+  );
+}
+
+// ───────────────────────── Surfaces ─────────────────────────
+
+export function Card({ children, style, onPress, accent, label }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: string; label?: string }) {
+  const body = [styles.card, accent ? { borderColor: accent } : null, style];
+  if (!onPress) return <View style={body}>{children}</View>;
+  return (
+    <Pressable
+      accessibilityRole={containerRole}
+      accessibilityLabel={label}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [body, pressed ? { backgroundColor: colors.surfaceRaised } : null]}>
+      {children}
+    </Pressable>
+  );
+}
+
+/** Section heading: small caps label with a hairline, and an optional action on the right. */
+export function Section({ title, action, onAction, children, style }: { title: string; action?: string; onAction?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ marginTop: space.xl }, style]}>
+      <View style={styles.sectionHead}>
+        <View style={styles.diamond} />
+        <T variant="label" color={colors.textMuted} style={{ flex: 1 }} accessibilityRole="header">{title}</T>
+        {action && onAction ? (
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={onAction}>
+            <T variant="label" color={colors.gold}>{action}</T>
+          </Pressable>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function Row({ children, style, gap = space.md, align = 'center' }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; align?: ViewStyle['alignItems'] }) {
+  return <View style={[{ flexDirection: 'row', alignItems: align, gap }, style]}>{children}</View>;
+}
+
+export const Divider = () => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: space.md }} />;
+
+// ───────────────────────── Buttons ─────────────────────────
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+
+export function Button({ label, onPress, variant = 'primary', loading, disabled, icon, style, small }: { label: string; onPress: () => void; variant?: ButtonVariant; loading?: boolean; disabled?: boolean; icon?: IconName; style?: StyleProp<ViewStyle>; small?: boolean }) {
+  const inactive = disabled || loading;
+  const fg = variant === 'primary' ? colors.textInverse : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.textMuted : colors.gold;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+      disabled={inactive}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.button,
+        small ? { minHeight: 36, paddingHorizontal: space.md } : null,
+        variant === 'primary' ? { backgroundColor: colors.gold } : null,
+        variant === 'secondary' ? { borderWidth: 1, borderColor: colors.goldDeep } : null,
+        variant === 'danger' ? { borderWidth: 1, borderColor: colors.danger } : null,
+        pressed ? { opacity: 0.75 } : null,
+        inactive ? { opacity: 0.45 } : null,
+        style,
+      ]}>
+      {loading ? <ActivityIndicator color={fg} /> : (
+        <>
+          {icon ? <Icon name={icon} size={18} color={fg} /> : null}
+          <Text style={[styles.buttonLabel, small ? { fontSize: 13 } : null, { color: fg }]}>{label}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function IconButton({ name, onPress, label, color = colors.textMuted, badge }: { name: IconName; onPress: () => void; label: string; color?: string; badge?: number }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={() => { tap(); onPress(); }} style={styles.headerButton}>
+      <Icon name={name} color={color} />
+      {badge ? (
+        <View style={styles.badgeDot}>
+          <Text style={styles.badgeDotText}>{badge > 9 ? '9+' : badge}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+// ───────────────────────── Inputs ─────────────────────────
+
+export function Field({ label, error, hint, style, ...rest }: TextInputProps & { label: string; error?: string; hint?: string }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={colors.textFaint}
+        selectionColor={colors.gold}
+        {...rest}
+        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
+        style={[styles.input, focused ? { borderColor: colors.goldDeep } : null, error ? { borderColor: colors.danger } : null, style]}
+      />
+      {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }} accessibilityLiveRegion="polite">{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
+    </View>
+  );
+}
+
+/** Numeric input that reports a number (or null when empty / not a number). */
+export function NumberField({ label, value, onChange, unit, error, hint, decimals = true, placeholder }: { label: string; value: number | null; onChange: (v: number | null) => void; unit?: string; error?: string; hint?: string; decimals?: boolean; placeholder?: string }) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+  // Keep the box in step when the value is changed from outside (e.g. a preset chip),
+  // without clobbering what is being typed ("12." must stay "12.").
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    const parsed = text === '' ? null : Number(text.replace(',', '.'));
+    if (parsed !== value && !(Number.isNaN(parsed) && value === null)) setText(value === null ? '' : String(value));
+  }
+  return (
+    <Field
+      label={unit ? `${label} (${unit})` : label}
+      value={text}
+      error={error}
+      hint={hint}
+      placeholder={placeholder}
+      keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
+      inputMode={decimals ? 'decimal' : 'numeric'}
+      onChangeText={(t) => {
+        const cleaned = t.replace(',', '.').replace(decimals ? /[^0-9.\-]/g : /[^0-9]/g, '');
+        setText(cleaned);
+        const n = cleaned === '' || cleaned === '-' || cleaned === '.' ? null : Number(cleaned);
+        onChange(n === null || Number.isNaN(n) ? null : n);
+      }}
+    />
+  );
+}
+
+/** Duration entry as hours / minutes / seconds; reports total seconds. */
+export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, hint }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; hint?: string }) {
+  const [h, setH] = useState(seconds ? String(Math.floor(seconds / 3600)) : '');
+  const [m, setM] = useState(seconds ? String(Math.floor((seconds % 3600) / 60)) : '');
+  const [s, setS] = useState(seconds && seconds % 60 ? String(Math.round((seconds % 60) * 100) / 100) : '');
+  const emit = (hh: string, mm: string, ss: string) => {
+    if (hh === '' && mm === '' && ss === '') return onChange(null);
+    onChange((Number(hh) || 0) * 3600 + (Number(mm) || 0) * 60 + (Number(ss.replace(',', '.')) || 0));
+  };
+  const box = (value: string, set: (v: string) => void, unit: string, which: 'h' | 'm' | 's') => (
+    <View style={{ flex: 1 }}>
+      <TextInput
+        accessibilityLabel={`${label} ${unit}`}
+        value={value}
+        keyboardType={which === 's' ? 'decimal-pad' : 'number-pad'}
+        placeholder="0"
+        placeholderTextColor={colors.textFaint}
+        selectionColor={colors.gold}
+        onChangeText={(t) => {
+          const v = t.replace(',', '.').replace(which === 's' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, which === 's' ? 5 : 3);
+          set(v);
+          emit(which === 'h' ? v : h, which === 'm' ? v : m, which === 's' ? v : s);
+        }}
+        style={[styles.input, { textAlign: 'center' }, error ? { borderColor: colors.danger } : null]}
+      />
+      <T variant="tiny" center style={{ marginTop: 2 }}>{unit}</T>
+    </View>
+  );
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
+      <Row gap={space.sm} align="flex-start">
+        {showHours ? box(h, setH, 'hours', 'h') : null}
+        {box(m, setM, 'min', 'm')}
+        {showSeconds ? box(s, setS, 'sec', 's') : null}
+      </Row>
+      {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
+    </View>
+  );
+}
+
+export function Chip({ label, selected, onPress, color = colors.gold, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!selected }}
+      disabled={!onPress}
+      onPress={() => { tap(); onPress?.(); }}
+      style={[styles.chip, selected ? { borderColor: color, backgroundColor: `${color}22` } : null]}>
+      {icon ? <Icon name={icon} size={14} color={selected ? color : colors.textMuted} /> : null}
+      <Text style={[styles.chipLabel, selected ? { color } : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string }[]; value: V; onChange: (v: V) => void }) {
+  return (
+    <View style={styles.segmented} accessibilityRole="tablist">
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active ? styles.segmentActive : null]}>
+            <Text style={[styles.segmentLabel, active ? { color: colors.gold } : null]} numberOfLines={1}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Toggle({ label, description, value, onChange }: { label: string; description?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Row style={{ paddingVertical: space.md, minHeight: HIT }}>
+      <View style={{ flex: 1 }}>
+        <T variant="body">{label}</T>
+        {description ? <T variant="small">{description}</T> : null}
+      </View>
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.goldDeep, false: colors.line }} thumbColor={value ? colors.gold : colors.textMuted} />
+    </Row>
+  );
+}
+
+// ───────────────────────── Progress ─────────────────────────
+
+/** Animated bar. `marker` draws a tick (used for an attribute's peak). */
+export function ProgressBar({ value, max = 100, color = colors.gold, height = 6, marker, track = colors.line }: { value: number; max?: number; color?: string; height?: number; marker?: number | null; track?: string }) {
+  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(ratio, { duration: 600, easing: Easing.out(Easing.cubic) });
+  }, [ratio, progress]);
+  const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return (
+    <View style={{ height, borderRadius: height / 2, backgroundColor: track, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max, now: Math.round(value) }}>
+      <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, fill]} />
+      {marker != null && max > 0 ? <View style={{ position: 'absolute', left: `${Math.max(0, Math.min(1, marker / max)) * 100}%`, top: 0, width: 2, height, backgroundColor: colors.text, opacity: 0.85 }} /> : null}
+    </View>
+  );
+}
+
+export function Pill({ label, color = colors.textMuted, icon }: { label: string; color?: string; icon?: IconName }) {
+  return (
+    <View style={[styles.pill, { borderColor: `${color}66`, backgroundColor: `${color}1A` }]}>
+      {icon ? <Icon name={icon} size={12} color={color} /> : null}
+      <Text style={[styles.pillLabel, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+// ───────────────────────── States ─────────────────────────
+
+export function Loading({ label = 'Loading…' }: { label?: string }) {
+  return (
+    <View style={styles.state} accessibilityRole="progressbar" accessibilityLabel={label}>
+      <ActivityIndicator color={colors.gold} />
+      <T variant="small" style={{ marginTop: space.md }}>{label}</T>
+    </View>
+  );
+}
+
+export function EmptyState({ icon = 'compass', title, body, action, onAction }: { icon?: IconName; title: string; body?: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={styles.state}>
+      <Icon name={icon} size={36} color={colors.textFaint} />
+      <T variant="heading" center style={{ marginTop: space.md }}>{title}</T>
+      {body ? <T variant="small" center style={{ marginTop: space.xs, maxWidth: 300 }}>{body}</T> : null}
+      {action && onAction ? <Button label={action} onPress={onAction} variant="secondary" small style={{ marginTop: space.lg }} /> : null}
+    </View>
+  );
+}
+
+/** A failed request, shown where the data would have been — never swallowed. */
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const offline = error instanceof ApiError && error.isNetwork;
+  return (
+    <View style={styles.state} accessibilityRole="alert">
+      <Icon name={offline ? 'link' : 'warning'} size={36} color={colors.warning} />
+      <T variant="heading" center style={{ marginTop: space.md }}>{offline ? 'No connection' : 'That did not load'}</T>
+      <T variant="small" center style={{ marginTop: space.xs, maxWidth: 300 }}>{errorMessage(error)}</T>
+      {onRetry ? <Button label="Try again" onPress={onRetry} variant="secondary" small icon="refresh" style={{ marginTop: space.lg }} /> : null}
+    </View>
+  );
+}
+
+/** Inline message block for form-level errors, warnings and notes. */
+export function Notice({ tone = 'info', title, children }: { tone?: 'info' | 'warning' | 'danger' | 'success'; title?: string; children: ReactNode }) {
+  const color = { info: colors.lume, warning: colors.warning, danger: colors.danger, success: colors.success }[tone];
+  const icon: IconName = tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'warning';
+  return (
+    <View style={[styles.notice, { borderColor: `${color}55`, backgroundColor: `${color}14` }]} accessibilityRole={tone === 'danger' ? 'alert' : undefined}>
+      <Icon name={icon} size={18} color={color} />
+      <View style={{ flex: 1 }}>
+        {title ? <T variant="bodyStrong" color={color}>{title}</T> : null}
+        {typeof children === 'string' ? <T variant="small" color={colors.text}>{children}</T> : children}
+      </View>
+    </View>
+  );
+}
+
+/** Standard wrapper for a query: loading → error → empty → content. */
+export function Async<D>({ query, children, empty }: { query: { data: D | undefined; error: unknown; isLoading: boolean; refetch: () => unknown }; children: (data: D) => ReactNode; empty?: ReactNode }) {
+  if (query.isLoading) return <Loading />;
+  if (query.error && query.data === undefined) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.data === undefined || query.data === null) return <>{empty ?? null}</>;
+  return <>{children(query.data)}</>;
+}
+
+/** A tappable list row with an icon, title, detail and chevron. */
+export function ListItem({ icon, title, detail, right, onPress, color = colors.textMuted, destructive }: { icon?: IconName; title: string; detail?: string; right?: ReactNode; onPress?: () => void; color?: string; destructive?: boolean }) {
+  return (
+    <Pressable accessibilityRole={onPress ? containerRole : undefined} disabled={!onPress} onPress={() => { tap(); onPress?.(); }} style={({ pressed }) => [styles.listItem, pressed ? { opacity: 0.7 } : null]}>
+      {icon ? <Icon name={icon} size={20} color={destructive ? colors.danger : color} /> : null}
+      <View style={{ flex: 1 }}>
+        <T variant="body" color={destructive ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
+        {detail ? <T variant="small" numberOfLines={2}>{detail}</T> : null}
+      </View>
+      {right ?? (onPress ? <Icon name="chevronRight" size={16} color={colors.textFaint} /> : null)}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HIT, marginBottom: space.md },
+  headerButton: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
+  footer: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: space.lg },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
+  diamond: { width: 6, height: 6, backgroundColor: colors.gold, transform: [{ rotate: '45deg' }] },
+  button: { minHeight: 48, borderRadius: radius.md, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  buttonLabel: { fontFamily: typography.heading.fontFamily, fontSize: 15, letterSpacing: 0.8 },
+  input: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceSunken, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
+  chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
+  chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
+  segmented: { flexDirection: 'row', backgroundColor: colors.surfaceSunken, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: 3 },
+  segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, paddingHorizontal: space.xs },
+  segmentActive: { backgroundColor: colors.surfaceRaised },
+  segmentLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignSelf: 'flex-start' },
+  pillLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  state: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxxl, paddingHorizontal: space.xl },
+  notice: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, marginBottom: space.lg },
+  listItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
+  badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  badgeDotText: { fontSize: 10, fontWeight: '700', color: colors.textInverse },
+});

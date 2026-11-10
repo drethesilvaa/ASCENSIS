@@ -1,0 +1,416 @@
+import type {
+  ActivityMetrics,
+  Appearance,
+  AssessmentTypeDef,
+  AttributeResult,
+  ClassAffinity,
+  EvolutionOption,
+  LevelInfo,
+  PotentialEstimate,
+  PowerResult,
+  QuestObjective,
+  RankDef,
+  RankEvaluation,
+  ReassessmentPrompt,
+  RediscoveryState,
+  StrengthSet,
+  ValidationIssue,
+} from '@ascensis/engine';
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  role: string;
+  displayName: string;
+  onboarded: boolean;
+  hasCharacter: boolean;
+}
+
+export interface AuthResult {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: SessionUser;
+}
+
+export interface Profile {
+  displayName: string;
+  sex: 'male' | 'female' | 'unspecified';
+  birthYear: number | null;
+  heightCm: number | null;
+  bodyweightKg: number | null;
+  utcOffsetMinutes: number;
+  timezone: string;
+  units: 'metric' | 'imperial';
+  leaderboardVisible: boolean;
+}
+
+export interface Me extends SessionUser {
+  profile: Profile;
+  disciplines: { disciplineKey: string; name: string; isPrimary: boolean; declaredYears: number | null; origin: string }[];
+}
+
+export interface CharacterFields {
+  id: string;
+  userId: string;
+  name: string;
+  raceKey: string;
+  classKey: string | null;
+  title: string | null;
+  appearance: Appearance;
+  universeKey: string;
+  level: number;
+  totalXp: number;
+  rankKey: string;
+  rankTier: number;
+  bracketKey: string;
+  overallPower: number;
+  physicalPower: number;
+  rankPower: number;
+  powerConfidence: string;
+  potentialScore: number;
+  ascentRate: number;
+  lastEvolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface Overview {
+  character: CharacterFields;
+  today: string;
+  xpToday: number;
+  unseenEvents: number;
+  level: LevelInfo;
+  power: PowerResult;
+  rank: RankEvaluation;
+  potential: PotentialEstimate;
+  attributes: AttributeResult[];
+  classes: ClassAffinity[];
+  evolutions: EvolutionOption[];
+  reassessments: ReassessmentPrompt[];
+  rediscovery: RediscoveryState[];
+  disciplineMastery: { disciplineKey: string; name: string; hours: number; tier: string; lastActivityAt: string | null }[];
+  engineVersion: string;
+  evaluatedAt: string;
+}
+
+export interface GameEvent {
+  id?: string;
+  type: string;
+  payload: Record<string, unknown>;
+  createdAt?: string;
+}
+
+export interface Progress {
+  events: GameEvent[];
+  xp: { before: number; after: number; gained: number };
+  level: LevelInfo;
+  power: { before: number; after: number };
+  rank: { before: string; after: string };
+}
+
+export interface Activity {
+  id: string;
+  typeKey: string;
+  category: string;
+  disciplineKey: string | null;
+  startedAt: string;
+  durationSec: number;
+  localDate: string;
+  source: 'manual' | 'apple_health' | 'health_connect' | 'wearable';
+  sourceApp: string | null;
+  sourceDevice: string | null;
+  metrics: ActivityMetrics;
+  notes: string | null;
+  status: 'accepted' | 'flagged' | 'rejected' | 'duplicate';
+  validationIssues: ValidationIssue[] | null;
+  editedAt: string | null;
+  sets?: (StrengthSet & { id: string; position: number })[];
+  xp?: number;
+}
+
+export interface Assessment {
+  id: string;
+  typeKey: string;
+  typeName: string;
+  rawValue: number;
+  unit: string;
+  score: number;
+  measuredAt: string;
+  source: string;
+  status: string;
+  note: string | null;
+  activityId: string | null;
+  milestoneId: string | null;
+  derived?: boolean;
+  usedForCurrent?: boolean;
+}
+
+export interface ActivityDetail extends Activity {
+  assessments: Assessment[];
+  records: { id: string; key: string; label: string; value: number; unit: string; isRecord: boolean }[];
+  xpEntries: { id: string; amount: number; reason: string; sourceType: string }[];
+}
+
+export interface ActivityWriteResponse {
+  activity: Activity;
+  validation: { status: string; issues: ValidationIssue[] };
+  progress: Progress;
+}
+
+export interface Quest {
+  id: string;
+  key: string;
+  category: string;
+  title: string;
+  description: string;
+  lore: string | null;
+  reward: { xp: number; achievementKey?: string };
+  status: 'active' | 'completed' | 'claimed' | 'expired';
+  progress: number;
+  target: number;
+  windowStart: string;
+  windowEnd: string;
+  disciplineKey: string | null;
+}
+
+export interface CollectiveQuest {
+  key: string;
+  scope: 'guild' | 'community';
+  title: string;
+  description: string;
+  lore: string | null;
+  reward: { xp: number };
+  progress: number;
+  target: number;
+  myContribution: number;
+  contributors: number;
+  completed: boolean;
+  windowEnd: string;
+}
+
+export interface QuestBoard {
+  today: string;
+  daily: Quest[];
+  weekly: Quest[];
+  monthly: Quest[];
+  milestones: Quest[];
+  events: Quest[];
+  collective: CollectiveQuest[];
+}
+
+export interface Achievement {
+  key: string;
+  title: string;
+  description: string;
+  category: string;
+  xp: number;
+  icon: string;
+  unlockedAt: string | null;
+}
+
+export interface PlayerCard {
+  userId: string;
+  name: string;
+  title: string | null;
+  raceKey: string;
+  raceName: string;
+  rankKey: string;
+  rankName: string;
+  rankColor: string;
+  classKey: string | null;
+  className: string | null;
+  level: number;
+  overallPower: number | null;
+  powerConfidence: string;
+  appearance: Appearance;
+  guild: { id: string; name: string; tag: string } | null;
+}
+
+export interface GuildSummary {
+  id: string;
+  name: string;
+  tag: string;
+  description: string;
+  emblem: { sigil: string; color: string };
+  isOpen: boolean;
+  level: number;
+  xp: number;
+  members: number;
+  position: number;
+}
+
+export interface GuildDetail {
+  guild: (Omit<GuildSummary, 'members'> & { nextLevelXp: number; inviteCode?: string; memberLimit: number; createdAt: string }) | null;
+  myRole: 'leader' | 'officer' | 'member' | null;
+  members: { role: string; contributionXp: number; joinedAt: string; player: PlayerCard }[];
+  quests: { key: string; title: string; description: string; reward: { xp: number }; progress: number; target: number; windowEnd: string }[];
+}
+
+export interface RivalryView {
+  id: string;
+  status: 'pending' | 'active' | 'declined' | 'cancelled' | 'completed';
+  metric: string;
+  metricName: string;
+  metricDescription?: string;
+  unit?: string;
+  disciplineName: string | null;
+  durationDays: number;
+  message: string | null;
+  narrative: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  daysLeft: number | null;
+  notStarted: boolean;
+  iChallenged: boolean;
+  rival: PlayerCard | null;
+  me: PlayerCard | null;
+  myScore: number;
+  rivalScore: number;
+  outcome: 'won' | 'lost' | 'draw' | null;
+}
+
+export interface RivalryBoard {
+  active: RivalryView[];
+  incoming: RivalryView[];
+  outgoing: RivalryView[];
+  history: RivalryView[];
+  record: { won: number; lost: number; drawn: number };
+}
+
+export interface ChallengeSummary {
+  id: string;
+  scope: 'individual' | 'friends' | 'guild' | 'community';
+  title: string;
+  description: string;
+  objective: QuestObjective;
+  startsOn: string;
+  endsOn: string;
+  rewardXp: number;
+  participants: number;
+  state: 'running' | 'upcoming' | 'ended';
+  myStatus: 'invited' | 'joined' | 'completed' | null;
+  myProgress: number;
+  target: number;
+}
+
+export interface ChallengeBoard {
+  active: ChallengeSummary[];
+  invitations: ChallengeSummary[];
+  past: ChallengeSummary[];
+  discover: ChallengeSummary[];
+}
+
+export interface ChallengeDetail {
+  challenge: Omit<ChallengeSummary, 'participants' | 'state' | 'myStatus' | 'myProgress'>;
+  myStatus: ChallengeSummary['myStatus'];
+  myProgress: number;
+  standings: { position: number; progress: number; completed: boolean; isMe: boolean; player: PlayerCard }[];
+}
+
+export interface Leaderboard {
+  metric: { key: string; name: string; description: string; usesCurrentCapability: boolean; unit: string };
+  universe: { key: string; name: string; tagline: string };
+  scope: string;
+  bracket: { key: string; name: string } | null;
+  brackets: { key: string; name: string }[];
+  discipline: { key: string; name: string } | null;
+  total: number;
+  entries: { position: number; value: number; isMe: boolean; player: PlayerCard }[];
+  me: { position: number | null; value: number | null; percentile: number | null; bracket: string; note: string | null };
+}
+
+export interface Hero {
+  key: string;
+  name: string;
+  epithet: string;
+  archetype: string;
+  raceKey: string;
+  classKey: string;
+  rankKey: string;
+  lore: string;
+  quote: string;
+  palette: { primary: string; secondary: string };
+  comparison: { key: string; name: string; hero: number; you: number | null; confidenceLevel: string; ratio: number | null }[];
+  resemblance: number | null;
+  progress: number;
+}
+
+export interface Universe {
+  key: string;
+  name: string;
+  tagline: string;
+  description: string;
+  palette: { primary: string; secondary: string };
+  isDefault: boolean;
+  disciplines: { key: string; name: string }[] | null;
+  member: boolean;
+  isHome: boolean;
+  population: number;
+}
+
+export interface LoreEntry {
+  key: string;
+  kind: string;
+  title: string;
+  subtitle: string | null;
+  order: number;
+  locked: boolean;
+  requirements: string[];
+  body: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  category: string;
+  title: string;
+  body: string;
+  data: { screen?: string; [key: string]: unknown } | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface AttributeDetail {
+  attribute: AttributeResult;
+  definition: { key: string; name: string; description: string };
+  assessmentTypes: AssessmentTypeDef[];
+  evidence: Assessment[];
+  history: { current: number | null; peak: number | null; confidenceLevel: string; createdAt: string }[];
+  reassessment: ReassessmentPrompt | null;
+}
+
+export interface PowerDetail {
+  power: PowerResult;
+  rank: RankEvaluation;
+  potential: PotentialEstimate;
+  history: { createdAt: string; overall: number; physical: number; rankPower: number }[];
+  ladder: (RankDef & { earnedAt: string | null; current: boolean })[];
+  notice: string;
+}
+
+export interface CalculationRun {
+  id: string;
+  trigger: string;
+  engineVersion: string;
+  createdAt: string;
+  changes: ({ kind: 'attribute'; key: string; name: string; current: { from: number | null; to: number | null }; peak: { from: number | null; to: number | null }; confidence: { from: string; to: string } }
+    | { kind: 'power'; overall: { from: number | null; to: number } }
+    | { kind: 'xp'; from: number; to: number })[];
+}
+
+export interface HealthStatus {
+  connections: { provider: string; status: string; lastSyncAt: string | null; lastSummary: Record<string, number> | null }[];
+  recentSyncs: { id: string; provider: string; received: number; imported: number; duplicates: number; flagged: number; rejected: number; createdAt: string }[];
+  importedCounts: { source: string; count: number }[];
+}
+
+export interface Milestone {
+  id: string;
+  disciplineKey: string;
+  disciplineName: string;
+  kind: string;
+  key: string;
+  label: string;
+  achievedAt: string;
+  verification: string;
+  data: { stripes?: number; federation?: string; details?: string } | null;
+}

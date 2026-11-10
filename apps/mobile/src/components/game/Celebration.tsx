@@ -1,0 +1,125 @@
+import { getRank } from '@ascensis/engine';
+import * as Haptics from 'expo-haptics';
+import { useEffect } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Line } from 'react-native-svg';
+import type { GameEvent } from '@/api/types';
+import { RankCrest } from '@/components/art/Crest';
+import { Portrait } from '@/components/art/Portrait';
+import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
+import { useCelebrations } from '@/stores/celebrations';
+import { colors, space } from '@/theme';
+
+interface Scene {
+  eyebrow: string;
+  title: string;
+  body?: string;
+  lore?: string;
+  color: string;
+  art: React.ReactNode;
+}
+
+function scene(event: GameEvent): Scene {
+  const p = event.payload as Record<string, string | number | undefined> & { palette?: { glow?: string; primary?: string } };
+  switch (event.type) {
+    case 'rank_up': {
+      const rank = getRank(String(p.to));
+      return { eyebrow: 'Rank earned', title: String(p.name ?? rank?.name), body: String(p.epithet ?? ''), lore: rank?.lore, color: rank?.color ?? colors.gold, art: <RankCrest rankKey={String(p.to)} size={132} /> };
+    }
+    case 'evolved':
+      return {
+        eyebrow: p.reattunement ? 'Re-attuned' : 'Evolution',
+        title: String(p.name),
+        body: String(p.tagline ?? ''),
+        lore: String(p.lore ?? ''),
+        color: p.palette?.glow ?? colors.lume,
+        art: <Portrait raceKey={String(p.toRaceKey)} size={150} />,
+      };
+    case 'level_up':
+      return { eyebrow: 'Level up', title: `Level ${p.to}`, body: 'The climb continues.', color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 84, lineHeight: 96 }}>{String(p.to)}</T> };
+    case 'achievement_unlocked': {
+      const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
+      return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art: <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} /> };
+    }
+    case 'class_unlocked':
+      return { eyebrow: 'Class unlocked', title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <Icon name="sword" size={88} color={colors.lume} strokeWidth={1.2} /> };
+    case 'evolution_available':
+      return { eyebrow: 'A door opens', title: String(p.name), body: 'Your Lume is ready to take a new form.', color: colors.lume, art: <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> };
+    case 'rediscovery_started':
+      return { eyebrow: 'Rekindling', title: String(p.name ?? 'Welcome back'), body: 'The path remembers your feet. Your history stands, and XP comes a little easier for four weeks.', color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
+    default:
+      return { eyebrow: 'Personal record', title: String(p.label ?? 'A line crossed'), body: p.value !== undefined ? `${p.value} ${p.unit ?? ''}` : undefined, color: colors.gold, art: <Icon name="bolt" size={88} color={colors.gold} strokeWidth={1.2} /> };
+  }
+}
+
+/** Slowly turning rays behind the artwork. One shared animation, no per-ray work. */
+function Rays({ color }: { color: string }) {
+  const rotation = useSharedValue(0);
+  useEffect(() => {
+    rotation.value = withRepeat(withTiming(360, { duration: 40_000, easing: Easing.linear }), -1);
+  }, [rotation]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, style]} pointerEvents="none">
+      <Svg width={420} height={420} viewBox="-210 -210 420 420">
+        {Array.from({ length: 24 }, (_, i) => {
+          const a = (i * Math.PI * 2) / 24;
+          return <Line key={i} x1={Math.cos(a) * 90} y1={Math.sin(a) * 90} x2={Math.cos(a) * (i % 2 ? 150 : 205)} y2={Math.sin(a) * (i % 2 ? 150 : 205)} stroke={color} strokeWidth={i % 2 ? 1 : 1.6} opacity={i % 2 ? 0.18 : 0.32} strokeLinecap="round" />;
+        })}
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/**
+ * Full-screen moment for milestones only: level-ups, rank advancements,
+ * evolutions, achievements, class unlocks, records. Mounted once at the root;
+ * it plays whatever the celebration queue holds, one at a time.
+ */
+export function CelebrationHost() {
+  const current = useCelebrations((s) => s.queue[0]);
+  const remaining = useCelebrations((s) => s.queue.length);
+  const dismiss = useCelebrations((s) => s.dismiss);
+
+  const scale = useSharedValue(0.6);
+  const opacity = useSharedValue(0);
+  useEffect(() => {
+    if (!current) return;
+    scale.value = 0.6;
+    opacity.value = 0;
+    scale.value = withSequence(withSpring(1.08, { damping: 9, stiffness: 120 }), withSpring(1, { damping: 14 }));
+    opacity.value = withDelay(120, withTiming(1, { duration: 420 }));
+    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  }, [current, scale, opacity]);
+  const artStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const textStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: (1 - opacity.value) * 12 }] }));
+
+  if (!current) return null;
+  const s = scene(current);
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={dismiss} statusBarTranslucent>
+      <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole={containerRole} accessibilityLabel={`${s.eyebrow}: ${s.title}. Tap to continue.`}>
+        <Animated.View entering={FadeIn.duration(250)} style={styles.center}>
+          <View style={styles.artWrap}>
+            <Rays color={s.color} />
+            <Animated.View style={artStyle}>{s.art}</Animated.View>
+          </View>
+          <Animated.View style={[{ alignItems: 'center' }, textStyle]}>
+            <T variant="label" color={s.color}>{s.eyebrow}</T>
+            <T variant="display" center style={{ marginTop: space.xs }}>{s.title}</T>
+            {s.body ? <T variant="body" color={colors.textMuted} center style={{ marginTop: space.sm, maxWidth: 320 }}>{s.body}</T> : null}
+            {s.lore ? <T variant="lore" center style={{ marginTop: space.lg, maxWidth: 330 }}>{s.lore}</T> : null}
+            <Button label={remaining > 1 ? 'Next' : 'Continue'} onPress={dismiss} variant="secondary" style={{ marginTop: space.xl, minWidth: 180 }} />
+          </Animated.View>
+        </Animated.View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  center: { alignItems: 'center', width: '100%', maxWidth: 420 },
+  artWrap: { width: 260, height: 260, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
+});

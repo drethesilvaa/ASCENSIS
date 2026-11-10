@@ -1,0 +1,183 @@
+import { DEFAULT_APPEARANCE, DISCIPLINES, type Appearance } from '@ascensis/engine';
+import { useState } from 'react';
+import { View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { api, ApiError, errorMessage } from '@/api/client';
+import { Portrait } from '@/components/art/Portrait';
+import { AppearanceEditor } from '@/components/game/AppearanceEditor';
+import { Button, Card, Chip, Field, Notice, NumberField, Row, Screen, Segmented, T } from '@/components/ui';
+import { useAuth } from '@/stores/auth';
+import { colors, space } from '@/theme';
+
+type Sex = 'male' | 'female' | 'unspecified';
+
+export default function Setup() {
+  const user = useAuth((s) => s.user);
+  return user?.onboarded ? <CreateCharacter /> : <Onboarding />;
+}
+
+// ───────────────────────── Onboarding ─────────────────────────
+
+function Onboarding() {
+  const refreshSession = useAuth((s) => s.refreshSession);
+  const signOut = useAuth((s) => s.signOut);
+  const [step, setStep] = useState(0);
+  const [sex, setSex] = useState<Sex>('unspecified');
+  const [birthYear, setBirthYear] = useState<number | null>(null);
+  const [heightCm, setHeightCm] = useState<number | null>(null);
+  const [bodyweightKg, setBodyweightKg] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Record<string, number | null>>({});
+  const [primary, setPrimary] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const issues = error instanceof ApiError ? error : null;
+
+  const toggle = (key: string) => {
+    setSelected((s) => {
+      const next = { ...s };
+      if (key in next) {
+        delete next[key];
+        if (primary === key) setPrimary(Object.keys(next)[0] ?? null);
+      } else {
+        next[key] = null;
+        if (!primary) setPrimary(key);
+      }
+      return next;
+    });
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/me/onboarding', {
+        method: 'POST',
+        body: {
+          sex,
+          birthYear,
+          heightCm,
+          bodyweightKg,
+          utcOffsetMinutes: -new Date().getTimezoneOffset(),
+          disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })),
+        },
+      });
+      await refreshSession();
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  };
+
+  if (step === 0) {
+    return (
+      <Screen scroll={false} contentStyle={{ justifyContent: 'space-between' }}>
+        <Animated.View entering={FadeIn.duration(800)} style={{ flex: 1, justifyContent: 'center' }}>
+          <T variant="label" color={colors.gold}>Chapter I</T>
+          <T variant="display" style={{ marginTop: space.xs }}>The Foot of the Spire</T>
+          <T variant="lore" style={{ marginTop: space.xl }}>
+            You arrive in the valley town of Vael the way everyone does: on your own feet, with nothing proven.
+          </T>
+          <T variant="lore" style={{ marginTop: space.md }}>
+            Above the rooftops stands the Spire. Long ago a light fell on its summit and ran down into the world like meltwater. They call it the Lume. It is in the rivers, in the stone, and — asleep — in you.
+          </T>
+          <T variant="lore" style={{ marginTop: space.md }}>
+            A Warden hands you a blank ledger. “We do not write what climbers tell us. We write what they show us. Start whenever you like.”
+          </T>
+        </Animated.View>
+        <View style={{ gap: space.sm }}>
+          <Button label="Open the ledger" onPress={() => setStep(1)} />
+          <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (step === 1) {
+    return (
+      <Screen title="About you" subtitle="All optional. It makes your scores fairer." footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label="Continue" onPress={() => setStep(2)} style={{ flex: 2 }} /></Row>}>
+        <T variant="label" style={{ marginBottom: space.xs }}>Reference group</T>
+        <Segmented<Sex> value={sex} onChange={setSex} options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'unspecified', label: 'Rather not say' }]} />
+        <T variant="tiny" style={{ marginTop: space.xs, marginBottom: space.lg }}>Used only to choose the benchmark table a result is scored against, so equal efforts earn equal scores. If you would rather not say, you are scored against the midpoint.</T>
+        <NumberField label="Bodyweight" unit="kg" value={bodyweightKg} onChange={setBodyweightKg} error={issues?.issueFor('bodyweightKg')} hint="Lifts are scored relative to bodyweight. Without it they are recorded but cannot be scored." />
+        <Row align="flex-start">
+          <View style={{ flex: 1 }}><NumberField label="Height" unit="cm" value={heightCm} onChange={setHeightCm} error={issues?.issueFor('heightCm')} /></View>
+          <View style={{ flex: 1 }}><NumberField label="Birth year" value={birthYear} onChange={setBirthYear} decimals={false} error={issues?.issueFor('birthYear')} placeholder="e.g. 1994" /></View>
+        </Row>
+        <Notice>This stays private. It is never shown to other athletes.</Notice>
+      </Screen>
+    );
+  }
+
+  const chosen = Object.keys(selected);
+  return (
+    <Screen
+      title="Your disciplines"
+      subtitle="Pick what you practise. You can change this at any time — the Ascent has many roads."
+      footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(1)} style={{ flex: 1 }} /><Button label={chosen.length ? 'Continue' : 'Skip for now'} onPress={submit} loading={busy} style={{ flex: 2 }} /></Row>}>
+      {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        {DISCIPLINES.map((d) => (
+          <Chip key={d.key} label={d.name} selected={d.key in selected} onPress={() => toggle(d.key)} />
+        ))}
+      </View>
+      {chosen.map((key) => {
+        const d = DISCIPLINES.find((x) => x.key === key)!;
+        return (
+          <Card key={key} style={{ marginTop: space.md }} accent={primary === key ? colors.goldDeep : undefined}>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <T variant="heading">{d.name}</T>
+                <T variant="lore" style={{ fontSize: 15, lineHeight: 20 }}>{d.pathName}</T>
+              </View>
+              <Chip label={primary === key ? 'Main' : 'Make main'} selected={primary === key} onPress={() => setPrimary(key)} />
+            </Row>
+            <View style={{ marginTop: space.md }}>
+              <NumberField
+                label="Years of experience so far"
+                value={selected[key] ?? null}
+                onChange={(v) => setSelected((s) => ({ ...s, [key]: v }))}
+                hint="Recognised as your history. It never raises a score — what you can do today is shown by what you log."
+              />
+            </View>
+          </Card>
+        );
+      })}
+    </Screen>
+  );
+}
+
+// ───────────────────────── Character creation ─────────────────────────
+
+function CreateCharacter() {
+  const refreshSession = useAuth((s) => s.refreshSession);
+  const [name, setName] = useState('');
+  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const issues = error instanceof ApiError ? error : null;
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/character', { method: 'POST', body: { name: name.trim(), appearance } });
+      await refreshSession();
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen title="Your character" subtitle="Everyone begins human. What you become is up to your training." footer={<Button label="Enter Ilvaren" onPress={submit} loading={busy} disabled={name.trim().length < 2} />}>
+      <View style={{ alignItems: 'center', marginBottom: space.lg }}>
+        <Portrait appearance={appearance} raceKey="human" size={170} />
+        <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || 'Unnamed'}</T>
+        <T variant="label" color={colors.textMuted}>Human · Dormant · Level 1</T>
+      </View>
+      {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      <Field label="Character name" value={name} onChangeText={setName} maxLength={24} autoCapitalize="words" error={issues?.issueFor('name')} hint="2–24 characters. Shown to other athletes." />
+      <AppearanceEditor value={appearance} onChange={setAppearance} />
+    </Screen>
+  );
+}

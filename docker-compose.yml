@@ -1,0 +1,22 @@
+# Local infrastructure for Ascensis. Start with: pnpm db:up
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ascensis-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ascensis
+      POSTGRES_PASSWORD: ascensis
+      POSTGRES_DB: ascensis
+    ports:
+      - "5544:5432"
+    volumes:
+      - ascensis-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ascensis -d ascensis"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  ascensis-db:

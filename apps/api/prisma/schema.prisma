@@ -1,0 +1,936 @@
+// Ascensis data model.
+//
+// Conventions
+//  - Catalogue keys (attribute, discipline, activity type, rank, race…) are
+//    plain strings validated against @ascensis/engine, so the catalogue can
+//    grow without a migration.
+//  - Derived state (AttributeState, Character power fields, SpecializationRating)
+//    is a cache of the engine's output. The sources of truth are Activity,
+//    Assessment, Milestone and XpEntry.
+//  - Health-related rows are soft-deleted where history must explain a past
+//    calculation, and hard-deleted when the account is deleted.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Identity ─────────────────────────
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Sex {
+  male
+  female
+  unspecified
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  profile               Profile?
+  character             Character?
+  refreshTokens         RefreshToken[]
+  disciplines           UserDiscipline[]
+  activities            Activity[]
+  assessments           Assessment[]
+  milestones            Milestone[]
+  recordEntries         RecordEntry[]
+  attributeStates       AttributeState[]
+  attributeSnapshots    AttributeSnapshot[]
+  specializationRatings SpecializationRating[]
+  powerSnapshots        PowerSnapshot[]
+  calculationRuns       CalculationRun[]
+  xpEntries             XpEntry[]
+  progressionEvents     ProgressionEvent[]
+  quests                UserQuest[]
+  achievements          UserAchievement[]
+  guildMembership       GuildMember?
+  collectiveContribs    CollectiveContribution[]
+  friendshipsSent       Friendship[]             @relation("FriendshipRequester")
+  friendshipsReceived   Friendship[]             @relation("FriendshipAddressee")
+  rivalriesStarted      Rivalry[]                @relation("RivalryChallenger")
+  rivalriesReceived     Rivalry[]                @relation("RivalryOpponent")
+  challengesCreated     Challenge[]
+  challengeEntries      ChallengeParticipant[]
+  notifications         Notification[]
+  notificationPrefs     NotificationPreference[]
+  pushTokens            PushToken[]
+  healthConnections     HealthConnection[]
+  syncBatches           SyncBatch[]
+  reassessmentRequests  ReassessmentRequest[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  /// SHA-256 of the token id. The token itself is never stored.
+  tokenHash String    @unique
+  /// All tokens descended from one sign-in. Reuse of a rotated token revokes the family.
+  familyId  String    @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model Profile {
+  userId             String    @id @db.Uuid
+  displayName        String
+  sex                Sex       @default(unspecified)
+  birthYear          Int?
+  heightCm           Float?
+  bodyweightKg       Float?
+  /// Offset of the athlete's local time from UTC, in minutes. Defines "today".
+  utcOffsetMinutes   Int       @default(0)
+  timezone           String    @default("UTC")
+  units              String    @default("metric")
+  /// When false the athlete is never listed on a leaderboard.
+  leaderboardVisible Boolean   @default(true)
+  onboardedAt        DateTime?
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserDiscipline {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  disciplineKey String
+  isPrimary     Boolean  @default(false)
+  /// Self-declared years of practice before Ascensis. Recognised, never converted to power.
+  declaredYears Float?
+  /// "declared" at onboarding/settings, or "practised" (auto-enrolled by logging).
+  origin        String   @default("declared")
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, disciplineKey])
+}
+
+// ───────────────────────── Character ─────────────────────────
+
+model Character {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @db.Uuid
+  name            String
+  raceKey         String    @default("human")
+  classKey        String?
+  title           String?
+  /// Appearance customisation (see docs/ART_PIPELINE.md for the schema).
+  appearance      Json
+  universeKey     String    @default("common_realm")
+  // ── cached engine output ──
+  level           Int       @default(1)
+  totalXp         Int       @default(0)
+  rankKey         String    @default("dormant")
+  rankTier        Int       @default(1)
+  bracketKey      String    @default("foothills")
+  overallPower    Int       @default(0)
+  physicalPower   Int       @default(0)
+  rankPower       Int       @default(0)
+  powerConfidence String    @default("none")
+  potentialScore  Int       @default(0)
+  /// Share of own headroom closed over the last 28 days (fair-progress leaderboard).
+  ascentRate      Float     @default(0)
+  /// Full ProgressionResult of the last calculation.
+  snapshot        Json?
+  engineVersion   String?
+  calculatedAt    DateTime?
+  lastEvolvedAt   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evolutions EvolutionHistory[]
+  ranks      RankHistory[]
+  classes    ClassHistory[]
+
+  @@index([bracketKey, overallPower(sort: Desc)])
+  @@index([ascentRate(sort: Desc)])
+  @@index([name])
+}
+
+/// Append-only. Previous forms are never deleted.
+model EvolutionHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  characterId  String   @db.Uuid
+  fromRaceKey  String
+  toRaceKey    String
+  reattunement Boolean  @default(false)
+  /// Requirement checks and powers at the moment of evolution.
+  snapshot     Json
+  createdAt    DateTime @default(now())
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId, createdAt])
+}
+
+/// One row per rank ever earned. A rank that later proves to rest on removed
+/// evidence is marked revoked, not deleted.
+model RankHistory {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  rankKey     String
+  tier        Int
+  rankPower   Int
+  achievedAt  DateTime  @default(now())
+  revokedAt   DateTime?
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, rankKey])
+}
+
+model ClassHistory {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  classKey    String
+  affinity    Float
+  selectedAt  DateTime  @default(now())
+  endedAt     DateTime?
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId, selectedAt])
+}
+
+// ───────────────────────── Activities ─────────────────────────
+
+enum ActivitySource {
+  manual
+  apple_health
+  health_connect
+  wearable
+}
+
+enum ActivityStatus {
+  accepted
+  flagged
+  rejected
+  duplicate
+}
+
+model Activity {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @db.Uuid
+  typeKey          String
+  category         String
+  disciplineKey    String?
+  startedAt        DateTime
+  durationSec      Int
+  /// Calendar day in the athlete's timezone (YYYY-MM-DD).
+  localDate        String
+  utcOffsetMinutes Int            @default(0)
+  source           ActivitySource @default(manual)
+  /// App or device that recorded an imported activity (source attribution).
+  sourceApp        String?
+  sourceDevice     String?
+  /// Identifier in the source platform. Unique per user and source.
+  externalId       String?
+  /// Distance, heart rate, meals, water… (see engine ActivityMetrics). Sets live in ActivitySet.
+  metrics          Json
+  notes            String?
+  status           ActivityStatus @default(accepted)
+  validationIssues Json?
+  duplicateOfId    String?        @db.Uuid
+  editedAt         DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sets        ActivitySet[]
+  assessments Assessment[]
+  records     RecordEntry[]
+
+  @@unique([userId, source, externalId])
+  @@index([userId, localDate])
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, typeKey, startedAt])
+}
+
+model ActivitySet {
+  id          String  @id @default(uuid()) @db.Uuid
+  activityId  String  @db.Uuid
+  position    Int
+  exerciseKey String
+  reps        Int
+  weightKg    Float   @default(0)
+  holdSec     Int?
+  rpe         Float?
+  restSec     Int?
+  isWarmup    Boolean @default(false)
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId, position])
+  @@index([exerciseKey])
+}
+
+/// Every record candidate an activity produced. `isRecord` marks the entries
+/// that were a personal best at the time; it is recomputed per key whenever
+/// an activity is added, edited or deleted.
+model RecordEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  activityId String   @db.Uuid
+  key        String
+  label      String
+  value      Float
+  unit       String
+  better     String
+  achievedAt DateTime
+  localDate  String
+  isRecord   Boolean  @default(false)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, key, achievedAt])
+  @@index([userId, isRecord, achievedAt])
+}
+
+// ───────────────────────── Evidence ─────────────────────────
+
+enum EvidenceSource {
+  verified_competition
+  standardized_test
+  wearable_import
+  workout_record
+  manual_activity
+  self_reported
+}
+
+enum EvidenceStatus {
+  pending
+  accepted
+  flagged
+  rejected
+  verified
+}
+
+model Assessment {
+  id              String         @id @default(uuid()) @db.Uuid
+  userId          String         @db.Uuid
+  typeKey         String
+  disciplineKey   String?
+  rawValue        Float
+  unit            String
+  /// Value after normalisation (e.g. load ÷ bodyweight).
+  normalizedValue Float?
+  /// 0–100 game score at the time of scoring.
+  score           Float
+  measuredAt      DateTime
+  localDate       String
+  source          EvidenceSource
+  status          EvidenceStatus
+  /// Bodyweight used for normalisation, frozen at measurement time.
+  bodyweightKg    Float?
+  /// Set when the evidence was derived from an activity.
+  activityId      String?        @db.Uuid
+  /// Set when the evidence represents a milestone (e.g. a belt).
+  milestoneId     String?        @db.Uuid
+  externalId      String?
+  note            String?
+  issues          Json?
+  engineVersion   String
+  deletedAt       DateTime?
+  createdAt       DateTime       @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity  Activity?  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  milestone Milestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId])
+  @@index([userId, typeKey, measuredAt])
+  @@index([userId, deletedAt])
+  @@index([activityId])
+}
+
+enum MilestoneVerification {
+  self_reported
+  pending
+  verified
+}
+
+/// Belts, competition results, certifications. Never deleted by progression.
+model Milestone {
+  id            String                @id @default(uuid()) @db.Uuid
+  userId        String                @db.Uuid
+  disciplineKey String
+  kind          String
+  key           String
+  label         String
+  /// Federation, stripes, placing, event name…
+  data          Json?
+  achievedAt    DateTime
+  verification  MilestoneVerification @default(self_reported)
+  deletedAt     DateTime?
+  createdAt     DateTime              @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assessments Assessment[]
+
+  @@index([userId, disciplineKey])
+}
+
+model ReassessmentRequest {
+  userId       String   @db.Uuid
+  attributeKey String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, attributeKey])
+}
+
+// ───────────────────────── Progression state & history ─────────────────────────
+
+model AttributeState {
+  userId            String    @db.Uuid
+  attributeKey      String
+  layer             String
+  disciplineKey     String?
+  current           Float?
+  peak              Float?
+  peakAt            DateTime?
+  masteryHours      Float     @default(0)
+  masteryUnit       String    @default("hours")
+  masteryTier       String    @default("Untested")
+  confidence        Float     @default(0)
+  confidenceLevel   String    @default("none")
+  freshness         String    @default("none")
+  needsReassessment Boolean   @default(false)
+  lastEvidenceAt    DateTime?
+  coverage          Float     @default(0)
+  effective         Float     @default(0)
+  /// Indicator breakdown with the evidence ids behind each value.
+  detail            Json?
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, attributeKey])
+}
+
+/// Written whenever an attribute's value, peak or confidence level changes.
+model AttributeSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  attributeKey    String
+  current         Float?
+  peak            Float?
+  confidence      Float
+  confidenceLevel String
+  masteryHours    Float
+  runId           String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  CalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([userId, attributeKey, createdAt])
+}
+
+model SpecializationRating {
+  userId          String   @db.Uuid
+  disciplineKey   String
+  power           Int
+  confidence      Float
+  confidenceLevel String
+  masteryHours    Float    @default(0)
+  masteryTier     String   @default("Untested")
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, disciplineKey])
+  @@index([disciplineKey, power(sort: Desc)])
+  @@index([disciplineKey, masteryHours(sort: Desc)])
+}
+
+model PowerSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  overall         Int
+  physical        Int
+  rankPower       Int
+  overallIndex    Float
+  specializations Json
+  /// Full term-by-term breakdown, so any past number can be explained.
+  breakdown       Json
+  confidence      Float
+  formulaVersion  String
+  runId           String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  CalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// One row per recalculation: what triggered it, with which engine version,
+/// and what changed. This is the audit trail behind every number.
+model CalculationRun {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  trigger       String
+  triggerRef    String?
+  engineVersion String
+  changes       Json
+  createdAt     DateTime @default(now())
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attributeSnapshots AttributeSnapshot[]
+  powerSnapshots     PowerSnapshot[]
+
+  @@index([userId, createdAt])
+}
+
+enum XpSource {
+  activity
+  habit
+  quest
+  assessment
+  record
+  milestone
+  achievement
+  challenge
+  rivalry
+}
+
+/// XP ledger. Total XP is always SUM(amount); nothing else stores XP as truth.
+model XpEntry {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  amount       Int
+  sourceType   XpSource
+  /// Id of the activity, quest instance, assessment… that earned it.
+  sourceId     String
+  localDate    String
+  reason       String
+  detail       Json?
+  rulesVersion String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId])
+  @@index([userId, localDate])
+}
+
+/// Append-only log of progression events (level-ups, rank changes, XP
+/// revocations, evolutions…). Drives celebration animations and auditing.
+model ProgressionEvent {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  payload   Json
+  seenAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, seenAt])
+}
+
+// ───────────────────────── Quests & achievements ─────────────────────────
+
+model QuestDefinition {
+  key             String   @id
+  category        String
+  title           String
+  description     String
+  lore            String?
+  objective       Json
+  reward          Json
+  minLevel        Int      @default(1)
+  disciplineKey   String?
+  rediscoveryOnly Boolean  @default(false)
+  startsOn        String?
+  endsOn          String?
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  instances UserQuest[]
+
+  @@index([category, active])
+}
+
+enum QuestStatus {
+  active
+  completed
+  claimed
+  expired
+}
+
+model UserQuest {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @db.Uuid
+  questKey    String
+  periodKey   String
+  status      QuestStatus @default(active)
+  progress    Float       @default(0)
+  target      Float
+  windowStart String
+  windowEnd   String
+  completedAt DateTime?
+  claimedAt   DateTime?
+  createdAt   DateTime    @default(now())
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest QuestDefinition @relation(fields: [questKey], references: [key], onDelete: Cascade)
+
+  @@unique([userId, questKey, periodKey])
+  @@index([userId, status])
+  @@index([userId, windowEnd])
+}
+
+/// A member's share of a collective (guild or community) quest.
+model CollectiveContribution {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// "guild" or "community".
+  scope     String
+  /// Guild id, or the universe key for community quests.
+  scopeId   String
+  questKey  String
+  periodKey String
+  userId    String   @db.Uuid
+  amount    Float    @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([scope, scopeId, questKey, periodKey, userId])
+  @@index([scope, scopeId, questKey, periodKey])
+}
+
+model AchievementDefinition {
+  key         String   @id
+  title       String
+  description String
+  category    String
+  xp          Int      @default(0)
+  icon        String
+  condition   Json
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  unlocks UserAchievement[]
+}
+
+model UserAchievement {
+  userId     String   @db.Uuid
+  key        String
+  unlockedAt DateTime @default(now())
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement AchievementDefinition @relation(fields: [key], references: [key], onDelete: Cascade)
+
+  @@id([userId, key])
+}
+
+// ───────────────────────── Social ─────────────────────────
+
+model Guild {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  tag         String   @unique
+  description String   @default("")
+  emblem      Json
+  leaderId    String   @db.Uuid
+  universeKey String   @default("common_realm")
+  /// Open guilds can be joined directly; closed ones need the invite code.
+  isOpen      Boolean  @default(true)
+  inviteCode  String   @unique
+  /// XP contributed by members who have since left.
+  bankedXp    Int      @default(0)
+  xp          Int      @default(0)
+  level       Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  members GuildMember[]
+
+  @@index([xp(sort: Desc)])
+}
+
+enum GuildRole {
+  leader
+  officer
+  member
+}
+
+model GuildMember {
+  userId         String    @id @db.Uuid
+  guildId        String    @db.Uuid
+  role           GuildRole @default(member)
+  /// XP earned since joining; counts toward guild progression.
+  contributionXp Int       @default(0)
+  joinedAt       DateTime  @default(now())
+  joinedLocalOn  String
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId])
+}
+
+enum FriendshipStatus {
+  pending
+  accepted
+  declined
+}
+
+model Friendship {
+  id          String           @id @default(uuid()) @db.Uuid
+  requesterId String           @db.Uuid
+  addresseeId String           @db.Uuid
+  status      FriendshipStatus @default(pending)
+  createdAt   DateTime         @default(now())
+  respondedAt DateTime?
+
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
+
+enum RivalryStatus {
+  pending
+  active
+  declined
+  cancelled
+  completed
+}
+
+model Rivalry {
+  id              String        @id @default(uuid()) @db.Uuid
+  challengerId    String        @db.Uuid
+  opponentId      String        @db.Uuid
+  metric          String
+  disciplineKey   String?
+  durationDays    Int
+  message         String?
+  status          RivalryStatus @default(pending)
+  startsOn        String?
+  endsOn          String?
+  /// Overall index of each athlete when the rivalry began (for the Ascent metric).
+  baseline        Json?
+  challengerScore Float         @default(0)
+  opponentScore   Float         @default(0)
+  /// null with status=completed means a draw.
+  winnerId        String?       @db.Uuid
+  /// In-world framing generated when the rivalry is accepted.
+  narrative       String?
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+
+  challenger User @relation("RivalryChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User @relation("RivalryOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+
+  @@index([challengerId, status])
+  @@index([opponentId, status])
+  @@index([status, endsOn])
+}
+
+enum ChallengeScope {
+  individual
+  friends
+  guild
+  community
+}
+
+model Challenge {
+  id          String         @id @default(uuid()) @db.Uuid
+  scope       ChallengeScope
+  title       String
+  description String         @default("")
+  /// A QuestObjective (same vocabulary and safety limits as quests).
+  objective   Json
+  creatorId   String?        @db.Uuid
+  guildId     String?        @db.Uuid
+  universeKey String?
+  startsOn    String
+  endsOn      String
+  rewardXp    Int            @default(0)
+  createdAt   DateTime       @default(now())
+
+  creator      User?                  @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  participants ChallengeParticipant[]
+
+  @@index([scope, endsOn])
+  @@index([guildId])
+}
+
+enum ChallengeEntryStatus {
+  invited
+  joined
+  completed
+}
+
+model ChallengeParticipant {
+  challengeId String               @db.Uuid
+  userId      String               @db.Uuid
+  status      ChallengeEntryStatus @default(joined)
+  progress    Float                @default(0)
+  joinedAt    DateTime             @default(now())
+  completedAt DateTime?
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, userId])
+  @@index([userId, status])
+}
+
+// ───────────────────────── World content ─────────────────────────
+
+model Universe {
+  key            String  @id
+  name           String
+  tagline        String
+  description    String
+  /// null = every discipline.
+  disciplineKeys Json?
+  defaultMetric  String
+  palette        Json
+  isDefault      Boolean @default(false)
+  active         Boolean @default(true)
+  order          Int     @default(0)
+}
+
+model Hero {
+  key           String  @id
+  name          String
+  epithet       String
+  archetype     String
+  raceKey       String
+  classKey      String
+  rankKey       String
+  lore          String
+  quote         String
+  /// Core attribute key → benchmark score.
+  attributes    Json
+  disciplineKey String?
+  palette       Json
+  /// Art asset ids (see docs/ART_PIPELINE.md).
+  art           Json?
+  active        Boolean @default(true)
+  order         Int     @default(0)
+}
+
+model LoreEntry {
+  key       String   @id
+  kind      String
+  title     String
+  subtitle  String?
+  body      String
+  order     Int      @default(0)
+  /// Unlock conditions (level, rank tier, evolution stage). null = always readable.
+  unlock    Json?
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, order])
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  category  String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  pushedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  userId   String  @db.Uuid
+  category String
+  inApp    Boolean @default(true)
+  push     Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+}
+
+model PushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique
+  platform   String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ───────────────────────── Health integrations ─────────────────────────
+
+model HealthConnection {
+  userId      String    @db.Uuid
+  provider    String
+  status      String    @default("connected")
+  /// Data types the athlete granted read access to.
+  scopes      Json?
+  lastSyncAt  DateTime?
+  lastSummary Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, provider])
+}
+
+model SyncBatch {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  provider   String
+  received   Int
+  imported   Int
+  duplicates Int
+  flagged    Int
+  rejected   Int
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}

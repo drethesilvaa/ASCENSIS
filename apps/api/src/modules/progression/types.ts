@@ -1,0 +1,39 @@
+import type { ActivityRecord, AthleteProfile, LevelInfo, ProgressionResult } from '@ascensis/engine';
+import type { Tx } from '../../common/prisma.service.js';
+import type { NewNotification } from '../notifications/notifications.service.js';
+
+export interface RecalcTrigger {
+  /** What caused the recalculation, e.g. "activity_created". Stored on the calculation run. */
+  type: string;
+  /** Id of the record that caused it. */
+  ref?: string;
+  /** Local dates whose activity XP must be recomputed. */
+  dates?: string[];
+}
+
+export interface GameEvent {
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+export interface RecalcOutcome {
+  runId: string;
+  events: GameEvent[];
+  xp: { before: number; after: number; gained: number };
+  level: LevelInfo;
+  power: { before: number; after: number };
+  rank: { before: string; after: string };
+  result: ProgressionResult;
+}
+
+/** Shared state passed to the sync steps of one recalculation. */
+export interface SyncContext {
+  tx: Tx;
+  userId: string;
+  now: Date;
+  today: string;
+  profile: AthleteProfile;
+  activities: ActivityRecord[];
+  events: GameEvent[];
+  notifications: NewNotification[];
+}

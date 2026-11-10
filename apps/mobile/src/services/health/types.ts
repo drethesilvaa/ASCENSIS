@@ -1,0 +1,65 @@
+import { ACTIVITY_TYPES, type ActivityMetrics } from '@ascensis/engine';
+
+export type HealthProviderKey = 'apple_health' | 'health_connect';
+
+export interface HealthWorkout {
+  /** Record id in the health platform — makes re-syncing idempotent. */
+  externalId: string;
+  typeKey: string;
+  startedAt: string;
+  durationSec: number;
+  utcOffsetMinutes?: number;
+  metrics: ActivityMetrics;
+  sourceApp?: string;
+  sourceDevice?: string;
+}
+
+export interface HealthSample {
+  externalId: string;
+  kind: 'resting_hr' | 'hrv_rmssd';
+  value: number;
+  measuredAt: string;
+  sourceApp?: string;
+}
+
+export interface HealthReadResult {
+  workouts: HealthWorkout[];
+  samples: HealthSample[];
+}
+
+export interface HealthAvailability {
+  available: boolean;
+  /** Shown to the athlete when the integration cannot be used. */
+  reason?: string;
+}
+
+/**
+ * A device health platform. Each platform file implements this against the
+ * real native module; nothing is simulated. When the native module is not
+ * part of the running build (Expo Go, web), `availability()` says so.
+ */
+export interface HealthProvider {
+  key: HealthProviderKey | null;
+  name: string;
+  /** What Ascensis reads, in the athlete's words. */
+  reads: string[];
+  availability(): Promise<HealthAvailability>;
+  /** Ask the athlete for read access. Resolves with the data types requested. */
+  requestPermissions(): Promise<{ granted: boolean; scopes: string[] }>;
+  /** Read everything since `since`. Only ever reads — Ascensis writes nothing back. */
+  read(since: Date): Promise<HealthReadResult>;
+  /** Open the platform's own permission screen, where access can be changed or revoked. */
+  openSettings?(): void;
+}
+
+/** Platform workout-type name → Ascensis activity type key. */
+export function typeKeyFor(platform: 'healthKit' | 'healthConnect', platformType: string): { typeKey: string; label?: string } {
+  const field = platform === 'healthKit' ? 'healthKitTypes' : 'healthConnectTypes';
+  const match = ACTIVITY_TYPES.find((t) => t.category !== 'lifestyle' && t[field]?.includes(platformType));
+  if (match) return { typeKey: match.key };
+  // Anything Ascensis has no dedicated type for is kept, labelled with its original name.
+  return { typeKey: 'other_sport', label: platformType.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() };
+}
+
+export const NOT_IN_BUILD =
+  'Health data access needs the Ascensis app itself (a development or store build). It is not available inside Expo Go or in the browser.';

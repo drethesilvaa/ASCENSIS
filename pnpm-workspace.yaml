@@ -1,0 +1,14 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# Expo/Metro resolve native modules most reliably with a hoisted layout.
+nodeLinker: hoisted
+
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
+  esbuild: true
+  "@nestjs/core": true
+  "@swc/core": true
+  unrs-resolver: true

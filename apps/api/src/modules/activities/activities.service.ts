@@ -1,0 +1,351 @@
+import {
+  deriveFromActivity,
+  ENGINE_VERSION,
+  findDuplicate,
+  getActivityType,
+  getAssessmentType,
+  localDateFor,
+  scoreAssessment,
+  validateActivity,
+  type ActivityInput,
+  type ActivityMetrics,
+  type ActivitySource,
+  type ActivityValidationResult,
+  type AthleteProfile,
+} from '@ascensis/engine';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Clock } from '../../common/dates.js';
+import { PrismaService, type Tx } from '../../common/prisma.service.js';
+import type { Activity, Prisma } from '../../generated/prisma/client.js';
+import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import type { GameEvent, RecalcOutcome } from '../progression/types.js';
+import { recomputeRecords } from '../progression/xp-sync.js';
+import type { CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
+
+const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue;
+
+export interface IngestInput {
+  typeKey: string;
+  startedAt: string;
+  durationSec: number;
+  utcOffsetMinutes?: number;
+  metrics: ActivityMetrics;
+  notes?: string | null;
+  source: ActivitySource;
+  externalId?: string;
+  sourceApp?: string;
+  sourceDevice?: string;
+}
+
+export type IngestResult =
+  | { outcome: 'stored'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[] }
+  | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string }
+  | { outcome: 'already_imported' }
+  | { outcome: 'rejected'; validation: ActivityValidationResult };
+
+export interface ActivityWriteResponse {
+  activity: Activity;
+  validation: ActivityValidationResult;
+  progress: Pick<RecalcOutcome, 'events' | 'xp' | 'level' | 'power' | 'rank'>;
+}
+
+const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
+
+@Injectable()
+export class ActivitiesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly progression: ProgressionService,
+    private readonly clock: Clock,
+  ) {}
+
+  // ───────────────────────── shared ingestion ─────────────────────────
+
+  /**
+   * Validate and store one activity inside a transaction. Used by manual
+   * logging and by health imports, so both follow exactly the same rules.
+   */
+  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean } = {}): Promise<IngestResult> {
+    const type = getActivityType(input.typeKey);
+    const offset = input.utcOffsetMinutes ?? profileOffset;
+    const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics };
+
+    if (input.externalId) {
+      const seen = await tx.activity.findFirst({ where: { userId, source: input.source, externalId: input.externalId }, select: { id: true } });
+      if (seen) return { outcome: 'already_imported' };
+    }
+
+    const start = new Date(input.startedAt);
+    const localDate = Number.isFinite(start.getTime()) ? localDateFor(start, offset) : '';
+    const nearby = Number.isFinite(start.getTime())
+      ? await tx.activity.findMany({
+          where: { userId, deletedAt: null, status: { in: ['accepted', 'flagged'] }, startedAt: { gte: new Date(start.getTime() - 36 * 3600_000), lte: new Date(start.getTime() + 36 * 3600_000) } },
+          include: { sets: true },
+        })
+      : [];
+    const nearbyEngine = nearby.map(toEngineActivity);
+
+    const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay: nearbyEngine.filter((a) => a.localDate === localDate) });
+    if (validation.status === 'rejected' || !type) return { outcome: 'rejected', validation };
+
+    const duplicate = opts.force ? null : findDuplicate(engineInput, nearbyEngine);
+    if (duplicate && input.source === 'manual') {
+      throw new ConflictException({ message: 'This looks like an activity you have already logged.', duplicateOfId: duplicate.existingId, code: 'duplicate_activity' });
+    }
+
+    const { sets, ...metrics } = input.metrics;
+    const activity = await tx.activity.create({
+      data: {
+        userId,
+        typeKey: type.key,
+        category: type.category,
+        disciplineKey: type.disciplineKey,
+        startedAt: start,
+        durationSec: Math.round(input.durationSec),
+        localDate,
+        utcOffsetMinutes: offset,
+        source: input.source,
+        sourceApp: input.sourceApp,
+        sourceDevice: input.sourceDevice,
+        externalId: input.externalId,
+        metrics: json(metrics),
+        notes: input.notes ?? null,
+        // An imported record that matches an existing one is kept for attribution but never counted.
+        status: duplicate ? 'duplicate' : validation.status,
+        validationIssues: validation.issues.length > 0 ? json(validation.issues) : undefined,
+        duplicateOfId: duplicate?.existingId,
+        sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
+      },
+    });
+    if (duplicate) return { outcome: 'duplicate', activity, duplicateOfId: duplicate.existingId };
+
+    const recordKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
+    return { outcome: 'stored', activity, validation, recordKeys };
+  }
+
+  /** Evidence and record candidates derived from an activity. Returns the record keys touched. */
+  private async writeDerived(tx: Tx, userId: string, activity: Activity, input: ActivityInput, athlete: AthleteProfile): Promise<string[]> {
+    const { measurements, records } = deriveFromActivity(input, athlete);
+    for (const m of measurements) {
+      const scored = scoreAssessment(m.assessmentType, m.rawValue, { profile: athlete, source: m.source });
+      if (!scored.ok || scored.score === undefined) continue; // e.g. a lift with no bodyweight on file
+      await tx.assessment.create({
+        data: {
+          userId,
+          typeKey: m.assessmentType,
+          disciplineKey: getAssessmentType(m.assessmentType)?.disciplineKey,
+          rawValue: m.rawValue,
+          unit: m.unit,
+          normalizedValue: scored.normalizedValue,
+          score: scored.score,
+          measuredAt: activity.startedAt,
+          localDate: activity.localDate,
+          source: m.source,
+          // Evidence inherits the doubt of the activity it came from.
+          status: activity.status === 'flagged' ? 'flagged' : scored.status,
+          bodyweightKg: athlete.bodyweightKg,
+          activityId: activity.id,
+          note: m.note,
+          issues: scored.issues.length > 0 ? json(scored.issues) : undefined,
+          engineVersion: ENGINE_VERSION,
+        },
+      });
+    }
+    if (records.length > 0) {
+      await tx.recordEntry.createMany({
+        data: records.map((r) => ({ userId, activityId: activity.id, key: r.key, label: r.label, value: r.value, unit: r.unit, better: r.better, achievedAt: activity.startedAt, localDate: activity.localDate })),
+      });
+    }
+    return records.map((r) => r.key);
+  }
+
+  private async athlete(tx: Tx, userId: string) {
+    const profile = await tx.profile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Account not found.');
+    const character = await tx.character.findUnique({ where: { userId }, select: { id: true } });
+    if (!character) throw new ConflictException('Create your character before logging activities.');
+    return { profile, athlete: toAthleteProfile(profile) };
+  }
+
+  private async recordEvents(tx: Tx, activityId: string): Promise<GameEvent[]> {
+    const set = await tx.recordEntry.findMany({ where: { activityId, isRecord: true } });
+    return set.map((r) => ({ type: 'personal_record', payload: { key: r.key, label: r.label, value: r.value, unit: r.unit, activityId } }));
+  }
+
+  // ───────────────────────── commands ─────────────────────────
+
+  async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
+    const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
+      const { profile, athlete } = await this.athlete(tx, userId);
+      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...dto, source: 'manual' }, { force: dto.force });
+      if (result.outcome === 'rejected') {
+        throw new UnprocessableEntityException({ message: 'This activity could not be recorded.', issues: result.validation.issues, code: 'activity_rejected' });
+      }
+      if (result.outcome !== 'stored') throw new ConflictException('This activity already exists.');
+      const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);
+      return {
+        value: { activity: result.activity, validation: result.validation },
+        trigger: { type: 'activity_created', ref: result.activity.id, dates: [result.activity.localDate, ...changedDates] },
+        events: await this.recordEvents(tx, result.activity.id),
+      };
+    });
+    return { ...value, progress: summarise(outcome) };
+  }
+
+  async update(userId: string, id: string, dto: UpdateActivityDto): Promise<ActivityWriteResponse> {
+    const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
+      const { profile, athlete } = await this.athlete(tx, userId);
+      const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null }, include: { sets: true } });
+      if (!existing) throw new NotFoundException('Activity not found.');
+      // Imported records keep the measurements their source reported; only the note is yours to edit.
+      if (existing.source !== 'manual' && (dto.startedAt || dto.durationSec !== undefined || dto.metrics)) {
+        throw new ConflictException('Imported activities cannot be edited. You can add a note or delete it.');
+      }
+
+      const current = toEngineActivity(existing);
+      const metrics: ActivityMetrics = dto.metrics ? { ...dto.metrics } : current.metrics;
+      const startedAt = dto.startedAt ?? current.startedAt;
+      const durationSec = dto.durationSec ?? current.durationSec;
+      const offset = dto.utcOffsetMinutes ?? existing.utcOffsetMinutes ?? profile.utcOffsetMinutes;
+      const localDate = localDateFor(startedAt, offset);
+      const engineInput: ActivityInput = { typeKey: existing.typeKey, startedAt, durationSec, source: existing.source, metrics };
+
+      const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate, id: { not: id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
+      const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
+      if (validation.status === 'rejected') {
+        throw new UnprocessableEntityException({ message: 'These changes could not be saved.', issues: validation.issues, code: 'activity_rejected' });
+      }
+
+      const oldKeys = (await tx.recordEntry.findMany({ where: { activityId: id }, select: { key: true } })).map((r) => r.key);
+      await tx.assessment.deleteMany({ where: { activityId: id } });
+      await tx.recordEntry.deleteMany({ where: { activityId: id } });
+      await tx.activitySet.deleteMany({ where: { activityId: id } });
+
+      const { sets, ...rest } = metrics;
+      const activity = await tx.activity.update({
+        where: { id },
+        data: {
+          startedAt: new Date(startedAt),
+          durationSec,
+          localDate,
+          utcOffsetMinutes: offset,
+          metrics: json(rest),
+          notes: dto.notes === undefined ? existing.notes : dto.notes,
+          status: validation.status,
+          validationIssues: validation.issues.length > 0 ? json(validation.issues) : json([]),
+          editedAt: this.clock.now(),
+          sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
+        },
+      });
+      const newKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
+      const changedDates = await recomputeRecords({ tx, userId }, [...oldKeys, ...newKeys]);
+      return {
+        value: { activity, validation },
+        trigger: { type: 'activity_updated', ref: id, dates: [existing.localDate, localDate, ...changedDates] },
+        events: await this.recordEvents(tx, id),
+      };
+    });
+    return { ...value, progress: summarise(outcome) };
+  }
+
+  /**
+   * Delete an activity. The row is soft-deleted (history can still explain
+   * past calculations); everything derived from it — evidence, records, XP,
+   * quest progress — is removed or recomputed in the same transaction.
+   */
+  async remove(userId: string, id: string): Promise<{ progress: ActivityWriteResponse['progress'] }> {
+    const { outcome } = await this.progression.mutate(userId, async (tx) => {
+      const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null } });
+      if (!existing) throw new NotFoundException('Activity not found.');
+      const keys = (await tx.recordEntry.findMany({ where: { activityId: id }, select: { key: true } })).map((r) => r.key);
+      await tx.assessment.deleteMany({ where: { activityId: id } });
+      await tx.recordEntry.deleteMany({ where: { activityId: id } });
+      await tx.activity.update({ where: { id }, data: { deletedAt: this.clock.now() } });
+      const changedDates = await recomputeRecords({ tx, userId }, keys);
+      return {
+        value: null,
+        trigger: { type: 'activity_deleted', ref: id, dates: [existing.localDate, ...changedDates] },
+        events: [{ type: 'activity_removed', payload: { activityId: id, typeKey: existing.typeKey, localDate: existing.localDate } }],
+      };
+    });
+    return { progress: summarise(outcome) };
+  }
+
+  // ───────────────────────── queries ─────────────────────────
+
+  async list(userId: string, query: ListActivitiesDto) {
+    const rows = await this.prisma.activity.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        status: query.status ?? { in: ['accepted', 'flagged'] },
+        ...(query.typeKey ? { typeKey: query.typeKey } : {}),
+        ...(query.category ? { category: query.category } : {}),
+        ...(query.from || query.to ? { localDate: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } } : {}),
+      },
+      include: { sets: { orderBy: { position: 'asc' } } },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+    });
+    const page = rows.slice(0, query.limit);
+    const xp = await this.xpByActivity(userId, page.map((a) => a.localDate));
+    return {
+      items: page.map((a) => ({ ...a, xp: xp.get(a.id) ?? 0 })),
+      nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
+    };
+  }
+
+  async get(userId: string, id: string) {
+    const activity = await this.prisma.activity.findFirst({
+      where: { id, userId, deletedAt: null },
+      include: { sets: { orderBy: { position: 'asc' } }, assessments: { where: { deletedAt: null } }, records: true },
+    });
+    if (!activity) throw new NotFoundException('Activity not found.');
+    const entries = (await this.prisma.xpEntry.findMany({ where: { userId, localDate: activity.localDate } })).filter(
+      (e) => e.sourceId === id || e.sourceId.startsWith(`${id}:`) || (e.detail as { activityId?: string } | null)?.activityId === id,
+    );
+    return {
+      ...activity,
+      assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
+      xp: entries.reduce((s, e) => s + e.amount, 0),
+      xpEntries: entries,
+    };
+  }
+
+  /** Per-day totals for the last `days` days — the dashboard's daily progression strip. */
+  async daily(userId: string, days: number) {
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId } });
+    const now = this.clock.now();
+    const dates = Array.from({ length: days }, (_, i) => localDateFor(new Date(now.getTime() - (days - 1 - i) * 86_400_000), profile.utcOffsetMinutes));
+    const [activities, xp] = await Promise.all([
+      this.prisma.activity.findMany({ where: { userId, deletedAt: null, status: { in: ['accepted', 'flagged'] }, localDate: { gte: dates[0] } }, select: { localDate: true, durationSec: true, typeKey: true } }),
+      this.prisma.xpEntry.groupBy({ by: ['localDate'], where: { userId, localDate: { gte: dates[0] } }, _sum: { amount: true } }),
+    ]);
+    return {
+      days: dates.map((date) => {
+        const day = activities.filter((a) => a.localDate === date);
+        const training = day.filter((a) => getActivityType(a.typeKey)?.isTraining);
+        return {
+          date,
+          sessions: training.length,
+          trainingMinutes: Math.round(training.reduce((s, a) => s + a.durationSec, 0) / 60),
+          logs: day.length,
+          xp: xp.find((x) => x.localDate === date)?._sum.amount ?? 0,
+        };
+      }),
+    };
+  }
+
+  private async xpByActivity(userId: string, dates: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (dates.length === 0) return map;
+    const entries = await this.prisma.xpEntry.findMany({ where: { userId, localDate: { in: [...new Set(dates)] }, sourceType: { in: ['activity', 'habit', 'record'] } } });
+    for (const e of entries) {
+      const activityId = (e.detail as { activityId?: string } | null)?.activityId ?? e.sourceId.split(':')[0]!;
+      map.set(activityId, (map.get(activityId) ?? 0) + e.amount);
+    }
+    return map;
+  }
+}

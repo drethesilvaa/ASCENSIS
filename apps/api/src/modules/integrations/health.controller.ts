@@ -1,0 +1,176 @@
+import { ENGINE_VERSION, localDateFor, scoreAssessment } from '@ascensis/engine';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { metricsSchema } from '../activities/activities.schemas.js';
+import { ActivitiesService } from '../activities/activities.service.js';
+import { toAthleteProfile } from '../progression/mappers.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { recomputeRecords } from '../progression/xp-sync.js';
+
+const provider = z.enum(['apple_health', 'health_connect']);
+const instant = z.iso.datetime({ offset: true });
+
+const syncSchema = z.object({
+  provider,
+  /** Data types the athlete granted read access to, as reported by the device. */
+  grantedScopes: z.array(z.string().max(80)).max(60).optional(),
+  workouts: z
+    .array(
+      z.object({
+        /** Identifier of the record in the health platform — what makes re-syncing idempotent. */
+        externalId: z.string().min(1).max(200),
+        typeKey: z.string().min(1).max(40),
+        startedAt: instant,
+        durationSec: z.number().int().min(0).max(7 * 86_400),
+        utcOffsetMinutes: z.number().int().min(-720).max(840).optional(),
+        metrics: metricsSchema,
+        sourceApp: z.string().max(120).optional(),
+        sourceDevice: z.string().max(120).optional(),
+      }),
+    )
+    .max(500)
+    .default([]),
+  samples: z
+    .array(z.object({ externalId: z.string().min(1).max(200), kind: z.enum(['resting_hr', 'hrv_rmssd']), value: z.number(), measuredAt: instant, sourceApp: z.string().max(120).optional() }))
+    .max(500)
+    .default([]),
+});
+
+const connectionSchema = z.object({ status: z.enum(['connected', 'disconnected']), scopes: z.array(z.string().max(80)).max(60).optional() });
+const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+
+/**
+ * Server side of the Apple Health / Health Connect integration.
+ *
+ * The device reads the health platform (with the athlete's permission) and
+ * posts what it found here. Imported records go through exactly the same
+ * validation as manual ones, are deduplicated against everything already on
+ * file — whatever its source — and are never treated as verified results.
+ */
+@Controller('integrations/health')
+export class HealthController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activities: ActivitiesService,
+    private readonly progression: ProgressionService,
+  ) {}
+
+  @Get()
+  async status(@CurrentUser() user: AuthUser) {
+    const [connections, batches, imported] = await Promise.all([
+      this.prisma.healthConnection.findMany({ where: { userId: user.id } }),
+      this.prisma.syncBatch.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 10 }),
+      this.prisma.activity.groupBy({ by: ['source'], where: { userId: user.id, deletedAt: null, source: { not: 'manual' } }, _count: true }),
+    ]);
+    return { connections, recentSyncs: batches, importedCounts: imported.map((i) => ({ source: i.source, count: i._count })) };
+  }
+
+  @Put(':provider')
+  async setConnection(@CurrentUser() user: AuthUser, @Param('provider', new ZodPipe(provider)) p: z.infer<typeof provider>, @Body(new ZodPipe(connectionSchema)) body: z.infer<typeof connectionSchema>) {
+    return this.prisma.healthConnection.upsert({
+      where: { userId_provider: { userId: user.id, provider: p } },
+      create: { userId: user.id, provider: p, status: body.status, scopes: body.scopes ? json(body.scopes) : undefined },
+      update: { status: body.status, ...(body.scopes ? { scopes: json(body.scopes) } : {}) },
+    });
+  }
+
+  /** Disconnect a provider. With `purge=true`, everything imported from it is removed and progression recalculated. */
+  @HttpCode(200)
+  @Delete(':provider')
+  async disconnect(@CurrentUser() user: AuthUser, @Param('provider', new ZodPipe(provider)) p: z.infer<typeof provider>, @Query('purge') purge?: string) {
+    await this.prisma.healthConnection.updateMany({ where: { userId: user.id, provider: p }, data: { status: 'disconnected' } });
+    if (purge !== 'true') return { removed: 0 };
+    if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) return { removed: 0 };
+
+    const { value } = await this.progression.mutate(user.id, async (tx) => {
+      const rows = await tx.activity.findMany({ where: { userId: user.id, source: p, deletedAt: null }, select: { id: true, localDate: true } });
+      const ids = rows.map((r) => r.id);
+      const keys = (await tx.recordEntry.findMany({ where: { activityId: { in: ids } }, select: { key: true } })).map((r) => r.key);
+      await tx.assessment.deleteMany({ where: { userId: user.id, OR: [{ activityId: { in: ids } }, { source: 'wearable_import', activityId: null, externalId: { startsWith: `${p}:` } }] } });
+      await tx.recordEntry.deleteMany({ where: { activityId: { in: ids } } });
+      await tx.activity.updateMany({ where: { id: { in: ids } }, data: { deletedAt: new Date() } });
+      const changed = await recomputeRecords({ tx, userId: user.id }, keys);
+      return { value: ids.length, trigger: { type: 'health_data_purged', ref: p, dates: [...new Set([...rows.map((r) => r.localDate), ...changed])] } };
+    });
+    return { removed: value };
+  }
+
+  @Post('sync')
+  async sync(@CurrentUser() user: AuthUser, @Body(new ZodPipe(syncSchema)) body: z.infer<typeof syncSchema>) {
+    if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character before syncing health data.');
+
+    const { value } = await this.progression.mutate(user.id, async (tx) => {
+      const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
+      const athlete = toAthleteProfile(profile);
+      const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0 };
+      const rejectedDetails: { externalId: string; issues: unknown }[] = [];
+      const dates = new Set<string>();
+      const recordKeys: string[] = [];
+
+      // Oldest first, so duplicate detection and records see history in order.
+      const workouts = [...body.workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      for (const w of workouts) {
+        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...w, source: body.provider });
+        if (result.outcome === 'already_imported') summary.alreadyImported++;
+        else if (result.outcome === 'rejected') {
+          summary.rejected++;
+          if (rejectedDetails.length < 20) rejectedDetails.push({ externalId: w.externalId, issues: result.validation.issues });
+        } else if (result.outcome === 'duplicate') summary.duplicates++;
+        else {
+          summary.imported++;
+          if (result.validation.status === 'flagged') summary.flagged++;
+          dates.add(result.activity.localDate);
+          recordKeys.push(...result.recordKeys);
+        }
+      }
+
+      // Physiological samples: at most one per kind per day is kept as evidence.
+      for (const s of [...body.samples].sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))) {
+        const externalId = `${body.provider}:${s.externalId}`;
+        if (await tx.assessment.findFirst({ where: { userId: user.id, externalId }, select: { id: true } })) {
+          summary.alreadyImported++;
+          continue;
+        }
+        const measuredAt = new Date(s.measuredAt);
+        if (measuredAt.getTime() > Date.now() + 10 * 60_000) {
+          summary.rejected++;
+          continue;
+        }
+        const localDate = localDateFor(measuredAt, profile.utcOffsetMinutes);
+        if (await tx.assessment.findFirst({ where: { userId: user.id, typeKey: s.kind, localDate, source: 'wearable_import', deletedAt: null }, select: { id: true } })) {
+          summary.duplicates++;
+          continue;
+        }
+        const scored = scoreAssessment(s.kind, s.value, { profile: athlete, source: 'wearable_import' });
+        if (!scored.ok || scored.score === undefined) {
+          summary.rejected++;
+          if (rejectedDetails.length < 20) rejectedDetails.push({ externalId: s.externalId, issues: scored.issues });
+          continue;
+        }
+        await tx.assessment.create({
+          data: {
+            userId: user.id, typeKey: s.kind, rawValue: s.value, unit: s.kind === 'resting_hr' ? 'bpm' : 'ms', score: scored.score, measuredAt, localDate,
+            source: 'wearable_import', status: scored.status, externalId, note: s.sourceApp ? `Imported from ${s.sourceApp}` : 'Imported', engineVersion: ENGINE_VERSION,
+          },
+        });
+        summary.samplesImported++;
+        if (scored.status === 'flagged') summary.flagged++;
+      }
+
+      await tx.healthConnection.upsert({
+        where: { userId_provider: { userId: user.id, provider: body.provider } },
+        create: { userId: user.id, provider: body.provider, status: 'connected', scopes: body.grantedScopes ? json(body.grantedScopes) : undefined, lastSyncAt: new Date(), lastSummary: json(summary) },
+        update: { status: 'connected', lastSyncAt: new Date(), lastSummary: json(summary), ...(body.grantedScopes ? { scopes: json(body.grantedScopes) } : {}) },
+      });
+      await tx.syncBatch.create({ data: { userId: user.id, provider: body.provider, received: summary.received, imported: summary.imported + summary.samplesImported, duplicates: summary.duplicates + summary.alreadyImported, flagged: summary.flagged, rejected: summary.rejected } });
+
+      const changed = await recomputeRecords({ tx, userId: user.id }, recordKeys);
+      return { value: { summary, rejectedDetails }, trigger: { type: 'health_sync', ref: body.provider, dates: [...dates, ...changed] } };
+    });
+    return value;
+  }
+}

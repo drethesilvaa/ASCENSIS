@@ -1,0 +1,25 @@
+{
+  "name": "ascensis",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ascensis \u2014 a real-life progression RPG. Monorepo: progression engine, API and mobile app.",
+  "packageManager": "pnpm@11.12.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @ascensis/engine build && pnpm --filter @ascensis/api build",
+    "engine:build": "pnpm --filter @ascensis/engine build",
+    "test": "pnpm --filter @ascensis/engine test && pnpm --filter @ascensis/api test",
+    "test:e2e": "pnpm --filter @ascensis/api test:e2e",
+    "typecheck": "pnpm --filter @ascensis/engine typecheck && pnpm --filter @ascensis/api typecheck && pnpm --filter @ascensis/mobile typecheck",
+    "lint": "pnpm --filter @ascensis/engine lint && pnpm --filter @ascensis/api lint && pnpm --filter @ascensis/mobile lint",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @ascensis/api db:migrate",
+    "db:seed": "pnpm --filter @ascensis/api db:seed",
+    "api:dev": "pnpm --filter @ascensis/api start:dev",
+    "mobile": "pnpm --filter @ascensis/mobile start",
+    "db:validate": "pnpm --filter @ascensis/api db:validate"
+  }
+}

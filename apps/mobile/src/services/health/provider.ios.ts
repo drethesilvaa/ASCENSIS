@@ -1,0 +1,151 @@
+import type * as HealthKit from '@kingstinct/react-native-healthkit';
+import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
+
+type HK = typeof HealthKit;
+
+/** Loaded lazily: in a build without the native module (Expo Go) requiring it throws. */
+function load(): HK | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('@kingstinct/react-native-healthkit') as HK;
+  } catch {
+    return null;
+  }
+}
+
+const READ = [
+  'HKWorkoutTypeIdentifier',
+  'HKCategoryTypeIdentifierSleepAnalysis',
+  'HKQuantityTypeIdentifierRestingHeartRate',
+  'HKQuantityTypeIdentifierDietaryWater',
+  'HKQuantityTypeIdentifierHeartRate',
+  'HKQuantityTypeIdentifierDistanceWalkingRunning',
+  'HKQuantityTypeIdentifierDistanceCycling',
+  'HKQuantityTypeIdentifierDistanceSwimming',
+] as const;
+
+const toKm = (quantity: number, unit: string): number | null => {
+  if (unit === 'm') return quantity / 1000;
+  if (unit === 'km') return quantity;
+  if (unit === 'mi') return quantity * 1.609344;
+  if (unit === 'yd') return quantity * 0.0009144;
+  if (unit === 'ft') return quantity * 0.0003048;
+  return null;
+};
+
+const SLEEP_GAP_MS = 90 * 60_000;
+
+/**
+ * Apple Health (HealthKit), read-only.
+ *
+ * Notes on what is deliberately not imported:
+ *  - Heart-rate variability: HealthKit reports SDNN, Ascensis scores RMSSD.
+ *    They are different measurements, so HRV is not imported on iOS.
+ *  - HealthKit never tells an app whether read access was granted (a privacy
+ *    rule of the platform), so "granted" here means "the request was shown".
+ */
+export const healthProvider: HealthProvider = {
+  key: 'apple_health',
+  name: 'Apple Health',
+  reads: ['Workouts', 'Sleep', 'Resting heart rate', 'Water', 'Workout heart rate and distance'],
+
+  async availability() {
+    const hk = load();
+    if (!hk) return { available: false, reason: NOT_IN_BUILD };
+    try {
+      return (await hk.isHealthDataAvailableAsync()) ? { available: true } : { available: false, reason: 'Health data is not available on this device.' };
+    } catch {
+      return { available: false, reason: NOT_IN_BUILD };
+    }
+  },
+
+  async requestPermissions() {
+    const hk = load();
+    if (!hk) return { granted: false, scopes: [] };
+    const granted = await hk.requestAuthorization({ toRead: READ });
+    return { granted, scopes: [...READ] };
+  },
+
+  async read(since: Date): Promise<HealthReadResult> {
+    const hk = load();
+    if (!hk) return { workouts: [], samples: [] };
+    const filter = { date: { startDate: since } };
+    const workouts: HealthWorkout[] = [];
+    const samples: HealthSample[] = [];
+
+    // ── workouts ──
+    const proxies = await hk.queryWorkoutSamples({ limit: 0, ascending: true, filter });
+    for (const proxy of proxies) {
+      try {
+        const w = proxy.toJSON();
+        const typeName = hk.WorkoutActivityType[w.workoutActivityType] ?? 'other';
+        const { typeKey, label } = typeKeyFor('healthKit', typeName);
+        const metrics: HealthWorkout['metrics'] = {};
+        const km = w.totalDistance ? toKm(w.totalDistance.quantity, w.totalDistance.unit) : null;
+        if (km && km > 0) metrics.distanceKm = Math.round(km * 1000) / 1000;
+        if (label) metrics.label = label;
+        try {
+          const hr = await proxy.getStatistic('HKQuantityTypeIdentifierHeartRate', 'count/min');
+          if (hr?.averageQuantity) metrics.avgHeartRate = Math.round(hr.averageQuantity.quantity);
+          if (hr?.maximumQuantity) metrics.maxHeartRate = Math.round(hr.maximumQuantity.quantity);
+        } catch {
+          // Heart rate is optional detail; a workout without it is still a workout.
+        }
+        const start = new Date(w.startDate);
+        workouts.push({
+          externalId: w.uuid,
+          typeKey,
+          startedAt: start.toISOString(),
+          durationSec: Math.round((new Date(w.endDate).getTime() - start.getTime()) / 1000),
+          utcOffsetMinutes: -start.getTimezoneOffset(),
+          metrics,
+          sourceApp: w.sourceRevision?.source?.name,
+          sourceDevice: w.device?.name ?? w.sourceRevision?.productType ?? undefined,
+        });
+      } finally {
+        proxy.dispose();
+      }
+    }
+
+    // ── sleep: merge "asleep" segments into nights ──
+    const sleep = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, ascending: true, filter });
+    const asleep = sleep
+      .filter((s) => {
+        const v = Number(s.value);
+        return v === hk.CategoryValueSleepAnalysis.asleepUnspecified || v === hk.CategoryValueSleepAnalysis.asleepCore || v === hk.CategoryValueSleepAnalysis.asleepDeep || v === hk.CategoryValueSleepAnalysis.asleepREM;
+      })
+      .map((s) => ({ id: s.uuid, start: new Date(s.startDate).getTime(), end: new Date(s.endDate).getTime(), source: s.sourceRevision?.source?.name }))
+      .sort((a, b) => a.start - b.start);
+    let night: { id: string; start: number; end: number; asleepMs: number; source?: string } | null = null;
+    const flush = () => {
+      if (night && night.asleepMs >= 20 * 60_000) {
+        const start = new Date(night.start);
+        workouts.push({ externalId: `sleep-${night.id}`, typeKey: 'sleep', startedAt: start.toISOString(), durationSec: Math.round(night.asleepMs / 1000), utcOffsetMinutes: -start.getTimezoneOffset(), metrics: {}, sourceApp: night.source });
+      }
+      night = null;
+    };
+    for (const seg of asleep) {
+      if (night && seg.start - night.end <= SLEEP_GAP_MS && seg.source === night.source) {
+        night.asleepMs += Math.max(0, seg.end - Math.max(seg.start, night.end));
+        night.end = Math.max(night.end, seg.end);
+      } else {
+        flush();
+        night = { id: seg.id, start: seg.start, end: seg.end, asleepMs: seg.end - seg.start, source: seg.source };
+      }
+    }
+    flush();
+
+    // ── water ──
+    const water = await hk.queryQuantitySamples('HKQuantityTypeIdentifierDietaryWater', { limit: 0, ascending: true, unit: 'mL', filter });
+    for (const s of water) {
+      const start = new Date(s.startDate);
+      if (s.quantity > 0) workouts.push({ externalId: s.uuid, typeKey: 'hydration', startedAt: start.toISOString(), durationSec: 0, utcOffsetMinutes: -start.getTimezoneOffset(), metrics: { waterMl: Math.round(s.quantity) }, sourceApp: s.sourceRevision?.source?.name });
+    }
+
+    // ── resting heart rate ──
+    const resting = await hk.queryQuantitySamples('HKQuantityTypeIdentifierRestingHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter });
+    for (const s of resting) samples.push({ externalId: s.uuid, kind: 'resting_hr', value: Math.round(s.quantity), measuredAt: new Date(s.startDate).toISOString(), sourceApp: s.sourceRevision?.source?.name });
+
+    return { workouts, samples };
+  },
+};

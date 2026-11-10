@@ -1,0 +1,180 @@
+# API reference
+
+Base path: `/api/v1`. JSON in and out. Every route needs `Authorization: Bearer <access token>` unless marked **public**. Routes marked **staff** need the `ADMIN` role.
+
+`GET /catalog` returns the full rule set the server is running (attributes, disciplines, activity types, exercises, assessment tables, ranks, forms, classes, XP and power coefficients), so the definitions below are deliberately brief.
+
+## Errors
+
+```json
+{ "statusCode": 422, "error": "UNPROCESSABLE_ENTITY", "message": "This activity could not be recorded.",
+  "code": "activity_rejected", "issues": [{ "code": "speed_impossible", "severity": "error", "field": "distanceKm", "message": "…" }] }
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Malformed request (`issues` lists the fields) |
+| 401 | Missing, invalid or expired token |
+| 403 | Signed in, but not allowed |
+| 404 | Not found — also returned for another athlete's private resource |
+| 409 | Conflict (duplicate activity, already claimed, already a member…) |
+| 422 | Well-formed but refused by the rules (`issues` explains) |
+| 429 | Rate limited |
+
+## Writes that change progression
+
+`POST/PATCH/DELETE` on activities, assessments, milestones and quest claims return a `progress` object:
+
+```json
+{ "events": [{ "type": "level_up", "payload": { "from": 1, "to": 2 } }],
+  "xp": { "before": 99, "after": 203, "gained": 104 },
+  "level": { "level": 2, "xpIntoLevel": 103, "xpForNextLevel": 260, "progress": 0.39 },
+  "power": { "before": 1609, "after": 2109 },
+  "rank": { "before": "dormant", "after": "stirring" } }
+```
+
+Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution_available`, `evolved`, `achievement_unlocked`, `personal_record`, `quest_completed`, `quest_reward_revoked`, `challenge_completed`, `challenge_reward_revoked`, `collective_quest_completed`, `guild_level_up`, `rediscovery_started`, `rivalry_completed`, `activity_removed`, `assessment_removed`, `class_chosen`.
+
+## Authentication
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone? }` → tokens + user |
+| POST | `/auth/login` | **public** |
+| POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. |
+| POST | `/auth/logout` | **public**. `{ refreshToken }` |
+| POST | `/auth/change-password` | `{ currentPassword, newPassword }`. Ends all sessions. |
+| GET | `/auth/session` | Current user, `onboarded`, `hasCharacter` |
+
+## Account
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/me` | Session, profile, disciplines |
+| PATCH | `/me/profile` | `displayName, sex, birthYear, heightCm, bodyweightKg, utcOffsetMinutes, timezone, units, leaderboardVisible` |
+| POST | `/me/onboarding` | Profile fields + `disciplines: [{ key, isPrimary, declaredYears }]` |
+| PUT | `/me/disciplines` | Replace declared disciplines (practised ones are kept) |
+| GET | `/me/export` | Everything stored about the athlete |
+| DELETE | `/me` | `{ password }`. Permanent. |
+
+## Character
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/character` | `{ name, appearance?, universeKey? }`. Always starts human, level 1. |
+| GET | `/character` | Character with form, rank, class, class affinities, evolution options |
+| PATCH | `/character` | `name`, `appearance`, `title` (must be earned), `universeKey` |
+| GET | `/character/titles` | Titles the character may wear |
+| POST | `/character/class` | `{ classKey }` — must be unlocked |
+| POST | `/character/evolve` | `{ raceKey }` — eligibility is re-checked on fresh data |
+| GET | `/character/history` | Forms, ranks and classes ever held |
+
+## Activities
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/activities` | `{ typeKey, startedAt, durationSec, utcOffsetMinutes?, metrics, notes?, force? }`. 422 if rejected, 409 `duplicate_activity` unless `force`. |
+| GET | `/activities` | `from, to, typeKey, category, status, cursor, limit` |
+| GET | `/activities/daily?days=7` | Per-day sessions, minutes and XP |
+| GET | `/activities/:id` | With sets, derived evidence, records and XP entries |
+| PATCH | `/activities/:id` | Manual activities fully; imported ones notes only |
+| DELETE | `/activities/:id` | Soft-deletes and recalculates everything derived |
+
+`metrics`: `distanceKm, avgHeartRate, maxHeartRate, rpe, elevationGainM, avgPowerW, splitsSecPerKm[], sets[{ exerciseKey, reps, weightKg, holdSec?, rpe?, restSec?, isWarmup? }], sleepQuality, meals[{ name, items[{ name, kcal?, proteinG?, carbsG?, fatG? }] }], waterMl, label, rounds`.
+
+## Assessments and milestones
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/assessments` | `{ typeKey, rawValue, source?: 'standardized_test' \| 'self_reported', measuredAt?, bodyweightKg?, note? }`. The score is computed server-side. |
+| GET | `/assessments` | `typeKey, limit` |
+| GET | `/assessments/catalog` | Every type with the athlete's latest result |
+| DELETE | `/assessments/:id` | Explicit results only |
+| POST | `/milestones` | `{ disciplineKey, kind: belt \| competition \| certification \| event, key, label?, achievedAt, stripes?, federation?, details? }` |
+| GET | `/milestones` | |
+| DELETE | `/milestones/:id` | |
+
+## Progression (read)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/progression` | Everything the dashboard needs: character, level, power, rank, potential, attributes, classes, evolutions, reassessment prompts, rediscovery, mastery |
+| GET | `/progression/attributes/:key` | Current / peak / mastery, indicators, evidence (marked if used), history, ways to measure |
+| GET | `/progression/power` | Full breakdown, history, rank ladder, potential |
+| GET | `/progression/history` | Calculation runs with structured diffs |
+| GET | `/progression/events?unseen=true` | Progression events |
+| POST | `/progression/events/seen` | `{ ids[] }` |
+| GET | `/progression/xp?days=14` | XP ledger and daily totals |
+| GET | `/progression/records` | Personal bests and recently broken records |
+| POST | `/progression/reassessments` | `{ attributeKey }` |
+| DELETE | `/progression/reassessments/:key` | |
+
+## Quests and achievements
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/quests` | `daily, weekly, monthly, milestones, events, collective` |
+| POST | `/quests/:id/claim` | Pays a completed quest once |
+| GET | `/achievements` | All definitions with unlock dates |
+
+## Social
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/players/search?q=` | By character name; hidden athletes excluded |
+| GET | `/players/:userId` | Public card, friendship, head-to-head |
+| GET / POST | `/friends`, `/friends/requests` | List; request `{ userId }` |
+| POST | `/friends/requests/:id/accept` \| `decline` | Addressee only |
+| DELETE | `/friends/:userId` | |
+| GET / POST | `/guilds` | Directory (`q`); found `{ name, tag, description?, emblem?, isOpen? }` |
+| GET | `/guilds/mine`, `/guilds/:id` | Profile, members, weekly guild quests |
+| PATCH | `/guilds/:id` | Leader |
+| POST | `/guilds/:id/join` | `{ inviteCode? }` for closed guilds |
+| POST | `/guilds/leave` | Leadership passes on; an empty guild dissolves |
+| POST | `/guilds/:id/members/:userId/role` | Leader. `{ role }` |
+| DELETE | `/guilds/:id/members/:userId` | Leader / officer |
+| GET | `/rivalries/metrics` | Available measures and limits |
+| GET / POST | `/rivalries` | Board; challenge `{ opponentId, metric, disciplineKey?, durationDays (7–56), message? }` |
+| GET | `/rivalries/:id` | Participants only |
+| POST | `/rivalries/:id/accept` \| `decline` \| `cancel` | |
+| GET / POST | `/challenges` | Board; create `{ scope: individual \| friends \| guild, title, description?, objective, durationDays (7–31), inviteUserIds? }` |
+| GET | `/challenges/:id` | Standings |
+| POST | `/challenges/:id/join` \| `leave` | |
+| GET | `/leaderboards` | `metric, universe?, discipline?, bracket?, scope: realm \| friends \| guild` |
+| GET | `/universes` | Realms with membership |
+| GET | `/heroes` | Hero benchmarks compared with the athlete's attributes |
+| GET | `/lore` | Codex; locked entries list title and requirements only |
+
+## Notifications
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/notifications?unread=true` | Inbox |
+| POST | `/notifications/:id/read`, `/notifications/read-all` | |
+| GET / PUT | `/notifications/preferences` | Per category: `inApp`, `push` |
+| POST / DELETE | `/notifications/push-token` | `{ token, platform }` |
+
+## Health integrations
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/integrations/health` | Connections, recent syncs, imported counts |
+| PUT | `/integrations/health/:provider` | `{ status, scopes? }` — `apple_health` or `health_connect` |
+| POST | `/integrations/health/sync` | `{ provider, grantedScopes?, workouts[≤500], samples[≤500] }` → `{ summary, rejectedDetails }`. Idempotent on `externalId`. |
+| DELETE | `/integrations/health/:provider?purge=true` | Disconnect; optionally remove imported data and recalculate |
+
+## Staff
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/admin/quests` | |
+| PUT | `/admin/quests/:key`, `/admin/lore/:key`, `/admin/heroes/:key`, `/admin/universes/:key` | Upsert content. Quests must pass the safety guardrails. |
+| DELETE | `/admin/:kind/:key` | Retire (soft) |
+| POST | `/admin/challenges` | Create a community-wide challenge |
+| POST | `/admin/assessments/:id/verify` | Mark a result as third-party verified |
+| POST | `/admin/assessments/:id/review`, `/admin/activities/:id/review` | `{ decision: accept \| reject }` for flagged data |
+| POST | `/admin/milestones/:id/verify` | |
+
+## Public
+
+`GET /health`, `GET /catalog`.

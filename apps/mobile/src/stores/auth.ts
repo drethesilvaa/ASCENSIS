@@ -1,0 +1,83 @@
+import { create } from 'zustand';
+import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, saveTokens, setSessionLostHandler } from '@/api/client';
+import type { AuthResult, SessionUser } from '@/api/types';
+import { queryClient } from '@/api/query';
+
+type Status = 'loading' | 'signedOut' | 'signedIn' | 'offline';
+
+interface AuthState {
+  status: Status;
+  user: SessionUser | null;
+  bootstrap: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  register: (input: { email: string; password: string; displayName: string }) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshSession: () => Promise<void>;
+}
+
+const deviceTimezone = () => {
+  const offset = -new Date().getTimezoneOffset();
+  let timezone = 'UTC';
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
+  } catch {
+    // Intl may be unavailable; the offset is what progression actually uses.
+  }
+  return { utcOffsetMinutes: offset, timezone };
+};
+
+export const useAuth = create<AuthState>((set, get) => ({
+  status: 'loading',
+  user: null,
+
+  /** Restore the session from the keychain on launch. */
+  async bootstrap() {
+    setSessionLostHandler(() => {
+      queryClient.clear();
+      set({ status: 'signedOut', user: null });
+    });
+    if (!(await loadTokens())) {
+      set({ status: 'signedOut', user: null });
+      return;
+    }
+    try {
+      const user = await api<SessionUser>('/auth/session');
+      set({ status: 'signedIn', user });
+    } catch (error) {
+      // Offline at launch: keep the tokens, show a retry screen instead of signing out.
+      if (error instanceof ApiError && error.isNetwork) set({ status: 'offline' });
+      else set({ status: 'signedOut', user: null });
+    }
+  },
+
+  async signIn(email, password) {
+    const result = await api<AuthResult>('/auth/login', { method: 'POST', body: { email, password }, anonymous: true });
+    await saveTokens(result);
+    queryClient.clear();
+    set({ status: 'signedIn', user: result.user });
+  },
+
+  async register(input) {
+    const result = await api<AuthResult>('/auth/register', { method: 'POST', body: { ...input, ...deviceTimezone() }, anonymous: true });
+    await saveTokens(result);
+    queryClient.clear();
+    set({ status: 'signedIn', user: result.user });
+  },
+
+  async signOut() {
+    const token = currentRefreshToken();
+    if (token) {
+      // Best effort: the local session ends even if the server cannot be reached.
+      await api('/auth/logout', { method: 'POST', body: { refreshToken: token }, anonymous: true }).catch(() => undefined);
+    }
+    await clearTokens();
+    queryClient.clear();
+    set({ status: 'signedOut', user: null });
+  },
+
+  async refreshSession() {
+    if (get().status !== 'signedIn') return;
+    const user = await api<SessionUser>('/auth/session');
+    set({ user });
+  },
+}));

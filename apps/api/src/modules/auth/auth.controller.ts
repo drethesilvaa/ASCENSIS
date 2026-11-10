@@ -1,0 +1,56 @@
+import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { type AuthUser, CurrentUser, Public } from '../../common/auth.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema } from './auth.schemas.js';
+import { AuthService } from './auth.service.js';
+import type { z } from 'zod';
+
+// Credential endpoints get a much tighter limit than the rest of the API.
+const AUTH_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @Post('register')
+  register(@Body(new ZodPipe(registerSchema)) body: RegisterDto, @Headers('user-agent') userAgent?: string) {
+    return this.auth.register(body, userAgent);
+  }
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(200)
+  @Post('login')
+  login(@Body(new ZodPipe(loginSchema)) body: LoginDto, @Headers('user-agent') userAgent?: string) {
+    return this.auth.login(body, userAgent);
+  }
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(200)
+  @Post('refresh')
+  refresh(@Body(new ZodPipe(refreshSchema)) body: z.infer<typeof refreshSchema>, @Headers('user-agent') userAgent?: string) {
+    return this.auth.refresh(body.refreshToken, userAgent);
+  }
+
+  @Public()
+  @HttpCode(204)
+  @Post('logout')
+  async logout(@Body(new ZodPipe(refreshSchema)) body: z.infer<typeof refreshSchema>): Promise<void> {
+    await this.auth.logout(body.refreshToken);
+  }
+
+  @HttpCode(204)
+  @Post('change-password')
+  async changePassword(@CurrentUser() user: AuthUser, @Body(new ZodPipe(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>): Promise<void> {
+    await this.auth.changePassword(user.id, body.currentPassword, body.newPassword);
+  }
+
+  @Get('session')
+  session(@CurrentUser() user: AuthUser) {
+    return this.auth.sessionUser(user.id);
+  }
+}

@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+const bool = (fallback: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? fallback : ['true', '1', 'yes'].includes(v.toLowerCase())));
+
+const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().optional());
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3333),
+    CORS_ORIGINS: z.string().default('*'),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    JWT_ACCESS_TTL: z.string().default('15m'),
+    JWT_REFRESH_TTL: z.string().default('30d'),
+    PUSH_ENABLED: bool(false),
+    EXPO_ACCESS_TOKEN: optional,
+    PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production') {
+      if (env.CORS_ORIGINS === '*') ctx.addIssue({ code: 'custom', path: ['CORS_ORIGINS'], message: 'Set explicit origins in production' });
+      for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+        if (env[key].startsWith('change-me')) ctx.addIssue({ code: 'custom', path: [key], message: 'Replace the placeholder secret in production' });
+      }
+      if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+        ctx.addIssue({ code: 'custom', path: ['JWT_REFRESH_SECRET'], message: 'Access and refresh secrets must differ' });
+      }
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(config: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(config);
+  if (!result.success) {
+    const lines = result.error.issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`);
+    throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
+  }
+  return result.data;
+}
+
+/** "15m", "30d", "3600" → seconds. */
+export function ttlToSeconds(ttl: string): number {
+  const match = /^(\d+)\s*([smhd]?)$/i.exec(ttl.trim());
+  if (!match) throw new Error(`Invalid TTL: ${ttl}`);
+  const unit = (match[2] || 's').toLowerCase() as 's' | 'm' | 'h' | 'd';
+  return Number(match[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[unit];
+}
