@@ -7,11 +7,17 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "672974c4-5021-4c79-a1bd-06315668a47d"
+      }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "672974c4-5021-4c79-a1bd-06315668a47d"
+      },
       "android": {
         "buildType": "apk"
       }
@@ -19,6 +25,9 @@
     "production": {
       "channel": "production",
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "672974c4-5021-4c79-a1bd-06315668a47d"
+      },
       "ios": {
         "resourceClass": "m-medium"
       },
