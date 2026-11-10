@@ -48,7 +48,7 @@ export function T({ variant = 'body', color, center, style, ...rest }: TextProps
 // ───────────────────────── Screen ─────────────────────────
 
 /** The single atmospheric glow used behind screen headers. */
-export function Glow({ color = colors.gold, height = 320, opacity = 0.16 }: { color?: string; height?: number; opacity?: number }) {
+export function Glow({ color = colors.gold, height = 280, opacity = 0.07 }: { color?: string; height?: number; opacity?: number }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { height }]}>
       <Svg width="100%" height="100%" preserveAspectRatio="none">
@@ -108,7 +108,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
           contentContainerStyle={[styles.content, padding, contentStyle]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.gold} /> : undefined}>
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}>
           {header}
           {children}
         </ScrollView>
@@ -126,7 +126,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
 // ───────────────────────── Surfaces ─────────────────────────
 
 export function Card({ children, style, onPress, accent, label }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: string; label?: string }) {
-  const body = [styles.card, accent ? { borderColor: accent } : null, style];
+  const body = [styles.card, accent ? { borderWidth: StyleSheet.hairlineWidth, borderColor: `${accent}55` } : null, style];
   if (!onPress) return <View style={body}>{children}</View>;
   return (
     <Pressable
@@ -145,13 +145,12 @@ export function Card({ children, style, onPress, accent, label }: { children: Re
 /** Section heading: small caps label with a hairline, and an optional action on the right. */
 export function Section({ title, action, onAction, children, style }: { title: string; action?: string; onAction?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={[{ marginTop: space.xl }, style]}>
+    <View style={[{ marginTop: space.xxl }, style]}>
       <View style={styles.sectionHead}>
-        <View style={styles.diamond} />
         <T variant="label" color={colors.textMuted} style={{ flex: 1 }} accessibilityRole="header">{title}</T>
         {action && onAction ? (
           <Pressable accessibilityRole="button" hitSlop={12} onPress={onAction}>
-            <T variant="label" color={colors.gold}>{action}</T>
+            <T variant="small" color={colors.textMuted}>{action}</T>
           </Pressable>
         ) : null}
       </View>
@@ -172,7 +171,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export function Button({ label, onPress, variant = 'primary', loading, disabled, icon, style, small }: { label: string; onPress: () => void; variant?: ButtonVariant; loading?: boolean; disabled?: boolean; icon?: IconName; style?: StyleProp<ViewStyle>; small?: boolean }) {
   const inactive = disabled || loading;
-  const fg = variant === 'primary' ? colors.textInverse : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.textMuted : colors.gold;
+  const fg = variant === 'primary' ? colors.textInverse : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.textMuted : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -186,11 +185,11 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
       style={({ pressed }) => [
         styles.button,
         small ? { minHeight: 36, paddingHorizontal: space.md } : null,
-        variant === 'primary' ? { backgroundColor: colors.gold } : null,
-        variant === 'secondary' ? { borderWidth: 1, borderColor: colors.goldDeep } : null,
-        variant === 'danger' ? { borderWidth: 1, borderColor: colors.danger } : null,
-        pressed ? { opacity: 0.75 } : null,
-        inactive ? { opacity: 0.45 } : null,
+        variant === 'primary' ? { backgroundColor: colors.text } : null,
+        variant === 'secondary' ? { backgroundColor: colors.surfaceRaised } : null,
+        variant === 'danger' ? { backgroundColor: colors.dangerSoft } : null,
+        pressed ? { opacity: 0.8, transform: [{ scale: 0.98 }] } : null,
+        inactive ? { opacity: 0.4 } : null,
         style,
       ]}>
       {loading ? <ActivityIndicator color={fg} /> : (
@@ -230,7 +229,7 @@ export function Field({ label, error, hint, style, ...rest }: TextInputProps & {
         {...rest}
         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-        style={[styles.input, focused ? { borderColor: colors.goldDeep } : null, error ? { borderColor: colors.danger } : null, style]}
+        style={[styles.input, focused ? { borderColor: colors.lineStrong, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
       />
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }} accessibilityLiveRegion="polite">{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
     </View>
@@ -308,7 +307,7 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
   );
 }
 
-export function Chip({ label, selected, onPress, color = colors.gold, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+export function Chip({ label, selected, onPress, color = colors.text, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -316,7 +315,7 @@ export function Chip({ label, selected, onPress, color = colors.gold, icon }: { 
       accessibilityState={{ selected: !!selected }}
       disabled={!onPress}
       onPress={() => { tap(); onPress?.(); }}
-      style={[styles.chip, selected ? { borderColor: color, backgroundColor: `${color}22` } : null]}>
+      style={[styles.chip, selected ? { borderColor: `${color}AA`, backgroundColor: `${color}14` } : null]}>
       {icon ? <Icon name={icon} size={14} color={selected ? color : colors.textMuted} /> : null}
       <Text style={[styles.chipLabel, selected ? { color } : null]}>{label}</Text>
     </Pressable>
@@ -330,7 +329,7 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
         const active = o.value === value;
         return (
           <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active ? styles.segmentActive : null]}>
-            <Text style={[styles.segmentLabel, active ? { color: colors.gold } : null]} numberOfLines={1}>{o.label}</Text>
+            <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -345,7 +344,7 @@ export function Toggle({ label, description, value, onChange }: { label: string;
         <T variant="body">{label}</T>
         {description ? <T variant="small">{description}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.goldDeep, false: colors.line }} thumbColor={value ? colors.gold : colors.textMuted} />
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.gold, false: colors.lineStrong }} thumbColor={value ? colors.text : colors.textMuted} />
     </Row>
   );
 }
@@ -353,7 +352,7 @@ export function Toggle({ label, description, value, onChange }: { label: string;
 // ───────────────────────── Progress ─────────────────────────
 
 /** Animated bar. `marker` draws a tick (used for an attribute's peak). */
-export function ProgressBar({ value, max = 100, color = colors.gold, height = 6, marker, track = colors.line }: { value: number; max?: number; color?: string; height?: number; marker?: number | null; track?: string }) {
+export function ProgressBar({ value, max = 100, color = colors.gold, height = 4, marker, track = colors.line }: { value: number; max?: number; color?: string; height?: number; marker?: number | null; track?: string }) {
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -370,7 +369,7 @@ export function ProgressBar({ value, max = 100, color = colors.gold, height = 6,
 
 export function Pill({ label, color = colors.textMuted, icon }: { label: string; color?: string; icon?: IconName }) {
   return (
-    <View style={[styles.pill, { borderColor: `${color}66`, backgroundColor: `${color}1A` }]}>
+    <View style={[styles.pill, { backgroundColor: `${color}1A` }]}>
       {icon ? <Icon name={icon} size={12} color={color} /> : null}
       <Text style={[styles.pillLabel, { color }]}>{label}</Text>
     </View>
@@ -382,7 +381,7 @@ export function Pill({ label, color = colors.textMuted, icon }: { label: string;
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
     <View style={styles.state} accessibilityRole="progressbar" accessibilityLabel={label}>
-      <ActivityIndicator color={colors.gold} />
+      <ActivityIndicator color={colors.textMuted} />
       <T variant="small" style={{ marginTop: space.md }}>{label}</T>
     </View>
   );
@@ -417,7 +416,7 @@ export function Notice({ tone = 'info', title, children }: { tone?: 'info' | 'wa
   const color = { info: colors.lume, warning: colors.warning, danger: colors.danger, success: colors.success }[tone];
   const icon: IconName = tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'warning';
   return (
-    <View style={[styles.notice, { borderColor: `${color}55`, backgroundColor: `${color}14` }]} accessibilityRole={tone === 'danger' ? 'alert' : undefined}>
+    <View style={[styles.notice, { backgroundColor: `${color}12` }]} accessibilityRole={tone === 'danger' ? 'alert' : undefined}>
       <Icon name={icon} size={18} color={color} />
       <View style={{ flex: 1 }}>
         {title ? <T variant="bodyStrong" color={color}>{title}</T> : null}
@@ -454,24 +453,23 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HIT, marginBottom: space.md },
   headerButton: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
-  footer: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: space.lg },
+  footer: { paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg + 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
-  diamond: { width: 6, height: 6, backgroundColor: colors.gold, transform: [{ rotate: '45deg' }] },
-  button: { minHeight: 48, borderRadius: radius.md, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  buttonLabel: { fontFamily: typography.heading.fontFamily, fontSize: 15, letterSpacing: 0.8 },
-  input: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceSunken, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
+  button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
+  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
-  segmented: { flexDirection: 'row', backgroundColor: colors.surfaceSunken, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: 3 },
-  segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, paddingHorizontal: space.xs },
+  segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: 3 },
+  segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: space.xs },
   segmentActive: { backgroundColor: colors.surfaceRaised },
   segmentLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignSelf: 'flex-start' },
-  pillLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm + 2, paddingVertical: 4, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  pillLabel: { fontSize: 11, fontWeight: '500', letterSpacing: 0.2 },
   state: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxxl, paddingHorizontal: space.xl },
-  notice: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, marginBottom: space.lg },
+  notice: { flexDirection: 'row', gap: space.sm, padding: space.md + 2, borderRadius: radius.md, marginBottom: space.lg },
   listItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
-  badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeDotText: { fontSize: 10, fontWeight: '700', color: colors.textInverse },
 });

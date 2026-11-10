@@ -34,8 +34,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         accessibilityState={{ selected: focused }}
         onPress={() => navigateToTab(route.key)}
         style={styles.tab}>
-        <Icon name={tab.icon} size={22} color={focused ? colors.gold : colors.textFaint} />
-        <Text style={[styles.label, focused ? { color: colors.gold } : null]}>{tab.label}</Text>
+        <Icon name={tab.icon} size={22} color={focused ? colors.text : colors.textFaint} />
+        <Text style={[styles.label, focused ? { color: colors.text } : null]}>{tab.label}</Text>
       </Pressable>
     );
   };
@@ -67,8 +67,8 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', backgroundColor: colors.bgDeep, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingHorizontal: space.sm },
+  bar: { flexDirection: 'row', backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingHorizontal: space.sm },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 48 },
-  label: { fontSize: 10, fontWeight: '600', letterSpacing: 0.4, color: colors.textFaint },
-  log: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', marginTop: -18, borderWidth: 3, borderColor: colors.bgDeep },
+  label: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2, color: colors.textFaint },
+  log: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
 });

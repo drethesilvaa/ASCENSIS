@@ -23,7 +23,7 @@ export default function Heroes() {
               return (
                 <Card key={h.key} onPress={() => setOpen(expanded ? null : h.key)} style={{ marginBottom: space.md }} accent={closest === h.key ? h.palette.primary : undefined} label={h.name}>
                   <Row align="flex-start">
-                    <Portrait raceKey={h.raceKey} size={64} round appearance={{ accentColor: 'gilt', hairStyle: h.key.length % 2 ? 'long' : 'tied', hairColor: ['raven', 'auburn', 'frost', 'chestnut', 'umber', 'wheat'][h.name.length % 6], outfit: h.classKey === 'pathfinder' ? 'courier' : h.classKey === 'stillhand' ? 'adept' : 'warden' }} />
+                    <Portrait raceKey={h.raceKey} size={64} round appearance={{ accentColor: 'gilt', hairStyle: h.key.length % 2 ? 'long' : 'tied', hairColor: ['raven', 'auburn', 'frost', 'chestnut', 'umber', 'wheat'][h.name.length % 6], outfit: h.classKey === 'pathfinder' ? 'trail' : h.classKey === 'stillhand' ? 'studio' : h.classKey === 'shadeblade' ? 'city' : 'training' }} />
                     <View style={{ flex: 1 }}>
                       <T variant="heading" color={h.palette.primary}>{h.name}</T>
                       <T variant="lore" style={{ fontSize: 15, lineHeight: 19 }}>{h.epithet}</T>

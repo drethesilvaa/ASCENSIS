@@ -6,6 +6,7 @@ import {
   getRace,
   getRank,
   invalidAppearanceFields,
+  normalizeAppearance,
   RACES,
   type Appearance,
   type ProgressionResult,
@@ -35,7 +36,7 @@ const classSchema = z.object({ classKey: z.string().max(40) });
 const evolveSchema = z.object({ raceKey: z.string().max(40) });
 
 function resolveAppearance(base: Appearance, patch: Partial<Appearance>): Appearance {
-  const merged = { ...base, ...patch };
+  const merged = normalizeAppearance({ ...normalizeAppearance(base), ...patch });
   const invalid = invalidAppearanceFields(merged);
   if (invalid.length > 0) throw new BadRequestException({ message: 'Some appearance options are not available.', issues: invalid.map((field) => ({ field: `appearance.${field}`, message: 'Unknown option.', severity: 'error', code: 'invalid_option' })) });
   return merged;

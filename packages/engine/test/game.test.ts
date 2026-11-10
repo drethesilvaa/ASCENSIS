@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { APPEARANCE_OPTIONS, DEFAULT_APPEARANCE, invalidAppearanceFields, LEGACY_OUTFITS, normalizeAppearance } from '../src/config/appearance.js';
 import { computeAttribute } from '../src/attributes/compute.js';
 import { CORE_ATTRIBUTES } from '../src/config/attributes.js';
 import { RANKS } from '../src/config/ranks.js';
@@ -470,5 +471,18 @@ describe('achievements and world content', () => {
     for (const q of DEFAULT_QUESTS) {
       if (q.reward.achievementKey) expect(DEFAULT_ACHIEVEMENTS.some((a) => a.key === q.reward.achievementKey)).toBe(true);
     }
+  });
+});
+
+describe('appearance', () => {
+  it('maps retired medieval outfit keys to their contemporary replacements', () => {
+    expect(normalizeAppearance({ outfit: 'warden', build: 'broad' })).toEqual({ outfit: 'training', build: 'broad' });
+    expect(normalizeAppearance({ outfit: 'city' })).toEqual({ outfit: 'city' });
+    expect(invalidAppearanceFields(normalizeAppearance({ ...DEFAULT_APPEARANCE, outfit: 'adept' }))).toEqual([]);
+  });
+
+  it('defaults to a contemporary outfit that exists', () => {
+    expect(invalidAppearanceFields(DEFAULT_APPEARANCE)).toEqual([]);
+    expect(Object.values(LEGACY_OUTFITS).every((key) => APPEARANCE_OPTIONS.outfit.some((o) => o.key === key))).toBe(true);
   });
 });

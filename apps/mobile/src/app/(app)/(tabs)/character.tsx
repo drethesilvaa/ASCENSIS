@@ -27,17 +27,22 @@ export default function Character() {
 
           return (
             <>
-              <View style={{ alignItems: 'center' }}>
-                <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={190} />
-                <T variant="display" center style={{ marginTop: space.sm }}>{o.character.name}</T>
-                {o.character.title ? <T variant="lore" center>{o.character.title}</T> : null}
-                <Row gap={space.sm} style={{ marginTop: space.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <Pill label={race?.name ?? 'Human'} color={race?.palette.primary} icon="flame" />
-                  <Pill label={cls?.name ?? 'No class yet'} color={cls?.color ?? colors.textFaint} icon="sword" />
-                  <Pill label={`Level ${o.level.level}`} color={colors.gold} />
-                </Row>
-                <T variant="lore" center style={{ marginTop: space.md, maxWidth: 330, fontSize: 16, lineHeight: 22 }}>{race?.tagline}</T>
-              </View>
+              <Card style={styles.identityCard}>
+                <View style={styles.identityArt}>
+                  <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={230} />
+                  <T variant="label" color={colors.textMuted} style={styles.formLabel}>CURRENT FORM</T>
+                </View>
+                <View style={styles.identityCopy}>
+                  <T variant="display">{o.character.name}</T>
+                  {o.character.title ? <T variant="lore">{o.character.title}</T> : null}
+                  <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
+                    <Pill label={race?.name ?? 'Human'} color={race?.palette.primary} icon="flame" />
+                    <Pill label={cls?.name ?? 'No class yet'} color={cls?.color ?? colors.textFaint} icon="sword" />
+                    <Pill label={`Level ${o.level.level}`} color={colors.gold} />
+                  </Row>
+                  <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{race?.tagline}</T>
+                </View>
+              </Card>
 
               <Card style={{ marginTop: space.lg }} onPress={() => router.push('/power')} label="Power and rank">
                 <Row style={{ justifyContent: 'space-between' }}>
@@ -120,4 +125,10 @@ export default function Character() {
   );
 }
 
-const styles = StyleSheet.create({ stats: { flexDirection: 'row' } });
+const styles = StyleSheet.create({
+  stats: { flexDirection: 'row' },
+  identityCard: { padding: 0, overflow: 'hidden' },
+  identityArt: { minHeight: 250, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
+  formLabel: { position: 'absolute', left: space.lg, bottom: space.lg },
+  identityCopy: { padding: space.lg },
+});

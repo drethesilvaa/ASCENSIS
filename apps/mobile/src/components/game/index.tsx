@@ -14,7 +14,7 @@ export function XpBar({ level, compact }: { level: LevelInfo; compact?: boolean 
   return (
     <View accessibilityLabel={`Level ${level.level}. ${level.xpIntoLevel} of ${level.xpForNextLevel} experience to the next level.`}>
       <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
-        <T variant={compact ? 'label' : 'heading'} color={colors.gold}>Level {level.level}</T>
+        <T variant={compact ? 'label' : 'heading'}>Level {level.level}</T>
         <T variant="tiny">{level.xpForNextLevel > 0 ? `${formatNumber(level.xpIntoLevel)} / ${formatNumber(level.xpForNextLevel)} XP` : 'Maximum level'}</T>
       </Row>
       <ProgressBar value={level.progress} max={1} height={compact ? 4 : 6} />
@@ -151,7 +151,7 @@ export function ActivityRow({ activity, showDate = true }: { activity: Activity;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${type?.name ?? activity.typeKey}, ${activitySummary(activity)}`} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
       <View style={[styles.activityIcon, flagged ? { borderColor: colors.warning } : null]}>
-        <Icon name={activityIcon(activity.typeKey)} size={20} color={flagged ? colors.warning : colors.gold} />
+        <Icon name={activityIcon(activity.typeKey)} size={19} color={flagged ? colors.warning : colors.textMuted} />
       </View>
       <View style={{ flex: 1 }}>
         <T variant="bodyStrong" numberOfLines={1}>{type?.name ?? activity.typeKey}</T>
@@ -218,6 +218,6 @@ export { formatClock };
 const styles = StyleSheet.create({
   attribute: { paddingVertical: space.md },
   activity: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
-  activityIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.goldDeep, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  activityIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   player: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.xs, minHeight: 56 },
 });

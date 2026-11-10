@@ -1,15 +1,15 @@
-import { appearanceOption, DEFAULT_APPEARANCE, getRace, type Appearance } from '@ascensis/engine';
+import { appearanceOption, DEFAULT_APPEARANCE, getRace, normalizeAppearance, type Appearance } from '@ascensis/engine';
 import { memo } from 'react';
-import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors } from '@/theme';
 import { artFor } from '@/components/art/manifest';
 import { Image, View } from 'react-native';
 
 const OUTFITS: Record<string, { base: string; shade: string; trim: string }> = {
-  wayfarer: { base: '#5A4636', shade: '#3B2E24', trim: '#8A6F52' },
-  warden: { base: '#6E7686', shade: '#454B59', trim: '#A9B1C2' },
-  courier: { base: '#2F6B66', shade: '#1E4542', trim: '#5FA39C' },
-  adept: { base: '#3C3A6B', shade: '#26244A', trim: '#7773B8' },
+  trail: { base: '#4E6B70', shade: '#2C3F43', trim: '#9FC2C4' },
+  training: { base: '#4A4A55', shade: '#2B2B33', trim: '#C9B27A' },
+  city: { base: '#6A6478', shade: '#3E3A48', trim: '#BDB3CF' },
+  studio: { base: '#B8AE9C', shade: '#6F685C', trim: '#E4DBC8' },
 };
 
 const SHOULDER: Record<string, number> = { lean: 60, athletic: 68, broad: 80, compact: 74 };
@@ -71,106 +71,126 @@ export interface PortraitProps {
  * portrait has been registered for the character's form in the art manifest
  * (see docs/ART_PIPELINE.md), that illustration is shown instead.
  */
+/** Blend two #RRGGBB colours; t = 0 gives a, t = 1 gives b. */
+function mix(a: string, b: string, t: number): string {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', size = 160, round }: PortraitProps) {
-  const a: Appearance = { ...DEFAULT_APPEARANCE, ...(appearance ?? {}) };
+  const a: Appearance = normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(appearance ?? {}) });
   const race = getRace(raceKey);
   const painted = artFor('portrait', raceKey);
   const height = round ? size : Math.round(size * 1.2);
 
   if (painted) {
     return (
-      <View style={{ width: size, height, borderRadius: round ? size / 2 : 12, overflow: 'hidden' }}>
+      <View style={{ width: size, height, borderRadius: round ? size / 2 : 16, overflow: 'hidden' }}>
         <Image source={painted} style={{ width: size, height }} resizeMode="cover" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
       </View>
     );
   }
 
-  const skin = appearanceOption('skinTone', a.skinTone)?.color ?? '#CFA27E';
-  const hairColor = appearanceOption('hairColor', a.hairColor)?.color ?? '#4A3223';
-  const eye = appearanceOption('eyeColor', a.eyeColor)?.color ?? '#6C7A89';
+  // A backlit, editorial bust: forms are modelled with light rather than
+  // drawn with outlines, and the face is left to the imagination.
+  const shadow = colors.bgDeep;
+  const skinBase = appearanceOption('skinTone', a.skinTone)?.color ?? '#CFA27E';
+  const skinLit = mix(skinBase, shadow, 0.58);
+  const skinDark = mix(skinBase, shadow, 0.86);
+  const hairBase = appearanceOption('hairColor', a.hairColor)?.color ?? '#4A3223';
+  const hairColor = mix(hairBase, colors.textMuted, 0.12);
   const accent = appearanceOption('accentColor', a.accentColor)?.color ?? colors.lume;
-  const outfit = OUTFITS[a.outfit] ?? OUTFITS.wayfarer!;
+  const outfit = OUTFITS[a.outfit] ?? OUTFITS.city!;
+  const clothLit = mix(outfit.base, shadow, 0.35);
+  const clothDark = mix(outfit.shade, shadow, 0.7);
   const glow = race?.palette.glow ?? colors.lume;
   const stage = race?.stage ?? 0;
+  const rim = stage === 0 ? mix(colors.gold, colors.text, 0.3) : glow;
+  const rimOpacity = 0.55 + stage * 0.15;
   const w = SHOULDER[a.build] ?? 68;
   const id = `${raceKey}-${size}-${round ? 'r' : 'f'}`;
 
   return (
     <Svg width={size} height={height} viewBox={round ? '20 14 160 160' : '0 0 200 240'} accessibilityLabel={`${race?.name ?? 'Character'} portrait`}>
       <Defs>
-        <RadialGradient id={`aura-${id}`} cx="50%" cy="42%" rx="60%" ry="60%">
-          <Stop offset="0" stopColor={glow} stopOpacity={0.1 + stage * 0.09} />
+        <LinearGradient id={`bg-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={colors.surfaceRaised} />
+          <Stop offset="1" stopColor={colors.surfaceSunken} />
+        </LinearGradient>
+        <RadialGradient id={`aura-${id}`} cx="62%" cy="38%" rx="55%" ry="55%">
+          <Stop offset="0" stopColor={glow} stopOpacity={0.08 + stage * 0.07} />
           <Stop offset="1" stopColor={glow} stopOpacity={0} />
         </RadialGradient>
-        <RadialGradient id={`face-${id}`} cx="42%" cy="38%" rx="70%" ry="70%">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.16} />
-          <Stop offset="1" stopColor="#000000" stopOpacity={0.14} />
-        </RadialGradient>
+        <LinearGradient id={`skin-${id}`} x1="0" y1="0" x2="1" y2="0.3">
+          <Stop offset="0" stopColor={skinDark} />
+          <Stop offset="0.7" stopColor={skinLit} />
+          <Stop offset="1" stopColor={mix(skinLit, colors.text, 0.12)} />
+        </LinearGradient>
+        <LinearGradient id={`cloth-${id}`} x1="0" y1="0" x2="1" y2="0.2">
+          <Stop offset="0" stopColor={clothDark} />
+          <Stop offset="0.75" stopColor={clothLit} />
+          <Stop offset="1" stopColor={mix(clothLit, colors.text, 0.08)} />
+        </LinearGradient>
+        <LinearGradient id={`fade-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0.7" stopColor={colors.surfaceSunken} stopOpacity={0} />
+          <Stop offset="1" stopColor={colors.surfaceSunken} stopOpacity={0.9} />
+        </LinearGradient>
       </Defs>
 
-      {round ? <Circle cx={100} cy={94} r={80} fill={colors.surfaceRaised} /> : null}
+      {round ? <Circle cx={100} cy={94} r={80} fill={`url(#bg-${id})`} /> : <Rect x={0} y={0} width={200} height={240} fill={`url(#bg-${id})`} />}
       <Rect x={0} y={0} width={200} height={240} fill={`url(#aura-${id})`} />
 
-      {/* Exalted forms: a halo (Solari) or a ring of stars (Nocturne). */}
-      {raceKey === 'solari' ? <Circle cx={100} cy={84} r={62} stroke={glow} strokeWidth={2} fill="none" opacity={0.8} /> : null}
+      {/* Exalted forms: a thin halo (Solari) or an arc of stars (Nocturne). */}
+      {raceKey === 'solari' ? <Circle cx={100} cy={86} r={58} stroke={glow} strokeWidth={1} fill="none" opacity={0.7} /> : null}
       {raceKey === 'nocturne'
         ? [0, 1, 2, 3, 4, 5, 6].map((i) => {
             const t = (Math.PI * (i + 0.5)) / 7 + Math.PI;
-            return <Circle key={i} cx={100 + Math.cos(t) * 66} cy={90 + Math.sin(t) * 66} r={i % 2 ? 1.6 : 2.6} fill={glow} />;
+            return <Circle key={i} cx={100 + Math.cos(t) * 64} cy={92 + Math.sin(t) * 64} r={i % 2 ? 1 : 1.8} fill={glow} opacity={0.85} />;
           })
         : null}
 
-      {/* Cloak and shoulders */}
-      <Path d={`M${100 - w - 14} 240C${100 - w - 12} 190 ${100 - w + 6} 162 82 152L118 152C${100 + w - 6} 162 ${100 + w + 12} 190 ${100 + w + 14} 240Z`} fill={outfit.shade} />
-      <Path d={`M${100 - w} 240C${100 - w + 2} 196 ${100 - w + 14} 170 86 158L100 176 114 158C${100 + w - 14} 170 ${100 + w - 2} 196 ${100 + w} 240Z`} fill={outfit.base} />
-      <Path d={`M86 158 100 176 114 158`} stroke={outfit.trim} strokeWidth={3} fill="none" strokeLinejoin="round" />
-      {a.outfit === 'warden' ? (
-        <G>
-          <Path d={`M${100 - w - 6} 196C${100 - w - 2} 176 ${100 - w + 12} 166 ${100 - w + 26} 168L${100 - w + 22} 190Z`} fill={outfit.trim} opacity={0.85} />
-          <Path d={`M${100 + w + 6} 196C${100 + w + 2} 176 ${100 + w - 12} 166 ${100 + w - 26} 168L${100 + w - 22} 190Z`} fill={outfit.trim} opacity={0.85} />
+      {/* Shoulders */}
+      <Path d={`M${100 - w - 12} 240C${100 - w - 10} 192 ${100 - w + 8} 164 84 154L116 154C${100 + w - 8} 164 ${100 + w + 10} 192 ${100 + w + 12} 240Z`} fill={`url(#cloth-${id})`} />
+      <Path d={`M116 154C${100 + w - 8} 164 ${100 + w + 10} 192 ${100 + w + 12} 240`} stroke={rim} strokeWidth={1.4} fill="none" opacity={rimOpacity} />
+      <Path d="M87 158 100 174 113 158" stroke={mix(outfit.trim, shadow, 0.4)} strokeWidth={1.6} fill="none" strokeLinejoin="round" />
+      {/* Outfit details: a zip line (trail), track stripes (training), a hood and drawstrings (city), long lapels (studio) */}
+      {a.outfit === 'trail' ? <Path d="M100 160V240" stroke={mix(outfit.trim, shadow, 0.35)} strokeWidth={1.4} /> : null}
+      {a.outfit === 'training' ? (
+        <G stroke={mix(outfit.trim, shadow, 0.3)} strokeWidth={2.4} fill="none" strokeLinecap="round">
+          <Path d={`M${100 - w + 2} 236C${100 - w + 4} 200 ${100 - w + 14} 176 ${100 - w + 26} 168`} />
+          <Path d={`M${100 + w - 2} 236C${100 + w - 4} 200 ${100 + w - 14} 176 ${100 + w - 26} 168`} />
         </G>
       ) : null}
-      {a.outfit === 'courier' ? <Path d={`M${100 - w + 8} 236 ${100 + w - 20} 178`} stroke={accent} strokeWidth={6} strokeLinecap="round" opacity={0.85} /> : null}
-      {a.outfit === 'adept' ? <Path d="M100 176V240" stroke={outfit.trim} strokeWidth={2} /> : null}
+      {a.outfit === 'city' ? (
+        <G>
+          <Path d="M76 158C78 146 88 140 100 140s22 6 24 18c-8-6-16-8-24-8s-16 2-24 8Z" fill={mix(outfit.base, shadow, 0.5)} />
+          <Path d="M94 160v18M106 160v18" stroke={mix(outfit.trim, shadow, 0.35)} strokeWidth={1.2} strokeLinecap="round" />
+        </G>
+      ) : null}
+      {a.outfit === 'studio' ? <Path d="M86 158 100 196 114 158M100 196V240" stroke={mix(outfit.trim, shadow, 0.45)} strokeWidth={1.3} fill="none" strokeLinejoin="round" /> : null}
+      <Path d="M100 170 105 177 100 184 95 177Z" fill={accent} opacity={0.9} />
 
-      {/* Clasp carrying the accent colour */}
-      <Path d="M100 168 107 178 100 188 93 178Z" fill={accent} />
-
-      {/* Neck and head */}
-      <Path d="M88 122h24v30c-6 8-18 8-24 0Z" fill={skin} />
-      <Path d="M88 136c8 6 16 6 24 0v6c-8 6-16 6-24 0Z" fill="#000" opacity={0.16} />
+      {/* Neck and head, lit from the right */}
+      <Path d="M89 120h22v32c-6 7-16 7-22 0Z" fill={skinDark} />
       {a.hairStyle === 'long' ? hair('long', hairColor) : null}
-      <Ellipse cx={100} cy={92} rx={34} ry={40} fill={skin} />
-      <Ellipse cx={100} cy={92} rx={34} ry={40} fill={`url(#face-${id})`} />
-      <Ellipse cx={66} cy={96} rx={4} ry={8} fill={skin} />
-      <Ellipse cx={134} cy={96} rx={4} ry={8} fill={skin} />
-
-      {/* Face: restrained — eyes and brows only */}
-      <Ellipse cx={87} cy={95} rx={5} ry={3} fill="#F4F1EA" />
-      <Ellipse cx={113} cy={95} rx={5} ry={3} fill="#F4F1EA" />
-      <Circle cx={87} cy={95} r={2.6} fill={eye} />
-      <Circle cx={113} cy={95} r={2.6} fill={eye} />
-      <Circle cx={87} cy={95} r={1.1} fill="#0B0D14" />
-      <Circle cx={113} cy={95} r={1.1} fill="#0B0D14" />
-      <Path d="M80 88c4-3 9-3 13-1M107 87c4-2 9-2 13 1" stroke={hairColor} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.85} />
-      <Path d="M99 100c-1 5-2 8-1 10" stroke="#000" strokeWidth={1.2} strokeLinecap="round" fill="none" opacity={0.18} />
-      <Path d="M93 116c5 2 9 2 14 0" stroke="#000" strokeWidth={1.4} strokeLinecap="round" fill="none" opacity={0.28} />
+      <Ellipse cx={100} cy={92} rx={31} ry={38} fill={`url(#skin-${id})`} />
+      <Path d="M124 66c9 10 11 28 5 44-3 9-9 16-17 21" stroke={rim} strokeWidth={2} strokeLinecap="round" fill="none" opacity={rimOpacity} />
+      {/* No drawn features: a jaw shadow gives the head its form */}
+      <Path d="M76 108c6 14 15 21 24 22" stroke={shadow} strokeWidth={6} strokeLinecap="round" fill="none" opacity={0.25} />
 
       {a.hairStyle === 'long' ? <Path d="M66 88C64 56 82 44 100 44s36 12 34 44c-4-14-14-24-34-24S70 74 66 88Z" fill={hairColor} /> : hair(a.hairStyle, hairColor)}
 
-      {/* Lume: threads at the collarbone once Wakened, brighter with each stage */}
+      {/* The Lume: once Wakened, the eyes and collarbone carry its light */}
       {stage >= 1 ? (
-        <G opacity={0.55 + stage * 0.15}>
-          <Path d="M90 150c-6 8-14 12-24 14M110 150c6 8 14 12 24 14" stroke={glow} strokeWidth={1.4} strokeLinecap="round" fill="none" />
-          <Path d="M94 154c-3 6-8 10-14 12M106 154c3 6 8 10 14 12" stroke={glow} strokeWidth={1} strokeLinecap="round" fill="none" />
+        <G opacity={0.5 + stage * 0.2}>
+          <Circle cx={88} cy={96} r={1.6} fill={glow} />
+          <Circle cx={112} cy={96} r={1.6} fill={glow} />
+          <Path d="M92 152c-6 7-13 10-22 12M108 152c6 7 13 10 22 12" stroke={glow} strokeWidth={1} strokeLinecap="round" fill="none" />
         </G>
       ) : null}
-      {stage >= 2 ? (
-        <G opacity={0.8}>
-          <Path d="M72 104c-2 6-1 12 3 17M128 104c2 6 1 12-3 17" stroke={glow} strokeWidth={1.3} strokeLinecap="round" fill="none" />
-          <Circle cx={100} cy={70} r={2} fill={glow} />
-        </G>
-      ) : null}
+
+      {round ? null : <Rect x={0} y={0} width={200} height={240} fill={`url(#fade-${id})`} />}
     </Svg>
   );
 });

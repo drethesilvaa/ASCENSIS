@@ -69,10 +69,10 @@ export const APPEARANCE_OPTIONS: { [K in keyof Appearance]: readonly AppearanceO
     { key: 'violet', name: 'Violet', color: '#7C5CBF', prompt: 'violet eyes' },
   ],
   outfit: [
-    { key: 'wayfarer', name: 'Wayfarer leathers', prompt: 'travel-worn leather jerkin, layered cloth and a short cloak' },
-    { key: 'warden', name: 'Warden plate', prompt: 'fitted half-plate with engraved pauldrons and a long cape' },
-    { key: 'courier', name: 'Courier wraps', prompt: 'light wrapped tunic, bracers and a flowing sash' },
-    { key: 'adept', name: 'Adept robes', prompt: 'layered robes with embroidered trim and a high collar' },
+    { key: 'trail', name: 'Trail', prompt: 'a lightweight technical shell jacket over a fitted base layer, cargo trousers and trail shoes, a small running vest' },
+    { key: 'training', name: 'Training hall', prompt: 'a fitted training top under an open track jacket, training shorts over leggings, a lifting belt and wrist wraps' },
+    { key: 'city', name: 'City', prompt: 'an oversized hoodie under a light bomber jacket, tapered joggers and clean sneakers, headphones round the neck' },
+    { key: 'studio', name: 'Studio', prompt: 'a fitted knit top and a long lightweight coat, wide soft trousers and minimal shoes, a fine metal pendant' },
   ],
   accentColor: [
     { key: 'lume', name: 'Lume', color: '#9BD8E8', prompt: 'pale cyan accents' },
@@ -98,10 +98,29 @@ export const DEFAULT_APPEARANCE: Appearance = {
   hairStyle: 'short',
   hairColor: 'umber',
   eyeColor: 'slate',
-  outfit: 'wayfarer',
+  outfit: 'city',
   accentColor: 'lume',
   sigil: 'spire',
 };
+
+/**
+ * Outfit keys retired when the art direction became contemporary
+ * (docs/ART_PIPELINE.md). Stored characters were migrated; this mapping
+ * covers anything still cached on a device.
+ */
+export const LEGACY_OUTFITS: Readonly<Record<string, string>> = {
+  wayfarer: 'trail',
+  warden: 'training',
+  courier: 'city',
+  adept: 'studio',
+};
+
+/** Replaces retired option keys with their current equivalents. */
+export function normalizeAppearance<T extends Partial<Record<keyof Appearance, unknown>>>(appearance: T): T {
+  const outfit = appearance.outfit;
+  if (typeof outfit === 'string' && LEGACY_OUTFITS[outfit]) return { ...appearance, outfit: LEGACY_OUTFITS[outfit] };
+  return appearance;
+}
 
 /** Returns the names of invalid fields (empty when the appearance is valid). */
 export function invalidAppearanceFields(appearance: Partial<Record<keyof Appearance, unknown>>): string[] {

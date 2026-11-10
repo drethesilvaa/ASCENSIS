@@ -35,7 +35,7 @@ export interface RaceDef {
   lore: string;
   /** Visual identity used by the art pipeline and UI accents. */
   palette: { primary: string; secondary: string; glow: string };
-  /** Cosmetic traits layered onto the character portrait. */
+  /** Cosmetic traits of the form, as described in docs/ART_PIPELINE.md ("The forms"). */
   traits: string[];
   requirements: EvolutionRequirements;
 }
@@ -62,7 +62,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'The mountain lends its patience.',
     lore: 'Those who spend their Lume against heavy things take on something of the stone: dense, calm, slow to tire of standing firm.',
     palette: { primary: '#C9A36B', secondary: '#3B2E22', glow: '#F3D9A6' },
-    traits: ['veined_forearms', 'granite_pauldron'],
+    traits: ['veined_forearms', 'lifting_belt'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', attributes: [{ key: 'strength', minScore: 55 }] },
   },
   {
@@ -70,7 +70,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'The wind keeps pace with you.',
     lore: 'Runners of the high passes say the wind learns your name after enough miles. Galeborn move as if something is always at their back.',
     palette: { primary: '#7FD6C2', secondary: '#173B3A', glow: '#C8FFF2' },
-    traits: ['wind_sash', 'feathered_greaves'],
+    traits: ['wind_lifted_shell', 'race_vest'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', attributes: [{ key: 'endurance', minScore: 55 }] },
   },
   {
@@ -78,7 +78,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'Give way, and return.',
     lore: 'The Tidewoven train suppleness and return. Their Lume moves like water through a body that never fights itself.',
     palette: { primary: '#6FA8F0', secondary: '#162A4D', glow: '#CFE3FF' },
-    traits: ['tide_markings', 'flowing_mantle'],
+    traits: ['tide_markings', 'swim_parka'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', attributes: [{ key: 'mobility', minScore: 55 }], minLifestyleIndex: 50 },
   },
   {
@@ -86,7 +86,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'All of it, at once.',
     lore: 'An Emberheart spends Lume in sudden, total efforts — the leap, the strike, the sprint — and has learned to bank the coals between.',
     palette: { primary: '#F08A5D', secondary: '#4A1F16', glow: '#FFD2B8' },
-    traits: ['ember_veins', 'scorched_bracers'],
+    traits: ['ember_veins', 'taped_hands'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', attributes: [{ key: 'explosiveness', minScore: 55 }] },
   },
   {
@@ -94,7 +94,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'Already somewhere else.',
     lore: 'Duskstriders are made in the hour when shadows are longest: quick feet, quick hands, balance on any footing.',
     palette: { primary: '#A78BFA', secondary: '#231A47', glow: '#E0D4FF' },
-    traits: ['dusk_hood', 'shadow_trail'],
+    traits: ['hooded_tech_jacket', 'shadow_trail'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', anyCoreAttributes: { count: 2, minScore: 55 }, attributes: [{ key: 'agility', minScore: 50 }] },
   },
   {
@@ -102,7 +102,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'No weak side left to face away.',
     lore: 'The Solari are those whose Lume burns evenly through every part of them. It is the rarest form, because it asks for everything a little and nothing in excess.',
     palette: { primary: '#F2C94C', secondary: '#4A3A12', glow: '#FFF1BF' },
-    traits: ['sun_halo', 'gilded_armor'],
+    traits: ['ring_of_light', 'tailored_gold_kit'],
     requirements: { minLevel: 30, minRankKey: 'highwarden', anyCoreAttributes: { count: 6, minScore: 60 }, minLifestyleIndex: 60 },
   },
   {
@@ -110,7 +110,7 @@ export const RACES: readonly RaceDef[] = [
     tagline: 'One craft, followed all the way down.',
     lore: 'A Nocturne has gone so far into a single craft that the Lume has taken its shape. They are not complete. They are profound.',
     palette: { primary: '#5C6BC0', secondary: '#12142E', glow: '#C5CAFF' },
-    traits: ['star_mantle', 'craft_sigil'],
+    traits: ['star_lined_kit', 'craft_sigil'],
     requirements: { minLevel: 30, minRankKey: 'highwarden', minSpecializationPower: 720, minDisciplineMasteryHours: 400 },
   },
 ];

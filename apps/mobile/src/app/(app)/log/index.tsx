@@ -14,7 +14,7 @@ const GROUPS: { category: ActivityCategory; title: string }[] = [
 function Tile({ typeKey, name }: { typeKey: string; name: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Log ${name}`} onPress={() => router.push(`/log/${typeKey}`)} style={({ pressed }) => [styles.tile, pressed ? { backgroundColor: colors.surfaceRaised } : null]}>
-      <Icon name={activityIcon(typeKey)} size={24} color={colors.gold} />
+      <Icon name={activityIcon(typeKey)} size={24} color={colors.textMuted} />
       <T variant="small" color={colors.text} center numberOfLines={2} style={{ marginTop: space.xs }}>{name}</T>
     </Pressable>
   );
@@ -50,5 +50,5 @@ export default function LogPicker() {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tile: { width: '31.5%', minHeight: 84, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: space.sm },
+  tile: { width: '31.5%', minHeight: 84, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: space.sm },
 });

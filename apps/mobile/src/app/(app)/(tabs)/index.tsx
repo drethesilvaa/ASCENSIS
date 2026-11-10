@@ -8,7 +8,7 @@ import { ActivityRow, AttributeBar, QuestCard, Stat, XpBar } from '@/components/
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
-import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
+import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -59,25 +59,31 @@ export default function Dashboard() {
                 <IconButton name="gear" label="Settings" onPress={() => router.push('/settings')} />
               </Row>
 
-              {/* Character, rank and power at a glance */}
-              <Card onPress={() => router.push('/power')} label="Power and rank" style={{ padding: 0, overflow: 'hidden' }}>
-                <Row align="stretch" gap={0}>
-                  <View style={styles.portrait}>
-                    <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={128} />
+              {/* Editorial character feature: the art leads, the numbers stay legible. */}
+              <Card onPress={() => router.push('/power')} label="Power and rank" style={styles.heroCard}>
+                <View style={styles.heroArt}>
+                  <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={220} />
+                  <View style={styles.heroArtCaption}>
+                    <T variant="label" color={colors.textMuted}>Current form</T>
+                    <T variant="small" color={colors.text}>{race?.name ?? 'Human'} · {cls?.name ?? 'Unassigned'}</T>
                   </View>
-                  <View style={{ flex: 1, padding: space.lg, justifyContent: 'center' }}>
-                    <T variant="label">Overall power</T>
-                    <T variant="number">{formatNumber(o.power.overall)}</T>
+                </View>
+                <View style={styles.heroCopy}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <View>
+                      <T variant="label">Overall power</T>
+                      <T variant="number">{formatNumber(o.power.overall)}</T>
+                    </View>
+                    <RankCrest rankKey={o.character.rankKey} size={42} />
+                  </Row>
+                  <Row style={{ justifyContent: 'space-between', marginTop: space.md }}>
+                    <View style={{ flex: 1 }}>
+                      <T variant="heading" color={rank?.color}>{rank?.name}</T>
+                      {o.rank.next ? <T variant="tiny">Next: {o.rank.next.name} · {Math.round(o.rank.next.progress * 100)}%</T> : <T variant="tiny">The summit</T>}
+                    </View>
                     <Pill label={confidenceLabel[o.power.confidenceLevel] ?? 'Not assessed'} color={confidenceColor[o.power.confidenceLevel]} />
-                    <Row gap={space.sm} style={{ marginTop: space.md }}>
-                      <RankCrest rankKey={o.character.rankKey} size={34} />
-                      <View style={{ flex: 1 }}>
-                        <T variant="heading" color={rank?.color} numberOfLines={1}>{rank?.name}</T>
-                        {o.rank.next ? <T variant="tiny" numberOfLines={1}>Next: {o.rank.next.name} · {Math.round(o.rank.next.progress * 100)}%</T> : <T variant="tiny">The summit</T>}
-                      </View>
-                    </Row>
-                  </View>
-                </Row>
+                  </Row>
+                </View>
                 <View style={styles.statRow}>
                   <Stat label="Physical" value={o.power.physical} />
                   <View style={styles.statDivider} />
@@ -115,13 +121,13 @@ export default function Dashboard() {
               <Section title="This week" action="History" onAction={() => router.push('/activities')}>
                 <Card>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-                    <View><T variant="numberSmall" color={colors.gold}>+{formatNumber(o.xpToday)} XP</T><T variant="label">Today</T></View>
+                    <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">Today</T></View>
                     <View style={{ alignItems: 'flex-end' }}><T variant="numberSmall">{daily.data?.days.reduce((s, d) => s + d.sessions, 0) ?? 0}</T><T variant="label">Sessions · 7 days</T></View>
                   </Row>
                   <Row align="flex-end" gap={space.sm} style={{ height: 64 }}>
                     {(daily.data?.days ?? []).map((d) => (
                       <View key={d.date} style={{ flex: 1, alignItems: 'center' }} accessibilityLabel={`${d.date}: ${d.xp} experience, ${d.sessions} sessions`}>
-                        <View style={{ width: '70%', height: Math.max(3, (d.xp / maxXp) * 40), borderRadius: 3, backgroundColor: d.date === o.today ? colors.gold : d.xp > 0 ? colors.goldDeep : colors.line }} />
+                        <View style={{ width: '70%', height: Math.max(3, (d.xp / maxXp) * 40), borderRadius: 3, backgroundColor: d.date === o.today ? colors.gold : d.xp > 0 ? colors.textFaint : colors.line }} />
                         <T variant="tiny" color={d.date === o.today ? colors.gold : colors.textFaint} style={{ marginTop: 4 }}>{WEEKDAYS[new Date(`${d.date}T12:00:00`).getDay()]}</T>
                       </View>
                     ))}
@@ -173,7 +179,10 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
-  portrait: { width: 128, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', borderTopLeftRadius: radius.lg },
-  statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.md },
+  heroCard: { padding: 0, overflow: 'hidden' },
+  heroArt: { minHeight: 236, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
+  heroArtCaption: { position: 'absolute', left: space.lg, bottom: space.lg },
+  heroCopy: { padding: space.lg },
+  statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.lg },
   statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
 });

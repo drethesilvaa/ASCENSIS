@@ -11,7 +11,7 @@ export default function Welcome() {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View entering={FadeInDown.duration(700)} style={{ alignItems: 'center' }}>
           <RankCrest rankKey="apex_ascendant" size={112} />
-          <T variant="display" center style={{ marginTop: space.xl, fontSize: 40, lineHeight: 48, letterSpacing: 6 }}>ASCENSIS</T>
+          <T variant="wordmark" center style={{ marginTop: space.xl }}>ASCENSIS</T>
           <T variant="label" color={colors.gold} center style={{ marginTop: space.xs }}>The real world is the climb</T>
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(350).duration(700)}>
