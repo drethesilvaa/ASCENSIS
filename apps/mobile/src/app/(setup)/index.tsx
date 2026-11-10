@@ -171,7 +171,7 @@ function CreateCharacter() {
   return (
     <Screen title="Your character" subtitle="Everyone begins human. What you become is up to your training." footer={<Button label="Enter Ilvaren" onPress={submit} loading={busy} disabled={name.trim().length < 2} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Portrait appearance={appearance} raceKey="human" size={170} />
+        <Portrait appearance={appearance} raceKey="human" size={170} painted={false} />
         <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || 'Unnamed'}</T>
         <T variant="label" color={colors.textMuted}>Human · Dormant · Level 1</T>
       </View>

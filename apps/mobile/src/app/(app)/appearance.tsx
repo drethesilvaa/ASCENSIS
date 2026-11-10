@@ -29,7 +29,7 @@ function AppearanceForm(initial: { name: string; appearance: Appearance; title: 
   return (
     <Screen title="Appearance and title" back footer={<Button label="Save" loading={save.isPending} disabled={name.trim().length < 2} onPress={() => save.mutate({ name: name.trim(), appearance, title }, { onSuccess: () => router.back() })} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Portrait appearance={appearance} raceKey={initial.raceKey} size={170} />
+        <Portrait appearance={appearance} raceKey={initial.raceKey} size={170} painted={false} />
       </View>
       {save.error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(save.error)}</Notice> : null}
       <Field label="Character name" value={name} onChangeText={setName} maxLength={24} error={issues?.issueFor('name')} />

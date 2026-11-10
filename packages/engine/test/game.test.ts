@@ -476,8 +476,8 @@ describe('achievements and world content', () => {
 
 describe('appearance', () => {
   it('maps retired medieval outfit keys to their contemporary replacements', () => {
-    expect(normalizeAppearance({ outfit: 'warden', build: 'broad' })).toEqual({ outfit: 'training', build: 'broad' });
-    expect(normalizeAppearance({ outfit: 'city' })).toEqual({ outfit: 'city' });
+    expect(normalizeAppearance({ outfit: 'warden', build: 'broad' })).toEqual({ outfit: 'training', build: 'broad', presentation: 'masculine' });
+    expect(normalizeAppearance({ outfit: 'city' })).toEqual({ outfit: 'city', presentation: 'masculine' });
     expect(invalidAppearanceFields(normalizeAppearance({ ...DEFAULT_APPEARANCE, outfit: 'adept' }))).toEqual([]);
   });
 

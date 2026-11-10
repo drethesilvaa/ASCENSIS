@@ -61,6 +61,8 @@ export interface PortraitProps {
   size?: number;
   /** Draw only the bust inside a circle (lists, cards). */
   round?: boolean;
+  /** Keep the polished painted variant on product surfaces; editor previews can opt into the live vector preview. */
+  painted?: boolean;
 }
 
 /**
@@ -78,16 +80,21 @@ function mix(a: string, b: string, t: number): string {
   return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', size = 160, round }: PortraitProps) {
+export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', size = 160, round, painted = true }: PortraitProps) {
   const a: Appearance = normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(appearance ?? {}) });
   const race = getRace(raceKey);
-  const painted = artFor('portrait', raceKey);
+  // Product surfaces use the polished painted identity for supported forms.
+  // Character creation/editing opts into the vector preview so each selected
+  // trait remains visible before a matching painted variant exists.
+  const paintedVariant = `${raceKey}-${a.presentation}`;
+  const hasPaintedVariant = raceKey === 'human' && (a.presentation === 'masculine' || a.presentation === 'feminine');
+  const paintedSource = painted && hasPaintedVariant ? artFor('portrait', paintedVariant) : null;
   const height = round ? size : Math.round(size * 1.2);
 
-  if (painted) {
+  if (paintedSource) {
     return (
       <View style={{ width: size, height, borderRadius: round ? size / 2 : 16, overflow: 'hidden' }}>
-        <Image source={painted} style={{ width: size, height }} resizeMode="cover" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
+        <Image source={paintedSource} style={{ width: size, height }} resizeMode="contain" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
       </View>
     );
   }
@@ -108,7 +115,7 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
   const stage = race?.stage ?? 0;
   const rim = stage === 0 ? mix(colors.gold, colors.text, 0.3) : glow;
   const rimOpacity = 0.55 + stage * 0.15;
-  const w = SHOULDER[a.build] ?? 68;
+  const w = (SHOULDER[a.build] ?? 68) + (a.presentation === 'masculine' ? 8 : a.presentation === 'androgynous' ? 2 : -4);
   const id = `${raceKey}-${size}-${round ? 'r' : 'f'}`;
 
   return (
@@ -176,8 +183,13 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
       {a.hairStyle === 'long' ? hair('long', hairColor) : null}
       <Ellipse cx={100} cy={92} rx={31} ry={38} fill={`url(#skin-${id})`} />
       <Path d="M124 66c9 10 11 28 5 44-3 9-9 16-17 21" stroke={rim} strokeWidth={2} strokeLinecap="round" fill="none" opacity={rimOpacity} />
-      {/* No drawn features: a jaw shadow gives the head its form */}
-      <Path d="M76 108c6 14 15 21 24 22" stroke={shadow} strokeWidth={6} strokeLinecap="round" fill="none" opacity={0.25} />
+      {/* Minimal facial features keep edited eye colour and presentation visible. */}
+      <Path d={a.presentation === 'masculine' ? 'M80 93c5-3 11-3 16 0M104 93c5-3 11-3 16 0' : 'M79 92c6-4 12-4 18 0M103 92c6-4 12-4 18 0'} stroke={shadow} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.55} />
+      <Ellipse cx={88} cy={98} rx={4.2} ry={2.4} fill={appearanceOption('eyeColor', a.eyeColor)?.color ?? colors.lume} opacity={0.9} />
+      <Ellipse cx={112} cy={98} rx={4.2} ry={2.4} fill={appearanceOption('eyeColor', a.eyeColor)?.color ?? colors.lume} opacity={0.9} />
+      <Path d={a.presentation === 'masculine' ? 'M98 99 96 111 101 112' : 'M98 99 97 110 101 111'} stroke={skinDark} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+      <Path d="M92 119c5 3 11 3 16 0" stroke={mix(skinDark, colors.text, 0.12)} strokeWidth={1.3} fill="none" strokeLinecap="round" />
+      <Path d={a.presentation === 'masculine' ? 'M77 108c6 14 15 21 24 22' : 'M76 108c7 15 16 21 24 22'} stroke={shadow} strokeWidth={6} strokeLinecap="round" fill="none" opacity={0.25} />
 
       {a.hairStyle === 'long' ? <Path d="M66 88C64 56 82 44 100 44s36 12 34 44c-4-14-14-24-34-24S70 74 66 88Z" fill={hairColor} /> : hair(a.hairStyle, hairColor)}
 

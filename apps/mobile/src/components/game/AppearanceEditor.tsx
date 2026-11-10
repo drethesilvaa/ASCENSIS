@@ -4,6 +4,7 @@ import { Chip, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 const LABELS: Record<keyof Appearance, string> = {
+  presentation: 'Presentation',
   build: 'Build',
   skinTone: 'Skin',
   hairStyle: 'Hair',
@@ -14,7 +15,7 @@ const LABELS: Record<keyof Appearance, string> = {
   sigil: 'Sigil',
 };
 
-const ORDER: (keyof Appearance)[] = ['build', 'skinTone', 'hairStyle', 'hairColor', 'eyeColor', 'outfit', 'accentColor', 'sigil'];
+const ORDER: (keyof Appearance)[] = ['presentation', 'build', 'skinTone', 'hairStyle', 'hairColor', 'eyeColor', 'outfit', 'accentColor', 'sigil'];
 
 /** Appearance pickers: colour swatches where the option is a colour, chips otherwise. */
 export function AppearanceEditor({ value, onChange }: { value: Appearance; onChange: (next: Appearance) => void }) {

@@ -17,6 +17,8 @@ export interface AppearanceOption {
 }
 
 export interface Appearance {
+  /** Visual presentation only; it does not affect progression or power. */
+  presentation: string;
   build: string;
   skinTone: string;
   hairStyle: string;
@@ -28,6 +30,11 @@ export interface Appearance {
 }
 
 export const APPEARANCE_OPTIONS: { [K in keyof Appearance]: readonly AppearanceOption[] } = {
+  presentation: [
+    { key: 'masculine', name: 'Masculine', prompt: 'masculine-presenting character' },
+    { key: 'feminine', name: 'Feminine', prompt: 'feminine-presenting character' },
+    { key: 'androgynous', name: 'Androgynous', prompt: 'androgynous-presenting character' },
+  ],
   build: [
     { key: 'lean', name: 'Lean', prompt: 'lean, wiry build' },
     { key: 'athletic', name: 'Athletic', prompt: 'athletic, balanced build' },
@@ -93,6 +100,7 @@ export const APPEARANCE_OPTIONS: { [K in keyof Appearance]: readonly AppearanceO
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
+  presentation: 'masculine',
   build: 'athletic',
   skinTone: 'olive',
   hairStyle: 'short',
@@ -118,8 +126,8 @@ export const LEGACY_OUTFITS: Readonly<Record<string, string>> = {
 /** Replaces retired option keys with their current equivalents. */
 export function normalizeAppearance<T extends Partial<Record<keyof Appearance, unknown>>>(appearance: T): T {
   const outfit = appearance.outfit;
-  if (typeof outfit === 'string' && LEGACY_OUTFITS[outfit]) return { ...appearance, outfit: LEGACY_OUTFITS[outfit] };
-  return appearance;
+  const next = typeof outfit === 'string' && LEGACY_OUTFITS[outfit] ? { ...appearance, outfit: LEGACY_OUTFITS[outfit] } : appearance;
+  return next.presentation ? next : { ...next, presentation: DEFAULT_APPEARANCE.presentation };
 }
 
 /** Returns the names of invalid fields (empty when the appearance is valid). */

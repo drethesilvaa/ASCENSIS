@@ -19,7 +19,14 @@ import type { ImageSourcePropType } from 'react-native';
  * Example, once assets/art/portrait/wakened.png exists:
  *   'portrait/wakened': require('@/assets/art/portrait/wakened.png'),
  */
-const ART: Record<string, ImageSourcePropType> = {};
+const ART: Record<string, ImageSourcePropType> = {
+  // Approved Higgsfield production artwork. Unregistered forms intentionally
+  // continue to use the deterministic vector fallback in Portrait.
+  'portrait/human-masculine': require('@/assets/art/portrait/human-masculine.png'),
+  'portrait/human-feminine': require('@/assets/art/portrait/human.png'),
+  'portrait/wakened': require('@/assets/art/portrait/wakened.png'),
+  'fullbody/human': require('@/assets/art/fullbody/human.png'),
+};
 
 export type ArtSlot = 'portrait' | 'fullbody' | 'hero' | 'background' | 'quest';
 
