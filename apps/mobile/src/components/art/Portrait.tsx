@@ -87,7 +87,7 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
   // Character creation/editing opts into the vector preview so each selected
   // trait remains visible before a matching painted variant exists.
   const paintedVariant = `${raceKey}-${a.presentation}`;
-  const hasPaintedVariant = (raceKey === 'human' || raceKey === 'wakened') && (a.presentation === 'masculine' || a.presentation === 'feminine');
+  const hasPaintedVariant = ['human', 'wakened', 'stoneblood', 'galeborn', 'emberheart'].includes(raceKey) && (a.presentation === 'masculine' || a.presentation === 'feminine');
   const paintedSource = painted && hasPaintedVariant ? artFor('portrait', paintedVariant) : null;
   const height = round ? size : Math.round(size * 1.2);
 
