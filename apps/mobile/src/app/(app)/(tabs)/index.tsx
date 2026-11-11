@@ -1,7 +1,8 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { useActivities, useClaimQuest, useDaily, useNotifications, useOverview, useQuests } from '@/api/hooks';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useActivities, useClaimQuest, useDaily, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
+import { Avatar } from '@/components/art/Avatar';
 import { RankCrest } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { ActivityRow, AttributeBar, QuestCard, Stat, XpBar } from '@/components/game';
@@ -14,6 +15,7 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export default function Dashboard() {
   const overview = useOverview();
+  const me = useMe();
   const quests = useQuests();
   const daily = useDaily(7);
   const recent = useActivities();
@@ -50,6 +52,9 @@ export default function Dashboard() {
             <>
               {/* Identity */}
               <Row style={{ marginBottom: space.lg }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}>
+                  <Avatar photoUrl={me.data?.photoUrl} appearance={o.character.appearance} raceKey={o.character.raceKey} size={44} />
+                </Pressable>
                 <View style={{ flex: 1 }}>
                   <T variant="label" color={race?.palette.primary ?? colors.textMuted}>{[race?.name, cls?.name].filter(Boolean).join(' · ')}</T>
                   <T variant="title" numberOfLines={1}>{o.character.name}</T>

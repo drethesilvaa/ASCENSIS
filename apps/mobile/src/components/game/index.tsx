@@ -2,7 +2,7 @@ import { getActivityType, getRank, type AttributeResult, type LevelInfo, type Re
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
-import { Portrait } from '@/components/art/Portrait';
+import { Avatar } from '@/components/art/Avatar';
 import { RankCrest } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
@@ -175,7 +175,7 @@ export function PlayerRow({ player, right, onPress, position, highlight }: { pla
   return (
     <Pressable accessibilityRole={containerRole} accessibilityLabel={`${player.name}, ${player.rankName}, level ${player.level}`} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
       {position !== undefined ? <T variant="numberSmall" color={position <= 3 ? colors.gold : colors.textMuted} style={{ width: 30, textAlign: 'center' }}>{position}</T> : null}
-      <Portrait appearance={player.appearance} raceKey={player.raceKey} size={40} round />
+      <Avatar photoUrl={player.photoUrl} appearance={player.appearance} raceKey={player.raceKey} size={40} />
       <View style={{ flex: 1 }}>
         <Row gap={space.xs}>
           <T variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{player.name}</T>

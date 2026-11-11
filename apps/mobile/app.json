@@ -42,6 +42,14 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ascensis lets you choose a photo from your library to use as your profile picture. Only the photo you pick is used.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#0B0D14",
@@ -80,9 +88,15 @@
         }
       },
       "eas": {
-        "projectId": "672974c4-5021-4c79-a1bd-06315668a47d"
+        "projectId": "f6b33fa5-eab1-4ceb-930d-104bd202485f"
       }
     },
-    "owner": "drethesilva"
+    "owner": "silky-rosacea",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f6b33fa5-eab1-4ceb-930d-104bd202485f"
+    }
   }
 }

@@ -41,6 +41,7 @@ model User {
   updatedAt    DateTime  @updatedAt
 
   profile               Profile?
+  photo                 ProfilePhoto?
   character             Character?
   refreshTokens         RefreshToken[]
   disciplines           UserDiscipline[]
@@ -106,6 +107,21 @@ model Profile {
   leaderboardVisible Boolean   @default(true)
   onboardedAt        DateTime?
   updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// The athlete's profile picture. Each upload gets a fresh random id, so the
+/// public URL (/photos/:id) is unguessable, cacheable forever, and stops
+/// working the moment the photo is replaced or removed.
+model ProfilePhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  /// JPEG bytes with metadata (EXIF, GPS) stripped.
+  data      Bytes
+  mimeType  String
+  byteSize  Int
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

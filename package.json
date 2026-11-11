@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Ascensis \u2014 a real-life progression RPG. Monorepo: progression engine, API and mobile app.",
-  "packageManager": "pnpm@11.12.0",
+  "packageManager": "pnpm@11.27.0",
   "engines": {
     "node": ">=22"
   },

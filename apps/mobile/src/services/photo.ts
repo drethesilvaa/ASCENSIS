@@ -1,0 +1,38 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+
+/** Longest side of an uploaded photo. Plenty for a profile circle on any screen. */
+const SIDE = 512;
+
+export interface PickedPhoto {
+  /** Local preview, shown while the upload runs. */
+  uri: string;
+  /** JPEG bytes as base64, ready for `PUT /me/photo`. */
+  base64: string;
+}
+
+/**
+ * Lets the athlete choose a photo from their library and turns it into a
+ * square ~512px JPEG. Re-encoding also drops the camera's EXIF data; the
+ * server strips any metadata that survives, so location never leaks.
+ * Resolves to null if they cancel.
+ */
+export async function pickProfilePhoto(): Promise<PickedPhoto | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], shape: 'oval', quality: 1, exif: false });
+  const asset = result.canceled ? null : result.assets[0];
+  if (!asset) return null;
+
+  const context = ImageManipulator.manipulate(asset.uri);
+  const { width, height } = asset;
+  // Some platforms ignore the crop aspect, so make it square here as well.
+  if (width > 0 && height > 0 && width !== height) {
+    const side = Math.min(width, height);
+    context.crop({ originX: Math.round((width - side) / 2), originY: Math.round((height - side) / 2), width: side, height: side });
+  }
+  const side = width > 0 && height > 0 ? Math.min(width, height) : SIDE;
+  context.resize({ width: Math.max(64, Math.min(SIDE, side)) });
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
+  if (!saved.base64) throw new Error('The photo could not be prepared.');
+  return { uri: saved.uri, base64: saved.base64.replace(/^data:image\/\w+;base64,/, '') };
+}

@@ -92,6 +92,14 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
   const height = round ? size : Math.round(size * 1.2);
 
   if (paintedSource) {
+    if (round) {
+      // Painted portraits are 3:4 waist-up; in a circle, frame head and shoulders.
+      return (
+        <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+          <Image source={paintedSource} style={{ position: 'absolute', left: -size * 0.15, top: -size * 0.04, width: size * 1.3, height: size * 1.3 * (4 / 3) }} resizeMode="cover" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
+        </View>
+      );
+    }
     return (
       <View style={{ width: size, height, borderRadius: round ? size / 2 : 16, overflow: 'hidden' }}>
         <Image source={paintedSource} style={{ width: size, height }} resizeMode="contain" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />

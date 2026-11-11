@@ -3,8 +3,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useMe } from '@/api/hooks';
+import { useApiMutation, useMe, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
 import type { Me } from '@/api/types';
+import { Avatar } from '@/components/art/Avatar';
+import { pickProfilePhoto } from '@/services/photo';
 import { Button, Card, Chip, ErrorState, Field, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -49,6 +51,7 @@ function ProfileForm({ me: m }: { me: Me }) {
     <Screen title="Profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2} />}>
       <>
             {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+            <PhotoEditor photoUrl={m.photoUrl} />
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
 
@@ -103,5 +106,49 @@ function ProfileForm({ me: m }: { me: Me }) {
             </Section>
       </>
     </Screen>
+  );
+}
+
+/** The profile photo, saved as soon as it is chosen — separate from the form below. */
+function PhotoEditor({ photoUrl }: { photoUrl: string | null }) {
+  const upload = useUploadPhoto();
+  const remove = useRemovePhoto();
+  const [preview, setPreview] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const busy = upload.isPending || remove.isPending;
+  const shown = preview ?? photoUrl;
+
+  const choose = async () => {
+    setProblem(null);
+    try {
+      const picked = await pickProfilePhoto();
+      if (!picked) return;
+      setPreview(picked.uri);
+      await upload.mutateAsync(picked.base64);
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setPreview(null);
+    }
+  };
+  const clear = async () => {
+    setProblem(null);
+    try {
+      await remove.mutateAsync();
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  };
+
+  return (
+    <View style={{ alignItems: 'center', marginBottom: space.xl }}>
+      <Avatar photoUrl={shown} size={112} label="Your profile photo" />
+      <Row gap={space.sm} style={{ marginTop: space.md }}>
+        <Button label={photoUrl ? 'Change photo' : 'Add a photo'} icon="plus" variant="secondary" onPress={() => void choose()} loading={upload.isPending} disabled={busy} />
+        {photoUrl ? <Button label="Remove" variant="ghost" onPress={() => void clear()} loading={remove.isPending} disabled={busy} /> : null}
+      </Row>
+      <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>Friends, rivals and guildmates see this next to your name. Location data is removed from the photo.</T>
+      {problem ? <Notice tone="danger">{problem}</Notice> : null}
+    </View>
   );
 }

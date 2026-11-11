@@ -7,16 +7,16 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 | Check | Result |
 | --- | --- |
 | Engine unit tests | 132 passed |
-| API unit tests | 6 passed |
-| API integration tests (real PostgreSQL) | 86 passed, 6 files |
+| API unit tests | 9 passed |
+| API integration tests (real PostgreSQL) | 91 passed, 7 files |
 | Type checking (engine, API, mobile) | clean |
 | Linting (oxlint for engine and API, ESLint + Expo config for mobile) | clean |
-| Migrations | Two migrations (schema, then a data migration to the contemporary outfits) applied from zero to an empty database on every integration run; migrated database has no drift from the Prisma schema; constraints, cascades and indexes asserted |
+| Migrations | Three migrations (schema, a data migration to the contemporary outfits, profile photos) applied from zero to an empty database on every integration run; migrated database has no drift from the Prisma schema; constraints, cascades and indexes asserted |
 | App walkthrough (web build against the real API) | Completed — see below |
 | Native iOS build (simulator, debug) | Builds with 0 errors, installs and launches; only the welcome screen was observed |
 | Native Android build | Not attempted |
 
-Integration tests cover: registration, sign-in, refresh rotation and reuse detection, sign-out, password change, account deletion; ownership of every private resource (404 for others); staff-only routes; the full activity lifecycle including edit and delete with XP, evidence, records, quests and challenge rewards reverting; assessments, self-report caps, bodyweight rules, belts; ranks, classes and evolution; quests including claim and revocation; friends, guilds, rivalries (with settlement), challenges, leaderboards, realms, heroes; notification preferences and push-token ownership; health sync idempotency, cross-source duplicates and purge.
+Integration tests cover: registration, sign-in, refresh rotation and reuse detection, sign-out, password change, account deletion; ownership of every private resource (404 for others); staff-only routes; the full activity lifecycle including edit and delete with XP, evidence, records, quests and challenge rewards reverting; assessments, self-report caps, bodyweight rules, belts; ranks, classes and evolution; quests including claim and revocation; friends, guilds, rivalries (with settlement), challenges, leaderboards, realms, heroes; notification preferences and push-token ownership; profile photo upload, metadata stripping, replacement, removal, export and deletion; health sync idempotency, cross-source duplicates and purge.
 
 ## App walkthrough
 
@@ -38,7 +38,7 @@ Not exercised by hand in the UI (covered by integration tests at the API level o
 
 **API** — 100 endpoints: authentication with rotating refresh tokens; profile, onboarding, export and deletion; character, class, evolution, titles; activities with atomic recalculation; assessments and milestones; progression read models and audit history; quests, collective goals, achievements; friends, guilds, rivalries, challenges, leaderboards, realms, heroes; codex and staff content management; notifications with preferences and Expo push delivery; health sync.
 
-**Mobile** — 46 screens covering all nineteen areas in the brief; design system and icon set; vector character portrait with appearance editor; celebration overlay for milestones; activity logging in two taps with a sets editor, sleep and nutrition forms; offline outbox for activity logs; Apple Health and Health Connect providers; push registration.
+**Mobile** — 46 screens covering all nineteen areas in the brief; design system and icon set; vector character portrait with appearance editor; celebration overlay for milestones; activity logging in two taps with a sets editor, sleep and nutrition forms; offline outbox for activity logs; Apple Health and Health Connect providers; push registration; profile photo from the library (square crop, 512px JPEG), shown on the dashboard, profile, player cards, friends, leaderboards and rivalries, with the character portrait as fallback.
 
 ## Implemented but not verified on a device
 
@@ -51,6 +51,7 @@ These are written against the real libraries' type definitions and compile, but 
 | **Push notifications** | Obtaining an Expo push token needs a physical device and `EXPO_PUBLIC_EAS_PROJECT_ID`; server-side delivery needs `PUSH_ENABLED=true`. The server path is covered up to (not including) the call to Expo's service. |
 | **Offline outbox on native** | Verified in the browser build's code path only by reading; the file-system branch has not been run on a device. |
 | **Haptics, safe areas, keyboard avoidance, native modal presentation** | Web cannot show these. |
+| **Choosing a profile photo** | The picker, square crop and JPEG conversion (`services/photo.ts`) have not been run on iOS or Android, nor completed in the browser. Upload, storage and display were verified with a JPEG sent straight to the API. |
 
 The server side of health sync (validation, idempotency, duplicate handling, attribution, purge) *is* integration-tested.
 
@@ -85,6 +86,7 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 - **No scheduler.** Daily quest assignment, expiry and rivalry settlement happen on the athlete's next request. A rivalry settles when either participant next opens the app.
 - **No realtime.** No websockets; screens refetch after writes and on pull-to-refresh.
 - **Recalculation loads all of an athlete's activities.** Fine for thousands of rows; at larger volumes mastery should become an incrementally maintained ledger.
+- **Profile photos are stored in PostgreSQL** (about 50–120 KB each) and served at `/photos/:id`, a random id per upload, without sign-in so images load without headers. There is no report button or moderation queue yet.
 - **Staff tooling is API-only.** Content management has endpoints but no admin interface.
 - **No email.** No verification, no password reset. A forgotten password cannot currently be recovered.
 - **No localisation.** UI strings are English literals.

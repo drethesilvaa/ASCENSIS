@@ -1,5 +1,6 @@
 import { getClass, getRace, getRank, isRankable, type ConfidenceLevel } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
+import { photoPath } from '../users/photo.js';
 
 export interface PlayerCard {
   userId: string;
@@ -17,6 +18,8 @@ export interface PlayerCard {
   overallPower: number | null;
   powerConfidence: string;
   appearance: unknown;
+  /** Profile photo, relative to the API root, or null when the athlete has none. */
+  photoUrl: string | null;
   guild: { id: string; name: string; tag: string } | null;
 }
 
@@ -31,7 +34,7 @@ export const cardSelect = {
   overallPower: true,
   powerConfidence: true,
   appearance: true,
-  user: { select: { guildMembership: { select: { guild: { select: { id: true, name: true, tag: true } } } } } },
+  user: { select: { guildMembership: { select: { guild: { select: { id: true, name: true, tag: true } } } }, photo: { select: { id: true } } } },
 } as const;
 
 type CardRow = {
@@ -45,7 +48,7 @@ type CardRow = {
   overallPower: number;
   powerConfidence: string;
   appearance: unknown;
-  user: { guildMembership: { guild: { id: string; name: string; tag: string } } | null };
+  user: { guildMembership: { guild: { id: string; name: string; tag: string } } | null; photo: { id: string } | null };
 };
 
 /** The public face of a character: game identity only, never health data. */
@@ -66,6 +69,7 @@ export function toCard(row: CardRow): PlayerCard {
     overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,
     powerConfidence: row.powerConfidence,
     appearance: row.appearance,
+    photoUrl: photoPath(row.user.photo?.id),
     guild: row.user.guildMembership?.guild ?? null,
   };
 }

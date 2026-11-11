@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useRivalries } from '@/api/hooks';
 import type { RivalryView } from '@/api/types';
-import { Portrait } from '@/components/art/Portrait';
+import { Avatar } from '@/components/art/Avatar';
 import { Stat } from '@/components/game';
 import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -16,7 +16,7 @@ export function RivalryCard({ rivalry, children }: { rivalry: RivalryView; child
   return (
     <Card onPress={() => router.push(`/rivalries/${rivalry.id}`)} style={{ marginBottom: space.md }} label={`Rivalry with ${rivalry.rival?.name}`}>
       <Row>
-        {rivalry.rival ? <Portrait appearance={rivalry.rival.appearance} raceKey={rivalry.rival.raceKey} size={48} round /> : null}
+        {rivalry.rival ? <Avatar photoUrl={rivalry.rival.photoUrl} appearance={rivalry.rival.appearance} raceKey={rivalry.rival.raceKey} size={48} /> : null}
         <View style={{ flex: 1 }}>
           <T variant="heading" numberOfLines={1}>{rivalry.rival?.name ?? 'A rival'}</T>
           <T variant="tiny">{rivalry.metricName}{rivalry.disciplineName ? ` · ${rivalry.disciplineName}` : ''} · {rivalry.durationDays} days</T>

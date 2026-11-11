@@ -103,4 +103,6 @@ export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: 
 export const useLogActivity = () => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: '/activities', method: 'POST', body }));
 export const useUpdateActivity = (id: string) => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: `/activities/${id}`, method: 'PATCH', body }));
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
+export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
+export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/photo', method: 'DELETE' }));
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));

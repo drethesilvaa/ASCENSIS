@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { useRivalry } from '@/api/hooks';
-import { Portrait } from '@/components/art/Portrait';
+import { Avatar } from '@/components/art/Avatar';
 import { Async, Card, Notice, Pill, ProgressBar, Row, Screen, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
@@ -23,13 +23,13 @@ export default function RivalryDetail() {
               <Card>
                 <Row align="flex-start">
                   <View style={{ flex: 1, alignItems: 'center' }}>
-                    {r.me ? <Portrait appearance={r.me.appearance} raceKey={r.me.raceKey} size={84} round /> : null}
+                    {r.me ? <Avatar photoUrl={r.me.photoUrl} appearance={r.me.appearance} raceKey={r.me.raceKey} size={84} /> : null}
                     <T variant="heading" center numberOfLines={1} style={{ marginTop: space.sm }}>{r.me?.name ?? 'You'}</T>
                     <T variant="number" color={ahead || r.myScore === r.rivalScore ? colors.gold : colors.text} style={{ fontSize: 30 }}>{score(r.myScore)}</T>
                   </View>
                   <T variant="label" style={{ marginTop: 34 }}>vs</T>
                   <View style={{ flex: 1, alignItems: 'center' }}>
-                    {r.rival ? <Portrait appearance={r.rival.appearance} raceKey={r.rival.raceKey} size={84} round /> : null}
+                    {r.rival ? <Avatar photoUrl={r.rival.photoUrl} appearance={r.rival.appearance} raceKey={r.rival.raceKey} size={84} /> : null}
                     <T variant="heading" center numberOfLines={1} style={{ marginTop: space.sm }}>{r.rival?.name ?? 'Rival'}</T>
                     <T variant="number" color={!ahead && r.myScore !== r.rivalScore ? colors.gold : colors.text} style={{ fontSize: 30 }}>{score(r.rivalScore)}</T>
                   </View>

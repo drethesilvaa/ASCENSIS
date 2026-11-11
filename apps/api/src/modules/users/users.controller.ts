@@ -6,6 +6,7 @@ import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { AuthService } from '../auth/auth.service.js';
+import { photoPath } from './photo.js';
 import { ActivitiesRederiveService } from './rederive.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 
@@ -45,12 +46,13 @@ export class UsersController {
 
   @Get()
   async me(@CurrentUser() user: AuthUser) {
-    const [session, profile, disciplines] = await Promise.all([
+    const [session, profile, disciplines, photo] = await Promise.all([
       this.auth.sessionUser(user.id),
       this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } }),
       this.prisma.userDiscipline.findMany({ where: { userId: user.id }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
+      this.prisma.profilePhoto.findUnique({ where: { userId: user.id }, select: { id: true } }),
     ]);
-    return { ...session, profile, disciplines: disciplines.map((d) => ({ ...d, name: getDiscipline(d.disciplineKey)?.name ?? d.disciplineKey })) };
+    return { ...session, profile, photoUrl: photoPath(photo?.id), disciplines: disciplines.map((d) => ({ ...d, name: getDiscipline(d.disciplineKey)?.name ?? d.disciplineKey })) };
   }
 
   @Patch('profile')
@@ -83,9 +85,10 @@ export class UsersController {
   @Get('export')
   async export(@CurrentUser() user: AuthUser) {
     const where = { userId: user.id };
-    const [account, profile, character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, runs] = await Promise.all([
+    const [account, profile, photo, character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, runs] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { id: true, email: true, role: true, createdAt: true } }),
       this.prisma.profile.findUnique({ where }),
+      this.prisma.profilePhoto.findUnique({ where, select: { mimeType: true, byteSize: true, createdAt: true, data: true } }),
       this.prisma.character.findUnique({ where, include: { evolutions: true, ranks: true, classes: true } }),
       this.prisma.userDiscipline.findMany({ where }),
       this.prisma.activity.findMany({ where, include: { sets: true } }),
@@ -98,7 +101,12 @@ export class UsersController {
       this.prisma.powerSnapshot.findMany({ where }),
       this.prisma.calculationRun.findMany({ where }),
     ]);
-    return { exportedAt: new Date().toISOString(), account, profile, character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs };
+    return {
+      exportedAt: new Date().toISOString(),
+      account,
+      profile,
+      photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: Buffer.from(photo.data).toString('base64') } : null,
+      character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs };
   }
 
   /** Permanently delete the account and every record attached to it. Requires the password. */

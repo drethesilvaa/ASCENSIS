@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, usePlayer } from '@/api/hooks';
 import { RankCrest } from '@/components/art/Crest';
+import { Avatar } from '@/components/art/Avatar';
 import { Portrait } from '@/components/art/Portrait';
 import { Stat } from '@/components/game';
 import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
@@ -24,7 +25,10 @@ export default function Player() {
           <>
             <View style={{ alignItems: 'center' }}>
               <Portrait appearance={p.appearance} raceKey={p.raceKey} size={170} />
-              <T variant="display" center style={{ marginTop: space.sm }}>{p.name}</T>
+              <Row gap={space.sm} style={{ marginTop: space.sm, justifyContent: 'center' }}>
+                {p.photoUrl ? <Avatar photoUrl={p.photoUrl} size={36} label={`${p.name}'s photo`} /> : null}
+                <T variant="display" center style={{ flexShrink: 1 }}>{p.name}</T>
+              </Row>
               {p.title ? <T variant="lore" center>{p.title}</T> : null}
               <Row gap={space.sm} style={{ marginTop: space.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
                 <Pill label={p.raceName} color={getRace(p.raceKey)?.palette.primary} icon="flame" />

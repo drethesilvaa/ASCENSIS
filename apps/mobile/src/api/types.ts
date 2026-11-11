@@ -47,6 +47,7 @@ export interface Profile {
 
 export interface Me extends SessionUser {
   profile: Profile;
+  photoUrl: string | null;
   disciplines: { disciplineKey: string; name: string; isPrimary: boolean; declaredYears: number | null; origin: string }[];
 }
 
@@ -223,6 +224,8 @@ export interface PlayerCard {
   overallPower: number | null;
   powerConfidence: string;
   appearance: Appearance;
+  /** Profile photo path relative to the API root, or null. */
+  photoUrl: string | null;
   guild: { id: string; name: string; tag: string } | null;
 }
 
