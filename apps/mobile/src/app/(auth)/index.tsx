@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { RankCrest } from '@/components/art/Crest';
+import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { Button, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -10,7 +10,7 @@ export default function Welcome() {
     <Screen scroll={false} contentStyle={{ justifyContent: 'space-between' }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View entering={FadeInDown.duration(700)} style={{ alignItems: 'center' }}>
-          <RankCrest rankKey="apex_ascendant" size={112} />
+          <AscensisLogo size={112} />
           <T variant="wordmark" center style={{ marginTop: space.xl }}>ASCENSIS</T>
           <T variant="label" color={colors.gold} center style={{ marginTop: space.xs }}>The real world is the climb</T>
         </Animated.View>

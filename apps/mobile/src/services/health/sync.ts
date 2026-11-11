@@ -22,9 +22,11 @@ const BATCH = 300;
  * The server validates every record exactly as it would a manual entry,
  * skips anything already imported and anything that duplicates a manual log.
  */
-export async function syncHealth(lastSyncAt: string | null): Promise<SyncSummary> {
+export async function syncHealth(lastSyncAt: string | null, fullHistory = false): Promise<SyncSummary> {
   if (!healthProvider.key) throw new Error('Health data is not available on this device.');
-  const since = lastSyncAt ? new Date(new Date(lastSyncAt).getTime() - OVERLAP_DAYS * 86_400_000) : new Date(Date.now() - FIRST_SYNC_DAYS * 86_400_000);
+  const since = !fullHistory && lastSyncAt
+    ? new Date(new Date(lastSyncAt).getTime() - OVERLAP_DAYS * 86_400_000)
+    : new Date(Date.now() - FIRST_SYNC_DAYS * 86_400_000);
   const { workouts, samples } = await healthProvider.read(since);
 
   const total: SyncSummary = { received: 0, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0 };

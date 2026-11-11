@@ -26,6 +26,7 @@ const foodSchema = z.object({
 
 const metricsObject = z
   .object({
+    steps: num(0, 2_000_000).nullish(),
     distanceKm: num(0, 5000).nullish(),
     avgHeartRate: num(0, 400).nullish(),
     maxHeartRate: num(0, 400).nullish(),

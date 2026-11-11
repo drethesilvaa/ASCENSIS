@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAssessmentCatalog, useMe } from '@/api/hooks';
-import { Async, Card, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Async, Card, Field, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatAssessmentValue, relativeTime } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -14,11 +14,13 @@ export default function Assessments() {
   const catalog = useAssessmentCatalog();
   const me = useMe();
   const [tab, setTab] = useState<Tab>('physical');
+  const [query, setQuery] = useState('');
   const enrolled = new Set(me.data?.disciplines.map((d) => d.disciplineKey));
 
   return (
     <Screen title="Assessments" subtitle="What you show is what the ledger records. Repeat a test and its result becomes established." back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'physical', label: 'Physical' }, { value: 'discipline', label: 'My disciplines' }]} />
+      <Field label="Search assessments" value={query} onChangeText={setQuery} placeholder="Search tests or attributes" autoCorrect={false} returnKeyType="search" />
       <Async query={catalog}>
         {({ types }) => {
           const groups =
@@ -31,7 +33,8 @@ export default function Assessments() {
           return (
             <>
               {groups.map((g) => {
-                const items = types.filter((t) => t.indicators.some((i) => g.indicators.includes(i.key)) && (t.standardized || t.inputKind === 'rating'));
+                const needle = query.trim().toLowerCase();
+                const items = types.filter((t) => t.indicators.some((i) => g.indicators.includes(i.key)) && (t.standardized || t.inputKind === 'rating') && (!needle || `${t.name} ${g.name} ${t.key}`.toLowerCase().includes(needle)));
                 if (items.length === 0) return null;
                 return (
                   <Section key={g.key} title={g.name}>

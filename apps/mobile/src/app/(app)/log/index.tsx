@@ -1,9 +1,12 @@
 import { ACTIVITY_TYPES, type ActivityCategory } from '@ascensis/engine';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useActivities } from '@/api/hooks';
-import { activityIcon, Icon, Screen, Section, T } from '@/components/ui';
+import { activityIcon, Button, Card, Field, Icon, Screen, Section, T } from '@/components/ui';
+import { HeroAction } from '@/components/art/HeroAction';
 import { colors, radius, space } from '@/theme';
+import { useLiveActivity } from '@/stores/liveActivity';
 
 const GROUPS: { category: ActivityCategory; title: string }[] = [
   { category: 'fitness', title: 'Training' },
@@ -22,17 +25,37 @@ function Tile({ typeKey, name }: { typeKey: string; name: string }) {
 
 /** One tap from anywhere to here, one more to the form. Recently used types come first. */
 export default function LogPicker() {
+  const liveActivity = useLiveActivity((state) => state.startedAt !== null);
   const recent = useActivities();
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const matches = (name: string, key: string) => !needle || `${name} ${key}`.toLowerCase().includes(needle);
   const recentKeys = [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].slice(0, 4);
 
   return (
     <Screen title="Log an activity" back="close" glow={false}>
+      {liveActivity ? (
+        <Card accent={colors.gold}>
+          <T variant="heading">Activity already in progress</T>
+          <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>Finish your current session before starting or logging another activity.</T>
+          <Button label="Return to activity" icon="clock" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
+        </Card>
+      ) : null}
+      {!liveActivity ? (
+        <>
+      <Card accent={colors.gold} style={{ marginBottom: space.lg, overflow: 'hidden', minHeight: 168 }}>
+        <HeroAction heroKey="dagna" size={112} opacity={0.88} style={{ position: 'absolute', right: 4, top: 2 }} />
+        <T variant="heading">Start a session</T>
+        <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>Track the time live, then add the details when you finish.</T>
+        <Button label="Start activity" icon="run" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
+      </Card>
+      <Field label="Search activities" value={query} onChangeText={setQuery} placeholder="Run, lifting, sleep…" autoCorrect={false} returnKeyType="search" />
       {recentKeys.length > 0 ? (
         <Section title="Recent" style={{ marginTop: 0 }}>
           <View style={styles.grid}>
             {recentKeys.map((key) => {
               const type = ACTIVITY_TYPES.find((t) => t.key === key);
-              return type ? <Tile key={key} typeKey={key} name={type.name} /> : null;
+              return type && matches(type.name, type.key) ? <Tile key={key} typeKey={key} name={type.name} /> : null;
             })}
           </View>
         </Section>
@@ -40,10 +63,12 @@ export default function LogPicker() {
       {GROUPS.map((g, i) => (
         <Section key={g.category} title={g.title} style={i === 0 && recentKeys.length === 0 ? { marginTop: 0 } : undefined}>
           <View style={styles.grid}>
-            {ACTIVITY_TYPES.filter((t) => t.category === g.category).map((t) => <Tile key={t.key} typeKey={t.key} name={t.name} />)}
+            {ACTIVITY_TYPES.filter((t) => t.category === g.category && matches(t.name, t.key)).map((t) => <Tile key={t.key} typeKey={t.key} name={t.name} />)}
           </View>
         </Section>
       ))}
+        </>
+      ) : null}
     </Screen>
   );
 }

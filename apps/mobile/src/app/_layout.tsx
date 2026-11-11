@@ -1,5 +1,4 @@
-import { Cinzel_600SemiBold } from '@expo-google-fonts/cinzel';
-import { CormorantGaramond_500Medium, CormorantGaramond_500Medium_Italic, CormorantGaramond_600SemiBold, CormorantGaramond_700Bold } from '@expo-google-fonts/cormorant-garamond';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -13,22 +12,25 @@ import { CelebrationHost } from '@/components/game/Celebration';
 import { Button, Glow, Icon, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
+import { useCustomExercises } from '@/stores/exercises';
 import { colors, space } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Cinzel_600SemiBold, CormorantGaramond_500Medium, CormorantGaramond_500Medium_Italic, CormorantGaramond_600SemiBold, CormorantGaramond_700Bold });
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const bootstrap = useAuth((s) => s.bootstrap);
   const loadOutbox = useOutbox((s) => s.load);
+  const loadCustomExercises = useCustomExercises((s) => s.load);
   const flushOutbox = useOutbox((s) => s.flush);
 
   useEffect(() => {
     void bootstrap();
     void loadOutbox();
-  }, [bootstrap, loadOutbox]);
+    void loadCustomExercises();
+  }, [bootstrap, loadOutbox, loadCustomExercises]);
 
   // Anything logged offline is sent when the app comes back to the foreground.
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Protected guard={setUp}>
             <Stack.Screen name="(app)" />

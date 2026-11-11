@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useChallenges, useFriends, useMyGuild, useRivalries } from '@/api/hooks';
 import { Emblem } from '@/components/art/Crest';
+import { HeroAction } from '@/components/art/HeroAction';
+import { WorldBanner } from '@/components/art/WorldBanner';
 import { Card, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
@@ -36,6 +38,14 @@ export default function Realm() {
       bottomInset={space.md}
       refreshing={guild.isRefetching}
       onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); }}>
+      <WorldBanner screen="realm" />
+      <Card style={{ minHeight: 112, overflow: 'hidden', marginTop: space.sm, marginBottom: space.lg }}>
+        <HeroAction heroKey="tavi" size={138} style={{ position: 'absolute', right: -4, bottom: -26 }} />
+        <View style={{ width: '62%' }}>
+          <T variant="heading" color={colors.lume}>The realm is alive.</T>
+          <T variant="small">Find people moving in the same direction.</T>
+        </View>
+      </Card>
       <Section title="Guild" style={{ marginTop: space.sm }}>
         {g ? (
           <Card onPress={() => router.push(`/guilds/${g.id}`)} label={`Guild ${g.name}`}>

@@ -1,9 +1,8 @@
 import { appearanceOption, DEFAULT_APPEARANCE, getRace, normalizeAppearance, type Appearance } from '@ascensis/engine';
 import { memo } from 'react';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { View } from 'react-native';
 import { colors } from '@/theme';
-import { artFor } from '@/components/art/manifest';
-import { Image, View } from 'react-native';
 
 const OUTFITS: Record<string, { base: string; shade: string; trim: string }> = {
   trail: { base: '#4E6B70', shade: '#2C3F43', trim: '#9FC2C4' },
@@ -13,6 +12,7 @@ const OUTFITS: Record<string, { base: string; shade: string; trim: string }> = {
 };
 
 const SHOULDER: Record<string, number> = { lean: 60, athletic: 68, broad: 80, compact: 74 };
+const CHARACTER_ART_ENABLED = false;
 
 function hair(style: string, color: string) {
   switch (style) {
@@ -61,7 +61,7 @@ export interface PortraitProps {
   size?: number;
   /** Draw only the bust inside a circle (lists, cards). */
   round?: boolean;
-  /** Keep the polished painted variant on product surfaces; editor previews can opt into the live vector preview. */
+  /** Retained for compatibility with older callers; user-facing portraits are currently vector-only. */
   painted?: boolean;
 }
 
@@ -69,9 +69,9 @@ export interface PortraitProps {
  * The in-app character portrait: an original layered vector bust driven by
  * the character's appearance keys and current form.
  *
- * It is the always-available fallback of the art pipeline. When a painted
- * portrait has been registered for the character's form in the art manifest
- * (see docs/ART_PIPELINE.md), that illustration is shown instead.
+ * User-facing character portraits are currently vector-only. This keeps the
+ * customizable chibi identity consistent while the generated art direction
+ * is paused.
  */
 /** Blend two #RRGGBB colours; t = 0 gives a, t = 1 gives b. */
 function mix(a: string, b: string, t: number): string {
@@ -80,32 +80,15 @@ function mix(a: string, b: string, t: number): string {
   return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', size = 160, round, painted = true }: PortraitProps) {
+export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', size = 160, round }: PortraitProps) {
+  // Generated/vector avatars are paused. Keep the component as a neutral
+  // layout placeholder until the user uploads a real profile photo.
+  const placeholderHeight = round ? size : Math.round(size * 1.2);
+  if (!CHARACTER_ART_ENABLED) return <View accessible accessibilityLabel="No profile photo" style={{ width: size, height: placeholderHeight, borderRadius: round ? size / 2 : 16, backgroundColor: colors.surfaceSunken }} />;
+
   const a: Appearance = normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(appearance ?? {}) });
   const race = getRace(raceKey);
-  // Product surfaces use the polished painted identity for supported forms.
-  // Character creation/editing opts into the vector preview so each selected
-  // trait remains visible before a matching painted variant exists.
-  const paintedVariant = `${raceKey}-${a.presentation}`;
-  const hasPaintedVariant = ['human', 'wakened', 'stoneblood', 'galeborn', 'emberheart'].includes(raceKey) && (a.presentation === 'masculine' || a.presentation === 'feminine');
-  const paintedSource = painted && hasPaintedVariant ? artFor('portrait', paintedVariant) : null;
   const height = round ? size : Math.round(size * 1.2);
-
-  if (paintedSource) {
-    if (round) {
-      // Painted portraits are 3:4 waist-up; in a circle, frame head and shoulders.
-      return (
-        <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-          <Image source={paintedSource} style={{ position: 'absolute', left: -size * 0.15, top: -size * 0.04, width: size * 1.3, height: size * 1.3 * (4 / 3) }} resizeMode="cover" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
-        </View>
-      );
-    }
-    return (
-      <View style={{ width: size, height, borderRadius: round ? size / 2 : 16, overflow: 'hidden' }}>
-        <Image source={paintedSource} style={{ width: size, height }} resizeMode="contain" accessibilityLabel={`${race?.name ?? 'Character'} portrait`} />
-      </View>
-    );
-  }
 
   // A backlit, editorial bust: forms are modelled with light rather than
   // drawn with outlines, and the face is left to the imagination.

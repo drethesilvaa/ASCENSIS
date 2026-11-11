@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useActivities, useClaimQuest, useDaily, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
 import { Avatar } from '@/components/art/Avatar';
-import { RankCrest } from '@/components/art/Crest';
-import { Portrait } from '@/components/art/Portrait';
+import { RankBadge } from '@/components/art/Crest';
+import { HeroAction } from '@/components/art/HeroAction';
 import { ActivityRow, AttributeBar, QuestCard, Stat, XpBar } from '@/components/game';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -53,7 +53,7 @@ export default function Dashboard() {
               {/* Identity */}
               <Row style={{ marginBottom: space.lg }}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}>
-                  <Avatar photoUrl={me.data?.photoUrl} appearance={o.character.appearance} raceKey={o.character.raceKey} size={44} />
+                  <Avatar photoUrl={me.data?.photoUrl} sex={me.data?.profile.sex} size={44} label="Your profile photo" />
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <T variant="label" color={race?.palette.primary ?? colors.textMuted}>{[race?.name, cls?.name].filter(Boolean).join(' · ')}</T>
@@ -64,22 +64,16 @@ export default function Dashboard() {
                 <IconButton name="gear" label="Settings" onPress={() => router.push('/settings')} />
               </Row>
 
-              {/* Editorial character feature: the art leads, the numbers stay legible. */}
+              {/* Editorial power feature: the numbers and rank stay central. */}
               <Card onPress={() => router.push('/power')} label="Power and rank" style={styles.heroCard}>
-                <View style={styles.heroArt}>
-                  <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={220} />
-                  <View style={styles.heroArtCaption}>
-                    <T variant="label" color={colors.textMuted}>Current form</T>
-                    <T variant="small" color={colors.text}>{race?.name ?? 'Human'} · {cls?.name ?? 'Unassigned'}</T>
-                  </View>
-                </View>
+                <HeroAction heroKey="brannoch" size={132} opacity={0.22} style={styles.heroAction} />
                 <View style={styles.heroCopy}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <View>
                       <T variant="label">Overall power</T>
                       <T variant="number">{formatNumber(o.power.overall)}</T>
                     </View>
-                    <RankCrest rankKey={o.character.rankKey} size={42} />
+                    <RankBadge rankKey={o.character.rankKey} size={54} />
                   </Row>
                   <Row style={{ justifyContent: 'space-between', marginTop: space.md }}>
                     <View style={{ flex: 1 }}>
@@ -124,7 +118,9 @@ export default function Dashboard() {
 
               {/* Daily progression */}
               <Section title="This week" action="History" onAction={() => router.push('/activities')}>
-                <Card>
+                <View style={styles.weeklyFeature}>
+                  <HeroAction heroKey="brannoch-curl" size={154} style={styles.weeklyAction} />
+                  <Card style={styles.weeklyCard}>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
                     <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">Today</T></View>
                     <View style={{ alignItems: 'flex-end' }}><T variant="numberSmall">{daily.data?.days.reduce((s, d) => s + d.sessions, 0) ?? 0}</T><T variant="label">Sessions · 7 days</T></View>
@@ -138,7 +134,8 @@ export default function Dashboard() {
                     ))}
                   </Row>
                   <T variant="tiny" center style={{ marginTop: space.sm }}>Rest days are part of the climb. Nothing is lost by taking one.</T>
-                </Card>
+                  </Card>
+                </View>
               </Section>
 
               {/* Quests */}
@@ -184,17 +181,11 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
-  heroCard: { padding: 0, overflow: 'hidden' },
-  heroArt: { minHeight: 236, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
-  heroArtCaption: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    backgroundColor: 'rgba(12,12,14,0.82)',
-  },
+  heroCard: { padding: 0, overflow: 'hidden', position: 'relative' },
+  heroAction: { position: 'absolute', right: -8, bottom: 28 },
+  weeklyFeature: { position: 'relative', overflow: 'visible' },
+  weeklyAction: { position: 'absolute', right: 120, top: -54, zIndex: 2 },
+  weeklyCard: { paddingTop: space.xl + space.md },
   heroCopy: { padding: space.lg },
   statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.lg },
   statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },

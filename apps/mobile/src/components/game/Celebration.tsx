@@ -5,7 +5,7 @@ import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
-import { RankCrest } from '@/components/art/Crest';
+import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
 import { useCelebrations } from '@/stores/celebrations';
@@ -25,7 +25,7 @@ function scene(event: GameEvent): Scene {
   switch (event.type) {
     case 'rank_up': {
       const rank = getRank(String(p.to));
-      return { eyebrow: 'Rank earned', title: String(p.name ?? rank?.name), body: String(p.epithet ?? ''), lore: rank?.lore, color: rank?.color ?? colors.gold, art: <RankCrest rankKey={String(p.to)} size={132} /> };
+      return { eyebrow: 'Rank earned', title: String(p.name ?? rank?.name), body: String(p.epithet ?? ''), lore: rank?.lore, color: rank?.color ?? colors.gold, art: <RankBadge rankKey={String(p.to)} size={150} /> };
     }
     case 'evolved':
       return {

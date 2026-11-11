@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useOverview } from '@/api/hooks';
-import { Portrait } from '@/components/art/Portrait';
+import { HeroAction } from '@/components/art/HeroAction';
+import { WorldBanner } from '@/components/art/WorldBanner';
 import { AttributeBar, RankBadge, Stat } from '@/components/game';
 import { Async, Button, Card, EmptyState, Icon, ListItem, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -27,11 +28,8 @@ export default function Character() {
 
           return (
             <>
+              <WorldBanner screen="character" />
               <Card style={styles.identityCard}>
-                <View style={styles.identityArt}>
-                  <Portrait appearance={o.character.appearance} raceKey={o.character.raceKey} size={230} />
-                  <T variant="label" color={colors.textMuted} style={styles.formLabel}>CURRENT FORM</T>
-                </View>
                 <View style={styles.identityCopy}>
                   <T variant="display">{o.character.name}</T>
                   {o.character.title ? <T variant="lore">{o.character.title}</T> : null}
@@ -41,6 +39,14 @@ export default function Character() {
                     <Pill label={`Level ${o.level.level}`} color={colors.gold} />
                   </Row>
                   <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{race?.tagline}</T>
+                </View>
+              </Card>
+
+              <Card style={styles.guideCard}>
+                <HeroAction heroKey="mirelle" size={122} style={styles.guideArt} />
+                <View style={{ width: '66%' }}>
+                  <T variant="heading" color={colors.lume}>Control is a strength.</T>
+                  <T variant="small">Your current ability can change. Your mastery remains.</T>
                 </View>
               </Card>
 
@@ -113,7 +119,6 @@ export default function Character() {
                   <ListItem icon="crest" title="Milestones" detail="Belts, competitions and certifications." onPress={() => router.push('/milestones')} />
                   <ListItem icon="bolt" title="Personal records" onPress={() => router.push('/records')} />
                   <ListItem icon="clock" title="Why my numbers changed" detail="Every calculation, explained." onPress={() => router.push('/history')} />
-                  <ListItem icon="edit" title="Appearance and title" onPress={() => router.push('/appearance')} />
                 </Card>
               </Section>
               <T variant="tiny" center style={{ marginTop: space.lg }}>{getRank(o.character.rankKey)?.lore}</T>
@@ -126,17 +131,9 @@ export default function Character() {
 }
 
 const styles = StyleSheet.create({
+  guideCard: { minHeight: 108, overflow: 'hidden', marginTop: space.md },
+  guideArt: { position: 'absolute', right: -4, bottom: -24 },
   stats: { flexDirection: 'row' },
   identityCard: { padding: 0, overflow: 'hidden' },
-  identityArt: { minHeight: 250, backgroundColor: colors.surfaceSunken, alignItems: 'center', justifyContent: 'flex-end', position: 'relative' },
-  formLabel: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    backgroundColor: 'rgba(12,12,14,0.82)',
-  },
   identityCopy: { padding: space.lg },
 });

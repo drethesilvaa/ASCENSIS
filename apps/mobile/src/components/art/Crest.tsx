@@ -1,9 +1,27 @@
-import { APPEARANCE_OPTIONS, getRank } from '@ascensis/engine';
+import { APPEARANCE_OPTIONS, bracketForRank, getRank } from '@ascensis/engine';
 import { memo } from 'react';
-import { View } from 'react-native';
+import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { colors } from '@/theme';
+
+const RANK_ARTWORK: Record<string, ImageSourcePropType> = {
+  foothills: require('@/assets/art/ranks/foothills.png'),
+  ridges: require('@/assets/art/ranks/ridges.png'),
+  heights: require('@/assets/art/ranks/heights.png'),
+  summit: require('@/assets/art/ranks/summit.png'),
+};
+
+// The current art set contains one illustrated seal for each major bracket.
+// Do not stretch one seal across every rank in that bracket: intermediate
+// ranks use their own deterministic vector crest until dedicated artwork is
+// available.
+const ILLUSTRATED_RANKS: Record<string, string> = {
+  dormant: 'foothills',
+  ridgewalker: 'ridges',
+  stormcrest: 'heights',
+  skyreach: 'summit',
+};
 
 /**
  * Rank crest. The shape grows with the tier: chevrons for every two tiers,
@@ -25,6 +43,26 @@ export const RankCrest = memo(function RankCrest({ rankKey, size = 56, dim }: { 
       {tier >= 8 ? <Path d="M32 15l1.8 3.8 4.2.500-3.1 2.9.800 4.1L32 24.3 28.3 26.3l.800-4.1-3.1-2.9 4.2-.500L32 15Z" fill={color} /> : tier >= 5 ? <Circle cx={32} cy={20} r={2.5} fill={color} /> : null}
       {tier === 10 ? <Path d="M20 8l3 4M32 2v5M44 8l-3 4" stroke={color} strokeWidth={2} strokeLinecap="round" /> : null}
     </Svg>
+  );
+});
+
+/**
+ * The painterly rank artwork is used on hero surfaces and milestone moments.
+ * Compact lists keep the lightweight vector crest for clarity and performance.
+ */
+export const RankBadge = memo(function RankBadge({ rankKey, size = 112, dim }: { rankKey: string; size?: number; dim?: boolean }) {
+  const illustratedBracket = ILLUSTRATED_RANKS[rankKey];
+  if (!illustratedBracket) return <RankCrest rankKey={rankKey} size={size} dim={dim} />;
+  const source = RANK_ARTWORK[illustratedBracket] ?? RANK_ARTWORK[bracketForRank(rankKey)];
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Image
+        source={source}
+        style={{ width: size, height: size, opacity: dim ? 0.45 : 1 }}
+        resizeMode="contain"
+        accessibilityLabel={`${getRank(rankKey)?.name ?? 'Rank'} artwork`}
+      />
+    </View>
   );
 });
 

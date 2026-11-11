@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
-import { RankCrest } from '@/components/art/Crest';
+import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
@@ -192,7 +192,7 @@ export function RankBadge({ rankKey, size = 44 }: { rankKey: string; size?: numb
   const rank = getRank(rankKey);
   return (
     <Row gap={space.sm}>
-      <RankCrest rankKey={rankKey} size={size} />
+      <RankArtwork rankKey={rankKey} size={size} />
       <View>
         <T variant="heading" color={rank?.color}>{rank?.name ?? rankKey}</T>
         <T variant="tiny">{rank?.epithet}</T>

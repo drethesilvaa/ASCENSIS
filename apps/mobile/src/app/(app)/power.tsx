@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import type { PowerTerm } from '@ascensis/engine';
 import { usePower } from '@/api/hooks';
-import { RankCrest } from '@/components/art/Crest';
+import { RankBadge } from '@/components/art/Crest';
 import { RequirementList } from '@/components/game';
 import { Async, Card, Icon, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { LineChart } from '@/components/ui/Chart';
@@ -114,7 +114,7 @@ export default function Power() {
               <Section title="Rank">
                 <Card accent={current?.color}>
                   <Row>
-                    <RankCrest rankKey={rank.rankKey} size={64} />
+                    <RankBadge rankKey={rank.rankKey} size={82} />
                     <View style={{ flex: 1 }}>
                       <T variant="title" color={current?.color}>{current?.name}</T>
                       <T variant="small">{current?.epithet}</T>
@@ -126,7 +126,7 @@ export default function Power() {
                 {rank.next ? (
                   <Card style={{ marginTop: space.md }}>
                     <Row style={{ marginBottom: space.md }}>
-                      <RankCrest rankKey={rank.next.rankKey} size={40} dim />
+                      <RankBadge rankKey={rank.next.rankKey} size={52} dim />
                       <View style={{ flex: 1 }}><T variant="label">Next rank</T><T variant="heading">{rank.next.name}</T></View>
                       <T variant="numberSmall" color={colors.gold}>{Math.round(rank.next.progress * 100)}%</T>
                     </Row>
@@ -137,7 +137,7 @@ export default function Power() {
                 <Card style={{ marginTop: space.md, paddingVertical: space.sm }}>
                   {ladder.map((r) => (
                     <Row key={r.key} style={{ paddingVertical: space.sm, opacity: r.earnedAt ? 1 : 0.5 }}>
-                      <RankCrest rankKey={r.key} size={32} dim={!r.earnedAt} />
+                      <RankBadge rankKey={r.key} size={42} dim={!r.earnedAt} />
                       <View style={{ flex: 1 }}>
                         <T variant="bodyStrong" color={r.earnedAt ? r.color : colors.textMuted}>{r.name}</T>
                         <T variant="tiny">{r.earnedAt ? `Earned ${formatDate(r.earnedAt, false)}` : `Rank power ${formatNumber(r.requirements.minRankPower)} · level ${r.requirements.minLevel}`}</T>

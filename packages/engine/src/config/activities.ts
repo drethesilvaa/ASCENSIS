@@ -65,6 +65,18 @@ const HOURS = 3600;
 export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   // ───────────── Fitness ─────────────
   {
+    key: 'steps', name: 'Daily steps', category: 'fitness', verb: 'Import daily steps',
+    fields: [], requiresDuration: false, xpPerMinute: 0, xpCapMinutes: 0, isTraining: false,
+    affinity: { endurance: 0.05 },
+    limits: { minDurationSec: 0, maxDurationSec: 0 },
+  },
+  {
+    key: 'wod', name: 'WOD / conditioning', category: 'fitness', verb: 'Log a WOD', disciplineKey: 'hybrid',
+    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
+    affinity: { endurance: 0.35, explosiveness: 0.2, strength: 0.15, coordination: 0.15 },
+    limits: { minDurationSec: 2 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
     key: 'strength_training', name: 'Strength training', category: 'fitness', verb: 'Log a lifting session', disciplineKey: 'strength',
     fields: ['sets', 'duration', 'rpe'], requiresDuration: false, xpPerMinute: 1.6, xpCapMinutes: 90, isTraining: true,
     affinity: { strength: 0.7, explosiveness: 0.15, endurance: 0.05 },

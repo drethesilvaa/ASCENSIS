@@ -8,6 +8,7 @@ export default function AppLayout() {
       {/* Logging is reachable from anywhere and opens over whatever the athlete was doing. */}
       <Stack.Screen name="log/index" options={{ presentation: 'modal' }} />
       <Stack.Screen name="log/[type]" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="start" options={{ presentation: 'modal' }} />
     </Stack>
   );
 }

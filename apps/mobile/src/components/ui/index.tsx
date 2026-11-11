@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -25,6 +25,8 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
 import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
+import { getActivityType } from '@ascensis/engine';
+import { useLiveActivity } from '@/stores/liveActivity';
 
 export { Icon, activityIcon, attributeIcon, hasIcon, type IconName } from './Icon';
 
@@ -81,8 +83,43 @@ export interface ScreenProps {
   contentStyle?: StyleProp<ViewStyle>;
 }
 
+const LIVE_BANNER_HEIGHT = 48;
+
+function LiveActivityBanner() {
+  const startedAt = useLiveActivity((state) => state.startedAt);
+  const typeKey = useLiveActivity((state) => state.typeKey);
+  const [elapsed, setElapsed] = useState(0);
+  const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const type = getActivityType(typeKey);
+
+  useEffect(() => {
+    if (!startedAt) return;
+    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+
+  if (!startedAt || pathname === '/start') return null;
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Return to active activity" onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
+      <Icon name="clock" size={17} color={colors.gold} />
+      <Text style={styles.liveLabel}>ACTIVE</Text>
+      <Text style={styles.liveType} numberOfLines={1}>{type?.name ?? 'Activity'}</Text>
+      <Text style={styles.liveTime}>{minutes}:{String(seconds).padStart(2, '0')}</Text>
+      <Icon name="chevronRight" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
 export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
+  const pathname = usePathname();
+  const showLiveBanner = hasLiveActivity && pathname !== '/start';
   const header =
     title || back || right ? (
       <View style={styles.header}>
@@ -99,10 +136,11 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
       </View>
     ) : null;
 
-  const padding = { paddingTop: insets.top + space.sm, paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset };
+  const padding = { paddingTop: insets.top + space.sm + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0), paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset };
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {glow ? <Glow color={glow} /> : null}
+      <LiveActivityBanner />
       {scroll ? (
         <ScrollView
           contentContainerStyle={[styles.content, padding, contentStyle]}
@@ -449,6 +487,10 @@ export function ListItem({ icon, title, detail, right, onPress, color = colors.t
 }
 
 const styles = StyleSheet.create({
+  liveBanner: { position: 'absolute', zIndex: 20, top: 0, left: 0, right: 0, paddingHorizontal: space.lg, backgroundColor: colors.surfaceRaised, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.goldDeep, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  liveLabel: { color: colors.gold, fontSize: 10, fontWeight: '700', letterSpacing: 1.1 },
+  liveType: { flex: 1, color: colors.textMuted, fontSize: 12 },
+  liveTime: { color: colors.text, fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HIT, marginBottom: space.md },

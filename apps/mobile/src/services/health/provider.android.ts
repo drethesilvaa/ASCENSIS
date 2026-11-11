@@ -12,7 +12,7 @@ function load(): HC | null {
   }
 }
 
-const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'HeartRate'] as const;
+const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate'] as const;
 
 const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => (zone ? Math.round(zone.totalSeconds / 60) : -new Date(at ?? Date.now()).getTimezoneOffset());
 
@@ -20,7 +20,7 @@ const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => 
 export const healthProvider: HealthProvider = {
   key: 'health_connect',
   name: 'Health Connect',
-  reads: ['Exercise sessions', 'Sleep', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate and distance'],
+  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate and distance'],
 
   async availability() {
     const hc = load();
@@ -104,6 +104,33 @@ export const healthProvider: HealthProvider = {
       for (const r of records) {
         const ml = Math.round(r.volume.inMilliliters);
         if (r.metadata?.id && ml > 0) workouts.push({ externalId: r.metadata.id, typeKey: 'hydration', startedAt: r.startTime, durationSec: 0, utcOffsetMinutes: offsetMinutes(undefined, r.startTime), metrics: { waterMl: ml }, sourceApp: r.metadata.dataOrigin });
+      }
+    }
+
+    // Steps are not exercise sessions: phones and watches commonly publish
+    // them as standalone interval records. Keep them separate from workouts
+    // so we never pretend that a step total was a run or a walk session.
+    if (granted.has('Steps')) {
+      const { records } = await hc.readRecords('Steps', { timeRangeFilter: range, ascendingOrder: true, pageSize: 1000 });
+      const daily = new Map<string, { count: number; startedAt: string; source?: string }>();
+      for (const r of records) {
+        const id = r.metadata?.id;
+        if (!id || !Number.isFinite(r.count) || r.count <= 0) continue;
+        const day = r.startTime.slice(0, 10);
+        const current = daily.get(day);
+        if (current) current.count += r.count;
+        else daily.set(day, { count: r.count, startedAt: r.startTime, source: r.metadata?.dataOrigin });
+      }
+      for (const [day, value] of daily) {
+        workouts.push({
+          externalId: `steps-${day}-${value.source ?? 'health-connect'}`,
+          typeKey: 'steps',
+          startedAt: value.startedAt,
+          durationSec: 0,
+          utcOffsetMinutes: offsetMinutes(undefined, value.startedAt),
+          metrics: { steps: Math.round(value.count), label: 'Health Connect daily total' },
+          sourceApp: value.source,
+        });
       }
     }
 

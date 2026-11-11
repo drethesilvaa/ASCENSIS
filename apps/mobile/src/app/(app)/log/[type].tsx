@@ -41,16 +41,16 @@ const WATER_STEPS = [250, 330, 500, 750];
 const RECOVERY_KINDS = ['Rest and breathing', 'Sauna', 'Massage', 'Cold exposure', 'Meditation', 'Nap'];
 
 export default function LogActivity() {
-  const { type: typeKey, id } = useLocalSearchParams<{ type: string; id?: string }>();
+  const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string }>();
   const type = getActivityType(typeKey);
   const editing = useActivity(id);
   if (!type) return <Screen title="Log an activity" back="close"><EmptyState icon="warning" title="Unknown activity" body="This activity type does not exist." /></Screen>;
   if (id && editing.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
   // Remount when the record to edit arrives, so the form starts from its values.
-  return <Form key={editing.data?.id ?? 'new'} typeKey={type.key} existing={id ? editing.data : undefined} />;
+  return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} />;
 }
 
-function Form({ typeKey, existing }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data'] }) {
+function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string }) {
   const type = getActivityType(typeKey)!;
   const has = (f: ActivityField) => type.fields.includes(f);
   const isSleep = typeKey === 'sleep';
@@ -62,7 +62,7 @@ function Form({ typeKey, existing }: { typeKey: string; existing?: ReturnType<ty
   const [when, setWhen] = useState<When>(existing ? 'custom' : isSleep ? 'today' : 'now');
   const [date, setDate] = useState(toDateInput(started ?? new Date()));
   const [time, setTime] = useState(started ? toTimeInput(started) : '');
-  const [durationSec, setDurationSec] = useState<number | null>(existing?.durationSec || null);
+  const [durationSec, setDurationSec] = useState<number | null>(existing?.durationSec || startedDuration || null);
   const [bed, setBed] = useState(started && isSleep ? toTimeInput(started) : '23:00');
   const [wake, setWake] = useState(started && isSleep ? toTimeInput(new Date(started.getTime() + (existing?.durationSec ?? 0) * 1000)) : '07:00');
   const [distanceKm, setDistanceKm] = useState<number | null>(m0.distanceKm ?? null);
@@ -77,7 +77,16 @@ function Form({ typeKey, existing }: { typeKey: string; existing?: ReturnType<ty
   const [label, setLabel] = useState(m0.label ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(s)).join(', ') ?? '');
-  const [sets, setSets] = useState<StrengthSet[]>(existing?.sets?.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup })) ?? []);
+  const [sets, setSets] = useState<StrengthSet[]>(() => {
+    if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup }));
+    if (!startedSets) return [];
+    try {
+      const parsed = JSON.parse(startedSets) as StrengthSet[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [meals, setMeals] = useState<Meal[]>(m0.meals ?? []);
   const [more, setMore] = useState(!!existing);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -109,7 +118,7 @@ function Form({ typeKey, existing }: { typeKey: string; existing?: ReturnType<ty
       return { startedAt: new Date(wakeAt.getTime() - minutes * 60_000), duration: minutes * 60 };
     }
     const duration = durationSec ?? 0;
-    if (when === 'now') return { startedAt: new Date(now.getTime() - duration * 1000 - (instant ? 0 : 60_000)), duration };
+    if (when === 'now') return { startedAt: timerStartedAt ? new Date(timerStartedAt) : new Date(now.getTime() - duration * 1000 - (instant ? 0 : 60_000)), duration };
     const base = when === 'today' ? now : when === 'yesterday' ? new Date(now.getTime() - 86_400_000) : new Date(`${date}T12:00:00`);
     if (Number.isNaN(base.getTime())) return 'Enter the date as YYYY-MM-DD.';
     const t = parseTime(time);

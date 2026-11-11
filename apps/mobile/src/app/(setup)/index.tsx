@@ -1,11 +1,12 @@
-import { DEFAULT_APPEARANCE, DISCIPLINES, type Appearance } from '@ascensis/engine';
+import { DEFAULT_APPEARANCE, DISCIPLINES } from '@ascensis/engine';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { api, ApiError, errorMessage } from '@/api/client';
-import { Portrait } from '@/components/art/Portrait';
-import { AppearanceEditor } from '@/components/game/AppearanceEditor';
+import { Avatar } from '@/components/art/Avatar';
+import { useMe, useUploadPhoto } from '@/api/hooks';
 import { Button, Card, Chip, Field, Notice, NumberField, Row, Screen, Segmented, T } from '@/components/ui';
+import { pickProfilePhoto } from '@/services/photo';
 import { useAuth } from '@/stores/auth';
 import { colors, space } from '@/theme';
 
@@ -150,17 +151,33 @@ function Onboarding() {
 
 function CreateCharacter() {
   const refreshSession = useAuth((s) => s.refreshSession);
+  const me = useMe();
+  const upload = useUploadPhoto();
   const [name, setName] = useState('');
-  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const issues = error instanceof ApiError ? error : null;
+
+  const choosePhoto = async () => {
+    setPhotoError(null);
+    try {
+      const picked = await pickProfilePhoto();
+      if (!picked) return;
+      setPhotoPreview(picked.uri);
+      await upload.mutateAsync(picked.base64);
+    } catch (e) {
+      setPhotoError(errorMessage(e));
+      setPhotoPreview(null);
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      await api('/character', { method: 'POST', body: { name: name.trim(), appearance } });
+      await api('/character', { method: 'POST', body: { name: name.trim(), appearance: DEFAULT_APPEARANCE } });
       await refreshSession();
     } catch (e) {
       setError(e);
@@ -169,15 +186,18 @@ function CreateCharacter() {
   };
 
   return (
-    <Screen title="Your character" subtitle="Everyone begins human. What you become is up to your training." footer={<Button label="Enter Ilvaren" onPress={submit} loading={busy} disabled={name.trim().length < 2} />}>
+    <Screen title="Your character" subtitle="Everyone begins human. What you become is up to your training." footer={<Button label="Enter Ilvaren" onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Portrait appearance={appearance} raceKey="human" size={170} painted={false} />
+        <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={170} label="Your profile photo" />
+        <Button label={photoPreview ? 'Change profile photo' : 'Choose profile photo'} icon="plus" variant="secondary" onPress={() => void choosePhoto()} loading={upload.isPending} disabled={busy} style={{ marginTop: space.md }} />
+        <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>Use a photo of yourself, or skip for now and add one later from your profile.</T>
+        {photoError ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{photoError}</Notice></View> : null}
         <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || 'Unnamed'}</T>
         <T variant="label" color={colors.textMuted}>Human · Dormant · Level 1</T>
       </View>
       {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
       <Field label="Character name" value={name} onChangeText={setName} maxLength={24} autoCapitalize="words" error={issues?.issueFor('name')} hint="2–24 characters. Shown to other athletes." />
-      <AppearanceEditor value={appearance} onChange={setAppearance} />
+      <Notice>Character appearance controls are paused while Ascensis uses real profile photos. Your progression traits remain private and will not be exposed as internal codes.</Notice>
     </Screen>
   );
 }

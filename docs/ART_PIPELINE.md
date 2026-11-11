@@ -7,13 +7,21 @@ Modern characters. A beautiful fantasy world. Consistent painterly anime illustr
 
 ## Status
 
-- **No painted artwork ships in the app yet.** Five rounds of style samples were made while setting this direction; the approved rendering is kept as a reference (see [Style references](#style-references)), but those samples still wear medieval costume and must not be registered as app art.
+- **No painted character artwork ships in the app yet.** The user avatar remains either the user's own profile photo or the neutral vector fallback; generated character portraits are intentionally disabled.
+- The first approved generated brand set is now registered: the Ascensis ascent mark, rank artwork sheets/crops and badge sheet under `apps/mobile/assets/brand/` and `apps/mobile/assets/art/{ranks,badges}/`. Rank artwork is used only for rank surfaces and milestone celebrations; it is not used as a user avatar.
 - What ships today: an original **vector portrait** (`apps/mobile/src/components/art/Portrait.tsx`) — a backlit, featureless bust driven by the character's appearance and form, with a rim light in the form's glow colour. It is the permanent fallback of the pipeline, not a placeholder to delete. Also original **rank crests**, **guild emblems**, a 60-glyph **icon set**, an **app icon** set (`tools/make_icons.py`) and the **manifest** that lets painted art replace vector art slot by slot.
 - **Code follows this direction (2026-11-10):** the appearance outfits are the four contemporary options in [Outfit options](#outfit-options) (`packages/engine/src/config/appearance.ts`), and the form trait keys in `config/races.ts` name the contemporary motifs. Characters stored with the retired medieval keys were rewritten by migration `20261110170000_contemporary_outfits`, and `normalizeAppearance` maps any retired key still cached on a device.
 
 ### How art sits in the interface
 
 The UI is **minimal premium**: warm neutral blacks, ivory text, one champagne accent, Cormorant Garamond titles, light system numerals, surfaces separated by tone rather than borders (`apps/mobile/src/theme/index.ts`). Painted art provides the colour and atmosphere the interface deliberately leaves out. It is shown as a framed illustration inside a card, never behind text, and never with an ornamental frame baked into the image.
+
+### Approved brand artwork integration
+
+- `apps/mobile/src/components/art/AscensisLogo.tsx` loads the bundled SVG mark for the welcome screen, with the existing vector crest as a loading fallback.
+- `apps/mobile/src/components/art/Crest.tsx` exposes `RankBadge` for larger rank surfaces. It maps the four leaderboard brackets (`foothills`, `ridges`, `heights`, `summit`) to locally bundled artwork while keeping `RankCrest` for compact lists.
+- The source sheets remain in the asset tree so future badge crops can be added without changing the domain model or user profile system.
+- Generated artwork never overrides `Avatar` or `ProfilePhoto`: a personal photo is always the primary user identity, and missing photos remain neutral rather than becoming an invented character.
 
 ## What Ascensis is, visually
 

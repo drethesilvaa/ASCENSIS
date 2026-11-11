@@ -37,6 +37,17 @@ export default function Integrations() {
     setBusy(null);
   };
 
+  const syncHistory = async () => {
+    setBusy('sync');
+    setError(null);
+    try {
+      setSummary(await syncHealth(connection?.lastSyncAt ?? null, true));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(null);
+  };
+
   const connect = async () => {
     setBusy('connect');
     setError(null);
@@ -87,7 +98,10 @@ export default function Integrations() {
               {connection?.lastSyncAt ? <T variant="tiny" style={{ marginTop: space.sm }}>Last synced {relativeTime(connection.lastSyncAt)}</T> : null}
               <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
                 {connected ? (
-                  <Button label="Sync now" icon="refresh" small loading={busy === 'sync'} onPress={() => void sync()} />
+                  <>
+                    <Button label="Sync now" icon="refresh" small loading={busy === 'sync'} onPress={() => void sync()} />
+                    <Button label="Sync last 30 days" variant="secondary" small loading={busy === 'sync'} onPress={() => void syncHistory()} />
+                  </>
                 ) : (
                   <Button label={`Connect ${healthProvider.name}`} small loading={busy !== null} onPress={() => void connect()} />
                 )}

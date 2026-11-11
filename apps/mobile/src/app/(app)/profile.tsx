@@ -51,7 +51,7 @@ function ProfileForm({ me: m }: { me: Me }) {
     <Screen title="Profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2} />}>
       <>
             {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
-            <PhotoEditor photoUrl={m.photoUrl} />
+            <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
 
@@ -110,7 +110,7 @@ function ProfileForm({ me: m }: { me: Me }) {
 }
 
 /** The profile photo, saved as soon as it is chosen — separate from the form below. */
-function PhotoEditor({ photoUrl }: { photoUrl: string | null }) {
+function PhotoEditor({ photoUrl, sex }: { photoUrl: string | null; sex: 'male' | 'female' | 'unspecified' }) {
   const upload = useUploadPhoto();
   const remove = useRemovePhoto();
   const [preview, setPreview] = useState<string | null>(null);
@@ -142,7 +142,7 @@ function PhotoEditor({ photoUrl }: { photoUrl: string | null }) {
 
   return (
     <View style={{ alignItems: 'center', marginBottom: space.xl }}>
-      <Avatar photoUrl={shown} size={112} label="Your profile photo" />
+      <Avatar photoUrl={shown} sex={sex} size={112} label="Your profile photo" />
       <Row gap={space.sm} style={{ marginTop: space.md }}>
         <Button label={photoUrl ? 'Change photo' : 'Add a photo'} icon="plus" variant="secondary" onPress={() => void choose()} loading={upload.isPending} disabled={busy} />
         {photoUrl ? <Button label="Remove" variant="ghost" onPress={() => void clear()} loading={remove.isPending} disabled={busy} /> : null}

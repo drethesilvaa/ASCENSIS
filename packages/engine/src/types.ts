@@ -45,6 +45,8 @@ export interface Meal {
 }
 
 export interface ActivityMetrics {
+  /** Total steps recorded for a standalone Health Connect day summary. */
+  steps?: number | null;
   distanceKm?: number | null;
   avgHeartRate?: number | null;
   maxHeartRate?: number | null;

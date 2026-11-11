@@ -5,6 +5,8 @@ import { errorMessage } from '@/api/client';
 import { useAchievements, useChallenges, useClaimQuest, useQuests } from '@/api/hooks';
 import type { Quest } from '@/api/types';
 import { CollectiveQuestCard, QuestCard } from '@/components/game';
+import { HeroAction } from '@/components/art/HeroAction';
+import { WorldBanner } from '@/components/art/WorldBanner';
 import { Async, Card, EmptyState, Icon, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -20,6 +22,7 @@ export default function Quests() {
   const count = (list: Quest[] | undefined) => list?.filter((q) => q.status === 'completed').length ?? 0;
   return (
     <Screen title="Quests" subtitle="Small, honest errands. Do what suits today." bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
+      <WorldBanner screen="quests" />
       <Async query={quests}>
         {(q) => {
           const list = q[tab];
@@ -35,6 +38,13 @@ export default function Quests() {
                   { value: 'milestones', label: `Lifetime${count(q.milestones) ? ' •' : ''}` },
                 ]}
               />
+              <Card style={{ marginTop: space.md, minHeight: 92, overflow: 'hidden' }}>
+                <HeroAction heroKey="ysolde" size={118} style={{ position: 'absolute', right: 4, bottom: -22 }} />
+                <View style={{ width: '66%' }}>
+                  <T variant="heading" color={colors.lume}>Keep moving at your pace.</T>
+                  <T variant="small">The Long Road rewards consistency, not exhaustion.</T>
+                </View>
+              </Card>
               <View style={{ marginTop: space.lg }}>
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
                 {list.length === 0 ? (

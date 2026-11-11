@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, usePlayer } from '@/api/hooks';
-import { RankCrest } from '@/components/art/Crest';
+import { RankBadge } from '@/components/art/Crest';
 import { Avatar } from '@/components/art/Avatar';
 import { Portrait } from '@/components/art/Portrait';
 import { Stat } from '@/components/game';
@@ -38,7 +38,7 @@ export default function Player() {
             </View>
             <Card style={{ marginTop: space.lg }}>
               <Row>
-                <RankCrest rankKey={p.rankKey} size={52} />
+                <RankBadge rankKey={p.rankKey} size={64} />
                 <View style={{ flex: 1 }}><T variant="heading" color={p.rankColor}>{p.rankName}</T><T variant="tiny">Level {p.level}</T></View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <T variant="numberSmall">{p.overallPower !== null ? formatNumber(p.overallPower) : '—'}</T>
