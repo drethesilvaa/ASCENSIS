@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import {
   type CreateActivityDto,
@@ -11,12 +12,19 @@ import {
   updateActivitySchema,
 } from './activities.schemas.js';
 import { ActivitiesService } from './activities.service.js';
+import { cleanJpeg, MAX_PHOTO_BYTES } from '../users/photo.js';
+
+const activityPhotoSchema = z.object({
+  mimeType: z.literal('image/jpeg', { error: 'Send the photo as a JPEG.' }),
+  data: z.string().min(1).max(Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 4),
+  caption: z.string().trim().max(160).nullish(),
+});
 
 const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).default(7) });
 
 @Controller('activities')
 export class ActivitiesController {
-  constructor(private readonly activities: ActivitiesService) {}
+  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService) {}
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
@@ -31,6 +39,42 @@ export class ActivitiesController {
   @Get('daily')
   daily(@CurrentUser() user: AuthUser, @Query(new ZodPipe(dailyQuery)) query: z.infer<typeof dailyQuery>) {
     return this.activities.daily(user.id, query.days);
+  }
+
+  @Post(':id/photos')
+  async addPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activityPhotoSchema)) body: z.infer<typeof activityPhotoSchema>) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new BadRequestException('The photo data is not valid base64.');
+    const activity = await this.prisma.activity.findFirst({ where: { id, userId: user.id, deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } }, select: { id: true } });
+    if (!activity) throw new NotFoundException('Activity not found.');
+    const raw = Buffer.from(body.data, 'base64');
+    if (raw.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large. Choose a smaller one.');
+    const existing = await this.prisma.activityPhoto.findUnique({ where: { activityId: id }, select: { id: true } });
+    if (existing) throw new BadRequestException('This activity already has an event photo.');
+    const { bytes, width, height } = cleanJpeg(raw);
+    const photo = await this.prisma.activityPhoto.create({ data: { userId: user.id, activityId: id, data: new Uint8Array(bytes), mimeType: 'image/jpeg', byteSize: bytes.length, caption: body.caption ?? null }, select: { id: true, caption: true, createdAt: true } });
+    return { photo: { ...photo, photoId: photo.id, width, height } };
+  }
+
+  /** Authenticated photo bytes. Only the owner or an accepted friend may read them. */
+  @Get('photos/:photoId')
+  async getPhoto(@CurrentUser() user: AuthUser, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+    const photo = await this.prisma.activityPhoto.findUnique({ where: { id: photoId }, select: { id: true, data: true, mimeType: true, userId: true, activity: { select: { status: true, deletedAt: true } } } });
+    if (!photo || photo.activity.deletedAt || photo.activity.status !== 'accepted') throw new NotFoundException('Photo not found.');
+    if (photo.userId !== user.id) {
+      const [friendship, profile] = await Promise.all([
+        this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: user.id, addresseeId: photo.userId }, { requesterId: photo.userId, addresseeId: user.id }] }, select: { id: true } }),
+        this.prisma.profile.findUnique({ where: { userId: photo.userId }, select: { publicActivityPhotos: true } }),
+      ]);
+      if (!friendship || !profile?.publicActivityPhotos) throw new NotFoundException('Photo not found.');
+    }
+    return { photoId: photo.id, mimeType: photo.mimeType, data: Buffer.from(photo.data).toString('base64') };
+  }
+
+  @Delete(':id/photos/:photoId')
+  async removePhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('photoId', ParseUUIDPipe) photoId: string) {
+    const removed = await this.prisma.activityPhoto.deleteMany({ where: { id: photoId, activityId: id, userId: user.id } });
+    if (!removed.count) throw new NotFoundException('Photo not found.');
+    return { removed: true };
   }
 
   @Get(':id')

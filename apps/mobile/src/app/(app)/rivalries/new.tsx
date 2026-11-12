@@ -51,7 +51,7 @@ export default function NewRivalry() {
           </Card>
         ) : (
           <>
-            <Field label="Find a climber" value={q} onChangeText={setQ} placeholder="Character name" autoCorrect={false} />
+            <Field label="Find a climber" value={q} onChangeText={setQ} placeholder="Character name" autoCorrect={false} style={{ marginTop: space.md }} />
             {candidates.length > 0 ? (
               <Card style={{ paddingVertical: space.xs }}>{candidates.slice(0, 8).map((p) => <PlayerRow key={p.userId} player={p} onPress={() => setPicked(p)} right={<Icon name="plus" size={18} color={colors.gold} />} />)}</Card>
             ) : (

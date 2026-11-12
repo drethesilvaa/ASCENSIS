@@ -1,4 +1,4 @@
-import { APPEARANCE_OPTIONS, bracketForRank, getRank } from '@ascensis/engine';
+import { APPEARANCE_OPTIONS, getRank } from '@ascensis/engine';
 import { memo } from 'react';
 import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -6,21 +6,16 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { colors } from '@/theme';
 
 const RANK_ARTWORK: Record<string, ImageSourcePropType> = {
-  foothills: require('@/assets/art/ranks/foothills.png'),
-  ridges: require('@/assets/art/ranks/ridges.png'),
-  heights: require('@/assets/art/ranks/heights.png'),
-  summit: require('@/assets/art/ranks/summit.png'),
-};
-
-// The current art set contains one illustrated seal for each major bracket.
-// Do not stretch one seal across every rank in that bracket: intermediate
-// ranks use their own deterministic vector crest until dedicated artwork is
-// available.
-const ILLUSTRATED_RANKS: Record<string, string> = {
-  dormant: 'foothills',
-  ridgewalker: 'ridges',
-  stormcrest: 'heights',
-  skyreach: 'summit',
+  dormant: require('@/assets/art/ranks/dormant.png'),
+  stirring: require('@/assets/art/ranks/stirring.png'),
+  wayfarer: require('@/assets/art/ranks/wayfarer.png'),
+  ridgewalker: require('@/assets/art/ranks/ridgewalker.png'),
+  cragsworn: require('@/assets/art/ranks/cragsworn.png'),
+  stormcrest: require('@/assets/art/ranks/stormcrest.png'),
+  highwarden: require('@/assets/art/ranks/highwarden.png'),
+  skyreach: require('@/assets/art/ranks/skyreach.png'),
+  zenithbound: require('@/assets/art/ranks/zenithbound.png'),
+  apex_ascendant: require('@/assets/art/ranks/apex-ascendant.png'),
 };
 
 /**
@@ -51,9 +46,8 @@ export const RankCrest = memo(function RankCrest({ rankKey, size = 56, dim }: { 
  * Compact lists keep the lightweight vector crest for clarity and performance.
  */
 export const RankBadge = memo(function RankBadge({ rankKey, size = 112, dim }: { rankKey: string; size?: number; dim?: boolean }) {
-  const illustratedBracket = ILLUSTRATED_RANKS[rankKey];
-  if (!illustratedBracket) return <RankCrest rankKey={rankKey} size={size} dim={dim} />;
-  const source = RANK_ARTWORK[illustratedBracket] ?? RANK_ARTWORK[bracketForRank(rankKey)];
+  const source = RANK_ARTWORK[rankKey];
+  if (!source) return <RankCrest rankKey={rankKey} size={size} dim={dim} />;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Image

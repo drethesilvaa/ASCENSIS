@@ -37,7 +37,7 @@ function scene(event: GameEvent): Scene {
         art: <Portrait raceKey={String(p.toRaceKey)} size={150} />,
       };
     case 'level_up':
-      return { eyebrow: 'Level up', title: `Level ${p.to}`, body: 'The climb continues.', color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 84, lineHeight: 96 }}>{String(p.to)}</T> };
+      return { eyebrow: 'Level up', title: `Level ${p.to}`, body: 'The climb continues.', color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };
     case 'achievement_unlocked': {
       const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
       return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art: <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} /> };
@@ -99,7 +99,13 @@ export function CelebrationHost() {
   const s = scene(current);
   return (
     <Modal transparent animationType="fade" visible onRequestClose={dismiss} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole={containerRole} accessibilityLabel={`${s.eyebrow}: ${s.title}. Tap to continue.`}>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={dismiss}
+          accessibilityRole={containerRole}
+          accessibilityLabel={`${s.eyebrow}: ${s.title}. Tap to continue.`}
+        />
         <Animated.View entering={FadeIn.duration(250)} style={styles.center}>
           <View style={styles.artWrap}>
             <Rays color={s.color} />
@@ -113,13 +119,13 @@ export function CelebrationHost() {
             <Button label={remaining > 1 ? 'Next' : 'Continue'} onPress={dismiss} variant="secondary" style={{ marginTop: space.xl, minWidth: 180 }} />
           </Animated.View>
         </Animated.View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl },
-  center: { alignItems: 'center', width: '100%', maxWidth: 420 },
-  artWrap: { width: 260, height: 260, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
+  backdrop: { flex: 1, backgroundColor: 'rgba(43, 42, 39, 0.72)', alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  center: { alignItems: 'center', width: '100%', maxWidth: 390, backgroundColor: colors.surface, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, paddingHorizontal: space.xl, paddingVertical: space.xl, shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+  artWrap: { width: 220, height: 180, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm, overflow: 'hidden' },
 });

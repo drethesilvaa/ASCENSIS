@@ -1,12 +1,14 @@
-import { DISCIPLINES } from '@ascensis/engine';
+import { DISCIPLINES, getActivityType } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useMe, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
+import { useApiMutation, useMe, useMyEventPhotos, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
 import type { Me } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
+import { EventPhoto } from '@/components/game';
 import { pickProfilePhoto } from '@/services/photo';
+import { formatDate } from '@/lib/format';
 import { Button, Card, Chip, ErrorState, Field, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -25,6 +27,7 @@ function ProfileForm({ me: m }: { me: Me }) {
   const saveDisciplines = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/disciplines', method: 'PUT', body }));
 
   const p = m.profile;
+  const eventPhotos = useMyEventPhotos();
   const [displayName, setDisplayName] = useState(p.displayName);
   const [sex, setSex] = useState<Sex>(p.sex);
   const [birthYear, setBirthYear] = useState<number | null>(p.birthYear);
@@ -52,6 +55,21 @@ function ProfileForm({ me: m }: { me: Me }) {
       <>
             {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
             <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
+            <Section title="Event photos">
+              <Card>
+                <T variant="tiny" style={{ marginBottom: space.md }}>Photos attached to your completed fitness and sport events.</T>
+                {eventPhotos.data && eventPhotos.data.length > 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                    {eventPhotos.data.map((photo) => (
+                      <View key={photo.id} style={{ width: '31%', minWidth: 88 }}>
+                        <EventPhoto photoId={photo.photoId} width={96} height={96} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} />
+                        <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{getActivityType(photo.activity.typeKey)?.name ?? photo.activity.typeKey}</T>
+                      </View>
+                    ))}
+                  </View>
+                ) : <T variant="small">Add a photo from an activity and it will appear here.</T>}
+              </Card>
+            </Section>
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
 

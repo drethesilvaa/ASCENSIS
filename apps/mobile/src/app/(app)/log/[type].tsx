@@ -6,7 +6,7 @@ import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
 import { SetsEditor } from '@/components/game/SetsEditor';
-import { activityIcon, Button, Card, Chip, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T } from '@/components/ui';
+import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { colors, space } from '@/theme';
@@ -253,16 +253,16 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>
             {whenOptions.map((o) => <Chip key={o.value} label={o.label} selected={when === o.value} onPress={() => setWhen(o.value)} />)}
           </View>
-          {when === 'custom' ? <Field label="Date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" autoCorrect={false} /> : null}
+          {when === 'custom' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
 
           {isSleep ? (
             <Row align="flex-start">
-              <View style={{ flex: 1 }}><Field label="Fell asleep" value={bed} onChangeText={setBed} placeholder="23:00" keyboardType="numbers-and-punctuation" /></View>
-              <View style={{ flex: 1 }}><Field label="Woke up" value={wake} onChangeText={setWake} placeholder="07:00" keyboardType="numbers-and-punctuation" /></View>
+              <View style={{ flex: 1 }}><TimeField label="Fell asleep" value={bed} onChange={setBed} /></View>
+              <View style={{ flex: 1 }}><TimeField label="Woke up" value={wake} onChange={setWake} /></View>
             </Row>
           ) : (
             <>
-              {when !== 'now' ? <Field label={instant ? 'Time' : 'Start time'} value={time} onChangeText={setTime} placeholder="18:30" keyboardType="numbers-and-punctuation" /> : null}
+              {when !== 'now' ? <TimeField label={instant ? 'Time' : 'Start time'} value={time} onChange={setTime} /> : null}
               {has('sets') ? <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} /> : null}
               {has('duration') ? (
                 <DurationField

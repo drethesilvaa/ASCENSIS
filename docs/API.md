@@ -51,10 +51,11 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/me` | Session, profile, disciplines |
-| PATCH | `/me/profile` | `displayName, sex, birthYear, heightCm, bodyweightKg, utcOffsetMinutes, timezone, units, leaderboardVisible` |
+| PATCH | `/me/profile` | `displayName, sex, birthYear, heightCm, bodyweightKg, utcOffsetMinutes, timezone, units, leaderboardVisible, publicActivitySummary, publicRecognition, publicRecords` |
 | POST | `/me/onboarding` | Profile fields + `disciplines: [{ key, isPrimary, declaredYears }]` |
 | PUT | `/me/disciplines` | Replace declared disciplines (practised ones are kept) |
 | GET | `/me/export` | Everything stored about the athlete |
+| GET | `/me/event-photos` | Latest event-photo metadata for the signed-in athlete |
 | DELETE | `/me` | `{ password }`. Permanent. |
 
 ## Character
@@ -81,6 +82,8 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | DELETE | `/activities/:id` | Soft-deletes and recalculates everything derived |
 
 `metrics`: `distanceKm, avgHeartRate, maxHeartRate, rpe, elevationGainM, avgPowerW, splitsSecPerKm[], sets[{ exerciseKey, reps, weightKg, holdSec?, rpe?, restSec?, isWarmup? }], sleepQuality, meals[{ name, items[{ name, kcal?, proteinG?, carbsG?, fatG? }] }], waterMl, label, rounds`.
+
+Fitness and sport activities can have one JPEG event photo. `POST /activities/:id/photos` accepts `{ mimeType: "image/jpeg", data: <base64>, caption? }`; `GET /activities/photos/:photoId` returns authenticated photo bytes for the owner or an accepted friend when the owner's event-photo sharing setting is enabled. `DELETE /activities/:id/photos/:photoId` removes it. Photos are resized on-device, stripped of EXIF metadata, and are never exposed through anonymous image URLs.
 
 ## Assessments and milestones
 
@@ -122,7 +125,7 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/players/search?q=` | By character name; hidden athletes excluded |
-| GET | `/players/:userId` | Public card, friendship, head-to-head |
+| GET | `/players/:userId` | Public card, friendship, head-to-head and (for self/accepted friends) privacy-controlled journey summary, recognition, records and mutual-friend count |
 | GET / POST | `/friends`, `/friends/requests` | List; request `{ userId }` |
 | POST | `/friends/requests/:id/accept` \| `decline` | Addressee only |
 | DELETE | `/friends/:userId` | |

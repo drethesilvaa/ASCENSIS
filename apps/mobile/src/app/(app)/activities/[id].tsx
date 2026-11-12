@@ -1,12 +1,13 @@
 import { getActivityType, getExercise } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivity, useDeleteActivity } from '@/api/hooks';
-import { activitySummary } from '@/components/game';
+import { useActivity, useDeleteActivity, useUploadActivityPhoto } from '@/api/hooks';
+import { activitySummary, EventPhoto } from '@/components/game';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 
 function Line({ label, value }: { label: string; value: string | null | undefined }) {
@@ -23,7 +24,19 @@ export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const activity = useActivity(id);
   const remove = useDeleteActivity();
+  const uploadPhoto = useUploadActivityPhoto();
   const [confirming, setConfirming] = useState(false);
+  const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+
+  const addPhoto = async () => {
+    setPhotoProblem(null);
+    try {
+      const picked = await pickEventPhoto();
+      if (picked && id) await uploadPhoto.mutateAsync({ id, data: picked.base64 });
+    } catch (error) {
+      setPhotoProblem(errorMessage(error));
+    }
+  };
 
   return (
     <Screen title="Activity" back refreshing={activity.isRefetching} onRefresh={() => void activity.refetch()}>
@@ -77,6 +90,21 @@ export default function ActivityDetail() {
                   {a.notes ? <T variant="lore" style={{ marginTop: space.sm, fontSize: 16, lineHeight: 22 }}>{a.notes}</T> : null}
                 </Card>
               </Section>
+
+              {['fitness', 'sport'].includes(a.category) ? (
+                <Section title="Event photos">
+                  <Card>
+                    <T variant="tiny" style={{ marginBottom: space.md }}>Keep a visual record of the moments behind this event. Photos are shared only with accepted friends when you allow it in Privacy.</T>
+                    {(a.photos ?? []).length > 0 ? (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}>
+                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.photoId} width={132} height={132} label={`Photo from ${formatDate(photo.activity.startedAt, false)}`} />)}
+                      </ScrollView>
+                    ) : null}
+                    {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
+                    {(a.photos ?? []).length === 0 ? <Button label="Add a photo" icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void addPhoto()} /> : <T variant="tiny">One event photo is attached to this activity.</T>}
+                  </Card>
+                </Section>
+              ) : null}
 
               {exercises.length > 0 ? (
                 <Section title="Sets">

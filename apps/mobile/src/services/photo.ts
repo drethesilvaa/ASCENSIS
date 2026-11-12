@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 
 /** Longest side of an uploaded photo. Plenty for a profile circle on any screen. */
 const SIDE = 512;
+const EVENT_SIDE = 1024;
 
 export interface PickedPhoto {
   /** Local preview, shown while the upload runs. */
@@ -31,6 +32,23 @@ export async function pickProfilePhoto(): Promise<PickedPhoto | null> {
   }
   const side = width > 0 && height > 0 ? Math.min(width, height) : SIDE;
   context.resize({ width: Math.max(64, Math.min(SIDE, side)) });
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
+  if (!saved.base64) throw new Error('The photo could not be prepared.');
+  return { uri: saved.uri, base64: saved.base64.replace(/^data:image\/\w+;base64,/, '') };
+}
+
+/** Choose an event photo without forcing a square crop. EXIF is removed before upload. */
+export async function pickEventPhoto(): Promise<PickedPhoto | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 1, exif: false });
+  const asset = result.canceled ? null : result.assets[0];
+  if (!asset) return null;
+
+  const context = ImageManipulator.manipulate(asset.uri);
+  const width = asset.width || EVENT_SIDE;
+  const height = asset.height || EVENT_SIDE;
+  if (width >= height) context.resize({ width: Math.min(EVENT_SIDE, width) });
+  else context.resize({ height: Math.min(EVENT_SIDE, height) });
   const image = await context.renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
   if (!saved.base64) throw new Error('The photo could not be prepared.');

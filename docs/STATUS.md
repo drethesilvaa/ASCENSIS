@@ -11,7 +11,7 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 | API integration tests (real PostgreSQL) | 91 passed, 7 files |
 | Type checking (engine, API, mobile) | clean |
 | Linting (oxlint for engine and API, ESLint + Expo config for mobile) | clean |
-| Migrations | Three migrations (schema, a data migration to the contemporary outfits, profile photos) applied from zero to an empty database on every integration run; migrated database has no drift from the Prisma schema; constraints, cascades and indexes asserted |
+| Migrations | Four migrations (schema, contemporary outfits, profile photos, public profile controls) applied from zero to an empty database on every integration run; migrated database has no drift from the Prisma schema; constraints, cascades and indexes asserted |
 | App walkthrough (web build against the real API) | Completed — see below |
 | Native iOS build (simulator, debug) | Builds with 0 errors, installs and launches; only the welcome screen was observed |
 | Native Android build | Not attempted |

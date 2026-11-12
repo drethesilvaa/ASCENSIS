@@ -1,4 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { getDiscipline, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -32,17 +33,100 @@ export class FriendsController {
   async player(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
     const row = await this.prisma.character.findUnique({ where: { userId }, select: cardSelect });
     if (!row) throw new NotFoundException('Character not found.');
-    const [friendship, rivalries, history] = await Promise.all([
+    const [friendship, rivalries, history, profile, disciplines, account] = await Promise.all([
       this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } }),
       this.prisma.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: user.id, opponentId: userId }, { challengerId: userId, opponentId: user.id }] }, select: { winnerId: true } }),
-      this.prisma.character.findUnique({ where: { userId }, select: { evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } } } }),
+      this.prisma.character.findUnique({ where: { userId }, select: { evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } }, ranks: { orderBy: { achievedAt: 'asc' }, select: { rankKey: true, achievedAt: true, revokedAt: true } } } }),
+      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true } }),
+      this.prisma.userDiscipline.findMany({ where: { userId }, select: { disciplineKey: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
     ]);
+    const connected = userId === user.id || friendship?.status === 'accepted';
+    const publicSummary = connected
+      ? await this.publicSummary(userId, user.id, user.id === userId ? null : friendship, profile?.utcOffsetMinutes ?? 0, account?.createdAt ?? new Date(), disciplines, history?.evolutions ?? [], history?.ranks ?? [], {
+        activity: profile?.publicActivitySummary ?? true,
+        recognition: profile?.publicRecognition ?? true,
+      records: profile?.publicRecords ?? false,
+      photos: profile?.publicActivityPhotos ?? true,
+      })
+      : null;
     return {
       player: toCard(row),
       isMe: userId === user.id,
       friendship: friendship ? { id: friendship.id, status: friendship.status, outgoing: friendship.requesterId === user.id } : null,
       headToHead: { won: rivalries.filter((r) => r.winnerId === user.id).length, lost: rivalries.filter((r) => r.winnerId === userId).length, drawn: rivalries.filter((r) => r.winnerId === null).length },
-      evolutions: history?.evolutions ?? [],
+      publicSummary,
+    };
+  }
+
+  private async publicSummary(
+    userId: string,
+    viewerId: string,
+    friendship: { createdAt: Date; respondedAt: Date | null } | null,
+    utcOffsetMinutes: number,
+    memberSince: Date,
+    disciplines: { disciplineKey: string; isPrimary: boolean }[],
+    evolutions: { toRaceKey: string; createdAt: Date }[],
+    ranks: { rankKey: string; achievedAt: Date; revokedAt: Date | null }[],
+    visibility: { activity: boolean; recognition: boolean; records: boolean; photos: boolean },
+  ) {
+    const today = localDateFor(new Date(), utcOffsetMinutes);
+    const start = new Date(Date.now() - 27 * 86_400_000);
+    const startDate = localDateFor(start, utcOffsetMinutes);
+    const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
+
+    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, viewerFriends, targetFriends] = await Promise.all([
+      this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
+      this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),
+      this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
+      this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
+      this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: { userId, activity: { status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } } }, orderBy: { createdAt: 'desc' }, take: 12, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } } }) : Promise.resolve([]),
+      friendIds(this.prisma, viewerId),
+      friendIds(this.prisma, userId),
+    ]);
+
+    const countByKey = new Map(disciplineCounts.map((item) => [item.disciplineKey ?? '', item._count._all]));
+    const publicDisciplines = disciplines.map((item) => ({
+      key: item.disciplineKey,
+      name: getDiscipline(item.disciplineKey)?.name ?? item.disciplineKey,
+      sessions: countByKey.get(item.disciplineKey) ?? 0,
+      primary: item.isPrimary,
+    }));
+    for (const item of disciplineCounts) {
+      if (!item.disciplineKey || publicDisciplines.some((discipline) => discipline.key === item.disciplineKey)) continue;
+      publicDisciplines.push({ key: item.disciplineKey, name: getDiscipline(item.disciplineKey)?.name ?? item.disciplineKey, sessions: item._count._all, primary: false });
+    }
+
+    const recentRecognition = [
+      ...achievements.map((item) => ({ kind: 'achievement' as const, title: item.achievement.title, detail: item.achievement.description, icon: item.achievement.icon, at: item.unlockedAt })),
+      ...evolutions.slice(-3).reverse().map((item) => ({ kind: 'evolution' as const, title: getRace(item.toRaceKey)?.name ?? item.toRaceKey, detail: 'Evolution reached', icon: 'sparkle', at: item.createdAt })),
+    ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 4);
+
+    const timeline = [
+      { kind: 'joined' as const, title: 'Joined Ascensis', detail: 'The first step of the ascent', at: memberSince },
+      ...achievements.map((item) => ({ kind: 'achievement' as const, title: item.achievement.title, detail: 'Achievement unlocked', at: item.unlockedAt })),
+      ...ranks.filter((item) => !item.revokedAt).map((item) => ({ kind: 'rank' as const, title: getRank(item.rankKey)?.name ?? item.rankKey, detail: 'Rank earned', at: item.achievedAt })),
+      ...evolutions.map((item) => ({ kind: 'evolution' as const, title: getRace(item.toRaceKey)?.name ?? item.toRaceKey, detail: 'Evolution reached', at: item.createdAt })),
+    ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 6);
+
+    const activity = visibility.activity ? {
+      activeDays: days.length,
+      sessions: sessions._count._all,
+      trainingMinutes: Math.round((sessions._sum.durationSec ?? 0) / 60),
+      disciplines: publicDisciplines.slice(0, 5),
+    } : null;
+
+    return {
+      memberSince,
+      friendSince: friendship ? friendship.respondedAt ?? friendship.createdAt : null,
+      windowDays: 28,
+      activity,
+      recognition: visibility.recognition ? recentRecognition : null,
+      records: visibility.records ? records : null,
+      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id })) : null,
+      timeline: visibility.recognition ? timeline : null,
+      mutualFriends: viewerId === userId ? 0 : new Set(viewerFriends.filter((id) => targetFriends.includes(id))).size,
     };
   }
 

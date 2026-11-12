@@ -3,8 +3,6 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useOverview } from '@/api/hooks';
-import { HeroAction } from '@/components/art/HeroAction';
-import { WorldBanner } from '@/components/art/WorldBanner';
 import { AttributeBar, RankBadge, Stat } from '@/components/game';
 import { Async, Button, Card, EmptyState, Icon, ListItem, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -28,7 +26,6 @@ export default function Character() {
 
           return (
             <>
-              <WorldBanner screen="character" />
               <Card style={styles.identityCard}>
                 <View style={styles.identityCopy}>
                   <T variant="display">{o.character.name}</T>
@@ -39,14 +36,6 @@ export default function Character() {
                     <Pill label={`Level ${o.level.level}`} color={colors.gold} />
                   </Row>
                   <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{race?.tagline}</T>
-                </View>
-              </Card>
-
-              <Card style={styles.guideCard}>
-                <HeroAction heroKey="mirelle" size={122} style={styles.guideArt} />
-                <View style={{ width: '66%' }}>
-                  <T variant="heading" color={colors.lume}>Control is a strength.</T>
-                  <T variant="small">Your current ability can change. Your mastery remains.</T>
                 </View>
               </Card>
 

@@ -10,16 +10,18 @@ import { colors, space } from '@/theme';
 
 function Tile({ icon, title, detail, onPress, badge }: { icon: IconName; title: string; detail: string; onPress: () => void; badge?: string }) {
   return (
-    <Card onPress={onPress} style={{ marginBottom: space.md }} label={title}>
-      <Row>
+    <Card onPress={onPress} style={{ marginBottom: space.md, minHeight: 124, justifyContent: 'space-between' }} label={title}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <Icon name={icon} color={colors.gold} />
-        <View style={{ flex: 1 }}>
-          <T variant="heading">{title}</T>
-          <T variant="small">{detail}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          {badge ? <Pill label={badge} color={colors.gold} /> : null}
+          <Icon name="chevronRight" size={16} color={colors.textFaint} />
         </View>
-        {badge ? <Pill label={badge} color={colors.gold} /> : null}
-        <Icon name="chevronRight" size={16} color={colors.textFaint} />
       </Row>
+      <View style={{ marginTop: space.lg }}>
+        <T variant="heading">{title}</T>
+        <T variant="small">{detail}</T>
+      </View>
     </Card>
   );
 }
@@ -39,13 +41,6 @@ export default function Realm() {
       refreshing={guild.isRefetching}
       onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); }}>
       <WorldBanner screen="realm" />
-      <Card style={{ minHeight: 112, overflow: 'hidden', marginTop: space.sm, marginBottom: space.lg }}>
-        <HeroAction heroKey="tavi" size={138} style={{ position: 'absolute', right: -4, bottom: -26 }} />
-        <View style={{ width: '62%' }}>
-          <T variant="heading" color={colors.lume}>The realm is alive.</T>
-          <T variant="small">Find people moving in the same direction.</T>
-        </View>
-      </Card>
       <Section title="Guild" style={{ marginTop: space.sm }}>
         {g ? (
           <Card onPress={() => router.push(`/guilds/${g.id}`)} label={`Guild ${g.name}`}>

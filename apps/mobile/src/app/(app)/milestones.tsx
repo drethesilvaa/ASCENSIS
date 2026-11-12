@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useMe, useMilestones } from '@/api/hooks';
-import { Async, Button, Card, Chip, EmptyState, Field, Icon, IconButton, Notice, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Async, Button, Card, Chip, DateField, EmptyState, Field, Icon, IconButton, Notice, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -70,7 +70,7 @@ export default function Milestones() {
                 <Field label={kind === 'competition' ? 'Event and result' : 'Certification'} value={label} onChangeText={setLabel} placeholder={kind === 'competition' ? 'City half marathon — 1:42:10' : 'Level 2 coach'} maxLength={120} />
               )}
               <Field label="Federation or organiser (optional)" value={federation} onChangeText={setFederation} maxLength={120} />
-              <Field label="Date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+              <DateField label="Date" value={date} onChange={setDate} />
             </>
           ) : null}
           <Row>

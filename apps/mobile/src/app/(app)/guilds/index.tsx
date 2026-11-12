@@ -21,7 +21,7 @@ export default function Guilds() {
       ) : (
         <Button label="Found a guild" icon="plus" variant="secondary" onPress={() => router.push('/guilds/new')} style={{ marginBottom: space.lg }} />
       )}
-      <Field label="Search" value={q} onChangeText={setQ} placeholder="Name or tag" autoCorrect={false} />
+      <Field label="Search" value={q} onChangeText={setQ} placeholder="Name or tag" autoCorrect={false} style={{ marginTop: space.md }} />
       <Section title="Guilds of the realm" style={{ marginTop: 0 }}>
         <Async query={guilds}>
           {({ guilds: list }) =>

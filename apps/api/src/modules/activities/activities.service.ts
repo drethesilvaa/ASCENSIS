@@ -284,7 +284,7 @@ export class ActivitiesService {
         ...(query.category ? { category: query.category } : {}),
         ...(query.from || query.to ? { localDate: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } } : {}),
       },
-      include: { sets: { orderBy: { position: 'asc' } } },
+      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } } },
       orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -300,7 +300,7 @@ export class ActivitiesService {
   async get(userId: string, id: string) {
     const activity = await this.prisma.activity.findFirst({
       where: { id, userId, deletedAt: null },
-      include: { sets: { orderBy: { position: 'asc' } }, assessments: { where: { deletedAt: null } }, records: true },
+      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true },
     });
     if (!activity) throw new NotFoundException('Activity not found.');
     const entries = (await this.prisma.xpEntry.findMany({ where: { userId, localDate: activity.localDate } })).filter(

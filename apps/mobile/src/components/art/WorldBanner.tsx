@@ -1,17 +1,18 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { artFor } from './manifest';
 import { colors, radius } from '@/theme';
 
 type WorldBannerProps = {
   screen: 'quests' | 'realm' | 'character';
+  style?: StyleProp<ViewStyle>;
 };
 
 /** Shared-world scene banner. The art is atmospheric; screen copy remains primary. */
-export function WorldBanner({ screen }: WorldBannerProps) {
+export function WorldBanner({ screen, style }: WorldBannerProps) {
   const source = artFor('banner', screen);
   if (!source) return null;
   return (
-    <View style={styles.frame} accessibilityElementsHidden>
+    <View style={[styles.frame, style]} accessibilityElementsHidden>
       <Image source={source} resizeMode="cover" style={styles.image} />
       <View pointerEvents="none" style={styles.fade} />
     </View>

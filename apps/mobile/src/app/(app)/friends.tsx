@@ -17,7 +17,7 @@ export default function Friends() {
   return (
     <Screen title="Friends" back refreshing={friends.isRefetching} onRefresh={() => void friends.refetch()}>
       {(request.error ?? respond.error) ? <Notice tone="danger">{errorMessage(request.error ?? respond.error)}</Notice> : null}
-      <Field label="Find a climber" value={q} onChangeText={setQ} placeholder="Character name" autoCorrect={false} />
+      <Field label="Find a climber" value={q} onChangeText={setQ} placeholder="Character name" autoCorrect={false} style={{ marginTop: space.md }} />
       {q.trim().length >= 2 ? (
         <Card style={{ paddingVertical: space.xs, marginBottom: space.lg }}>
           {search.isLoading ? <T variant="small" center style={{ padding: space.md }}>Searching…</T> : (search.data?.players.length ?? 0) === 0 ? <T variant="small" center style={{ padding: space.md }}>Nobody by that name.</T> : (

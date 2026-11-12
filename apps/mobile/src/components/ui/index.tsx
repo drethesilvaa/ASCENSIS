@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  NativeModules,
   Platform,
   Pressable,
   RefreshControl,
@@ -18,6 +19,7 @@ import {
   type TextStyle,
   View,
   type ViewStyle,
+  Modal,
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -128,8 +130,8 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
             <Icon name={back === 'close' ? 'close' : 'chevronLeft'} color={colors.textMuted} />
           </Pressable>
         ) : null}
-        <View style={{ flex: 1 }}>
-          {title ? <T variant="title" numberOfLines={1} accessibilityRole="header">{title}</T> : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {title ? <T variant="title" style={{ flexShrink: 1 }} accessibilityRole="header">{title}</T> : null}
           {subtitle ? <T variant="small" numberOfLines={2}>{subtitle}</T> : null}
         </View>
         {right}
@@ -262,16 +264,102 @@ export function Field({ label, error, hint, style, ...rest }: TextInputProps & {
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor={colors.textFaint}
+        placeholderTextColor={colors.textMuted}
         selectionColor={colors.gold}
         {...rest}
         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-        style={[styles.input, focused ? { borderColor: colors.lineStrong, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
+        style={[styles.input, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
       />
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }} accessibilityLiveRegion="polite">{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
     </View>
   );
+}
+
+const pickerDate = (value: string, mode: 'date' | 'time'): Date => {
+  const now = new Date();
+  if (mode === 'date') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+  } else {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(value);
+    if (match) return new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(match[1]), Number(match[2]));
+  }
+  return now;
+};
+
+const pickerValue = (date: Date, mode: 'date' | 'time'): string => {
+  if (mode === 'date') return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+};
+
+type DatePickerEvent = { type: string };
+type DatePickerComponent = React.ComponentType<{ value: Date; mode: 'date' | 'time'; display: 'default' | 'spinner'; onChange: (event: DatePickerEvent, date?: Date) => void }>;
+
+function NativePickerField({ label, value, onChange, mode, placeholder }: { label: string; value: string; onChange: (value: string) => void; mode: 'date' | 'time'; placeholder: string }) {
+  const [open, setOpen] = useState(false);
+  const selected = pickerDate(value, mode);
+  const handleChange = (event: DatePickerEvent, next?: Date) => {
+    if (event.type === 'dismissed') {
+      setOpen(false);
+      return;
+    }
+    if (next) onChange(pickerValue(next, mode));
+    if (Platform.OS !== 'ios') setOpen(false);
+  };
+
+  if (Platform.OS === 'web') {
+    return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+  }
+
+  // An OTA refresh cannot add native code to an already-installed APK. Older
+  // development/preview binaries therefore have no RNCDatePicker module even
+  // though the JavaScript dependency is present. Do not load the package until
+  // the binary confirms that its native module exists.
+  if (!NativeModules.RNCDatePicker) {
+    return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+  }
+
+  // Keep older development/preview binaries usable while they are being
+  // replaced with a build that contains the native date-picker module.
+  let DateTimePicker: DatePickerComponent | null = null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const datePickerModule = require('@react-native-community/datetimepicker') as { default?: DatePickerComponent };
+    DateTimePicker = datePickerModule.default ?? null;
+  } catch {
+    return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+  }
+  if (!DateTimePicker) return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+
+  const Picker = DateTimePicker;
+  const picker = <Picker value={selected} mode={mode} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={handleChange} />;
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={`Opens the device ${mode} picker`} onPress={() => setOpen(true)} style={styles.input}>
+        <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
+      </Pressable>
+      {open && Platform.OS === 'ios' ? (
+        <Modal transparent animationType="fade" visible onRequestClose={() => setOpen(false)}>
+          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
+              {picker}
+              <Button label="Done" onPress={() => setOpen(false)} style={{ marginTop: space.md }} />
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : open ? picker : null}
+    </View>
+  );
+}
+
+export function DateField({ label, value, onChange, placeholder = 'Select date' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return <NativePickerField label={label} value={value} onChange={onChange} mode="date" placeholder={placeholder} />;
+}
+
+export function TimeField({ label, value, onChange, placeholder = 'Select time' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return <NativePickerField label={label} value={value} onChange={onChange} mode="time" placeholder={placeholder} />;
 }
 
 /** Numeric input that reports a number (or null when empty / not a number). */
@@ -493,14 +581,14 @@ const styles = StyleSheet.create({
   liveTime: { color: colors.text, fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HIT, marginBottom: space.md },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: HIT, marginBottom: space.md },
   headerButton: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg + 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
   button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
-  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
+  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
   segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: 3 },
@@ -511,6 +599,8 @@ const styles = StyleSheet.create({
   pillLabel: { fontSize: 11, fontWeight: '500', letterSpacing: 0.2 },
   state: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxxl, paddingHorizontal: space.xl },
   notice: { flexDirection: 'row', gap: space.sm, padding: space.md + 2, borderRadius: radius.md, marginBottom: space.lg },
+  pickerOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  pickerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, alignItems: 'center' },
   listItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
   badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeDotText: { fontSize: 10, fontWeight: '700', color: colors.textInverse },

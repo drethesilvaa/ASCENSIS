@@ -43,6 +43,10 @@ export interface Profile {
   timezone: string;
   units: 'metric' | 'imperial';
   leaderboardVisible: boolean;
+  publicActivitySummary: boolean;
+  publicRecognition: boolean;
+  publicRecords: boolean;
+  publicActivityPhotos: boolean;
 }
 
 export interface Me extends SessionUser {
@@ -150,6 +154,15 @@ export interface ActivityDetail extends Activity {
   assessments: Assessment[];
   records: { id: string; key: string; label: string; value: number; unit: string; isRecord: boolean }[];
   xpEntries: { id: string; amount: number; reason: string; sourceType: string }[];
+  photos: ActivityPhoto[];
+}
+
+export interface ActivityPhoto {
+  id: string;
+  photoId: string;
+  caption: string | null;
+  createdAt: string;
+  activity: { typeKey: string; startedAt: string; localDate: string };
 }
 
 export interface ActivityWriteResponse {
@@ -227,6 +240,18 @@ export interface PlayerCard {
   /** Profile photo path relative to the API root, or null. */
   photoUrl: string | null;
   guild: { id: string; name: string; tag: string } | null;
+}
+
+export interface PublicJourneySummary {
+  memberSince: string;
+  friendSince: string | null;
+  windowDays: number;
+  activity: { activeDays: number; sessions: number; trainingMinutes: number; disciplines: { key: string; name: string; sessions: number; primary: boolean }[] } | null;
+  recognition: { kind: 'achievement' | 'evolution'; title: string; detail: string; icon: string; at: string }[] | null;
+  records: { label: string; value: number; unit: string; achievedAt: string }[] | null;
+  timeline: { kind: 'joined' | 'achievement' | 'rank' | 'evolution'; title: string; detail: string; at: string }[] | null;
+  mutualFriends: number;
+  photos: ActivityPhoto[] | null;
 }
 
 export interface GuildSummary {

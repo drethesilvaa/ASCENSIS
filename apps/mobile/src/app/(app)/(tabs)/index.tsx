@@ -1,11 +1,11 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { useActivities, useClaimQuest, useDaily, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
-import { HeroAction } from '@/components/art/HeroAction';
-import { ActivityRow, AttributeBar, QuestCard, Stat, XpBar } from '@/components/game';
+import { WorldBanner } from '@/components/art/WorldBanner';
+import { ActivityRow, AttributeRing, QuestCard, Stat, XpBar } from '@/components/game';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
@@ -19,15 +19,19 @@ export default function Dashboard() {
   const quests = useQuests();
   const daily = useDaily(7);
   const recent = useActivities();
+  const friends = useFriends();
   const notifications = useNotifications();
   const claim = useClaimQuest();
   const pending = useOutbox((s) => s.items);
+  const { width: windowWidth } = useWindowDimensions();
+  const questCardWidth = Math.min(520, Math.max(280, windowWidth - 64));
 
   const refresh = () => {
     void overview.refetch();
     void quests.refetch();
     void daily.refetch();
     void recent.refetch();
+    void friends.refetch();
     void notifications.refetch();
   };
 
@@ -66,7 +70,6 @@ export default function Dashboard() {
 
               {/* Editorial power feature: the numbers and rank stay central. */}
               <Card onPress={() => router.push('/power')} label="Power and rank" style={styles.heroCard}>
-                <HeroAction heroKey="brannoch" size={132} opacity={0.22} style={styles.heroAction} />
                 <View style={styles.heroCopy}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <View>
@@ -119,7 +122,6 @@ export default function Dashboard() {
               {/* Daily progression */}
               <Section title="This week" action="History" onAction={() => router.push('/activities')}>
                 <View style={styles.weeklyFeature}>
-                  <HeroAction heroKey="brannoch-curl" size={154} style={styles.weeklyAction} />
                   <Card style={styles.weeklyCard}>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
                     <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">Today</T></View>
@@ -143,18 +145,37 @@ export default function Dashboard() {
                 {quests.isLoading ? null : openQuests.length === 0 ? (
                   <Card><T variant="small" center>Every quest for now is done. New ones arrive tomorrow.</T></Card>
                 ) : (
-                  openQuests.map((q) => <QuestCard key={q.id} quest={q} onClaim={() => claim.mutate(q.id)} claiming={claim.isPending && claim.variables === q.id} />)
+                  <>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      decelerationRate="fast"
+                      snapToInterval={questCardWidth + space.md}
+                      snapToAlignment="start"
+                      contentContainerStyle={{ gap: space.md, paddingRight: space.lg }}
+                      accessibilityLabel={`${openQuests.length} active quests`}>
+                      {openQuests.map((q) => (
+                        <View key={q.id} style={{ width: questCardWidth }}>
+                          <QuestCard
+                            quest={q}
+                            onClaim={() => claim.mutate(q.id)}
+                            claiming={claim.isPending && claim.variables === q.id}
+                            style={{ marginBottom: 0, minHeight: 220, justifyContent: 'space-between' }}
+                          />
+                        </View>
+                      ))}
+                    </ScrollView>
+                    {openQuests.length > 1 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Swipe to explore · {openQuests.length} quests</T> : null}
+                  </>
                 )}
               </Section>
 
               {/* Attributes */}
               <Section title="Attributes" action="Character" onAction={() => router.push('/character')}>
-                <Card style={{ paddingVertical: space.xs }}>
-                  {core.map((a, i) => (
-                    <View key={a.key} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line } : null}>
-                      <AttributeBar attribute={a} onPress={() => router.push(`/attributes/${a.key}`)} />
-                    </View>
-                  ))}
+                <Card style={styles.attributeCard}>
+                  <View style={styles.attributeGrid}>
+                    {core.map((a) => <AttributeRing key={a.key} attribute={a} onPress={() => router.push(`/attributes/${a.key}`)} />)}
+                  </View>
                 </Card>
               </Section>
 
@@ -172,6 +193,25 @@ export default function Dashboard() {
                   </Card>
                 )}
               </Section>
+
+              <Section title="Friends" action="See all" onAction={() => router.push('/friends')}>
+                {friends.data?.friends.length ? (
+                  <Card style={styles.friendsCard}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.lg }}>
+                      {friends.data.friends.slice(0, 8).map(({ player }) => (
+                        <Pressable key={player.userId} accessibilityRole="button" accessibilityLabel={`Open ${player.name}'s profile`} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => [styles.friendItem, pressed ? { opacity: 0.7 } : null]}>
+                          <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
+                          <T variant="tiny" center numberOfLines={1} style={{ width: 66, marginTop: space.xs }}>{player.name}</T>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </Card>
+                ) : (
+                  <Card><T variant="small" center>No friends yet. Find other climbers to share the ascent.</T></Card>
+                )}
+              </Section>
+
+              <WorldBanner screen="character" style={{ marginTop: 18, marginBottom: 0 }} />
             </>
           );
         }}
@@ -189,4 +229,8 @@ const styles = StyleSheet.create({
   heroCopy: { padding: space.lg },
   statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.lg },
   statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  attributeCard: { paddingVertical: space.lg },
+  attributeGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg, justifyContent: 'space-between' },
+  friendsCard: { paddingVertical: space.lg, paddingHorizontal: space.lg },
+  friendItem: { alignItems: 'center', width: 66 },
 });

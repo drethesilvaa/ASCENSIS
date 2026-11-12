@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAchievements } from '@/api/hooks';
-import { Async, Card, Field, hasIcon, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { Async, Card, Field, hasIcon, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -10,9 +10,13 @@ const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft
 export default function Achievements() {
   const achievements = useAchievements();
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'owned'>('all');
   return (
     <Screen title="Achievements" back refreshing={achievements.isRefetching} onRefresh={() => void achievements.refetch()}>
-      <Field label="Search achievements" value={query} onChangeText={setQuery} placeholder="Search by name or category" autoCorrect={false} returnKeyType="search" />
+      <Field label="Search achievements" value={query} onChangeText={setQuery} placeholder="Search by name or category" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
+      <View style={{ marginBottom: space.md }}>
+        <Segmented<'all' | 'owned'> value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'owned', label: 'Owned only' }]} />
+      </View>
       <Async query={achievements}>
         {({ items, unlocked, total }) => (
           <>
@@ -26,7 +30,7 @@ export default function Achievements() {
             </Card>
             {Object.keys(CATEGORY).map((category) => {
               const needle = query.trim().toLowerCase();
-              const list = items.filter((a) => a.category === category && (!needle || `${a.title} ${a.description} ${CATEGORY[category]}`.toLowerCase().includes(needle)));
+              const list = items.filter((a) => a.category === category && (filter === 'all' || !!a.unlockedAt) && (!needle || `${a.title} ${a.description} ${CATEGORY[category]}`.toLowerCase().includes(needle)));
               if (list.length === 0) return null;
               return (
                 <Section key={category} title={CATEGORY[category]!}>

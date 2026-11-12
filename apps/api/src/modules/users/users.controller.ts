@@ -22,6 +22,10 @@ const profileSchema = z.object({
   timezone: z.string().max(64).optional(),
   units: z.enum(['metric', 'imperial']).optional(),
   leaderboardVisible: z.boolean().optional(),
+  publicActivitySummary: z.boolean().optional(),
+  publicRecognition: z.boolean().optional(),
+  publicRecords: z.boolean().optional(),
+  publicActivityPhotos: z.boolean().optional(),
 });
 
 const disciplinesSchema = z.object({
@@ -107,6 +111,17 @@ export class UsersController {
       profile,
       photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: Buffer.from(photo.data).toString('base64') } : null,
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs };
+  }
+
+  @Get('event-photos')
+  async eventPhotos(@CurrentUser() user: AuthUser) {
+    const photos = await this.prisma.activityPhoto.findMany({
+      where: { userId: user.id, activity: { deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } },
+    });
+    return photos.map((photo) => ({ ...photo, photoId: photo.id }));
   }
 
   /** Permanently delete the account and every record attached to it. Requires the password. */

@@ -1,12 +1,14 @@
 import { getActivityType, getRank, type AttributeResult, type LevelInfo, type RequirementCheck } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
+export { EventPhoto } from './EventPhoto';
 
 // ───────────────────────── Level / XP ─────────────────────────
 
@@ -63,6 +65,34 @@ export function AttributeBar({ attribute, onPress, color = colors.gold }: { attr
   );
 }
 
+/** Compact dashboard attribute: the score is carried by a circular progress ring. */
+export function AttributeRing({ attribute, onPress, color = colors.gold }: { attribute: AttributeResult; onPress?: () => void; color?: string }) {
+  const assessed = attribute.current !== null;
+  const iconName: IconName = attribute.layer === 'specialization' ? 'sparkle' : attributeIcon(attribute.key);
+  const size = 78;
+  const stroke = 4;
+  const radiusValue = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radiusValue;
+  const progress = assessed ? Math.max(0, Math.min(1, attribute.current! / 100)) : 0;
+  const body = (
+    <View style={{ width: 82, alignItems: 'center' }}>
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`}>
+          <Circle cx={size / 2} cy={size / 2} r={radiusValue} stroke={colors.line} strokeWidth={stroke} fill="none" />
+          <Circle cx={size / 2} cy={size / 2} r={radiusValue} stroke={assessed ? color : colors.lineStrong} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - progress)} fill="none" rotation={-90} origin={`${size / 2}, ${size / 2}`} />
+        </Svg>
+        <View style={{ position: 'absolute', alignItems: 'center' }}>
+          <Icon name={iconName} size={20} color={assessed ? color : colors.textFaint} />
+          <T variant="tiny" color={assessed ? colors.text : colors.textFaint}>{assessed ? Math.round(attribute.current!) : '?'}</T>
+        </View>
+      </View>
+      <T variant="tiny" center numberOfLines={1} style={{ marginTop: space.xs, width: 82 }}>{attribute.name}</T>
+    </View>
+  );
+  if (!onPress) return body;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`} onPress={onPress} style={({ pressed }) => [pressed ? { opacity: 0.7 } : null]}>{body}</Pressable>;
+}
+
 export function RequirementList({ requirements }: { requirements: RequirementCheck[] }) {
   return (
     <View style={{ gap: space.sm }}>
@@ -81,12 +111,12 @@ export function RequirementList({ requirements }: { requirements: RequirementChe
 
 const formatProgress = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-export function QuestCard({ quest, onClaim, claiming }: { quest: Quest; onClaim?: () => void; claiming?: boolean }) {
+export function QuestCard({ quest, onClaim, claiming, style }: { quest: Quest; onClaim?: () => void; claiming?: boolean; style?: Parameters<typeof Card>[0]['style'] }) {
   const done = quest.status === 'completed';
   const claimed = quest.status === 'claimed';
   const left = quest.category === 'milestone' ? null : daysUntil(quest.windowEnd);
   return (
-    <Card accent={done ? colors.gold : undefined} style={{ marginBottom: space.md }}>
+    <Card accent={done ? colors.gold : undefined} style={[{ marginBottom: space.md }, style]}>
       <Row align="flex-start">
         <View style={{ flex: 1 }}>
           <T variant="heading" color={claimed ? colors.textMuted : colors.text}>{quest.title}</T>

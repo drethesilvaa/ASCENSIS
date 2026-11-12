@@ -40,7 +40,7 @@ export default function NotificationsInbox() {
   }, [unread]);
 
   return (
-    <Screen title="Notifications" back refreshing={notifications.isRefetching} onRefresh={() => void notifications.refetch()} right={<Button label="Settings" variant="ghost" small onPress={() => router.push('/settings')} />}>
+    <Screen title="Notifications" back refreshing={notifications.isRefetching} onRefresh={() => void notifications.refetch()} right={<Button label="Settings" variant="ghost" small onPress={() => router.push('/settings/notifications')} />}>
       <Async query={notifications}>
         {({ items }) =>
           items.length === 0 ? (

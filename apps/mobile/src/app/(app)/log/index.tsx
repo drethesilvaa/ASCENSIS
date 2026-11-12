@@ -44,12 +44,11 @@ export default function LogPicker() {
       {!liveActivity ? (
         <>
       <Card accent={colors.gold} style={{ marginBottom: space.lg, overflow: 'hidden', minHeight: 168 }}>
-        <HeroAction heroKey="dagna" size={112} opacity={0.88} style={{ position: 'absolute', right: 4, top: 2 }} />
         <T variant="heading">Start a session</T>
         <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>Track the time live, then add the details when you finish.</T>
         <Button label="Start activity" icon="run" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
       </Card>
-      <Field label="Search activities" value={query} onChangeText={setQuery} placeholder="Run, lifting, sleep…" autoCorrect={false} returnKeyType="search" />
+      <Field label="Search activities" value={query} onChangeText={setQuery} placeholder="Run, lifting, sleep…" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       {recentKeys.length > 0 ? (
         <Section title="Recent" style={{ marginTop: 0 }}>
           <View style={styles.grid}>

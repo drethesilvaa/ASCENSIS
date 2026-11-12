@@ -20,7 +20,7 @@ export default function Assessments() {
   return (
     <Screen title="Assessments" subtitle="What you show is what the ledger records. Repeat a test and its result becomes established." back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'physical', label: 'Physical' }, { value: 'discipline', label: 'My disciplines' }]} />
-      <Field label="Search assessments" value={query} onChangeText={setQuery} placeholder="Search tests or attributes" autoCorrect={false} returnKeyType="search" />
+      <Field label="Search assessments" value={query} onChangeText={setQuery} placeholder="Search tests or attributes" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       <Async query={catalog}>
         {({ types }) => {
           const groups =

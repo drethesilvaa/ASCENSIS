@@ -85,7 +85,6 @@ export default function StartActivity() {
   return (
     <Screen title={running ? (ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity') : 'Start activity'} subtitle={running ? sessionDate(startedAt) : undefined} back="close" glow={false} footer={running ? <SlideToFinish onFinish={finish} /> : undefined}>
       <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
-        <HeroAction heroKey="oryn" size={92} opacity={0.82} style={styles.timerAction} />
         <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
           <Icon name={activityIcon(typeKey)} size={24} color={running ? colors.gold : colors.textMuted} />
         </View>

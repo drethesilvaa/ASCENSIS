@@ -46,6 +46,7 @@ model User {
   refreshTokens         RefreshToken[]
   disciplines           UserDiscipline[]
   activities            Activity[]
+  activityPhotos        ActivityPhoto[]
   assessments           Assessment[]
   milestones            Milestone[]
   recordEntries         RecordEntry[]
@@ -105,6 +106,14 @@ model Profile {
   units              String    @default("metric")
   /// When false the athlete is never listed on a leaderboard.
   leaderboardVisible Boolean   @default(true)
+  /// Controls whether accepted friends can see aggregate training activity on the public profile.
+  publicActivitySummary Boolean @default(true)
+  /// Controls whether accepted friends can see achievements, evolutions and the journey timeline.
+  publicRecognition Boolean @default(true)
+  /// Controls whether accepted friends can see selected personal records.
+  publicRecords Boolean @default(false)
+  /// Controls whether accepted friends can see photos attached to logged events.
+  publicActivityPhotos Boolean @default(true)
   onboardedAt        DateTime?
   updatedAt          DateTime  @updatedAt
 
@@ -278,11 +287,31 @@ model Activity {
   sets        ActivitySet[]
   assessments Assessment[]
   records     RecordEntry[]
+  photos      ActivityPhoto[]
 
   @@unique([userId, source, externalId])
   @@index([userId, localDate])
   @@index([userId, startedAt(sort: Desc)])
   @@index([userId, typeKey, startedAt])
+}
+
+/// A JPEG attached to a logged fitness or sport event. Metadata is stripped
+/// before storage; the activity remains the source of truth for the event.
+model ActivityPhoto {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  activityId String   @unique @db.Uuid
+  data       Bytes
+  mimeType   String
+  byteSize   Int
+  caption    String?
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([activityId, createdAt])
 }
 
 model ActivitySet {

@@ -93,69 +93,81 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
       <Button label={exerciseKeys.length ? 'Add another exercise' : 'Add an exercise'} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>Tap a set number to mark it as a warm-up. Warm-ups are kept but never used to estimate your max.</T> : null}
 
-      <Modal visible={picking} animationType="fade" onRequestClose={() => setPicking(false)} transparent statusBarTranslucent>
-        <View style={styles.overlay}>
-          <View style={[styles.sheet, { maxHeight: compactPicker ? '58%' : '72%' }]}>
-          <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-            <T variant="title">Choose an exercise</T>
-            <IconButton name="close" label="Close" onPress={() => setPicking(false)} />
-          </Row>
-          <Field label="Search" value={search} onChangeText={setSearch} autoCorrect={false} placeholder="Squat, pull-up, plank…" />
-          <Button label={creating ? 'Back to exercise list' : 'Create a custom exercise'} icon={creating ? 'chevronLeft' : 'plus'} variant="secondary" small onPress={() => setCreating(!creating)} style={{ marginBottom: space.md }} />
-          {creating ? (
-            <View style={styles.createBox}>
-              <T variant="heading">Your exercise</T>
-              <Field label="Name" value={customName} onChangeText={setCustomName} placeholder="Cable lateral raise" autoCorrect={false} />
-              <T variant="label" style={{ marginBottom: space.sm }}>Category</T>
-              <View style={styles.chips}>
-                {(['legs', 'push', 'pull', 'core', 'olympic', 'full_body'] as const).map((group) => <Chip key={group} label={GROUP_LABEL[group] ?? group} selected={customGroup === group} onPress={() => setCustomGroup(group)} />)}
-              </View>
-              <T variant="label" style={{ marginBottom: space.sm, marginTop: space.md }}>Track as</T>
-              <View style={styles.chips}>
-                {([['load', 'Weight + reps'], ['bodyweight', 'Reps only'], ['hold', 'Time held']] as const).map(([mode, label]) => <Chip key={mode} label={label} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
-              </View>
-              <Button
-                label="Save and add exercise"
-                disabled={!customName.trim()}
-                onPress={() => {
-                  void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode }).then((created) => {
-                    addSet(created.key);
-                    setCustomName('');
-                    setCreating(false);
-                    setPicking(false);
-                    setSearch('');
-                  });
-                }}
-                style={{ marginTop: space.lg }}
-              />
-              <T variant="tiny" style={{ marginTop: space.sm }}>Custom exercises are saved on this phone and available offline.</T>
-            </View>
-          ) : null}
-          {!creating ? <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {groups.map((group) => (
-              <View key={group} style={{ marginBottom: space.lg }}>
-                <T variant="label" style={{ marginBottom: space.sm }}>{GROUP_LABEL[group] ?? group}</T>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                  {options.filter((e) => e.group === group).map((e) => (
-                    <Chip
-                      key={e.key}
-                      label={e.name}
-                      icon={e.benchmark ? 'ruler' : undefined}
-                      selected={exerciseKeys.includes(e.key)}
-                      onPress={() => {
-                        if (!exerciseKeys.includes(e.key)) addSet(e.key);
-                        setPicking(false);
-                        setSearch('');
-                      }}
-                    />
-                  ))}
-                </View>
-              </View>
-            ))}
-            {options.length === 0 ? <T variant="small" center>No exercise matches “{search}”.</T> : null}
-            <Row gap={space.xs} style={{ marginBottom: space.xxl }}><Icon name="ruler" size={14} color={colors.textMuted} /><T variant="tiny">Benchmark exercises: their sets also count as evidence for your attributes.</T></Row>
-          </ScrollView> : null}
+      <Modal visible={picking} animationType="slide" onRequestClose={() => setPicking(false)} presentationStyle="fullScreen" statusBarTranslucent>
+        <View style={styles.pickerScreen}>
+          <View style={styles.pickerHeader}>
+            <IconButton name="close" label="Close exercise browser" onPress={() => setPicking(false)} />
+            <T variant="title" style={{ flex: 1, textAlign: 'center' }}>Exercises</T>
+            <IconButton name={creating ? 'chevronLeft' : 'plus'} label={creating ? 'Back to exercises' : 'Create a custom exercise'} onPress={() => setCreating(!creating)} />
           </View>
+
+          {creating ? (
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl }}>
+              <T variant="heading">Create a custom exercise</T>
+              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>Add an exercise once and keep it available on this phone, even when you are offline.</T>
+              <View style={styles.createBox}>
+                <Field label="Name" value={customName} onChangeText={setCustomName} placeholder="Cable lateral raise" autoCorrect={false} />
+                <T variant="label" style={{ marginBottom: space.sm }}>Category</T>
+                <View style={styles.chips}>
+                  {(['legs', 'push', 'pull', 'core', 'olympic', 'full_body'] as const).map((group) => <Chip key={group} label={GROUP_LABEL[group] ?? group} selected={customGroup === group} onPress={() => setCustomGroup(group)} />)}
+                </View>
+                <T variant="label" style={{ marginBottom: space.sm, marginTop: space.md }}>Track as</T>
+                <View style={styles.chips}>
+                  {([['load', 'Weight + reps'], ['bodyweight', 'Reps only'], ['hold', 'Time held']] as const).map(([mode, label]) => <Chip key={mode} label={label} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
+                </View>
+                <Button
+                  label="Save and add exercise"
+                  disabled={!customName.trim()}
+                  onPress={() => {
+                    void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode }).then((created) => {
+                      addSet(created.key);
+                      setCustomName('');
+                      setCreating(false);
+                      setPicking(false);
+                      setSearch('');
+                    });
+                  }}
+                  style={{ marginTop: space.lg }}
+                />
+              </View>
+            </ScrollView>
+          ) : (
+            <>
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 112 }}>
+                {groups.map((group) => (
+                  <View key={group} style={{ marginBottom: space.lg }}>
+                    <T variant="label" style={{ marginBottom: space.sm }}>{GROUP_LABEL[group] ?? group}</T>
+                    <View style={styles.exerciseList}>
+                      {options.filter((e) => e.group === group).map((e) => (
+                        <Pressable
+                          key={e.key}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add ${e.name}`}
+                          onPress={() => {
+                            if (!exerciseKeys.includes(e.key)) addSet(e.key);
+                            setPicking(false);
+                            setSearch('');
+                          }}
+                          style={({ pressed }) => [styles.exerciseOption, pressed ? { backgroundColor: colors.surfaceRaised } : null]}>
+                          <View style={{ flex: 1 }}>
+                            <T variant="heading">{e.name}</T>
+                            <T variant="small">Focus: {e.mode === 'hold' ? 'Time held' : e.mode === 'bodyweight' ? 'Reps' : 'Reps, weight'}</T>
+                            <T variant="tiny">{e.benchmark ? 'Benchmark exercise · contributes to assessments' : 'Strength log'}</T>
+                          </View>
+                          {exerciseKeys.includes(e.key) ? <Icon name="check" color={colors.success} /> : <Icon name="chevronRight" color={colors.textFaint} />}
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+                {options.length === 0 ? <T variant="small" center style={{ paddingVertical: space.xl }}>No exercise matches “{search}”.</T> : null}
+                <Row gap={space.xs}><Icon name="ruler" size={14} color={colors.textMuted} /><T variant="tiny">Benchmark exercises also count as evidence for your attributes.</T></Row>
+              </ScrollView>
+              <View style={styles.searchDock}>
+                <Field label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} placeholder="Squat, pull-up, plank…" returnKeyType="search" />
+              </View>
+            </>
+          )}
         </View>
       </Modal>
     </View>
@@ -166,8 +178,11 @@ const styles = StyleSheet.create({
   exercise: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.md, backgroundColor: colors.surface },
   cell: { minHeight: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceSunken, color: colors.text, fontSize: 16, textAlign: 'center' },
   setIndex: { width: 32, height: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.goldDeep, alignItems: 'center', justifyContent: 'center' },
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderTopWidth: 1, borderTopColor: colors.line, padding: space.lg, paddingTop: space.xl },
+  pickerScreen: { flex: 1, backgroundColor: colors.bg },
+  pickerHeader: { minHeight: 78, paddingHorizontal: space.md, paddingTop: space.sm, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },
+  exerciseList: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
+  exerciseOption: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 92, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  searchDock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.surface },
   createBox: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.lg, backgroundColor: colors.surface },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });
