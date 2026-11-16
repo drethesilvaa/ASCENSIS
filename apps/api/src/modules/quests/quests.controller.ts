@@ -44,14 +44,18 @@ export class QuestsController {
         disciplineKey: q.quest.disciplineKey,
       }));
 
-    const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
-    const definitions = await this.prisma.questDefinition.findMany({ where: { active: true, category: { in: membership ? ['guild', 'community'] : ['community'] } } });
-    const collective = [];
+    const memberships = await this.prisma.guildMember.findMany({ where: { userId: user.id }, orderBy: { joinedAt: 'asc' }, include: { guild: { select: { id: true, name: true, tag: true } } } });
+    const definitions = await this.prisma.questDefinition.findMany({ where: { active: true, category: { in: memberships.length ? ['guild', 'community'] : ['community'] } } });
+    // Community quests are shared by the realm; guild quests run once per guild you are in.
+    const targets: { def: (typeof definitions)[number]; scope: 'guild' | 'community'; scopeId: string; guild: { id: string; name: string; tag: string } | null }[] = [];
     for (const def of definitions) {
+      if (def.category === 'guild') for (const m of memberships) targets.push({ def, scope: 'guild', scopeId: m.guildId, guild: m.guild });
+      else targets.push({ def, scope: 'community', scopeId: 'common_realm', guild: null });
+    }
+    const collective = [];
+    for (const { def, scope, scopeId, guild } of targets) {
       const engine = toEngineQuest(def);
       const window = questWindow(engine, today);
-      const scope = def.category === 'guild' ? 'guild' : 'community';
-      const scopeId = scope === 'guild' ? membership!.guildId : 'common_realm';
       const where = { scope, scopeId, questKey: def.key, periodKey: window.periodKey };
       const [total, mine, contributors] = await Promise.all([
         this.prisma.collectiveContribution.aggregate({ where, _sum: { amount: true } }),
@@ -61,7 +65,7 @@ export class QuestsController {
       const target = (engine.objective as { target?: number }).target ?? 0;
       const progress = Math.min(target, total._sum.amount ?? 0);
       collective.push({
-        key: def.key, scope, category: def.category, title: def.title, description: def.description, lore: def.lore, reward: def.reward,
+        key: def.key, scope, scopeId, guild, category: def.category, title: def.title, description: def.description, lore: def.lore, reward: def.reward,
         progress, target, myContribution: mine?.amount ?? 0, contributors, completed: progress >= target, windowStart: window.start, windowEnd: window.end,
       });
     }

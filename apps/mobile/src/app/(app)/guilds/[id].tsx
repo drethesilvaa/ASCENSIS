@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useApiMutation, useGuild, useMyGuild } from '@/api/hooks';
+import { useApiMutation, useGuild, useMyGuilds } from '@/api/hooks';
 import { Emblem } from '@/components/art/Crest';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, Field, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
@@ -13,12 +13,12 @@ import { colors, space } from '@/theme';
 export default function GuildDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const guild = useGuild(id);
-  const mine = useMyGuild();
+  const mine = useMyGuilds();
   const me = useAuth((s) => s.user);
   const [code, setCode] = useState('');
   const [leaving, setLeaving] = useState(false);
   const join = useApiMutation<void>(() => ({ path: `/guilds/${id}/join`, method: 'POST', body: { inviteCode: code.trim() || undefined } }));
-  const leave = useApiMutation<void>(() => ({ path: '/guilds/leave', method: 'POST' }));
+  const leave = useApiMutation<void>(() => ({ path: `/guilds/${id}/leave`, method: 'POST' }));
   const setRole = useApiMutation<{ userId: string; role: string }>(({ userId, role }) => ({ path: `/guilds/${id}/members/${userId}/role`, method: 'POST', body: { role } }));
   const kick = useApiMutation<string>((userId) => ({ path: `/guilds/${id}/members/${userId}`, method: 'DELETE' }));
   const error = join.error ?? leave.error ?? setRole.error ?? kick.error;
@@ -28,7 +28,7 @@ export default function GuildDetail() {
       <Async query={guild}>
         {({ guild: g, myRole, members, quests }) => {
           if (!g) return null;
-          const inAnother = !myRole && !!mine.data?.guild;
+          const atLimit = !myRole && !!mine.data && mine.data.guilds.length >= mine.data.limit;
           return (
             <>
               <Card style={{ alignItems: 'center' }}>
@@ -52,8 +52,8 @@ export default function GuildDetail() {
 
               {!myRole ? (
                 <View style={{ marginTop: space.md }}>
-                  {inAnother ? (
-                    <Notice>You are already in a guild. Leave it first to join this one.</Notice>
+                  {atLimit ? (
+                    <Notice>You are in {mine.data!.limit} guilds, the most at once. Leave one to join this guild.</Notice>
                   ) : (
                     <>
                       {!g.isOpen ? <Field label="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} hint="This guild is invitation-only. Ask a leader or officer." /> : null}

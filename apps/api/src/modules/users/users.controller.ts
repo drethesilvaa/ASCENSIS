@@ -137,7 +137,7 @@ export class UsersController {
         const heir = guild.members[0];
         if (heir) {
           await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
-          await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'leader' } });
+          await tx.guildMember.update({ where: { userId_guildId: { userId: heir.userId, guildId: guild.id } }, data: { role: 'leader' } });
         } else {
           await tx.guild.delete({ where: { id: guild.id } });
         }

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { useGuilds, useMyGuild } from '@/api/hooks';
+import { useGuilds, useMyGuilds } from '@/api/hooks';
 import { Emblem } from '@/components/art/Crest';
 import { Async, Button, Card, EmptyState, Field, Icon, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -10,16 +10,32 @@ import { colors, space } from '@/theme';
 export default function Guilds() {
   const [q, setQ] = useState('');
   const guilds = useGuilds(q.trim().length >= 2 ? q.trim() : undefined);
-  const mine = useMyGuild();
+  const mine = useMyGuilds();
+  const myGuilds = mine.data?.guilds ?? [];
+  const atLimit = !!mine.data && myGuilds.length >= mine.data.limit;
 
   return (
     <Screen title="Guilds" subtitle="Ranked by guild progression — the XP members have earned since joining." back refreshing={guilds.isRefetching} onRefresh={() => void guilds.refetch()}>
-      {mine.data?.guild ? (
-        <Card onPress={() => router.push(`/guilds/${mine.data!.guild!.id}`)} accent={colors.goldDeep} style={{ marginBottom: space.lg }}>
-          <Row><Emblem sigil={mine.data.guild.emblem.sigil} color={mine.data.guild.emblem.color} /><View style={{ flex: 1 }}><T variant="label" color={colors.gold}>Your guild</T><T variant="heading">{mine.data.guild.name}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
-        </Card>
+      {myGuilds.length > 0 ? (
+        <Section title={myGuilds.length === 1 ? 'Your guild' : `Your guilds · ${myGuilds.length} of ${mine.data!.limit}`} style={{ marginTop: 0 }}>
+          {myGuilds.map((g) => (
+            <Card key={g.id} onPress={() => router.push(`/guilds/${g.id}`)} accent={colors.goldDeep} style={{ marginBottom: space.sm }} label={g.name}>
+              <Row>
+                <Emblem sigil={g.emblem.sigil} color={g.emblem.color} size={40} />
+                <View style={{ flex: 1 }}>
+                  <T variant="heading" numberOfLines={1}>{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
+                  <T variant="tiny">Level {g.level} · {g.members} member{g.members === 1 ? '' : 's'} · {g.myRole}</T>
+                </View>
+                <Icon name="chevronRight" size={16} color={colors.textFaint} />
+              </Row>
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+      {atLimit ? (
+        <T variant="tiny" style={{ marginBottom: space.lg }}>You are in {mine.data!.limit} guilds, the most at once. Leave one to join or found another.</T>
       ) : (
-        <Button label="Found a guild" icon="plus" variant="secondary" onPress={() => router.push('/guilds/new')} style={{ marginBottom: space.lg }} />
+        <Button label="Found a guild" icon="plus" variant="secondary" onPress={() => router.push('/guilds/new')} style={{ marginBottom: space.lg, marginTop: myGuilds.length ? space.sm : 0 }} />
       )}
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Name or tag" autoCorrect={false} style={{ marginTop: space.md }} />
       <Section title="Guilds of the realm" style={{ marginTop: 0 }}>

@@ -49,7 +49,7 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
           <Pill label={`${p.rankName} · Lv ${p.level}`} color={p.rankColor} icon="crest" />
           <Pill label={p.raceName} color={getRace(p.raceKey)?.palette.primary} icon="flame" />
           {p.className ? <Pill label={p.className} color={colors.textMuted} icon="sword" /> : null}
-          {p.guild ? <Pill label={`${p.guild.name} [${p.guild.tag}]`} color={colors.lume} icon="banner" /> : null}
+          {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
         </Row>
         <T variant="tiny" style={{ marginTop: space.xs }}>
           {summary?.friendSince

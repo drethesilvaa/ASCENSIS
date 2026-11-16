@@ -13,6 +13,7 @@ import type {
   GameEvent,
   GuildDetail,
   GuildSummary,
+  MyGuild,
   HealthStatus,
   Hero,
   Leaderboard,
@@ -61,7 +62,7 @@ export const useCharacterHistory = () =>
   get<{ createdAt: string; evolutions: { id: string; from: string; to: string; reattunement: boolean; createdAt: string }[]; ranks: { id: string; name: string; tier: number; achievedAt: string; revokedAt: string | null }[]; classes: { id: string; name: string; selectedAt: string; endedAt: string | null }[] }>(['character-history'], '/character/history');
 export const useTitles = () => get<{ current: string | null; titles: { title: string; source: string }[] }>(['titles'], '/character/titles');
 export const useGuilds = (q?: string) => get<{ guilds: GuildSummary[] }>(['guilds', q ?? ''], '/guilds', { q });
-export const useMyGuild = () => get<GuildDetail>(['guild', 'mine'], '/guilds/mine');
+export const useMyGuilds = () => get<{ guilds: MyGuild[]; limit: number }>(['guild', 'mine'], '/guilds/mine');
 export const useGuild = (id: string | undefined) => get<GuildDetail>(['guild', id], `/guilds/${id}`, undefined, { enabled: !!id });
 export const useFriends = () =>
   get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends');
@@ -72,7 +73,7 @@ export const useRivalries = () => get<RivalryBoard>(['rivalries'], '/rivalries')
 export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry', id], `/rivalries/${id}`, undefined, { enabled: !!id });
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
 export const useChallenge = (id: string | undefined) => get<ChallengeDetail>(['challenge', id], `/challenges/${id}`, undefined, { enabled: !!id });
-export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string }) =>
+export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; guildId?: string }) =>
   get<Leaderboard>(['leaderboard', params], '/leaderboards', params);
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');

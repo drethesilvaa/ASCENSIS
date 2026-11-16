@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { useChallenges, useFriends, useMyGuild, useRivalries } from '@/api/hooks';
+import { useChallenges, useFriends, useMyGuilds, useRivalries } from '@/api/hooks';
 import { Emblem } from '@/components/art/Crest';
 import { HeroAction } from '@/components/art/HeroAction';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { Card, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { Button, Card, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -27,11 +27,10 @@ function Tile({ icon, title, detail, onPress, badge }: { icon: IconName; title: 
 }
 
 export default function Realm() {
-  const guild = useMyGuild();
+  const guild = useMyGuilds();
   const rivalries = useRivalries();
   const challenges = useChallenges();
   const friends = useFriends();
-  const g = guild.data?.guild;
 
   return (
     <Screen
@@ -41,14 +40,14 @@ export default function Realm() {
       refreshing={guild.isRefetching}
       onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); }}>
       <WorldBanner screen="realm" />
-      <Section title="Guild" style={{ marginTop: space.sm }}>
-        {g ? (
-          <Card onPress={() => router.push(`/guilds/${g.id}`)} label={`Guild ${g.name}`}>
+      <Section title={(guild.data?.guilds.length ?? 0) > 1 ? 'Guilds' : 'Guild'} style={{ marginTop: space.sm }}>
+        {guild.data?.guilds.length ? guild.data.guilds.map((g) => (
+          <Card key={g.id} onPress={() => router.push(`/guilds/${g.id}`)} label={`Guild ${g.name}`} style={{ marginBottom: space.sm }}>
             <Row>
               <Emblem sigil={g.emblem.sigil} color={g.emblem.color} />
               <View style={{ flex: 1 }}>
                 <T variant="heading">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
-                <T variant="small">Level {g.level} · {guild.data?.members.length} members · #{g.position} in the realm</T>
+                <T variant="small">Level {g.level} · {g.members} members · #{g.position} in the realm</T>
               </View>
               <Icon name="chevronRight" size={16} color={colors.textFaint} />
             </Row>
@@ -57,9 +56,10 @@ export default function Realm() {
               <T variant="tiny" style={{ marginTop: space.xs }}>{formatNumber(g.xp)} / {formatNumber(g.nextLevelXp)} guild XP</T>
             </View>
           </Card>
-        ) : (
+        )) : (
           <Tile icon="banner" title="Find a guild" detail="Climb together, take on weekly guild quests, and answer for each other." onPress={() => router.push('/guilds')} />
         )}
+        {guild.data?.guilds.length ? <Button label="Browse guilds" variant="ghost" small onPress={() => router.push('/guilds')} style={{ alignSelf: 'flex-start' }} /> : null}
       </Section>
 
       <Section title="Compete">

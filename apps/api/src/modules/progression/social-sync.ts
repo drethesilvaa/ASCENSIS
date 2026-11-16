@@ -67,13 +67,14 @@ export async function syncChallenges(ctx: SyncContext, since: string): Promise<v
 /** Keep the member's guild contribution, the guild's XP/level and collective quests in step. */
 export async function syncCollective(ctx: SyncContext): Promise<void> {
   const { tx, userId, today } = ctx;
-  const membership = await tx.guildMember.findUnique({ where: { userId } });
+  const memberships = await tx.guildMember.findMany({ where: { userId } });
 
-  if (membership) {
+  // Each guild counts the XP earned since joining it.
+  for (const membership of memberships) {
     const earned = await tx.xpEntry.aggregate({ where: { userId, localDate: { gte: membership.joinedLocalOn } }, _sum: { amount: true } });
     const contributionXp = earned._sum.amount ?? 0;
     if (contributionXp !== membership.contributionXp) {
-      await tx.guildMember.update({ where: { userId }, data: { contributionXp } });
+      await tx.guildMember.update({ where: { userId_guildId: { userId, guildId: membership.guildId } }, data: { contributionXp } });
     }
     const guild = await tx.guild.findUniqueOrThrow({ where: { id: membership.guildId } });
     const members = await tx.guildMember.aggregate({ where: { guildId: guild.id }, _sum: { contributionXp: true } });
@@ -85,8 +86,8 @@ export async function syncCollective(ctx: SyncContext): Promise<void> {
     }
   }
 
-  const scopes: { scope: 'guild' | 'community'; scopeId: string; category: string }[] = [{ scope: 'community', scopeId: 'common_realm', category: 'community' }];
-  if (membership) scopes.push({ scope: 'guild', scopeId: membership.guildId, category: 'guild' });
+  const scopes: { scope: 'guild' | 'community'; scopeId: string; category: string; joinedLocalOn?: string }[] = [{ scope: 'community', scopeId: 'common_realm', category: 'community' }];
+  for (const membership of memberships) scopes.push({ scope: 'guild', scopeId: membership.guildId, category: 'guild', joinedLocalOn: membership.joinedLocalOn });
 
   const questCtx = { activities: ctx.activities, assessments: [], records: [], profile: ctx.profile };
   for (const s of scopes) {
@@ -94,7 +95,7 @@ export async function syncCollective(ctx: SyncContext): Promise<void> {
     for (const def of definitions) {
       const window = questWindow(def, today);
       // Guild quests count only what was done as a member.
-      const start = s.scope === 'guild' && membership && membership.joinedLocalOn > window.start ? membership.joinedLocalOn : window.start;
+      const start = s.joinedLocalOn && s.joinedLocalOn > window.start ? s.joinedLocalOn : window.start;
       const { progress, target } = evaluateObjective(def.objective, { start, end: window.end }, questCtx);
       const where = { scope_scopeId_questKey_periodKey_userId: { scope: s.scope, scopeId: s.scopeId, questKey: def.key, periodKey: window.periodKey, userId } };
       const existing = await tx.collectiveContribution.findUnique({ where });

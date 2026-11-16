@@ -49,6 +49,8 @@ const createSchema = z.object({
   objective: objectiveSchema,
   durationDays: z.number().int().min(CHALLENGE_RULES.minDays).max(CHALLENGE_RULES.maxDays),
   inviteUserIds: z.array(z.uuid()).max(CHALLENGE_RULES.maxInvites).default([]),
+  /** Which of your guilds a guild challenge is for. Optional when you are in exactly one. */
+  guildId: z.uuid().optional(),
 });
 
 const communitySchema = createSchema.omit({ scope: true, inviteUserIds: true }).extend({
@@ -81,7 +83,7 @@ export class ChallengesController {
     await this.progression.ensureFresh(user.id);
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     const today = todayFor(profile.utcOffsetMinutes);
-    const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
+    const guildIds = (await this.prisma.guildMember.findMany({ where: { userId: user.id }, select: { guildId: true } })).map((m) => m.guildId);
 
     const [mine, open] = await Promise.all([
       this.prisma.challengeParticipant.findMany({ where: { userId: user.id }, include: { challenge: { include: { _count: { select: { participants: true } } } } }, orderBy: { joinedAt: 'desc' }, take: 60 }),
@@ -89,7 +91,7 @@ export class ChallengesController {
         where: {
           endsOn: { gte: today },
           participants: { none: { userId: user.id } },
-          OR: [{ scope: 'community' }, ...(membership ? [{ scope: 'guild' as const, guildId: membership.guildId }] : [])],
+          OR: [{ scope: 'community' }, ...(guildIds.length ? [{ scope: 'guild' as const, guildId: { in: guildIds } }] : [])],
         },
         include: { _count: { select: { participants: true } } },
         orderBy: { endsOn: 'asc' },
@@ -122,9 +124,16 @@ export class ChallengesController {
     let guildId: string | null = null;
     let invitees: string[] = [];
     if (body.scope === 'guild') {
-      const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
-      if (!membership) throw new ConflictException('Join a guild to create a guild challenge.');
-      guildId = membership.guildId;
+      const memberships = await this.prisma.guildMember.findMany({ where: { userId: user.id }, select: { guildId: true } });
+      if (memberships.length === 0) throw new ConflictException('Join a guild to create a guild challenge.');
+      if (body.guildId) {
+        if (!memberships.some((m) => m.guildId === body.guildId)) throw new ForbiddenException('You can only create challenges for guilds you are in.');
+        guildId = body.guildId;
+      } else if (memberships.length === 1) {
+        guildId = memberships[0]!.guildId;
+      } else {
+        throw new BadRequestException('Choose which of your guilds this challenge is for.');
+      }
     }
     if (body.scope === 'friends') {
       const friends = new Set(await friendIds(this.prisma, user.id));
@@ -220,8 +229,8 @@ export class ChallengesController {
     const entry = await this.prisma.challengeParticipant.findUnique({ where: { challengeId_userId: { challengeId: id, userId } } });
     if (entry) return challenge;
     if (challenge.scope === 'guild' && challenge.guildId) {
-      const membership = await this.prisma.guildMember.findUnique({ where: { userId } });
-      if (membership?.guildId === challenge.guildId) return challenge;
+      const membership = await this.prisma.guildMember.findUnique({ where: { userId_guildId: { userId, guildId: challenge.guildId } } });
+      if (membership) return challenge;
     }
     throw new NotFoundException('Challenge not found.');
   }

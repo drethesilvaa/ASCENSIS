@@ -49,7 +49,7 @@ export default function Player() {
                   <T variant="label" center style={{ marginBottom: space.sm }}>Your rivalries with {p.name}</T>
                   <Row><Stat label="Won" value={headToHead.won} color={colors.gold} /><Stat label="Lost" value={headToHead.lost} /><Stat label="Drawn" value={headToHead.drawn} /></Row>
                 </Card>
-                {p.guild ? <Button label={`Visit ${p.guild.name}`} variant="ghost" onPress={() => router.push(`/guilds/${p.guild!.id}`)} style={{ marginTop: space.sm }} /> : null}
+                {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Button key={g.id} label={`Visit ${g.name}`} variant="ghost" onPress={() => router.push(`/guilds/${g.id}`)} style={{ marginTop: space.sm }} />)}
               </>
             ) : null}
           />
