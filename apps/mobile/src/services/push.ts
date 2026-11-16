@@ -1,5 +1,5 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { api } from '@/api/client';
 
@@ -10,11 +10,23 @@ export type PushState =
 
 const PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
-  });
+/** Expo Go does not ship the native modules remote push needs, so importing expo-notifications there crashes. */
+const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+let handlerSet = false;
+/** Loaded on demand so screens that import this file still work where push is unsupported. */
+async function loadNotifications() {
+  const Notifications = await import('expo-notifications');
+  if (!handlerSet) {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    });
+    handlerSet = true;
+  }
+  return Notifications;
 }
+
+if (Platform.OS !== 'web' && !IS_EXPO_GO) void loadNotifications();
 
 /**
  * Ask for notification permission and register this device with the server.
@@ -25,16 +37,17 @@ if (Platform.OS !== 'web') {
  */
 export async function registerForPush(): Promise<PushState> {
   if (Platform.OS === 'web') return { status: 'unavailable', reason: 'Push notifications are not available in the browser.' };
+  if (IS_EXPO_GO) return { status: 'unavailable', reason: 'Push notifications need a development or store build; Expo Go does not support them.' };
   if (!Device.isDevice) return { status: 'unavailable', reason: 'Push notifications need a physical device.' };
   if (!PROJECT_ID) return { status: 'unavailable', reason: 'Push is not configured for this build (EXPO_PUBLIC_EAS_PROJECT_ID is not set).' };
 
   try {
+    const Notifications = await loadNotifications();
     const current = await Notifications.getPermissionsAsync();
     const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
     if (!permission.granted) return { status: 'denied' };
 
     if (Platform.OS === 'android') {
-      // eslint-disable-next-line import/namespace -- AndroidImportance is exported; the import plugin cannot follow the re-export
       await Notifications.setNotificationChannelAsync('default', { name: 'Ascensis', importance: Notifications.AndroidImportance.DEFAULT, lightColor: '#D9B76A' });
     }
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
