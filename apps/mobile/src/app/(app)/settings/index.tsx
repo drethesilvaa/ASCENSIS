@@ -36,7 +36,7 @@ export default function Settings() {
     <Screen title="Settings" back>
       <Section title="You" style={{ marginTop: 0 }}>
         <Card style={{ paddingVertical: space.xs }}>
-          <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile')} />
+          <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile/edit')} />
           <ListItem icon="edit" title="Character appearance and title" onPress={() => router.push('/appearance')} />
           <ListItem icon="link" title="Health data" detail={Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health and Health Connect'} onPress={() => router.push('/settings/integrations')} />
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />

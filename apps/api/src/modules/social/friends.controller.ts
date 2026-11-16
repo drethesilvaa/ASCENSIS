@@ -75,13 +75,15 @@ export class FriendsController {
     const startDate = localDateFor(start, utcOffsetMinutes);
     const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
 
-    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, viewerFriends, targetFriends] = await Promise.all([
+    const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] } } };
+    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends] = await Promise.all([
       this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
       this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
       this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
       this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
-      visibility.photos ? this.prisma.activityPhoto.findMany({ where: { userId, activity: { status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } } }, orderBy: { createdAt: 'desc' }, take: 12, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
     ]);
@@ -126,6 +128,8 @@ export class FriendsController {
       records: visibility.records ? records : null,
       photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id })) : null,
       timeline: visibility.recognition ? timeline : null,
+      photoCount: visibility.photos ? photoCount : null,
+      friendCount: targetFriends.length,
       mutualFriends: viewerId === userId ? 0 : new Set(viewerFriends.filter((id) => targetFriends.includes(id))).size,
     };
   }

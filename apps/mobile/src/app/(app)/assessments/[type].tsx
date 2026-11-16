@@ -90,7 +90,7 @@ export default function RecordAssessment() {
             <Notice tone="warning" title="Bodyweight needed">
               <View>
                 <T variant="small" color={colors.text}>Lifts are scored relative to bodyweight. Add yours to record this.</T>
-                <Button label="Open profile" variant="secondary" small onPress={() => router.push('/profile')} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
+                <Button label="Open profile" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
               </View>
             </Notice>
           ) : null}

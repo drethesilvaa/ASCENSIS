@@ -251,6 +251,8 @@ export interface PublicJourneySummary {
   records: { label: string; value: number; unit: string; achievedAt: string }[] | null;
   timeline: { kind: 'joined' | 'achievement' | 'rank' | 'evolution'; title: string; detail: string; at: string }[] | null;
   mutualFriends: number;
+  friendCount: number;
+  photoCount: number | null;
   photos: ActivityPhoto[] | null;
 }
 

@@ -1,23 +1,21 @@
-import { DISCIPLINES, getActivityType } from '@ascensis/engine';
+import { DISCIPLINES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useMe, useMyEventPhotos, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
+import { useApiMutation, useMe, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
 import type { Me } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
-import { EventPhoto } from '@/components/game';
 import { pickProfilePhoto } from '@/services/photo';
-import { formatDate } from '@/lib/format';
 import { Button, Card, Chip, ErrorState, Field, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 type Sex = 'male' | 'female' | 'unspecified';
 
-export default function Profile() {
+export default function EditProfile() {
   const me = useMe();
-  if (me.isLoading) return <Screen title="Profile" back><Loading /></Screen>;
-  if (!me.data) return <Screen title="Profile" back><ErrorState error={me.error} onRetry={() => void me.refetch()} /></Screen>;
+  if (me.isLoading) return <Screen title="Edit profile" back><Loading /></Screen>;
+  if (!me.data) return <Screen title="Edit profile" back><ErrorState error={me.error} onRetry={() => void me.refetch()} /></Screen>;
   // Mounted once the profile has loaded, so the form starts from the saved values.
   return <ProfileForm me={me.data} />;
 }
@@ -27,7 +25,6 @@ function ProfileForm({ me: m }: { me: Me }) {
   const saveDisciplines = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/disciplines', method: 'PUT', body }));
 
   const p = m.profile;
-  const eventPhotos = useMyEventPhotos();
   const [displayName, setDisplayName] = useState(p.displayName);
   const [sex, setSex] = useState<Sex>(p.sex);
   const [birthYear, setBirthYear] = useState<number | null>(p.birthYear);
@@ -51,25 +48,10 @@ function ProfileForm({ me: m }: { me: Me }) {
   };
 
   return (
-    <Screen title="Profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2} />}>
+    <Screen title="Edit profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2} />}>
       <>
             {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
             <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
-            <Section title="Event photos">
-              <Card>
-                <T variant="tiny" style={{ marginBottom: space.md }}>Photos attached to your completed fitness and sport events.</T>
-                {eventPhotos.data && eventPhotos.data.length > 0 ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                    {eventPhotos.data.map((photo) => (
-                      <View key={photo.id} style={{ width: '31%', minWidth: 88 }}>
-                        <EventPhoto photoId={photo.photoId} width={96} height={96} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} />
-                        <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{getActivityType(photo.activity.typeKey)?.name ?? photo.activity.typeKey}</T>
-                      </View>
-                    ))}
-                  </View>
-                ) : <T variant="small">Add a photo from an activity and it will appear here.</T>}
-              </Card>
-            </Section>
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
 
