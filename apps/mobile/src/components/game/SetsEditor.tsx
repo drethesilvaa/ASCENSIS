@@ -1,6 +1,7 @@
 import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { useCustomExercises } from '@/stores/exercises';
@@ -31,6 +32,7 @@ function Cell({ label, value, onChange, decimal }: { label: string; value: strin
  */
 export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean }) {
   const [picking, setPicking] = useState(false);
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -93,8 +95,11 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
       <Button label={exerciseKeys.length ? 'Add another exercise' : 'Add an exercise'} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>Tap a set number to mark it as a warm-up. Warm-ups are kept but never used to estimate your max.</T> : null}
 
-      <Modal visible={picking} animationType="slide" onRequestClose={() => setPicking(false)} presentationStyle="fullScreen" statusBarTranslucent>
-        <View style={styles.pickerScreen}>
+      <Modal visible={picking} transparent animationType="slide" onRequestClose={() => setPicking(false)} statusBarTranslucent>
+        <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close exercise browser" style={StyleSheet.absoluteFill} onPress={() => setPicking(false)} />
+        <View style={[styles.sheet, { marginTop: insets.top + space.xl }]}>
+          <View style={styles.handle} />
           <View style={styles.pickerHeader}>
             <IconButton name="close" label="Close exercise browser" onPress={() => setPicking(false)} />
             <T variant="title" style={{ flex: 1, textAlign: 'center' }}>Exercises</T>
@@ -102,7 +107,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
           </View>
 
           {creating ? (
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl }}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl + insets.bottom }}>
               <T variant="heading">Create a custom exercise</T>
               <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>Add an exercise once and keep it available on this phone, even when you are offline.</T>
               <View style={styles.createBox}>
@@ -133,7 +138,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
             </ScrollView>
           ) : (
             <>
-              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 112 }}>
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 112 + insets.bottom }}>
                 {groups.map((group) => (
                   <View key={group} style={{ marginBottom: space.lg }}>
                     <T variant="label" style={{ marginBottom: space.sm }}>{GROUP_LABEL[group] ?? group}</T>
@@ -163,12 +168,13 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 {options.length === 0 ? <T variant="small" center style={{ paddingVertical: space.xl }}>No exercise matches “{search}”.</T> : null}
                 <Row gap={space.xs}><Icon name="ruler" size={14} color={colors.textMuted} /><T variant="tiny">Benchmark exercises also count as evidence for your attributes.</T></Row>
               </ScrollView>
-              <View style={styles.searchDock}>
+              <View style={[styles.searchDock, { paddingBottom: space.lg + insets.bottom }]}>
                 <Field label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} placeholder="Squat, pull-up, plank…" returnKeyType="search" />
               </View>
             </>
           )}
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -178,8 +184,10 @@ const styles = StyleSheet.create({
   exercise: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.md, backgroundColor: colors.surface },
   cell: { minHeight: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceSunken, color: colors.text, fontSize: 16, textAlign: 'center' },
   setIndex: { width: 32, height: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.goldDeep, alignItems: 'center', justifyContent: 'center' },
-  pickerScreen: { flex: 1, backgroundColor: colors.bg },
-  pickerHeader: { minHeight: 78, paddingHorizontal: space.md, paddingTop: space.sm, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },
+  sheetRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  sheet: { flex: 1, maxHeight: '88%', backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, overflow: 'hidden' },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, marginTop: space.sm },
+  pickerHeader: { minHeight: 60, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },
   exerciseList: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   exerciseOption: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 92, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   searchDock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.surface },
