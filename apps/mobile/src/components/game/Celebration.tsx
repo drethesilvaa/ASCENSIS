@@ -9,7 +9,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
 import { useCelebrations } from '@/stores/celebrations';
-import { colors, space } from '@/theme';
+import { colors, isDark, space } from '@/theme';
 
 interface Scene {
   eyebrow: string;
@@ -125,7 +125,7 @@ export function CelebrationHost() {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(43, 42, 39, 0.72)', alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  backdrop: { flex: 1, backgroundColor: isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(43, 42, 39, 0.72)', alignItems: 'center', justifyContent: 'center', padding: space.xl },
   center: { alignItems: 'center', width: '100%', maxWidth: 390, backgroundColor: colors.surface, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, paddingHorizontal: space.xl, paddingVertical: space.xl, shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   artWrap: { width: 220, height: 180, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm, overflow: 'hidden' },
 });

@@ -5,7 +5,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import * as SystemUI from 'expo-system-ui';
+import { Appearance, AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '@/api/query';
 import { CelebrationHost } from '@/components/game/Celebration';
@@ -13,7 +14,18 @@ import { Button, Glow, Icon, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useCustomExercises } from '@/stores/exercises';
-import { colors, space } from '@/theme';
+import { colors, isDark, scheme, space, themePreference } from '@/theme';
+import { reloadApp } from '@/theme/scheme';
+
+// The window behind the app (seen during transitions and keyboard animations) matches the theme.
+void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+
+// When the athlete follows the phone's theme, a change on the phone redraws the app in the new palette.
+if (themePreference === 'system') {
+  Appearance.addChangeListener(({ colorScheme }) => {
+    if ((colorScheme === 'dark' ? 'dark' : 'light') !== scheme) void reloadApp();
+  });
+}
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -65,7 +77,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Protected guard={setUp}>
             <Stack.Screen name="(app)" />

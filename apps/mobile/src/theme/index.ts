@@ -1,4 +1,5 @@
 import { type TextStyle } from 'react-native';
+import { scheme } from './scheme';
 
 /**
  * Ascensis design tokens — "minimal premium".
@@ -9,7 +10,7 @@ import { type TextStyle } from 'react-native';
  * never decoration. The fantasy lives in the art and the words, not in
  * ornament.
  */
-export const colors = {
+const light = {
   bg: '#F4F0E9',
   bgDeep: '#E7E0D5',
   surface: '#FBF9F5',
@@ -37,7 +38,42 @@ export const colors = {
   dangerSoft: 'rgba(178,94,84,0.14)',
 
   overlay: 'rgba(43,42,39,0.58)',
-} as const;
+};
+
+/** The same palette inverted: warm charcoal surfaces, parchment text, and accents lifted so they keep their contrast. */
+const dark: Record<keyof typeof light, string> = {
+  bg: '#15130F',
+  bgDeep: '#0E0D0A',
+  surface: '#1E1B17',
+  surfaceRaised: '#28241E',
+  surfaceSunken: '#110F0C',
+  line: '#353029',
+  lineStrong: '#4D463B',
+
+  text: '#EEE8DE',
+  textMuted: '#B3AB9E',
+  textFaint: '#8C8478',
+  textInverse: '#15130F',
+
+  gold: '#C99A62',
+  goldDeep: '#DDB27C',
+  goldSoft: 'rgba(201,154,98,0.18)',
+  lume: '#93ADBD',
+  lumeSoft: 'rgba(147,173,189,0.18)',
+
+  success: '#73A88A',
+  successSoft: 'rgba(115,168,138,0.18)',
+  warning: '#CF9558',
+  warningSoft: 'rgba(207,149,88,0.18)',
+  danger: '#D9847A',
+  dangerSoft: 'rgba(217,132,122,0.18)',
+
+  overlay: 'rgba(0,0,0,0.66)',
+};
+
+export const colors: Record<keyof typeof light, string> = scheme === 'dark' ? dark : light;
+export const isDark = scheme === 'dark';
+export { scheme, themePreference, setThemePreference, type ThemePreference } from './scheme';
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 export const radius = { sm: 8, md: 14, lg: 20, pill: 999 } as const;
