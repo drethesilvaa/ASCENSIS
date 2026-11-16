@@ -3,6 +3,13 @@ databases:
     databaseName: ascensis
     user: ascensis
     plan: free
+  # The Reality edition keeps its own users, guilds and leaderboards.
+  # Render's free plan allows one free database per workspace: use a paid plan here, or point
+  # REALITY's DATABASE_URL at another Postgres.
+  - name: ascensis-reality-db
+    databaseName: ascensis_reality
+    user: ascensis
+    plan: basic-256mb
 
 services:
   - type: web
@@ -15,6 +22,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: EDITION
+        value: fantasy
       - key: NODE_VERSION
         value: 22.14.0
       - key: PORT
@@ -22,6 +31,44 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: ascensis-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_TTL
+        value: 15m
+      - key: JWT_REFRESH_TTL
+        value: 30d
+      - key: CORS_ORIGINS
+        value: https://ascensis.app
+      - key: PUSH_ENABLED
+        value: "true"
+      - key: PUSH_DAILY_LIMIT
+        value: "4"
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
+
+  # Reality edition: same code, EDITION=reality, its own database. Seeds its content on every start (idempotent).
+  - type: web
+    name: ascensis-reality-api
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm --filter @ascensis/api db:migrate && pnpm --filter @ascensis/api db:seed && pnpm --filter @ascensis/api start:prod
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: EDITION
+        value: reality
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ascensis-reality-db
           property: connectionString
       - key: JWT_ACCESS_SECRET
         generateValue: true

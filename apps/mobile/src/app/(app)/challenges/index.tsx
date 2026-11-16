@@ -5,12 +5,13 @@ import type { ChallengeSummary } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { daysUntil } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 const SCOPE: Record<string, { label: string; icon: 'helm' | 'users' | 'banner' | 'mountain' }> = {
   individual: { label: 'Personal', icon: 'helm' },
   friends: { label: 'Friends', icon: 'users' },
   guild: { label: 'Guild', icon: 'banner' },
-  community: { label: 'Realm', icon: 'mountain' },
+  community: { label: copy.realmScope, icon: 'mountain' },
 };
 
 export function ChallengeCard({ challenge }: { challenge: ChallengeSummary }) {
@@ -45,7 +46,7 @@ export function ChallengeCard({ challenge }: { challenge: ChallengeSummary }) {
 export default function Challenges() {
   const challenges = useChallenges();
   return (
-    <Screen title="Challenges" subtitle="Set a goal for yourself, your friends or your guild — or join one open to the whole realm." back refreshing={challenges.isRefetching} onRefresh={() => void challenges.refetch()}>
+    <Screen title="Challenges" subtitle={copy.challengesSubtitle} back refreshing={challenges.isRefetching} onRefresh={() => void challenges.refetch()}>
       <Button label="Create a challenge" icon="plus" variant="secondary" onPress={() => router.push('/challenges/new')} />
       <Async query={challenges}>
         {(c) => (

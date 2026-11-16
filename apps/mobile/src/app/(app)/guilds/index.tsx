@@ -6,6 +6,7 @@ import { Emblem } from '@/components/art/Crest';
 import { Async, Button, Card, EmptyState, Field, Icon, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 export default function Guilds() {
   const [q, setQ] = useState('');
@@ -38,7 +39,7 @@ export default function Guilds() {
         <Button label="Found a guild" icon="plus" variant="secondary" onPress={() => router.push('/guilds/new')} style={{ marginBottom: space.lg, marginTop: myGuilds.length ? space.sm : 0 }} />
       )}
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Name or tag" autoCorrect={false} style={{ marginTop: space.md }} />
-      <Section title="Guilds of the realm" style={{ marginTop: 0 }}>
+      <Section title={copy.guildsOfTheRealm} style={{ marginTop: 0 }}>
         <Async query={guilds}>
           {({ guilds: list }) =>
             list.length === 0 ? (

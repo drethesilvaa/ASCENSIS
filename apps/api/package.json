@@ -2,7 +2,7 @@
   "name": "@ascensis/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Ascensis API — authoritative backend for progression, social features and content.",
+  "description": "Ascensis API \u2014 authoritative backend for progression, social features and content.",
   "type": "module",
   "scripts": {
     "prebuild": "prisma generate",
@@ -19,7 +19,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:validate": "prisma validate && prisma migrate status && prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "db:seed": "tsx prisma/seed.ts",
-    "db:reset": "prisma migrate reset --force"
+    "db:reset": "prisma migrate reset --force",
+    "dev:edition": "tsx scripts/dev-edition.ts"
   },
   "dependencies": {
     "@ascensis/engine": "workspace:*",

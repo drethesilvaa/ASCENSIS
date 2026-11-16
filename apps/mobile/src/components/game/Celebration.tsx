@@ -10,6 +10,7 @@ import { Portrait } from '@/components/art/Portrait';
 import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
 import { useCelebrations } from '@/stores/celebrations';
 import { colors, isDark, space } from '@/theme';
+import { copy } from '@/edition';
 
 interface Scene {
   eyebrow: string;
@@ -29,7 +30,7 @@ function scene(event: GameEvent): Scene {
     }
     case 'evolved':
       return {
-        eyebrow: p.reattunement ? 'Re-attuned' : 'Evolution',
+        eyebrow: p.reattunement ? copy.reattunedEyebrow : copy.evolvedEyebrow,
         title: String(p.name),
         body: String(p.tagline ?? ''),
         lore: String(p.lore ?? ''),
@@ -37,7 +38,7 @@ function scene(event: GameEvent): Scene {
         art: <Portrait raceKey={String(p.toRaceKey)} size={150} />,
       };
     case 'level_up':
-      return { eyebrow: 'Level up', title: `Level ${p.to}`, body: 'The climb continues.', color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };
+      return { eyebrow: 'Level up', title: `Level ${p.to}`, body: copy.levelUpBody, color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };
     case 'achievement_unlocked': {
       const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
       return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art: <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} /> };
@@ -45,9 +46,9 @@ function scene(event: GameEvent): Scene {
     case 'class_unlocked':
       return { eyebrow: 'Class unlocked', title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <Icon name="sword" size={88} color={colors.lume} strokeWidth={1.2} /> };
     case 'evolution_available':
-      return { eyebrow: 'A door opens', title: String(p.name), body: 'Your Lume is ready to take a new form.', color: colors.lume, art: <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> };
+      return { eyebrow: copy.evolutionAvailableEyebrow, title: String(p.name), body: copy.evolutionAvailableBody, color: colors.lume, art: <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> };
     case 'rediscovery_started':
-      return { eyebrow: 'Rekindling', title: String(p.name ?? 'Welcome back'), body: 'The path remembers your feet. Your history stands, and XP comes a little easier for four weeks.', color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
+      return { eyebrow: copy.rekindleEyebrow, title: String(p.name ?? 'Welcome back'), body: copy.rekindleBody, color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
     default:
       return { eyebrow: 'Personal record', title: String(p.label ?? 'A line crossed'), body: p.value !== undefined ? `${p.value} ${p.unit ?? ''}` : undefined, color: colors.gold, art: <Icon name="bolt" size={88} color={colors.gold} strokeWidth={1.2} /> };
   }

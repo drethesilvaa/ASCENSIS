@@ -6,6 +6,7 @@ import { PlayerRow } from '@/components/game';
 import { Async, Card, Chip, EmptyState, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -35,7 +36,7 @@ export default function Leaderboards() {
       </ScrollView>
       {realm ? <T variant="lore" style={{ fontSize: 15, lineHeight: 20, marginBottom: space.md }}>{realm.tagline} {realm.description}</T> : null}
 
-      <Segmented<Scope> value={scope} onChange={setScope} options={[{ value: 'realm', label: 'Realm' }, { value: 'friends', label: 'Friends' }, { value: 'guild', label: 'Guild' }]} />
+      <Segmented<Scope> value={scope} onChange={setScope} options={[{ value: 'realm', label: copy.realmScope }, { value: 'friends', label: 'Friends' }, { value: 'guild', label: 'Guild' }]} />
       {scope === 'guild' && guilds.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingTop: space.md }}>
           {guilds.map((g) => <Chip key={g.id} label={`${g.name} [${g.tag}]`} selected={guildId === g.id} onPress={() => setPickedGuild(g.id)} />)}

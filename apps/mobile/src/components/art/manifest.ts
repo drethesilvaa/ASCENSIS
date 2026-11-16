@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
+import { isReality } from '@/edition';
 
 /**
  * Art manifest — the single place where painted illustrations are wired in.
@@ -45,6 +46,8 @@ const ART: Record<string, ImageSourcePropType> = {
 export type ArtSlot = 'portrait' | 'fullbody' | 'hero' | 'heroAction' | 'banner' | 'background' | 'quest';
 
 export function artFor(slot: ArtSlot, subject: string): ImageSourcePropType | null {
+  // Hero portraits and world banners depict Ilvaren; the Reality edition shows none.
+  if (isReality && (slot === 'hero' || slot === 'banner')) return null;
   return ART[`${slot}/${subject}`] ?? null;
 }
 

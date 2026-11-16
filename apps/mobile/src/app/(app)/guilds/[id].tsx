@@ -9,6 +9,7 @@ import { Async, Button, Card, Field, Notice, Pill, ProgressBar, Row, Screen, Sec
 import { formatNumber } from '@/lib/format';
 import { useAuth } from '@/stores/auth';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 export default function GuildDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,7 +35,7 @@ export default function GuildDetail() {
               <Card style={{ alignItems: 'center' }}>
                 <Emblem sigil={g.emblem.sigil} color={g.emblem.color} size={84} />
                 <T variant="title" center style={{ marginTop: space.sm }}>{g.name}</T>
-                <T variant="label" color={colors.lume}>[{g.tag}] · #{g.position} in the realm</T>
+                <T variant="label" color={colors.lume}>[{g.tag}] · #{g.position} {copy.inTheRealm}</T>
                 {g.description ? <T variant="lore" center style={{ marginTop: space.sm }}>{g.description}</T> : null}
                 <View style={{ alignSelf: 'stretch', marginTop: space.lg }}>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}><T variant="heading" color={colors.gold}>Level {g.level}</T><T variant="tiny">{formatNumber(g.xp)} / {formatNumber(g.nextLevelXp)} XP</T></Row>

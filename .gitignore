@@ -24,3 +24,6 @@ apps/mobile/android/
 *.mobileprovision
 *.pem
 .metro-health-check*
+
+# Reality-edition API build (pnpm api:reality)
+dist-reality/

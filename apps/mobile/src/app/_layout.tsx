@@ -1,3 +1,5 @@
+// Must stay first: settles the edition before any name is read.
+import '@/edition';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';

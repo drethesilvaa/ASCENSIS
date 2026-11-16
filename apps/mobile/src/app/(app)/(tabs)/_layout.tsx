@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
+import { copy } from '@/edition';
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
   quests: { label: 'Quests', icon: 'scroll' },
-  realm: { label: 'Realm', icon: 'banner' },
+  realm: { label: copy.realmTab, icon: 'banner' },
   character: { label: 'Character', icon: 'helm' },
 };
 

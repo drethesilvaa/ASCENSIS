@@ -8,14 +8,16 @@
  * staff account when SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD are set.
  */
 import 'dotenv/config';
-import { DEFAULT_ACHIEVEMENTS, DEFAULT_HEROES, DEFAULT_LORE, DEFAULT_QUESTS, DEFAULT_UNIVERSES, questSafetyIssues } from '@ascensis/engine';
+import { editionContent, getEdition, questSafetyIssues, setEdition } from '@ascensis/engine';
 import { hash } from '@node-rs/argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { type Prisma, PrismaClient } from '../src/generated/prisma/client.js';
 
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 
+/** Seeds the content of the current edition (see `setEdition`). */
 export async function seedContent(prisma: PrismaClient): Promise<Record<string, number>> {
+  const { achievements: DEFAULT_ACHIEVEMENTS, quests: DEFAULT_QUESTS, universes: DEFAULT_UNIVERSES, heroes: DEFAULT_HEROES, lore: DEFAULT_LORE } = editionContent();
   for (const a of DEFAULT_ACHIEVEMENTS) {
     const data = { title: a.title, description: a.description, category: a.category, xp: a.xp, icon: a.icon, condition: json(a.condition) };
     await prisma.achievementDefinition.upsert({ where: { key: a.key }, create: { key: a.key, ...data }, update: data });
@@ -55,10 +57,11 @@ export async function seedContent(prisma: PrismaClient): Promise<Record<string, 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set.');
+  setEdition(process.env.EDITION ?? 'fantasy');
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   try {
     const counts = await seedContent(prisma);
-    console.log('Seeded world content:', counts);
+    console.log(`Seeded ${getEdition()} content:`, counts);
 
     const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
     const password = process.env.SEED_ADMIN_PASSWORD;

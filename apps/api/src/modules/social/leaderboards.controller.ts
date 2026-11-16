@@ -2,6 +2,7 @@ import {
   bracketForRank,
   CORE_ATTRIBUTES,
   DISCIPLINES,
+  editionCopy,
   getDiscipline,
   LEADERBOARD_METRICS,
   percentile,
@@ -208,7 +209,7 @@ export class LeaderboardsController {
     return {
       heroes: view,
       closest: ranked[0]?.key ?? null,
-      notice: 'Heroes are fictional characters of Ilvaren. Their attributes are reference points for the game, not real people or real records.',
+      notice: editionCopy().heroesNotice,
     };
   }
 }

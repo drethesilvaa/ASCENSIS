@@ -3,6 +3,7 @@ import { getRace, RACES, REATTUNE_COOLDOWN_DAYS, type RaceDef } from '../config/
 import { RANKS } from '../config/ranks.js';
 import type { AttributeResult, ClassAffinity, EvolutionOption, RequirementCheck } from '../types.js';
 import { DAY_MS, round, toMs } from '../util/math.js';
+import { editionCopy } from '../edition/index.js';
 
 export interface EvolutionFacts {
   level: number;
@@ -89,7 +90,7 @@ export function canEvolve(
   const option = evolutionOptions(currentRaceKey, facts).find((o) => o.raceKey === targetRaceKey);
   const current = getRace(currentRaceKey);
   const target = getRace(targetRaceKey);
-  if (!option || !current || !target) return { allowed: false, reason: 'That form cannot be reached from your current one.', reattunement: false };
+  if (!option || !current || !target) return { allowed: false, reason: editionCopy().formUnreachable, reattunement: false };
   const reattunement = target.stage === current.stage;
   if (!option.eligible) {
     const missing = option.requirements.filter((r) => !r.met).map((r) => r.label);
@@ -98,7 +99,7 @@ export function canEvolve(
   if (reattunement && lastEvolvedAt) {
     const days = (toMs(now) - toMs(lastEvolvedAt)) / DAY_MS;
     if (days < REATTUNE_COOLDOWN_DAYS) {
-      return { allowed: false, reason: `Re-attunement is possible ${Math.ceil(REATTUNE_COOLDOWN_DAYS - days)} days from now.`, reattunement };
+      return { allowed: false, reason: editionCopy().reattuneCooldown(Math.ceil(REATTUNE_COOLDOWN_DAYS - days)), reattunement };
     }
   }
   return { allowed: true, reattunement };

@@ -9,6 +9,7 @@ import { Button, Card, Chip, Field, Notice, NumberField, Row, Screen, Segmented,
 import { pickProfilePhoto } from '@/services/photo';
 import { useAuth } from '@/stores/auth';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 type Sex = 'male' | 'female' | 'unspecified';
 
@@ -73,20 +74,14 @@ function Onboarding() {
     return (
       <Screen scroll={false} contentStyle={{ justifyContent: 'space-between' }}>
         <Animated.View entering={FadeIn.duration(800)} style={{ flex: 1, justifyContent: 'center' }}>
-          <T variant="label" color={colors.gold}>Chapter I</T>
-          <T variant="display" style={{ marginTop: space.xs }}>The Foot of the Spire</T>
-          <T variant="lore" style={{ marginTop: space.xl }}>
-            You arrive in the valley town of Vael the way everyone does: on your own feet, with nothing proven.
-          </T>
-          <T variant="lore" style={{ marginTop: space.md }}>
-            Above the rooftops stands the Spire. Long ago a light fell on its summit and ran down into the world like meltwater. They call it the Lume. It is in the rivers, in the stone, and — asleep — in you.
-          </T>
-          <T variant="lore" style={{ marginTop: space.md }}>
-            A Warden hands you a blank ledger. “We do not write what climbers tell us. We write what they show us. Start whenever you like.”
-          </T>
+          <T variant="label" color={colors.gold}>{copy.introEyebrow}</T>
+          <T variant="display" style={{ marginTop: space.xs }}>{copy.introTitle}</T>
+          {copy.introParagraphs.map((paragraph, i) => (
+            <T key={i} variant="lore" style={{ marginTop: i === 0 ? space.xl : space.md }}>{paragraph}</T>
+          ))}
         </Animated.View>
         <View style={{ gap: space.sm }}>
-          <Button label="Open the ledger" onPress={() => setStep(1)} />
+          <Button label={copy.introAction} onPress={() => setStep(1)} />
           <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
         </View>
       </Screen>
@@ -186,7 +181,7 @@ function CreateCharacter() {
   };
 
   return (
-    <Screen title="Your character" subtitle="Everyone begins human. What you become is up to your training." footer={<Button label="Enter Ilvaren" onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
+    <Screen title="Your character" subtitle={copy.createSubtitle} footer={<Button label={copy.createAction} onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
         <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={170} label="Your profile photo" />
         <Button label={photoPreview ? 'Change profile photo' : 'Choose profile photo'} icon="plus" variant="secondary" onPress={() => void choosePhoto()} loading={upload.isPending} disabled={busy} style={{ marginTop: space.md }} />

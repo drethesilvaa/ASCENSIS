@@ -7,6 +7,7 @@ import { WorldBanner } from '@/components/art/WorldBanner';
 import { Button, Card, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 function Tile({ icon, title, detail, onPress, badge }: { icon: IconName; title: string; detail: string; onPress: () => void; badge?: string }) {
   return (
@@ -34,8 +35,8 @@ export default function Realm() {
 
   return (
     <Screen
-      title="The Realm"
-      subtitle="Ilvaren is full of other climbers. Travel with some. Test yourself against others."
+      title={copy.realmTitle}
+      subtitle={copy.realmSubtitle}
       bottomInset={space.md}
       refreshing={guild.isRefetching}
       onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); }}>
@@ -47,7 +48,7 @@ export default function Realm() {
               <Emblem sigil={g.emblem.sigil} color={g.emblem.color} />
               <View style={{ flex: 1 }}>
                 <T variant="heading">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
-                <T variant="small">Level {g.level} · {g.members} members · #{g.position} in the realm</T>
+                <T variant="small">Level {g.level} · {g.members} members · #{g.position} {copy.inTheRealm}</T>
               </View>
               <Icon name="chevronRight" size={16} color={colors.textFaint} />
             </Row>
@@ -73,7 +74,7 @@ export default function Realm() {
         <Tile
           icon="flag"
           title="Challenges"
-          detail={challenges.data ? `${challenges.data.active.length} active · ${challenges.data.discover.length} open to join` : 'Personal, friends, guild and realm-wide.'}
+          detail={challenges.data ? `${challenges.data.active.length} active · ${challenges.data.discover.length} open to join` : 'Personal, friends, guild and open to all.'}
           badge={challenges.data?.invitations.length ? `${challenges.data.invitations.length} invite${challenges.data.invitations.length === 1 ? '' : 's'}` : undefined}
           onPress={() => router.push('/challenges')}
         />
@@ -82,8 +83,8 @@ export default function Realm() {
 
       <Section title="The world">
         <Tile icon="users" title="Friends" detail={friends.data ? `${friends.data.friends.length} friend${friends.data.friends.length === 1 ? '' : 's'}` : 'Find other climbers by name.'} badge={friends.data?.incoming.length ? `${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}` : undefined} onPress={() => router.push('/friends')} />
-        <Tile icon="star" title="Heroes of Ilvaren" detail="Six legends to measure yourself against, attribute by attribute." onPress={() => router.push('/heroes')} />
-        <Tile icon="book" title="Codex" detail="The story so far, and what is known of the Lume." onPress={() => router.push('/lore')} />
+        <Tile icon="star" title={copy.heroesTitle} detail={copy.heroesTile} onPress={() => router.push('/heroes')} />
+        <Tile icon="book" title={copy.codexTile} detail={copy.codexDetail} onPress={() => router.push('/lore')} />
       </Section>
     </Screen>
   );

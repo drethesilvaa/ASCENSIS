@@ -3,11 +3,12 @@ import { useHistory } from '@/api/hooks';
 import { Async, Card, EmptyState, Icon, Row, Screen, T } from '@/components/ui';
 import { formatNumber, relativeTime, titleCase } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 const TRIGGER: Record<string, string> = {
   character_created: 'Character created', activity_created: 'Activity logged', activity_updated: 'Activity edited', activity_deleted: 'Activity deleted', assessment_recorded: 'Assessment recorded',
   assessment_deleted: 'Result removed', milestone_recorded: 'Milestone recorded', quest_claimed: 'Quest claimed', daily_refresh: 'New day', health_sync: 'Health data synced',
-  profile_updated: 'Profile updated', engine_upgraded: 'Rules updated', evolved: 'Evolution', guild_joined: 'Joined a guild', rivalry_due: 'Rivalry settled',
+  profile_updated: 'Profile updated', engine_upgraded: 'Rules updated', evolved: copy.historyEvolved, guild_joined: 'Joined a guild', rivalry_due: 'Rivalry settled',
 };
 
 const fmt = (v: number | null) => (v === null ? '—' : String(Math.round(v)));
