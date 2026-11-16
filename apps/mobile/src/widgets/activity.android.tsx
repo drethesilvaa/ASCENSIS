@@ -1,0 +1,39 @@
+import { Image, Text, Column, Row } from '@expo/ui/jetpack-compose';
+import { createWidget } from 'expo-widgets';
+import { background, cornerRadius, paddingAll, size } from '@expo/ui/jetpack-compose/modifiers';
+export type ActivityWidgetProps = {
+  activityName: string;
+  startedAt: number;
+  setCount: number;
+  logoUri?: string;
+};
+
+const ActivityWidget = (props: ActivityWidgetProps) => {
+  'widget';
+  return (
+    <Column modifiers={[background('#F0EBE3'), cornerRadius(20), paddingAll(16)]}>
+      <Row>
+        {props.logoUri ? <Image source={{ uri: props.logoUri }} modifiers={[size(32, 32)]} contentDescription="Ascensis logo" /> : null}
+        <Column modifiers={[paddingAll(4)]}>
+          <Text>{props.activityName.toUpperCase()}</Text>
+          <Text>{Math.floor((Date.now() - props.startedAt) / 1000 / 60)}:{String(Math.floor((Date.now() - props.startedAt) / 1000) % 60).padStart(2, '0')}  LIVE</Text>
+        </Column>
+      </Row>
+      <Text>{props.setCount} SETS</Text>
+    </Column>
+  );
+};
+
+const Widget = createWidget<ActivityWidgetProps>('AscensisActivityWidget', ActivityWidget, { activityName: 'Activity', startedAt: Date.now(), setCount: 0 });
+
+export function startActivityWidget(props: ActivityWidgetProps) {
+  Widget.updateSnapshot(props);
+}
+
+export function updateActivityWidget(props: ActivityWidgetProps) {
+  Widget.updateSnapshot(props);
+}
+
+export function endActivityWidget() {
+  Widget.updateSnapshot({ activityName: 'Activity', startedAt: Date.now(), setCount: 0 });
+}
