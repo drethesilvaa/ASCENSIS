@@ -27,6 +27,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
 import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
+import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { getActivityType } from '@ascensis/engine';
 import { useLiveActivity } from '@/stores/liveActivity';
 
@@ -94,6 +95,7 @@ function LiveActivityBanner() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const type = getActivityType(typeKey);
+  const sets = useLiveActivity((state) => state.sets);
 
   useEffect(() => {
     if (!startedAt) return;
@@ -108,10 +110,11 @@ function LiveActivityBanner() {
   const seconds = elapsed % 60;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Return to active activity" onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
-      <Icon name="clock" size={17} color={colors.gold} />
+      <AscensisLogo size={24} />
       <Text style={styles.liveLabel}>ACTIVE</Text>
       <Text style={styles.liveType} numberOfLines={1}>{type?.name ?? 'Activity'}</Text>
       <Text style={styles.liveTime}>{minutes}:{String(seconds).padStart(2, '0')}</Text>
+      <Text style={styles.liveSets}>{sets.length} SETS</Text>
       <Icon name="chevronRight" size={18} color={colors.textMuted} />
     </Pressable>
   );
@@ -579,6 +582,7 @@ const styles = StyleSheet.create({
   liveLabel: { color: colors.gold, fontSize: 10, fontWeight: '700', letterSpacing: 1.1 },
   liveType: { flex: 1, color: colors.textMuted, fontSize: 12 },
   liveTime: { color: colors.text, fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  liveSets: { color: colors.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: HIT, marginBottom: space.md },

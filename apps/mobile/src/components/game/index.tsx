@@ -142,7 +142,7 @@ export function CollectiveQuestCard({ quest }: { quest: CollectiveQuest }) {
     <Card style={{ marginBottom: space.md }} accent={quest.completed ? colors.gold : undefined}>
       <Row align="flex-start">
         <View style={{ flex: 1 }}>
-          <Row gap={space.xs}><Icon name={quest.scope === 'guild' ? 'banner' : 'users'} size={14} color={colors.lume} /><T variant="label" color={colors.lume}>{quest.scope === 'guild' ? 'Guild quest' : 'Realm event'}</T></Row>
+          <Row gap={space.xs}><Icon name={quest.scope === 'guild' ? 'banner' : 'users'} size={14} color={colors.lume} /><T variant="label" color={colors.lume} numberOfLines={1} style={{ flexShrink: 1 }}>{quest.scope === 'guild' ? (quest.guild ? `Guild quest · ${quest.guild.name}` : 'Guild quest') : 'Realm event'}</T></Row>
           <T variant="heading" style={{ marginTop: 2 }}>{quest.title}</T>
           <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
         </View>

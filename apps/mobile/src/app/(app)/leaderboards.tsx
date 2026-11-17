@@ -1,11 +1,12 @@
 import { LEADERBOARD_METRICS, type LeaderboardMetric } from '@ascensis/engine';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useLeaderboard, useUniverses } from '@/api/hooks';
+import { useLeaderboard, useMyGuilds, useUniverses } from '@/api/hooks';
 import { PlayerRow } from '@/components/game';
 import { Async, Card, Chip, EmptyState, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -16,7 +17,11 @@ export default function Leaderboards() {
   const [universe, setUniverse] = useState<string | undefined>(undefined);
   const [bracket, setBracket] = useState<string | undefined>(undefined);
   const [discipline, setDiscipline] = useState<string | undefined>(undefined);
-  const board = useLeaderboard({ metric, scope, universe, bracket, discipline });
+  const myGuilds = useMyGuilds();
+  const guilds = myGuilds.data?.guilds ?? [];
+  const [pickedGuild, setPickedGuild] = useState<string | undefined>(undefined);
+  const guildId = scope === 'guild' ? (pickedGuild ?? guilds[0]?.id) : undefined;
+  const board = useLeaderboard({ metric, scope, universe, bracket, discipline, guildId });
 
   const realm = universes.data?.universes.find((u) => (universe ? u.key === universe : u.isDefault));
   const usesDiscipline = metric === 'specialization_power' || metric === 'legacy_mastery';
@@ -31,7 +36,12 @@ export default function Leaderboards() {
       </ScrollView>
       {realm ? <T variant="lore" style={{ fontSize: 15, lineHeight: 20, marginBottom: space.md }}>{realm.tagline} {realm.description}</T> : null}
 
-      <Segmented<Scope> value={scope} onChange={setScope} options={[{ value: 'realm', label: 'Realm' }, { value: 'friends', label: 'Friends' }, { value: 'guild', label: 'Guild' }]} />
+      <Segmented<Scope> value={scope} onChange={setScope} options={[{ value: 'realm', label: copy.realmScope }, { value: 'friends', label: 'Friends' }, { value: 'guild', label: 'Guild' }]} />
+      {scope === 'guild' && guilds.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingTop: space.md }}>
+          {guilds.map((g) => <Chip key={g.id} label={`${g.name} [${g.tag}]`} selected={guildId === g.id} onPress={() => setPickedGuild(g.id)} />)}
+        </ScrollView>
+      ) : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: space.md }}>
         {LEADERBOARD_METRICS.map((m) => <Chip key={m.key} label={m.name} selected={metric === m.key} onPress={() => setMetric(m.key)} />)}
@@ -77,7 +87,7 @@ export default function Leaderboards() {
             </Card>
             {b.me.position && b.me.note ? <View style={{ marginTop: space.md }}><Notice>{b.me.note}</Notice></View> : null}
 
-            <Section title={b.bracket ? b.bracket.name : scope === 'friends' ? 'You and your friends' : scope === 'guild' ? 'Your guild' : 'Everyone'}>
+            <Section title={b.bracket ? b.bracket.name : scope === 'friends' ? 'You and your friends' : scope === 'guild' ? (guilds.find((g) => g.id === guildId)?.name ?? 'Your guild') : 'Everyone'}>
               {b.entries.length === 0 ? (
                 <EmptyState icon="trophy" title="Nobody here yet" body={b.metric.usesCurrentCapability ? 'Only ratings backed by enough evidence are listed. Record a few results to appear.' : 'Be the first.'} />
               ) : (

@@ -59,7 +59,7 @@ model User {
   progressionEvents     ProgressionEvent[]
   quests                UserQuest[]
   achievements          UserAchievement[]
-  guildMembership       GuildMember?
+  guildMemberships      GuildMember[]
   collectiveContribs    CollectiveContribution[]
   friendshipsSent       Friendship[]             @relation("FriendshipRequester")
   friendshipsReceived   Friendship[]             @relation("FriendshipAddressee")
@@ -728,8 +728,9 @@ enum GuildRole {
   member
 }
 
+/// One row per guild a climber belongs to; a climber may be in several guilds.
 model GuildMember {
-  userId         String    @id @db.Uuid
+  userId         String    @db.Uuid
   guildId        String    @db.Uuid
   role           GuildRole @default(member)
   /// XP earned since joining; counts toward guild progression.
@@ -740,7 +741,9 @@ model GuildMember {
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
+  @@id([userId, guildId])
   @@index([guildId])
+  @@index([userId])
 }
 
 enum FriendshipStatus {

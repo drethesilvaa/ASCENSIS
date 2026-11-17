@@ -9,14 +9,16 @@
       "distribution": "internal",
       "channel": "development",
       "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f"
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "fantasy"
       }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
       "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f"
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "fantasy"
       },
       "android": {
         "buildType": "apk"
@@ -26,7 +28,8 @@
       "channel": "production",
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f"
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "fantasy"
       },
       "ios": {
         "resourceClass": "m-medium"
@@ -34,9 +37,34 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "development-reality": {
+      "extends": "development",
+      "channel": "development-reality",
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "reality"
+      }
+    },
+    "preview-reality": {
+      "extends": "preview",
+      "channel": "preview-reality",
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "reality"
+      }
+    },
+    "production-reality": {
+      "extends": "production",
+      "channel": "production-reality",
+      "env": {
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
+        "APP_VARIANT": "reality"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "production-reality": {}
   }
 }

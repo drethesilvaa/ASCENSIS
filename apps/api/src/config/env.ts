@@ -11,6 +11,8 @@ const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().opti
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /** Which product this deployment serves. Each edition has its own deployment and database. */
+    EDITION: z.enum(['fantasy', 'reality']).default('fantasy'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3333),
     CORS_ORIGINS: z.string().default('*'),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),

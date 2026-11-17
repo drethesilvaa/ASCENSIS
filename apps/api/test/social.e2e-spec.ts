@@ -49,7 +49,14 @@ describe('social systems', () => {
       guildId = res.guild.id;
       expect(res).toMatchObject({ myRole: 'leader', guild: { name: 'Ridge Lanterns', tag: 'RDGE', level: 1, isOpen: false } });
       expect(res.guild.inviteCode).toMatch(/^[0-9A-F]{10}$/);
-      await t.api().post('/api/v1/guilds').set(ana.auth).send({ name: 'Second Guild', tag: 'SEC' }).expect(409);
+      // A climber may belong to several guilds.
+      const second = (await t.api().post('/api/v1/guilds').set(ana.auth).send({ name: 'Second Guild', tag: 'SEC' }).expect(201)).body.guild.id;
+      const mine = (await t.api().get('/api/v1/guilds/mine').set(ana.auth).expect(200)).body;
+      expect(mine.guilds.map((g: { id: string }) => g.id)).toEqual([guildId, second]);
+      expect(mine.guilds[0]).toMatchObject({ myRole: 'leader', name: 'Ridge Lanterns' });
+      await t.api().post('/api/v1/guilds/leave').set(ana.auth).expect(400); // ambiguous with two guilds
+      await t.api().post(`/api/v1/guilds/${second}/leave`).set(ana.auth).expect(204);
+      expect((await t.api().get('/api/v1/guilds/mine').set(ana.auth).expect(200)).body.guilds).toHaveLength(1);
       await t.api().post('/api/v1/guilds').set(bruno.auth).send({ name: 'ridge lanterns', tag: 'ZZZ' }).expect(409);
     });
 
@@ -93,7 +100,7 @@ describe('social systems', () => {
       await t.api().post(`/api/v1/guilds/${guildId}/members/${bruno.id}/role`).set(ana.auth).send({ role: 'officer' }).expect(201);
       await t.api().delete(`/api/v1/guilds/${guildId}/members/${ana.id}`).set(bruno.auth).expect(403); // not the leader
       await t.api().delete(`/api/v1/guilds/${guildId}/members/${carla.id}`).set(bruno.auth).expect(204);
-      expect((await t.api().get('/api/v1/guilds/mine').set(carla.auth).expect(200)).body.guild).toBeNull();
+      expect((await t.api().get('/api/v1/guilds/mine').set(carla.auth).expect(200)).body.guilds).toEqual([]);
     });
 
     it('when the leader leaves, leadership passes on and contributed XP stays with the guild', async () => {

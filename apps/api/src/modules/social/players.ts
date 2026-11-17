@@ -21,6 +21,7 @@ export interface PlayerCard {
   /** Profile photo, relative to the API root, or null when the athlete has none. */
   photoUrl: string | null;
   guild: { id: string; name: string; tag: string } | null;
+  guilds: { id: string; name: string; tag: string }[];
 }
 
 export const cardSelect = {
@@ -34,7 +35,7 @@ export const cardSelect = {
   overallPower: true,
   powerConfidence: true,
   appearance: true,
-  user: { select: { guildMembership: { select: { guild: { select: { id: true, name: true, tag: true } } } }, photo: { select: { id: true } } } },
+  user: { select: { guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } }, photo: { select: { id: true } } } },
 } as const;
 
 type CardRow = {
@@ -48,7 +49,7 @@ type CardRow = {
   overallPower: number;
   powerConfidence: string;
   appearance: unknown;
-  user: { guildMembership: { guild: { id: string; name: string; tag: string } } | null; photo: { id: string } | null };
+  user: { guildMemberships: { guild: { id: string; name: string; tag: string } }[]; photo: { id: string } | null };
 };
 
 /** The public face of a character: game identity only, never health data. */
@@ -70,7 +71,9 @@ export function toCard(row: CardRow): PlayerCard {
     powerConfidence: row.powerConfidence,
     appearance: row.appearance,
     photoUrl: photoPath(row.user.photo?.id),
-    guild: row.user.guildMembership?.guild ?? null,
+    // `guild` is the first guild joined, kept for compact displays; `guilds` lists them all.
+    guild: row.user.guildMemberships[0]?.guild ?? null,
+    guilds: row.user.guildMemberships.map((m) => m.guild),
   };
 }
 

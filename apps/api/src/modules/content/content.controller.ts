@@ -1,4 +1,4 @@
-import { getRace, getRank, questSafetyIssues, type LoreUnlock, type QuestDefinition } from '@ascensis/engine';
+import { editionCopy, getRace, getRank, questSafetyIssues, type LoreUnlock, type QuestDefinition } from '@ascensis/engine';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
@@ -99,7 +99,7 @@ export class ContentController {
         const missing: string[] = [];
         if (unlock.minLevel && level < unlock.minLevel) missing.push(`Reach level ${unlock.minLevel}`);
         if (unlock.minRankTier && tier < unlock.minRankTier) missing.push(`Earn the rank of ${getRankName(unlock.minRankTier)}`);
-        if (unlock.minEvolutionStage && stage < unlock.minEvolutionStage) missing.push(unlock.minEvolutionStage === 1 ? 'Become Wakened' : unlock.minEvolutionStage === 2 ? 'Take an Attuned form' : 'Take an Exalted form');
+        if (unlock.minEvolutionStage && stage < unlock.minEvolutionStage) missing.push(editionCopy().loreStage(unlock.minEvolutionStage));
         const locked = missing.length > 0;
         return { key: e.key, kind: e.kind, title: e.title, subtitle: e.subtitle, order: e.order, locked, requirements: missing, body: locked ? null : e.body };
       }),

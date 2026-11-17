@@ -60,7 +60,7 @@ export default function Character() {
                 </T>
                 {groups ? (
                   groups.length === 0 ? (
-                    <Card><EmptyState icon="compass" title="No discipline yet" body="Log an activity or add a discipline in your profile, and its attributes appear here." action="Edit disciplines" onAction={() => router.push('/profile')} /></Card>
+                    <Card><EmptyState icon="compass" title="No discipline yet" body="Log an activity or add a discipline in your profile, and its attributes appear here." action="Edit disciplines" onAction={() => router.push('/profile/edit')} /></Card>
                   ) : (
                     groups.map((g) => (
                       <Card key={g.key} style={{ marginBottom: space.md, paddingVertical: space.sm }}>

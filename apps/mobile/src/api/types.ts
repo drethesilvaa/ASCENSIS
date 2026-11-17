@@ -190,6 +190,9 @@ export interface Quest {
 export interface CollectiveQuest {
   key: string;
   scope: 'guild' | 'community';
+  scopeId?: string;
+  /** For guild quests: the guild it belongs to. */
+  guild?: { id: string; name: string; tag: string } | null;
   title: string;
   description: string;
   lore: string | null;
@@ -239,7 +242,10 @@ export interface PlayerCard {
   appearance: Appearance;
   /** Profile photo path relative to the API root, or null. */
   photoUrl: string | null;
+  /** The first guild they joined, for compact displays. */
   guild: { id: string; name: string; tag: string } | null;
+  /** Every guild they belong to, oldest membership first. */
+  guilds?: { id: string; name: string; tag: string }[];
 }
 
 export interface PublicJourneySummary {
@@ -251,6 +257,8 @@ export interface PublicJourneySummary {
   records: { label: string; value: number; unit: string; achievedAt: string }[] | null;
   timeline: { kind: 'joined' | 'achievement' | 'rank' | 'evolution'; title: string; detail: string; at: string }[] | null;
   mutualFriends: number;
+  friendCount: number;
+  photoCount: number | null;
   photos: ActivityPhoto[] | null;
 }
 
@@ -265,6 +273,13 @@ export interface GuildSummary {
   xp: number;
   members: number;
   position: number;
+}
+
+/** One of your guilds, as listed by /guilds/mine. */
+export interface MyGuild extends GuildSummary {
+  nextLevelXp: number;
+  myRole: 'leader' | 'officer' | 'member';
+  myContributionXp: number;
 }
 
 export interface GuildDetail {

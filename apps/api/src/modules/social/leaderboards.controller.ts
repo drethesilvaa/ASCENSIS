@@ -2,6 +2,7 @@ import {
   bracketForRank,
   CORE_ATTRIBUTES,
   DISCIPLINES,
+  editionCopy,
   getDiscipline,
   LEADERBOARD_METRICS,
   percentile,
@@ -28,6 +29,8 @@ const query = z.object({
   discipline: z.enum(DISCIPLINES.map((d) => d.key) as [string, ...string[]]).optional(),
   bracket: z.enum(RANK_BRACKETS.map((b) => b.key) as [string, ...string[]]).optional(),
   scope: z.enum(['realm', 'friends', 'guild']).default('realm'),
+  /** For the guild scope: which of your guilds. Defaults to the one you joined first. */
+  guildId: z.uuid().optional(),
 });
 
 interface Row {
@@ -67,8 +70,8 @@ export class LeaderboardsController {
     let scopeIds: string[] | null = null;
     if (q.scope === 'friends') scopeIds = [...(await friendIds(this.prisma, user.id)), user.id];
     if (q.scope === 'guild') {
-      const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
-      if (!membership) throw new BadRequestException('Join a guild to see its leaderboard.');
+      const membership = await this.prisma.guildMember.findFirst({ where: { userId: user.id, ...(q.guildId ? { guildId: q.guildId } : {}) }, orderBy: { joinedAt: 'asc' } });
+      if (!membership) throw new BadRequestException(q.guildId ? 'You are not in this guild.' : 'Join a guild to see its leaderboard.');
       scopeIds = (await this.prisma.guildMember.findMany({ where: { guildId: membership.guildId }, select: { userId: true } })).map((m) => m.userId);
     }
     // Brackets apply to realm-wide capability boards; among friends or guild mates everyone is shown.
@@ -206,7 +209,7 @@ export class LeaderboardsController {
     return {
       heroes: view,
       closest: ranked[0]?.key ?? null,
-      notice: 'Heroes are fictional characters of Ilvaren. Their attributes are reference points for the game, not real people or real records.',
+      notice: editionCopy().heroesNotice,
     };
   }
 }

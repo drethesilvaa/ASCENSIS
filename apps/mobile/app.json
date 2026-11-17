@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ascensis",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#0B0D14",
     "ios": {
       "bundleIdentifier": "com.ascensis.app",
@@ -25,6 +25,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_HEALTH",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_HYDRATION",
@@ -63,6 +66,28 @@
           "color": "#D9B76A"
         }
       ],
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "AscensisActivityWidget",
+              "displayName": "Ascensis live activity",
+              "description": "See your active Ascensis session at a glance.",
+              "ios": {
+                "supportedFamilies": ["systemMedium"],
+                "initialLayout": "./src/widgets/activity.home.ios.tsx"
+              },
+              "android": {
+                "targetCellWidth": 4,
+                "targetCellHeight": 2
+              }
+            }
+          ]
+        }
+      ],
+      "./modules/ascensis-activity/app.plugin.js",
       [
         "@kingstinct/react-native-healthkit",
         {

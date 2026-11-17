@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
-import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, T } from '@/components/ui';
+import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
-import { colors, space } from '@/theme';
+import { colors, setThemePreference, space, themePreference, type ThemePreference } from '@/theme';
 
 export default function Settings() {
   const me = useMe();
@@ -15,6 +15,7 @@ export default function Settings() {
   const outbox = useOutbox();
   const changePassword = useApiMutation<{ currentPassword: string; newPassword: string }>((body) => ({ path: '/auth/change-password', method: 'POST', body }));
 
+  const [theme, setTheme] = useState<ThemePreference>(themePreference);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -36,12 +37,27 @@ export default function Settings() {
     <Screen title="Settings" back>
       <Section title="You" style={{ marginTop: 0 }}>
         <Card style={{ paddingVertical: space.xs }}>
-          <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile')} />
+          <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile/edit')} />
           <ListItem icon="edit" title="Character appearance and title" onPress={() => router.push('/appearance')} />
           <ListItem icon="link" title="Health data" detail={Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health and Health Connect'} onPress={() => router.push('/settings/integrations')} />
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />
           <ListItem icon="lock" title="Privacy" detail="Visibility and search settings" onPress={() => router.push('/settings/privacy')} />
           <ListItem icon="scroll" title="Your data" detail="Export your Ascensis data" onPress={() => router.push('/settings/data')} />
+        </Card>
+      </Section>
+
+      <Section title="Appearance">
+        <Card>
+          <T variant="heading" style={{ marginBottom: space.sm }}>Theme</T>
+          <Segmented<ThemePreference>
+            value={theme}
+            onChange={(value) => {
+              setTheme(value);
+              void setThemePreference(value);
+            }}
+            options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
+          />
+          <T variant="tiny" style={{ marginTop: space.sm }}>System follows your phone’s light or dark mode. The app redraws itself when the theme changes.</T>
         </Card>
       </Section>
 

@@ -22,6 +22,7 @@ import {
   SOURCE_WEIGHT,
   XP_RULES,
   XP_RULES_VERSION,
+  getEdition,
 } from '@ascensis/engine';
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../../common/auth.js';
@@ -35,7 +36,7 @@ export class CatalogController {
   @Public()
   @Get('health')
   health() {
-    return { status: 'ok', engineVersion: ENGINE_VERSION };
+    return { status: 'ok', engineVersion: ENGINE_VERSION, edition: getEdition() };
   }
 
   @Public()

@@ -5,6 +5,7 @@ import { useApiMutation, useNotificationPrefs } from '@/api/hooks';
 import { Async, Button, Card, ListItem, Notice, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { registerForPush, type PushState } from '@/services/push';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 const CATEGORY: Record<string, { label: string; description: string }> = {
   quest: { label: 'Quests', description: 'A quest is complete and ready to claim.' },
@@ -12,7 +13,7 @@ const CATEGORY: Record<string, { label: string; description: string }> = {
   guild: { label: 'Guild and friends', description: 'New members and friend requests.' },
   rivalry: { label: 'Rivalries', description: 'A challenge from a rival, and results.' },
   achievement: { label: 'Achievements', description: 'An achievement was unlocked.' },
-  milestone: { label: 'Milestones', description: 'Rank earned, evolution available.' },
+  milestone: { label: 'Milestones', description: copy.milestoneNotice },
 };
 
 export default function NotificationSettings() {

@@ -1,6 +1,19 @@
+import Constants from 'expo-constants';
 import { deleteSecret, getSecret, setSecret } from './storage';
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3333/api/v1').replace(/\/$/, '');
+/**
+ * The API this build talks to, chosen per edition in app.config.ts.
+ * `{host}` is replaced by the address of the computer running the dev
+ * server, so a phone on the same Wi-Fi reaches a local API without
+ * hard-coding an IP: `http://{host}:3334/api/v1`.
+ */
+function resolveApiUrl(): string {
+  const configured = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3333/api/v1';
+  const host = Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost';
+  return configured.replace('{host}', host).replace(/\/$/, '');
+}
+
+export const API_URL = resolveApiUrl();
 
 const ACCESS_KEY = 'ascensis.access';
 const REFRESH_KEY = 'ascensis.refresh';

@@ -6,6 +6,7 @@ import { activityIcon, Button, Card, Chip, Icon, Screen, Section, T } from '@/co
 import { HeroAction } from '@/components/art/HeroAction';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { useLiveActivity } from '@/stores/liveActivity';
+import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { colors, space } from '@/theme';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
@@ -75,10 +76,24 @@ export default function StartActivity() {
     return () => clearInterval(timer);
   }, [startedAt]);
 
+  useEffect(() => {
+    if (!startedAt) return;
+    void updateLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt, setCount: sets.length });
+  }, [sets.length, startedAt, typeKey]);
+
+  useEffect(() => {
+    if (!startedAt) return;
+    const timer = setInterval(() => {
+      void updateLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt, setCount: sets.length });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [sets.length, startedAt, typeKey]);
+
   const finish = () => {
     if (!startedAt) return;
     const durationSec = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
     router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined } });
+    endLiveActivity();
     clear();
   };
 
@@ -102,7 +117,7 @@ export default function StartActivity() {
               {types.map((type) => type ? <Chip key={type.key} label={type.name} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => chooseType(type.key)} /> : null)}
             </View>
           </Section>
-          <Button label="Begin session" onPress={() => { setElapsed(0); begin(); }} icon="run" style={{ marginTop: space.xl }} />
+          <Button label="Begin session" onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
           <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>You can add sets, distance, effort and notes after you stop the timer.</T>
         </>
       ) : (

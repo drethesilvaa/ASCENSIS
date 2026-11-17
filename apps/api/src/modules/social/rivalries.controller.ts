@@ -1,4 +1,4 @@
-import { addDays, DISCIPLINES, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS } from '@ascensis/engine';
+import { addDays, DISCIPLINES, editionCopy, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -25,11 +25,10 @@ const createSchema = z
   })
   .refine((v) => v.metric !== 'discipline_minutes' || !!v.disciplineKey, { message: 'Choose the discipline to compete in.', path: ['disciplineKey'] });
 
-const PLACES = ['the Hollin Pass', 'the first ridge', 'the Terrace of Quiet', 'the courier road out of Vael', 'the Concord stair'];
-
 function narrative(a: string, b: string, metric: string, days: number, seed: string): string {
-  const place = PLACES[[...seed].reduce((s, c) => s + c.charCodeAt(0), 0) % PLACES.length];
-  return `${a} and ${b} met on ${place} and agreed to a contest of ${metric}: ${days} days, each against their own measure, and the ledger decides.`;
+  const copy = editionCopy();
+  const place = copy.rivalryPlaces[[...seed].reduce((s, c) => s + c.charCodeAt(0), 0) % copy.rivalryPlaces.length]!;
+  return copy.rivalryNarrative(a, b, metric, days, place);
 }
 
 @Controller('rivalries')

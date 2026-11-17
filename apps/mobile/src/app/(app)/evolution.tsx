@@ -8,8 +8,9 @@ import { RequirementList } from '@/components/game';
 import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
-const STAGE = ['Human', 'Wakened', 'Attuned forms', 'Exalted forms'];
+const STAGE = copy.stages;
 
 export default function Evolution() {
   const overview = useOverview();
@@ -18,7 +19,7 @@ export default function Evolution() {
   const [confirm, setConfirm] = useState<string | null>(null);
 
   return (
-    <Screen title="Evolution" subtitle="Forms are expressions of how you have trained. None is stronger than another, and no choice is final." back refreshing={overview.isRefetching} onRefresh={() => void overview.refetch()} glow={getRace(overview.data?.character.raceKey ?? 'human')?.palette.glow}>
+    <Screen title={copy.evolutionTitle} subtitle={copy.evolutionSubtitle} back refreshing={overview.isRefetching} onRefresh={() => void overview.refetch()} glow={getRace(overview.data?.character.raceKey ?? 'human')?.palette.glow}>
       <Async query={overview}>
         {(o) => {
           const current = getRace(o.character.raceKey)!;
@@ -60,14 +61,14 @@ export default function Evolution() {
                               <RequirementList requirements={option.requirements} />
                               {confirm === race.key ? (
                                 <View style={{ marginTop: space.md }}>
-                                  <T variant="small">{reattune ? `Re-attune to ${race.name}? Your ${current.name} form stays in your history. You can re-attune again in ${REATTUNE_COOLDOWN_DAYS} days.` : `Become ${race.name}? Your time as ${current.name} stays in your history.`}</T>
+                                  <T variant="small">{reattune ? copy.reattuneConfirm(race.name, current.name, REATTUNE_COOLDOWN_DAYS) : copy.becomeConfirm(race.name, current.name)}</T>
                                   <Row style={{ marginTop: space.sm }}>
                                     <Button label="Not yet" variant="ghost" onPress={() => setConfirm(null)} style={{ flex: 1 }} />
-                                    <Button label={reattune ? 'Re-attune' : 'Evolve'} loading={evolve.isPending} onPress={() => evolve.mutate(race.key, { onSettled: () => setConfirm(null) })} style={{ flex: 1 }} />
+                                    <Button label={reattune ? copy.reattune : copy.evolve} loading={evolve.isPending} onPress={() => evolve.mutate(race.key, { onSettled: () => setConfirm(null) })} style={{ flex: 1 }} />
                                   </Row>
                                 </View>
                               ) : option.eligible ? (
-                                <Button label={reattune ? `Re-attune to ${race.name}` : `Become ${race.name}`} icon="flame" onPress={() => setConfirm(race.key)} style={{ marginTop: space.md }} />
+                                <Button label={reattune ? copy.reattuneAction(race.name) : copy.becomeAction(race.name)} icon="flame" onPress={() => setConfirm(race.key)} style={{ marginTop: space.md }} />
                               ) : null}
                             </View>
                           ) : (
@@ -86,7 +87,7 @@ export default function Evolution() {
                   {(history.data?.evolutions ?? []).map((e) => (
                     <Row key={e.id} style={{ paddingVertical: space.sm }}>
                       <Icon name="flame" size={18} color={colors.lume} />
-                      <T variant="body" style={{ flex: 1 }}>{e.to}{e.reattunement ? ' (re-attuned)' : ''}</T>
+                      <T variant="body" style={{ flex: 1 }}>{e.to}{e.reattunement ? copy.reattunedTag : ''}</T>
                       <T variant="tiny">{formatDate(e.createdAt, false)}</T>
                     </Row>
                   ))}

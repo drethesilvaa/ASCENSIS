@@ -12,7 +12,8 @@ import { toEngineQuest } from '../progression/quest-sync.js';
 import { guildLevel, SOCIAL_REWARDS } from '../progression/social-sync.js';
 import { cardsFor } from './players.js';
 
-export const GUILD_LIMITS = { maxMembers: 50 } as const;
+/** maxPerUser keeps several-guild membership social rather than a way to farm guild quests. */
+export const GUILD_LIMITS = { maxMembers: 50, maxPerUser: 5 } as const;
 
 const sigils = APPEARANCE_OPTIONS.sigil.map((s) => s.key) as [string, ...string[]];
 const colors = APPEARANCE_OPTIONS.accentColor.map((c) => c.key) as [string, ...string[]];
@@ -54,17 +55,33 @@ export class GuildsController {
     };
   }
 
+  /** Every guild you belong to, oldest membership first. */
   @Get('mine')
   async mine(@CurrentUser() user: AuthUser) {
-    const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
-    return membership ? this.detail(user, membership.guildId) : { guild: null };
+    const memberships = await this.prisma.guildMember.findMany({
+      where: { userId: user.id },
+      orderBy: { joinedAt: 'asc' },
+      include: { guild: { include: { _count: { select: { members: true } } } } },
+    });
+    const guilds = await Promise.all(memberships.map(async ({ guild: g, role, contributionXp }) => ({
+      id: g.id, name: g.name, tag: g.tag, description: g.description, emblem: g.emblem, isOpen: g.isOpen, level: g.level, xp: g.xp,
+      nextLevelXp: g.level ** 2 * SOCIAL_REWARDS.guildLevelBase, members: g._count.members,
+      position: (await this.prisma.guild.count({ where: { xp: { gt: g.xp } } })) + 1,
+      myRole: role, myContributionXp: contributionXp,
+    })));
+    return { guilds, limit: GUILD_LIMITS.maxPerUser };
+  }
+
+  private async assertRoomForAnother(userId: string, verb: string): Promise<void> {
+    const count = await this.prisma.guildMember.count({ where: { userId } });
+    if (count >= GUILD_LIMITS.maxPerUser) throw new ConflictException(`You can be in at most ${GUILD_LIMITS.maxPerUser} guilds. Leave one to ${verb} another.`);
   }
 
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character first.');
-    if (await this.prisma.guildMember.findUnique({ where: { userId: user.id } })) throw new ConflictException('Leave your current guild before founding a new one.');
+    await this.assertRoomForAnother(user.id, 'found');
     if (await this.prisma.guild.findFirst({ where: { OR: [{ name: { equals: body.name, mode: 'insensitive' } }, { tag: body.tag }] } })) throw new ConflictException('A guild with that name or tag already exists.');
 
     const guild = await this.prisma.guild.create({
@@ -127,7 +144,8 @@ export class GuildsController {
     ]);
     if (!guild) throw new NotFoundException('Guild not found.');
     if (!character) throw new ConflictException('Create your character first.');
-    if (await this.prisma.guildMember.findUnique({ where: { userId: user.id } })) throw new ConflictException('You are already in a guild.');
+    if (await this.prisma.guildMember.findUnique({ where: { userId_guildId: { userId: user.id, guildId: id } } })) throw new ConflictException('You are already in this guild.');
+    await this.assertRoomForAnother(user.id, 'join');
     if (guild._count.members >= GUILD_LIMITS.maxMembers) throw new ConflictException('This guild is full.');
     if (!guild.isOpen && body.inviteCode?.toUpperCase() !== guild.inviteCode) throw new ForbiddenException('This guild is invitation-only. Ask a leader or officer for the invite code.');
 
@@ -138,12 +156,22 @@ export class GuildsController {
     return this.detail(user, id);
   }
 
+  /** Older clients leave without naming a guild; that is only unambiguous with one membership. */
   @HttpCode(204)
   @Post('leave')
-  async leave(@CurrentUser() user: AuthUser): Promise<void> {
-    const membership = await this.prisma.guildMember.findUnique({ where: { userId: user.id } });
-    if (!membership) throw new NotFoundException('You are not in a guild.');
-    await this.removeMember(membership.guildId, user.id);
+  async leaveOnly(@CurrentUser() user: AuthUser): Promise<void> {
+    const memberships = await this.prisma.guildMember.findMany({ where: { userId: user.id }, take: 2 });
+    if (memberships.length === 0) throw new NotFoundException('You are not in a guild.');
+    if (memberships.length > 1) throw new BadRequestException('Choose which guild to leave.');
+    await this.removeMember(memberships[0]!.guildId, user.id);
+  }
+
+  @HttpCode(204)
+  @Post(':id/leave')
+  async leave(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const membership = await this.prisma.guildMember.findUnique({ where: { userId_guildId: { userId: user.id, guildId: id } } });
+    if (!membership) throw new NotFoundException('You are not in this guild.');
+    await this.removeMember(id, user.id);
   }
 
   @Post(':id/members/:userId/role')
@@ -154,12 +182,12 @@ export class GuildsController {
     if (!target) throw new NotFoundException('Member not found.');
     if (body.role === 'leader') {
       await this.prisma.$transaction([
-        this.prisma.guildMember.update({ where: { userId: user.id }, data: { role: 'officer' } }),
-        this.prisma.guildMember.update({ where: { userId }, data: { role: 'leader' } }),
+        this.prisma.guildMember.update({ where: { userId_guildId: { userId: user.id, guildId: id } }, data: { role: 'officer' } }),
+        this.prisma.guildMember.update({ where: { userId_guildId: { userId, guildId: id } }, data: { role: 'leader' } }),
         this.prisma.guild.update({ where: { id }, data: { leaderId: userId } }),
       ]);
     } else {
-      await this.prisma.guildMember.update({ where: { userId }, data: { role: body.role } });
+      await this.prisma.guildMember.update({ where: { userId_guildId: { userId, guildId: id } }, data: { role: body.role } });
     }
     return this.detail(user, id);
   }
@@ -185,7 +213,7 @@ export class GuildsController {
   private async removeMember(guildId: string, userId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const member = await tx.guildMember.findFirstOrThrow({ where: { userId, guildId } });
-      await tx.guildMember.delete({ where: { userId } });
+      await tx.guildMember.delete({ where: { userId_guildId: { userId, guildId } } });
       const remaining = await tx.guildMember.findMany({ where: { guildId }, orderBy: [{ role: 'asc' }, { joinedAt: 'asc' }] });
       if (remaining.length === 0) {
         await tx.guild.delete({ where: { id: guildId } });
@@ -196,7 +224,7 @@ export class GuildsController {
       let leaderId = guild.leaderId;
       if (member.role === 'leader') {
         const heir = remaining.find((m) => m.role === 'officer') ?? remaining[0]!;
-        await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'leader' } });
+        await tx.guildMember.update({ where: { userId_guildId: { userId: heir.userId, guildId } }, data: { role: 'leader' } });
         leaderId = heir.userId;
       }
       const xp = bankedXp + remaining.reduce((s, m) => s + m.contributionXp, 0);

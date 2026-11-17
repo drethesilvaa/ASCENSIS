@@ -8,6 +8,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { Async, Card, Field, Icon, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 /** Heroes: a scannable index of fictional benchmarks. Each hero opens a focused profile. */
 export default function Heroes() {
@@ -15,7 +16,7 @@ export default function Heroes() {
   const [query, setQuery] = useState('');
 
   return (
-    <Screen title="Heroes of Ilvaren" subtitle="Legends of the Ascent. Measure your attributes against theirs." back refreshing={heroes.isRefetching} onRefresh={() => void heroes.refetch()}>
+    <Screen title={copy.heroesTitle} subtitle={copy.heroesSubtitle} back refreshing={heroes.isRefetching} onRefresh={() => void heroes.refetch()}>
       <Field label="Search heroes" value={query} onChangeText={setQuery} placeholder="Name, archetype or story" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       <Async query={heroes}>
         {({ heroes: list, closest, notice }) => (

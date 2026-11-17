@@ -10,6 +10,7 @@ import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, Row, Screen, S
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
+import { copy } from '@/edition';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -105,7 +106,7 @@ export default function Dashboard() {
               ) : null}
               {evolvable ? (
                 <Card accent={colors.lume} onPress={() => router.push('/evolution')} style={{ marginTop: space.md }}>
-                  <Row><Icon name="flame" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading" color={colors.lume}>An evolution awaits</T><T variant="small">You can become {evolvable.name}.</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
+                  <Row><Icon name="flame" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading" color={colors.lume}>{copy.evolutionAwaits}</T><T variant="small">You can become {evolvable.name}.</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
                 </Card>
               ) : null}
               {o.rediscovery[0] ? (

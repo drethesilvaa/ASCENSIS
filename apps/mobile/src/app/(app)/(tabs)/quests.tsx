@@ -82,7 +82,7 @@ export default function Quests() {
               ) : null}
 
               <Section title="Shared goals">
-                {q.collective.map((c) => <CollectiveQuestCard key={`${c.scope}:${c.key}`} quest={c} />)}
+                {q.collective.map((c) => <CollectiveQuestCard key={`${c.scope}:${c.scopeId ?? ''}:${c.key}`} quest={c} />)}
                 {!q.collective.some((c) => c.scope === 'guild') ? (
                   <Card onPress={() => router.push('/guilds')}>
                     <Row><Icon name="banner" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading">Join a guild</T><T variant="small">Guilds take on weekly quests together.</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
