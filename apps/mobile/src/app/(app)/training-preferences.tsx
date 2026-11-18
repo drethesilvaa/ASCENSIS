@@ -1,5 +1,7 @@
 import { useTrainingPreferences, useUpdateTrainingPreferences } from '@/api/training';
-import { Async, Card, Notice, Screen, Section, Segmented, T } from '@/components/ui';
+import { Linking } from 'react-native';
+import { useWellbeing } from '@/api/training';
+import { Async, Button, Card, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { errorMessage } from '@/api/client';
 import { space } from '@/theme';
 
@@ -9,6 +11,7 @@ type Choice<V extends string> = { value: V | 'auto'; label: string }[];
 export default function TrainingPreferencesScreen() {
   const prefs = useTrainingPreferences();
   const save = useUpdateTrainingPreferences();
+  const wellbeing = useWellbeing();
 
   return (
     <Screen title="Training preferences" back>
@@ -30,6 +33,23 @@ export default function TrainingPreferencesScreen() {
                 <T variant="tiny" style={{ marginTop: space.md }}>
                   Now showing {p.resolved.weight} · {p.resolved.distance} · {p.resolved.swim}, pace per {p.resolved.distance}. Results are always stored precisely, so switching units never changes a score.
                 </T>
+              </Card>
+            </Section>
+
+            <Section title="Wellbeing">
+              <Card>
+                <Toggle
+                  label="Hide bodyweight views"
+                  description="Hides your bodyweight history and bodyweight numbers on your own screens. Lifts are still scored fairly in the background; nothing about your weight is ever shown to others."
+                  value={p.hideBodyweightViews}
+                  onChange={(v) => save.mutate({ hideBodyweightViews: v })}
+                />
+                <T variant="tiny" style={{ marginTop: space.sm }}>
+                  Ascensis suggests a rest day after long streaks or very heavy weeks, and checks in after unusually big days. These notes are private, never change your scores, and can be dismissed.
+                </T>
+                {wellbeing.data ? (
+                  <Button label={wellbeing.data.resource.label} icon="link" variant="ghost" small onPress={() => void Linking.openURL(wellbeing.data!.resource.url)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+                ) : null}
               </Card>
             </Section>
           </>

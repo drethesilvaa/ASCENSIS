@@ -31,3 +31,12 @@ Not verified: no browser or device walk of the screens (typecheck and lint only)
 - A session older than 6 h on reopening shows "Still running from earlier" with Discard.
 
 Not verified: app kill and relaunch on iOS/Android (file-system branch), VoiceOver/TalkBack actions, widget display while paused. Typecheck and lint only.
+
+## A3 — Wellbeing guardrails (F15, closes D14 sev 1)
+
+- Engine `wellbeing/signals.ts`: `wellbeingSignals()` — *rest day* after 10 consecutive training days or ≥ 15 h in 7 days; *big day* check-in at 4 sessions in a day; *fuel* note when ≥ 3 training days this week have a single, single-item meal log. Under-18 thresholds are stricter (7 days, 10 h, 3 sessions, 2 days). Signals never touch XP, scores or anything others see. Unit-tested.
+- API `GET /progression/wellbeing` (signals, resource, hide flag), `POST /progression/wellbeing/dismiss` (quiet for 3 days); `hideBodyweightViews` in `PATCH /progression/preferences`. E2E-tested, including "XP unchanged".
+- Mobile: `WellbeingCard` on the dashboard (calm colour, one at a time, "Thanks, I'm fine", resource button where relevant); Training preferences → Wellbeing toggle and resource link; `useHideBodyweight()` for A8 and B screens.
+- **Default to review (André):** resource link is `https://findahelpline.com` (international helpline directory). Thresholds are judgement calls, not clinical guidance.
+
+Not verified: copy has not been reviewed by a clinician; no device walk. `hideBodyweightViews` currently hides bodyweight on A screens only (bodyweight history arrives in A8); B's profile edit screen still shows the field — handed to B.

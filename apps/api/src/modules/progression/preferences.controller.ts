@@ -16,6 +16,8 @@ const preferencesSchema = z
     weightUnit: z.enum(['kg', 'lb']).nullish(),
     distanceUnit: z.enum(['km', 'mi']).nullish(),
     swimUnit: z.enum(['m', 'yd']).nullish(),
+    /** Wellbeing: hide bodyweight numbers and bodyweight-relative views on this athlete's own screens. */
+    hideBodyweightViews: z.boolean().optional(),
   })
   .strict();
 
@@ -26,6 +28,7 @@ const SELECT = {
   weightUnit: true,
   distanceUnit: true,
   swimUnit: true,
+  hideBodyweightViews: true,
 } as const;
 
 @Controller('progression/preferences')

@@ -40,6 +40,7 @@ export * from './evolution/eligibility.js';
 export * from './reassessment/triggers.js';
 export * from './quests/evaluate.js';
 export * from './fairness/compare.js';
+export * from './wellbeing/signals.js';
 
 export * from './content/quests.js';
 export * from './content/achievements.js';

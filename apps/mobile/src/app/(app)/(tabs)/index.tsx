@@ -6,6 +6,7 @@ import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
+import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
@@ -109,6 +110,7 @@ export default function Dashboard() {
               {pending.length > 0 ? (
                 <Notice tone="warning" title={`${pending.length} ${pending.length === 1 ? 'activity is' : 'activities are'} waiting to sync`}>Logged while offline. They will be sent as soon as you are connected.</Notice>
               ) : null}
+              <WellbeingCard />
               {o.rediscovery[0] ? (
                 <Card accent={colors.warning} style={{ marginTop: space.md }}>
                   <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>Rekindling</T><T variant="small">Welcome back. Your history stands, and XP comes {Math.round((o.rediscovery[0].xpMultiplier - 1) * 100)}% easier until {o.rediscovery[0].endsAt}.</T></View></Row>
