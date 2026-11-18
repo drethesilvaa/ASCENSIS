@@ -7,6 +7,7 @@ import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hoo
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { SetsEditor } from '@/components/game/SetsEditor';
+import { TemplateBar } from '@/components/game/TemplateBar';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
@@ -315,6 +316,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           ) : (
             <>
               {when !== 'now' ? <TimeField label={instant ? 'Time' : 'Start time'} value={time} onChange={setTime} /> : null}
+              {has('sets') && !existing ? <TemplateBar typeKey={typeKey} sets={sets} onApply={setSets} /> : null}
               {has('sets') ? <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} /> : null}
               {has('duration') ? (
                 <DurationField

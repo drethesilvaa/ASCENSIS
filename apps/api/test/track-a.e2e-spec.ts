@@ -312,4 +312,34 @@ describe('track A — core loop', () => {
       }
     });
   });
+
+  describe('templates and last-session numbers (A12)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Templater');
+    });
+
+    it('creates, lists, uses and deletes a template', async () => {
+      const body = { name: 'Push day', typeKey: 'strength_training', restSec: 120, payload: { exercises: [{ exerciseKey: 'bench_press', sets: [{ reps: 5, weightKg: 80 }, { reps: 5, weightKg: 80 }] }] } };
+      const created = await t.api().post('/api/v1/activities/templates').set(a.auth).send(body).expect(201);
+      await t.api().post('/api/v1/activities/templates').set(a.auth).send(body).expect(409);
+      await t.api().post('/api/v1/activities/templates').set(a.auth).send({ ...body, name: 'Run', typeKey: 'running' }).expect(400);
+      await t.api().post('/api/v1/activities/templates').set(a.auth).send({ ...body, name: 'Bad', payload: { exercises: [{ exerciseKey: 'nope', sets: [{ reps: 1 }] }] } }).expect(400);
+      const used = await t.api().patch(`/api/v1/activities/templates/${created.body.id}`).set(a.auth).send({ used: true }).expect(200);
+      expect(used.body.lastUsedAt).not.toBeNull();
+      const list = await t.api().get('/api/v1/activities/templates').set(a.auth).expect(200);
+      expect(list.body.items.map((i: { name: string }) => i.name)).toEqual(['Push day']);
+      const other = await createAthlete(t, 'Nosy');
+      await t.api().delete(`/api/v1/activities/templates/${created.body.id}`).set(other.auth).expect(404);
+      await t.api().delete(`/api/v1/activities/templates/${created.body.id}`).set(a.auth).expect(204);
+    });
+
+    it('returns the working sets from the last session of each exercise', async () => {
+      await log(t, a, lift(5, 'back_squat', 100, 5));
+      await log(t, a, { ...lift(2, 'back_squat', 105, 5), metrics: { sets: [{ exerciseKey: 'back_squat', reps: 10, weightKg: 40, isWarmup: true }, { exerciseKey: 'back_squat', reps: 5, weightKg: 105 }, { exerciseKey: 'back_squat', reps: 4, weightKg: 105 }] } });
+      const res = await t.api().get('/api/v1/activities/exercises/last').query({ keys: 'back_squat,deadlift' }).set(a.auth).expect(200);
+      expect(res.body.exercises.back_squat.sets).toEqual([{ reps: 5, weightKg: 105, holdSec: null }, { reps: 4, weightKg: 105, holdSec: null }]);
+      expect(res.body.exercises.deadlift).toBeUndefined();
+    });
+  });
 });

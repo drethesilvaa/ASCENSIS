@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
+import { TemplateBar } from '@/components/game/TemplateBar';
 import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveActivity';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { colors, space } from '@/theme';
@@ -82,6 +83,8 @@ export default function StartActivity() {
   const [elapsed, setElapsed] = useState(() => activeSeconds({ startedAt, pausedAt, pausedMs }));
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
+  /** Rest between sets (A12): a template's own, else 90 s. */
+  const [restSec, setRestSec] = useState(90);
   const running = startedAt !== null;
   const paused = pausedAt !== null;
   // Still running from a launch before the app was closed — likely forgotten.
@@ -179,7 +182,9 @@ export default function StartActivity() {
         <>
           {SET_TYPES.has(typeKey) ? (
             <View style={{ marginTop: space.xl }}>
-              <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} compactPicker />
+              {sets.length === 0 ? <TemplateBar typeKey={typeKey} sets={sets} onApply={(next, template) => { setSets(next); setRestSec(template.restSec ?? 90); }} /> : null}
+              <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} compactPicker restSec={restSec} />
+              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>A {restSec} s rest timer starts each time you add a set.</T>
             </View>
           ) : (
             <T variant="lore" center style={{ marginTop: space.xl }}>Stay present. Ascensis will keep the time while you train. You can add distance, effort and notes when you finish.</T>

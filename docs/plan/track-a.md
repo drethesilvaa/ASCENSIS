@@ -108,3 +108,9 @@ Not verified: no device walk; the time freeze is engine-tested, only the quest f
 
 **Flag for André:** judo/karate belt colours are one common progression (federations and styles differ); grade anchors are placeholders like the other ladders. Default: karate leaves the "Striking" path; existing karate sessions logged as `martial_arts` stay there.
 Touched outside A's list: `(app)/milestones.tsx` (hide stripes when a ladder has none), `app/_layout.tsx` (reload custom exercises on sign-in), `stores/exercises.ts`, `components/ui/Icon.tsx` (icons for new types). Not verified: no device walk; renaming a custom exercise does not relabel old records (labels come from the key).
+
+## A12 — Workout templates, last-session numbers, rest timer (F10, H01)
+
+- API `GET/POST/PATCH/DELETE /activities/templates` (sets-based types only, exercises validated, unique name per athlete, `used: true` stamps `lastUsedAt` for ordering) and `GET /activities/exercises/last?keys=` (working sets from the latest session of each exercise). `TemplatesController` is registered before `ActivitiesController` so its static routes win over `:id`. E2E-tested.
+- Mobile `TemplateBar` (apply / save current sets / delete) on the log form and in the live session; SetsEditor pre-fills a newly picked exercise with last time's working sets ("Pre-filled from <date>"); live session gets a wall-clock rest timer (template's `restSec`, else 90 s; ±15 s, skip).
+Default chosen: rest timer only in the live session, not on the after-the-fact log form. Not verified: no device walk; no haptic/sound at the end of rest (needs a device check); pre-fill overwrites edits made during the ~100 ms lookup.

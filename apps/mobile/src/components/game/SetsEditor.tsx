@@ -1,9 +1,10 @@
 import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
+import { fetchLastSets } from '@/api/training';
 import { useCustomExercises } from '@/stores/exercises';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 
@@ -38,11 +39,39 @@ function Cell({ label, value, onChange, decimal }: { label: string; value: strin
   );
 }
 
+/** Called from press handlers only. */
+const restEnd = (sec: number) => Date.now() + sec * 1000;
+
+/** Rest countdown shown after a set is added (A12). Time is wall-clock, so it survives re-renders and backgrounding. */
+function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: number; onDone: () => void; onAdjust: (deltaSec: number) => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  const done = left === 0;
+  return (
+    <View accessibilityLiveRegion="polite" style={[styles.rest, done ? { borderColor: colors.success } : null]}>
+      <Icon name="clock" size={18} color={done ? colors.success : colors.gold} />
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong" color={done ? colors.success : colors.text}>{done ? 'Rest done — next set' : `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T>
+        <View style={[styles.restTrack]}><View style={[styles.restFill, { width: `${Math.round((1 - left / Math.max(1, total)) * 100)}%` }]} /></View>
+      </View>
+      {!done ? <Button label="−15s" variant="ghost" small onPress={() => onAdjust(-15)} /> : null}
+      {!done ? <Button label="+15s" variant="ghost" small onPress={() => onAdjust(15)} /> : null}
+      <IconButton name="close" label={done ? 'Dismiss rest timer' : 'Skip rest'} onPress={onDone} color={colors.textFaint} />
+    </View>
+  );
+}
+
 /**
  * Strength set editor: pick an exercise, then add sets. "Add set" copies the
- * previous set, so a typical 3×5 is three taps.
+ * previous set, so a typical 3×5 is three taps. A newly picked exercise is
+ * pre-filled with its working sets from last time (A12). With `restSec`, a
+ * rest timer starts each time a set is added.
  */
-export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean }) {
+export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false, restSec }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean; restSec?: number }) {
   const [picking, setPicking] = useState(false);
   const units = useUnits();
   const insets = useSafeAreaInsets();
@@ -54,6 +83,8 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const customExercises = useCustomExercises((s) => s.items);
   const addCustomExercise = useCustomExercises((s) => s.add);
 
+  const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
+  const [lastTime, setLastTime] = useState<Record<string, string>>({});
   const exerciseKeys = [...new Set(sets.map((s) => s.exerciseKey))];
   const update = (index: number, patch: Partial<StrengthSet>) => onChange(sets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   const addSet = (exerciseKey: string) => {
@@ -63,6 +94,22 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
     // Keep sets of one exercise together.
     const lastIndex = sets.map((s) => s.exerciseKey).lastIndexOf(exerciseKey);
     onChange(lastIndex === -1 ? [...sets, next] : [...sets.slice(0, lastIndex + 1), next, ...sets.slice(lastIndex + 1)]);
+    if (restSec && last) setRest({ until: restEnd(restSec), total: restSec });
+  };
+
+  /** Add a newly picked exercise, pre-filled from the last session that had it. */
+  const addExercise = (exerciseKey: string) => {
+    addSet(exerciseKey);
+    const before = sets;
+    void fetchLastSets([exerciseKey])
+      .then(({ exercises }) => {
+        const prev = exercises[exerciseKey];
+        if (!prev?.sets.length) return;
+        // Replaces the blank set just added. The lookup is one quick request; edits made in that instant are overwritten.
+        onChange([...before, ...prev.sets.map((p) => ({ exerciseKey, reps: p.reps, weightKg: p.weightKg, holdSec: p.holdSec, isWarmup: false }))]);
+        setLastTime((m) => ({ ...m, [exerciseKey]: prev.startedAt.slice(0, 10) }));
+      })
+      .catch(() => undefined);
   };
 
   const options = [...EXERCISES, ...customExercises].filter((e) => (!bodyweightOnly || e.mode !== 'load') && e.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -101,10 +148,12 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 </Row>
               ),
             )}
+            {lastTime[key] ? <T variant="tiny" style={{ marginBottom: space.xs }}>Pre-filled from {lastTime[key]} — change anything.</T> : null}
             <Button label="Add set" icon="plus" variant="ghost" small onPress={() => addSet(key)} style={{ alignSelf: 'flex-start' }} />
           </View>
         );
       })}
+      {rest ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest((r) => (r ? { until: Math.max(Date.now(), r.until + d * 1000), total: Math.max(15, r.total + d) } : r))} /> : null}
       <Button label={exerciseKeys.length ? 'Add another exercise' : 'Add an exercise'} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>Tap a set number to mark it as a warm-up. Warm-ups are kept but never used to estimate your max.</T> : null}
 
@@ -162,7 +211,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                           accessibilityRole="button"
                           accessibilityLabel={`Add ${e.name}`}
                           onPress={() => {
-                            if (!exerciseKeys.includes(e.key)) addSet(e.key);
+                            if (!exerciseKeys.includes(e.key)) addExercise(e.key);
                             setPicking(false);
                             setSearch('');
                           }}
@@ -200,6 +249,9 @@ const styles = StyleSheet.create({
   sheetRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: { flex: 1, maxHeight: '88%', backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, overflow: 'hidden' },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, marginTop: space.sm },
+  rest: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, marginBottom: space.md, borderWidth: 1, borderColor: colors.gold, borderRadius: radius.md, backgroundColor: colors.surface },
+  restTrack: { height: 3, borderRadius: 2, backgroundColor: colors.line, marginTop: 4, overflow: 'hidden' },
+  restFill: { height: 3, backgroundColor: colors.gold },
   pickerHeader: { minHeight: 60, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },
   exerciseList: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   exerciseOption: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 92, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },

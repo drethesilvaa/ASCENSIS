@@ -138,3 +138,26 @@ export interface PauseStatus {
 export const usePause = () => useQuery<PauseStatus, Error>({ queryKey: ['pause'], queryFn: () => api('/progression/pause') });
 export const useStartPause = () => useApiMutation<{ reason: PauseReason; until?: string }, PauseStatus>((body) => ({ path: '/progression/pause', method: 'POST', body }));
 export const useEndPause = () => useApiMutation<void, PauseStatus>(() => ({ path: '/progression/pause', method: 'DELETE' }));
+
+/** A12: workout templates and last-session numbers. */
+export interface TemplateSet {
+  reps: number;
+  weightKg?: number;
+  holdSec?: number;
+}
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  typeKey: string;
+  payload: { exercises: { exerciseKey: string; sets: TemplateSet[] }[] };
+  restSec: number | null;
+  lastUsedAt: string | null;
+}
+export const useTemplates = (enabled = true) =>
+  useQuery<{ items: WorkoutTemplate[] }, Error>({ queryKey: ['templates'], queryFn: () => api('/activities/templates'), enabled });
+export const useCreateTemplate = () =>
+  useApiMutation<Omit<WorkoutTemplate, 'id' | 'lastUsedAt'>, WorkoutTemplate>((body) => ({ path: '/activities/templates', method: 'POST', body }));
+export const useUseTemplate = () => useApiMutation<string, WorkoutTemplate>((id) => ({ path: `/activities/templates/${id}`, method: 'PATCH', body: { used: true } }));
+export const useDeleteTemplate = () => useApiMutation<string, void>((id) => ({ path: `/activities/templates/${id}`, method: 'DELETE' }));
+export const fetchLastSets = (keys: string[]) =>
+  api<{ exercises: Record<string, { startedAt: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }> }>('/activities/exercises/last', { query: { keys: keys.join(',') } });
