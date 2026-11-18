@@ -1,13 +1,14 @@
-import { getActivityType, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { getActivityType, KM_PER_MI, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useActivity, useLogActivity, useUpdateActivity } from '@/api/hooks';
+import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
+import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
 import { colors, space } from '@/theme';
 
@@ -44,8 +45,10 @@ export default function LogActivity() {
   const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string }>();
   const type = getActivityType(typeKey);
   const editing = useActivity(id);
+  // Units come from the profile; wait for it so the form starts in the athlete's own units.
+  const me = useMe();
   if (!type) return <Screen title="Log an activity" back="close"><EmptyState icon="warning" title="Unknown activity" body="This activity type does not exist." /></Screen>;
-  if (id && editing.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
+  if ((id && editing.isLoading) || me.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
   // Remount when the record to edit arrives, so the form starts from its values.
   return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} />;
 }
@@ -65,7 +68,15 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [durationSec, setDurationSec] = useState<number | null>(existing?.durationSec || startedDuration || null);
   const [bed, setBed] = useState(started && isSleep ? toTimeInput(started) : '23:00');
   const [wake, setWake] = useState(started && isSleep ? toTimeInput(new Date(started.getTime() + (existing?.durationSec ?? 0) * 1000)) : '07:00');
-  const [distanceKm, setDistanceKm] = useState<number | null>(m0.distanceKm ?? null);
+  const units = useUnits();
+  const isSwim = typeKey === 'swimming';
+  // The distance box holds the athlete's own unit (km/mi, or m/yd for swimming); it is converted to km on submit.
+  const [distance, setDistance] = useState<number | null>(() =>
+    m0.distanceKm == null ? null : isSwim ? swimIn(m0.distanceKm * 1000, units.swim) : distanceIn(m0.distanceKm, units.distance),
+  );
+  const distanceKm = distance === null ? null : isSwim ? parseSwim(distance, units.swim) / 1000 : parseDistance(distance, units.distance);
+  const distanceUnitLabel = isSwim ? units.swim : units.distance;
+  const distanceHint = !isSwim && ['running', 'walking', 'hiking', 'cycling'].includes(typeKey) ? hintForDistance(distance, units.distance, durationSec) : null;
   const [avgHeartRate, setAvgHeartRate] = useState<number | null>(m0.avgHeartRate ?? null);
   const [maxHeartRate, setMaxHeartRate] = useState<number | null>(m0.maxHeartRate ?? null);
   const [elevationGainM, setElevation] = useState<number | null>(m0.elevationGainM ?? null);
@@ -76,7 +87,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(s)).join(', ') ?? '');
+  const mileSplits = units.distance === 'mi';
+  const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
     if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup }));
     if (!startedSets) return [];
@@ -101,7 +113,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const apiError = mutation.error instanceof ApiError ? mutation.error : null;
   const duplicate = apiError?.code === 'duplicate_activity';
 
-  const pace = useMemo(() => (typeKey === 'running' && distanceKm && durationSec ? `${formatClock(durationSec / distanceKm)} /km` : null), [typeKey, distanceKm, durationSec]);
+  const pace = useMemo(() => (typeKey === 'running' && distanceKm && durationSec ? formatPaceIn(distanceKm, durationSec, units.distance) : null), [typeKey, distanceKm, durationSec, units.distance]);
 
   /** Resolve the chosen "when" into a start instant and a duration. */
   const resolve = (): { startedAt: Date; duration: number } | string => {
@@ -147,7 +159,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (has('elevation')) put('elevationGainM', elevationGainM);
     if (has('power')) put('avgPowerW', avgPowerW);
     if (has('rounds')) put('rounds', rounds);
-    if (has('splits') && splitsParsed.length) put('splitsSecPerKm', splitsParsed);
+    if (has('splits') && splitsParsed.length) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
     if (has('sets') && sets.length) put('sets', sets.filter((s) => s.reps > 0 || (s.holdSec ?? 0) > 0));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
@@ -273,7 +285,19 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
                   error={apiError?.issueFor('durationSec')}
                 />
               ) : null}
-              {has('distance') ? <NumberField label="Distance" unit="km" value={distanceKm} onChange={setDistanceKm} error={apiError?.issueFor('distanceKm')} hint={pace ? `Pace ${pace}` : undefined} /> : null}
+              {has('distance') ? (
+                <>
+                  <NumberField label="Distance" unit={distanceUnitLabel} value={distance} onChange={setDistance} error={apiError?.issueFor('distanceKm')} hint={pace ? `Pace ${pace}` : undefined} />
+                  {distanceHint ? (
+                    <Notice tone="warning" title="Check the unit">
+                      <View>
+                        <T variant="small" color={colors.text}>{distanceHint.message}</T>
+                        <T variant="tiny" style={{ marginTop: space.xs }}>Your distance unit is {units.distance}. You can change it in Training preferences.</T>
+                      </View>
+                    </Notice>
+                  ) : null}
+                </>
+              ) : null}
               {has('label') ? (
                 <>
                   <Field label={typeKey === 'habit' ? 'Habit' : typeKey === 'recovery' ? 'What kind' : typeKey === 'other_sport' ? 'Sport' : 'Label (optional)'} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
@@ -352,7 +376,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
               <View style={{ flex: 1 }}><NumberField label="Max heart rate" unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /></View>
             </Row>
           ) : null}
-          {!imported && has('splits') ? <Field label="Kilometre splits" value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint="Optional. With three or more splits, your pace consistency is measured." error={apiError?.issueFor('splitsSecPerKm')} /> : null}
+          {!imported && has('splits') ? <Field label={mileSplits ? 'Mile splits' : 'Kilometre splits'} value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint="Optional. With three or more splits, your pace consistency is measured." error={apiError?.issueFor('splitsSecPerKm')} /> : null}
           {!imported && has('elevation') ? <NumberField label="Elevation gain" unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
           {!imported && has('power') ? <NumberField label="Average power" unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint="With a 20–70 minute effort and your bodyweight, this estimates threshold power." /> : null}
           <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={2000} style={{ minHeight: 88, paddingTop: space.md, textAlignVertical: 'top' }} />

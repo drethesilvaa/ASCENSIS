@@ -5,12 +5,14 @@ import { StyleSheet, View } from 'react-native';
 import { useAssessmentCatalog, useMe } from '@/api/hooks';
 import { Async, Card, Field, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatAssessmentValue, relativeTime } from '@/lib/format';
+import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 type Tab = 'physical' | 'discipline';
 
 /** The catalogue of tests, grouped by the attribute they measure. */
 export default function Assessments() {
+  const units = useUnits();
   const catalog = useAssessmentCatalog();
   const me = useMe();
   const [tab, setTab] = useState<Tab>('physical');
@@ -44,7 +46,7 @@ export default function Assessments() {
                           <View style={{ flex: 1 }}>
                             <T variant="bodyStrong" onPress={() => router.push(`/assessments/${t.key}`)} accessibilityRole="link">{t.name}</T>
                             <T variant="tiny">
-                              {t.latest ? `${formatAssessmentValue(t.latest.rawValue, t.latest.unit)} · score ${Math.round(t.latest.score)} · ${relativeTime(t.latest.measuredAt)}` : t.standardized ? 'Standardized test · not taken yet' : 'Rating · not recorded yet'}
+                              {t.latest ? `${formatAssessmentValue(t.latest.rawValue, t.latest.unit, units)} · score ${Math.round(t.latest.score)} · ${relativeTime(t.latest.measuredAt)}` : t.standardized ? 'Standardized test · not taken yet' : 'Rating · not recorded yet'}
                             </T>
                           </View>
                           {t.latest ? <Pill label={String(Math.round(t.latest.score))} color={colors.gold} /> : null}

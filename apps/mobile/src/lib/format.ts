@@ -1,4 +1,5 @@
 /** Formatting helpers. Units follow the athlete's preference where one exists. */
+import { KG_PER_LB, KM_PER_MI, type UnitPrefs } from '@ascensis/engine';
 
 export const formatNumber = (n: number): string => n.toLocaleString('en-US');
 
@@ -21,9 +22,9 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 }
 
-export function formatPace(distanceKm: number, seconds: number): string | null {
+export function formatPace(distanceKm: number, seconds: number, units?: Pick<UnitPrefs, 'distance'>): string | null {
   if (!distanceKm || !seconds) return null;
-  return `${formatClock(seconds / distanceKm)} /km`;
+  return units?.distance === 'mi' ? `${formatClock((seconds / distanceKm) * KM_PER_MI)} /mi` : `${formatClock(seconds / distanceKm)} /km`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -61,7 +62,9 @@ export function daysUntil(localDate: string): number {
 }
 
 /** A raw assessment value in its natural form: times as clocks, others with their unit. */
-export function formatAssessmentValue(value: number, unit: string): string {
+export function formatAssessmentValue(value: number, unit: string, units?: Pick<UnitPrefs, 'weight' | 'distance'>): string {
+  if (unit === 'kg' && units?.weight === 'lb') return `${Math.round((value / KG_PER_LB) * 10) / 10} lb`;
+  if (unit === 'km' && units?.distance === 'mi') return `${Math.round((value / KM_PER_MI) * 100) / 100} mi`;
   switch (unit) {
     case 'sec':
       return value >= 60 ? formatClock(value) : `${Math.round(value * 100) / 100} s`;

@@ -11,3 +11,5 @@ Append-only. Each entry: date, from → to, what, where.
 
 - 2026-11-18 · A → B · **H4 (schema)**: pause fields live on `User` (`pausedAt`, `pauseReason`, `pauseUntil`). A user is paused when `pausedAt != null && (pauseUntil == null || pauseUntil > now)`. A helper will be exported from the engine as `isPaused()` in A10.
 - 2026-11-18 · A → B · New per-user tables `BodyweightEntry`, `WorkoutTemplate`, `CustomExercise` cascade on delete. **B (users module) should add them to the data export.**
+- 2026-11-18 · A → B · **H2 published**: `apps/mobile/src/lib/units.ts` — `useUnits()` returns `{ weight: 'kg'|'lb', distance: 'km'|'mi', swim: 'm'|'yd' }`; format with `formatWeight / formatDistance / formatSwim / formatPaceIn`, parse input with `parseWeight / parseDistance / parseSwim`. `formatAssessmentValue(value, unit, units)` and `formatPace(km, sec, units)` in `lib/format.ts` take an optional units argument. Still metric on B screens: `components/game/ProfileView.tsx` (distance, volume, pace), leaderboard values.
+- 2026-11-18 · A · Settings menu gained one line: "Training preferences" → `/training-preferences` (A-owned screen; units now, wellbeing/sleep/pause later).

@@ -5,6 +5,7 @@ import { useApiMutation, useAttribute } from '@/api/hooks';
 import { Async, Button, Card, Icon, ListItem, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { LineChart } from '@/components/ui/Chart';
 import { formatAssessmentValue, formatDate, sourceLabel } from '@/lib/format';
+import { useUnits } from '@/lib/units';
 import { colors, confidenceColor, confidenceLabel, freshnessLabel, space } from '@/theme';
 
 function ValueBlock({ label, value, hint, color = colors.text }: { label: string; value: string; hint?: string; color?: string }) {
@@ -18,6 +19,7 @@ function ValueBlock({ label, value, hint, color = colors.text }: { label: string
 }
 
 export default function AttributeDetail() {
+  const units = useUnits();
   const { key } = useLocalSearchParams<{ key: string }>();
   const detail = useAttribute(key);
   const request = useApiMutation<string>((attributeKey) => ({ path: '/progression/reassessments', method: 'POST', body: { attributeKey } }));
@@ -111,7 +113,7 @@ export default function AttributeDetail() {
                       <Row key={e.id} style={{ paddingVertical: space.sm }} align="flex-start">
                         <Icon name={e.usedForCurrent ? 'check' : 'clock'} size={16} color={e.usedForCurrent ? colors.success : colors.textFaint} />
                         <View style={{ flex: 1 }}>
-                          <T variant="body">{e.typeName} · {formatAssessmentValue(e.rawValue, e.unit)}</T>
+                          <T variant="body">{e.typeName} · {formatAssessmentValue(e.rawValue, e.unit, units)}</T>
                           <T variant="tiny">{formatDate(e.measuredAt, false)} · {sourceLabel[e.source] ?? e.source}{e.status === 'flagged' ? ' · held for review' : e.status === 'verified' ? ' · verified' : ''}</T>
                         </View>
                         <T variant="bodyStrong" color={e.usedForCurrent ? colors.gold : colors.textMuted}>{Math.round(e.score)}</T>

@@ -5,16 +5,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { useCustomExercises } from '@/stores/exercises';
+import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 
 const GROUP_LABEL: Record<string, string> = { legs: 'Legs', push: 'Push', pull: 'Pull', core: 'Core', olympic: 'Olympic', full_body: 'Full body' };
 
 function Cell({ label, value, onChange, decimal }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean }) {
+  // Keep what is being typed ("102." must stay "102.") and follow outside changes (copied sets, unit switch).
+  const [text, setText] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (Number(text || 0) !== Number(value || 0)) setText(value);
+  }
   return (
     <View style={{ flex: 1 }}>
       <TextInput
         accessibilityLabel={label}
-        value={value}
-        onChangeText={(t) => onChange(t.replace(',', '.').replace(decimal ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 6))}
+        value={text}
+        onChangeText={(t) => {
+          const cleaned = t.replace(',', '.').replace(decimal ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 6);
+          setText(cleaned);
+          onChange(cleaned);
+        }}
         keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
         placeholder="0"
         placeholderTextColor={colors.textFaint}
@@ -32,6 +44,7 @@ function Cell({ label, value, onChange, decimal }: { label: string; value: strin
  */
 export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean }) {
   const [picking, setPicking] = useState(false);
+  const units = useUnits();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -81,7 +94,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                   ) : (
                     <>
                       <Cell label="reps" value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} />
-                      <Cell label={exercise?.mode === 'bodyweight' ? '+ kg (optional)' : 'kg'} value={set.weightKg ? String(set.weightKg) : ''} onChange={(v) => update(index, { weightKg: Number(v) || 0 })} decimal />
+                      <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
                     </>
                   )}
                   <IconButton name="close" label="Remove set" onPress={() => onChange(sets.filter((_, i) => i !== index))} color={colors.textFaint} />

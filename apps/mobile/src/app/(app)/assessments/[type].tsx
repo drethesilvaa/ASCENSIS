@@ -7,6 +7,7 @@ import { useApiMutation, useAssessmentCatalog, useMe } from '@/api/hooks';
 import type { Assessment, Progress } from '@/api/types';
 import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatAssessmentValue, formatDate, formatNumber } from '@/lib/format';
+import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 interface Result {
@@ -21,6 +22,7 @@ interface Result {
 const UNIT_LABEL: Record<string, string> = { m: 'metres', km: 'km', cm: 'cm', kg: 'kg', reps: 'reps', bpm: 'bpm', ms: 'ms', w_per_kg: 'W/kg', pct: '%', ratio: '' };
 
 export default function RecordAssessment() {
+  const units = useUnits();
   const { type: typeKey } = useLocalSearchParams<{ type: string }>();
   const def = getAssessmentType(typeKey);
   const catalog = useAssessmentCatalog();
@@ -35,13 +37,17 @@ export default function RecordAssessment() {
   const needsBodyweight = def.normalize === 'per_bodyweight' && me.data && !me.data.profile.bodyweightKg;
   const derivedOnly = !def.standardized && def.inputKind !== 'rating' && def.inputKind !== 'load';
   const apiError = record.error instanceof ApiError ? record.error : null;
+  // kg and km results are entered in the athlete's own unit and stored metric.
+  const entryUnit = def.unit === 'kg' ? units.weight : def.unit === 'km' ? units.distance : null;
+  const toStored = (v: number | null) => (v === null ? null : def.unit === 'kg' ? parseWeight(v, units.weight) : def.unit === 'km' ? parseDistance(v, units.distance) : v);
+  const shownBound = (v: number) => (def.unit === 'kg' ? weightIn(v, units.weight, 0) : def.unit === 'km' ? distanceIn(v, units.distance, 1) : v);
 
   if (result) {
     return (
       <Screen title="Recorded" back>
         <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>
           <T variant="label">{def.name}</T>
-          <T variant="title" style={{ marginTop: space.xs }}>{formatAssessmentValue(result.assessment.rawValue, result.assessment.unit)}</T>
+          <T variant="title" style={{ marginTop: space.xs }}>{formatAssessmentValue(result.assessment.rawValue, result.assessment.unit, units)}</T>
           <T variant="number" color={colors.gold} style={{ marginTop: space.sm, fontSize: 48, lineHeight: 56 }}>{Math.round(result.score)}</T>
           <T variant="label">Score</T>
           {result.xpAwarded > 0 ? <T variant="small" color={colors.gold} style={{ marginTop: space.sm }}>+{result.xpAwarded} XP</T> : <T variant="tiny" style={{ marginTop: space.sm }}>XP for this test is paid once every {XP_RULES.assessment.cooldownDays} days.</T>}
@@ -58,7 +64,7 @@ export default function RecordAssessment() {
   }
 
   return (
-    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label="Record result" onPress={() => record.mutate({ typeKey: def.key, rawValue: value, source: def.standardized ? source : 'self_reported' }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
+    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label="Record result" onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported' }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
       <Card>
         <Row gap={space.sm} style={{ marginBottom: space.sm }}>
           <Icon name={def.standardized ? 'ruler' : 'edit'} size={18} color={colors.gold} />
@@ -72,7 +78,7 @@ export default function RecordAssessment() {
         <Section title="Your last result">
           <Card>
             <Row style={{ justifyContent: 'space-between' }}>
-              <View><T variant="heading">{formatAssessmentValue(latest.rawValue, latest.unit)}</T><T variant="tiny">{formatDate(latest.measuredAt)}</T></View>
+              <View><T variant="heading">{formatAssessmentValue(latest.rawValue, latest.unit, units)}</T><T variant="tiny">{formatDate(latest.measuredAt)}</T></View>
               <T variant="numberSmall" color={colors.gold}>{Math.round(latest.score)}</T>
             </Row>
           </Card>
@@ -104,7 +110,7 @@ export default function RecordAssessment() {
               <T variant="tiny" style={{ marginTop: space.sm }}>1 = just learning · 10 = competition standard</T>
             </View>
           ) : (
-            <NumberField label={def.inputKind === 'load' ? 'One-rep max (or best estimate)' : 'Result'} unit={UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} hint={`Between ${def.bounds.min} and ${def.bounds.max}.`} />
+            <NumberField label={def.inputKind === 'load' ? 'One-rep max (or best estimate)' : 'Result'} unit={entryUnit ?? UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} hint={`Between ${shownBound(def.bounds.min)} and ${shownBound(def.bounds.max)}.`} />
           )}
 
           {def.standardized ? (

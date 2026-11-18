@@ -7,6 +7,7 @@ import { useActivity, useDeleteActivity, useUploadActivityPhoto } from '@/api/ho
 import { activitySummary, EventPhoto } from '@/components/game';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { formatDistance, formatSwim, formatWeight, useUnits } from '@/lib/units';
 import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 
@@ -21,6 +22,7 @@ function Line({ label, value }: { label: string; value: string | null | undefine
 }
 
 export default function ActivityDetail() {
+  const units = useUnits();
   const { id } = useLocalSearchParams<{ id: string }>();
   const activity = useActivity(id);
   const remove = useDeleteActivity();
@@ -74,10 +76,10 @@ export default function ActivityDetail() {
 
               <Section title="Details">
                 <Card>
-                  <Line label="Summary" value={activitySummary(a)} />
+                  <Line label="Summary" value={activitySummary(a, units)} />
                   <Line label="Duration" value={a.durationSec ? formatDuration(a.durationSec) : null} />
-                  <Line label="Distance" value={m.distanceKm ? `${m.distanceKm} km` : null} />
-                  <Line label="Pace" value={a.typeKey === 'running' && m.distanceKm ? formatPace(m.distanceKm, a.durationSec) : null} />
+                  <Line label="Distance" value={m.distanceKm ? (a.typeKey === 'swimming' ? formatSwim(m.distanceKm * 1000, units.swim) : formatDistance(m.distanceKm, units.distance)) : null} />
+                  <Line label="Pace" value={a.typeKey === 'running' && m.distanceKm ? formatPace(m.distanceKm, a.durationSec, units) : null} />
                   <Line label="Heart rate" value={m.avgHeartRate ? `${m.avgHeartRate} bpm avg${m.maxHeartRate ? ` · ${m.maxHeartRate} max` : ''}` : null} />
                   <Line label="Effort" value={m.rpe ? `${m.rpe} / 10` : null} />
                   <Line label="Elevation gain" value={m.elevationGainM ? `${m.elevationGainM} m` : null} />
@@ -113,7 +115,7 @@ export default function ActivityDetail() {
                       <View key={key} style={{ marginBottom: space.sm }}>
                         <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
                         <T variant="small">
-                          {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${s.weightKg} kg` : ''}`}`).join('   ·   ')}
+                          {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}`).join('   ·   ')}
                         </T>
                       </View>
                     ))}
@@ -141,7 +143,7 @@ export default function ActivityDetail() {
                       <View key={e.id} style={{ paddingVertical: space.xs }}>
                         <Row style={{ justifyContent: 'space-between' }}>
                           <T variant="body" style={{ flex: 1 }}>{e.typeName}</T>
-                          <T variant="body">{formatAssessmentValue(e.rawValue, e.unit)} → <T variant="bodyStrong" color={colors.gold}>{Math.round(e.score)}</T></T>
+                          <T variant="body">{formatAssessmentValue(e.rawValue, e.unit, units)} → <T variant="bodyStrong" color={colors.gold}>{Math.round(e.score)}</T></T>
                         </Row>
                         {e.note ? <T variant="tiny">{e.note}</T> : null}
                       </View>
@@ -153,7 +155,7 @@ export default function ActivityDetail() {
 
               {a.records.some((r) => r.isRecord) ? (
                 <Section title="Personal records">
-                  <Card>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit)}</T></Row>)}</Card>
+                  <Card>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T></Row>)}</Card>
                 </Section>
               ) : null}
 

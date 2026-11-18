@@ -10,6 +10,7 @@ export * from './version.js';
 export * from './types.js';
 
 export * from './util/math.js';
+export * from './util/units.js';
 
 export * from './config/confidence.js';
 export * from './config/assessments.js';
