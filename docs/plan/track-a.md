@@ -40,3 +40,11 @@ Not verified: app kill and relaunch on iOS/Android (file-system branch), VoiceOv
 - **Default to review (André):** resource link is `https://findahelpline.com` (international helpline directory). Thresholds are judgement calls, not clinical guidance.
 
 Not verified: copy has not been reviewed by a clinician; no device walk. `hideBodyweightViews` currently hides bodyweight on A screens only (bodyweight history arrives in A8); B's profile edit screen still shows the field — handed to B.
+
+## A4 — Value-first onboarding (F21, I12, I04)
+
+- Engine `config/profile.ts`: `PROFILE_LIMITS`, `MIN_AGE`, `checkProfileBasics()` — the same limits the API enforces (birth year 1920…now−13, height 90–250 cm, bodyweight 30–300 kg). Unit-tested.
+- Onboarding step 2 ("About you"): validates on **Continue** with those limits and shows the field messages there; adds a Units choice (kg·cm·km / lb·in·mi) that is converted to metric and saved as `units` with onboarding. If the server still rejects a step-2 field on step 3, the athlete is taken back to step 2 with the message; the step-3 banner lists the real issues instead of "Request validation failed".
+- Permission sheet waits until the first activity is logged (copy: "First one logged — nice"), so nothing is asked before the app has shown value.
+
+Not verified: permission flow on a device (the sheet is native-only). The API's own limits live in B's `users.controller.ts`; B could import `PROFILE_LIMITS` to keep one source (handoff).

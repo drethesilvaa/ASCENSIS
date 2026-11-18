@@ -1,4 +1,4 @@
-import { DEFAULT_APPEARANCE, DISCIPLINES } from '@ascensis/engine';
+import { checkProfileBasics, DEFAULT_APPEARANCE, DISCIPLINES, kgFrom, kgTo } from '@ascensis/engine';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -12,6 +12,8 @@ import { colors, space } from '@/theme';
 import { copy } from '@/edition';
 
 type Sex = 'male' | 'female' | 'unspecified';
+
+const PROFILE_FIELDS = ['birthYear', 'heightCm', 'bodyweightKg'];
 
 export default function Setup() {
   const user = useAuth((s) => s.user);
@@ -27,7 +29,25 @@ function Onboarding() {
   const [sex, setSex] = useState<Sex>('unspecified');
   const [birthYear, setBirthYear] = useState<number | null>(null);
   const [heightCm, setHeightCm] = useState<number | null>(null);
-  const [bodyweightKg, setBodyweightKg] = useState<number | null>(null);
+  const [bodyweight, setBodyweight] = useState<number | null>(null);
+  const [units, setUnits] = useState<'metric' | 'imperial'>('metric');
+  const [stepIssues, setStepIssues] = useState<Record<string, string>>({});
+  const imperial = units === 'imperial';
+  // Typed in the chosen unit; the API always receives metric.
+  const bodyweightKg = bodyweight === null ? null : Math.round(kgFrom(bodyweight, imperial ? 'lb' : 'kg') * 10) / 10;
+  const heightInCm = heightCm === null ? null : imperial ? Math.round(heightCm * 2.54 * 10) / 10 : heightCm;
+  const switchUnits = (next: 'metric' | 'imperial') => {
+    if (next === units) return;
+    if (bodyweight !== null) setBodyweight(Math.round((next === 'imperial' ? kgTo(bodyweight, 'lb') : kgFrom(bodyweight, 'lb')) * 10) / 10);
+    if (heightCm !== null) setHeightCm(Math.round((next === 'imperial' ? heightCm / 2.54 : heightCm * 2.54) * 10) / 10);
+    setUnits(next);
+  };
+  /** Step 2 is checked against the server's own limits before moving on. */
+  const continueFromProfile = () => {
+    const found = checkProfileBasics({ birthYear, heightCm: heightInCm, bodyweightKg });
+    setStepIssues(Object.fromEntries(found.map((i) => [i.field, i.message])));
+    if (found.length === 0) setStep(2);
+  };
   const [selected, setSelected] = useState<Record<string, number | null>>({});
   const [primary, setPrimary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,8 +77,9 @@ function Onboarding() {
         body: {
           sex,
           birthYear,
-          heightCm,
+          heightCm: heightInCm,
           bodyweightKg,
+          units,
           utcOffsetMinutes: -new Date().getTimezoneOffset(),
           disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })),
         },
@@ -67,6 +88,12 @@ function Onboarding() {
     } catch (e) {
       setError(e);
       setBusy(false);
+      // A problem with a field from the previous screen: take the athlete back to it.
+      const fieldIssues = e instanceof ApiError ? e.issues.filter((i) => i.field && PROFILE_FIELDS.includes(i.field)) : [];
+      if (fieldIssues.length) {
+        setStepIssues(Object.fromEntries(fieldIssues.map((i) => [i.field!, i.message])));
+        setStep(1);
+      }
     }
   };
 
@@ -90,14 +117,18 @@ function Onboarding() {
 
   if (step === 1) {
     return (
-      <Screen title="About you" subtitle="All optional. It makes your scores fairer." footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label="Continue" onPress={() => setStep(2)} style={{ flex: 2 }} /></Row>}>
+      <Screen title="About you" subtitle="All optional. It makes your scores fairer." footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label="Continue" onPress={continueFromProfile} style={{ flex: 2 }} /></Row>}>
+        {Object.keys(stepIssues).length ? <Notice tone="danger" title="Check these before continuing">{Object.values(stepIssues).join(' ')}</Notice> : null}
+        <T variant="label" style={{ marginBottom: space.xs }}>Units</T>
+        <Segmented<'metric' | 'imperial'> value={units} onChange={switchUnits} options={[{ value: 'metric', label: 'kg · cm · km' }, { value: 'imperial', label: 'lb · in · mi' }]} />
+        <View style={{ height: space.lg }} />
         <T variant="label" style={{ marginBottom: space.xs }}>Reference group</T>
         <Segmented<Sex> value={sex} onChange={setSex} options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'unspecified', label: 'Rather not say' }]} />
         <T variant="tiny" style={{ marginTop: space.xs, marginBottom: space.lg }}>Used only to choose the benchmark table a result is scored against, so equal efforts earn equal scores. If you would rather not say, you are scored against the midpoint.</T>
-        <NumberField label="Bodyweight" unit="kg" value={bodyweightKg} onChange={setBodyweightKg} error={issues?.issueFor('bodyweightKg')} hint="Lifts are scored relative to bodyweight. Without it they are recorded but cannot be scored." />
+        <NumberField label="Bodyweight" unit={imperial ? 'lb' : 'kg'} value={bodyweight} onChange={setBodyweight} error={stepIssues.bodyweightKg ?? issues?.issueFor('bodyweightKg')} hint="Lifts are scored relative to bodyweight. Without it they are recorded but cannot be scored." />
         <Row align="flex-start">
-          <View style={{ flex: 1 }}><NumberField label="Height" unit="cm" value={heightCm} onChange={setHeightCm} error={issues?.issueFor('heightCm')} /></View>
-          <View style={{ flex: 1 }}><NumberField label="Birth year" value={birthYear} onChange={setBirthYear} decimals={false} error={issues?.issueFor('birthYear')} placeholder="e.g. 1994" /></View>
+          <View style={{ flex: 1 }}><NumberField label="Height" unit={imperial ? 'in' : 'cm'} value={heightCm} onChange={setHeightCm} error={stepIssues.heightCm ?? issues?.issueFor('heightCm')} /></View>
+          <View style={{ flex: 1 }}><NumberField label="Birth year" value={birthYear} onChange={setBirthYear} decimals={false} error={stepIssues.birthYear ?? issues?.issueFor('birthYear')} placeholder="e.g. 1994" /></View>
         </Row>
         <Notice>This stays private. It is never shown to other athletes.</Notice>
       </Screen>
@@ -110,7 +141,11 @@ function Onboarding() {
       title="Your disciplines"
       subtitle="Pick what you practise. You can change this at any time — the Ascent has many roads."
       footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(1)} style={{ flex: 1 }} /><Button label={chosen.length ? 'Continue' : 'Skip for now'} onPress={submit} loading={busy} style={{ flex: 2 }} /></Row>}>
-      {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      {error ? (
+        <Notice tone="danger" title={issues?.issues.length ? 'Some details need fixing' : undefined}>
+          {issues?.issues.length ? issues.issues.map((i) => i.message).join(' ') : errorMessage(error)}
+        </Notice>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {DISCIPLINES.map((d) => (
           <Chip key={d.key} label={d.name} selected={d.key in selected} onPress={() => toggle(d.key)} />

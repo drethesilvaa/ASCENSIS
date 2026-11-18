@@ -24,6 +24,7 @@ export * from './config/ranks.js';
 export * from './config/races.js';
 export * from './config/classes.js';
 export * from './config/appearance.js';
+export * from './config/profile.js';
 
 export * from './activities/validate.js';
 export * from './activities/duplicates.js';

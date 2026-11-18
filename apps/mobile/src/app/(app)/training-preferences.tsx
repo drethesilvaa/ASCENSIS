@@ -1,6 +1,5 @@
-import { useTrainingPreferences, useUpdateTrainingPreferences } from '@/api/training';
+import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
 import { Linking } from 'react-native';
-import { useWellbeing } from '@/api/training';
 import { Async, Button, Card, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { errorMessage } from '@/api/client';
 import { space } from '@/theme';
