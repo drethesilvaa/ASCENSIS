@@ -15,6 +15,7 @@ const questObjective = z.union([
   z.object({ kind: z.literal('sleep_regularity'), maxBedtimeStdMin: z.number().min(15).max(180), minNights: z.number().int().min(3).max(31) }),
   z.object({ kind: z.literal('assessment_completed'), typeKeys: z.array(z.string().max(60)).max(20).optional(), target: z.number().int().min(1).max(31) }),
   z.object({ kind: z.literal('personal_record'), recordKeyPrefix: z.string().max(60).optional(), target: z.number().int().min(1).max(31) }),
+  z.object({ kind: z.literal('step_days'), steps: z.number().int().min(1000).max(30000), target: z.number().int().min(1).max(31) }),
 ]);
 
 const questSchema = z.object({

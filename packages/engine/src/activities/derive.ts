@@ -54,6 +54,8 @@ function evidenceSourceFor(activity: ActivityInput, structured: boolean): Eviden
 export function deriveFromActivity(activity: ActivityInput, profile: AthleteProfile): DerivationResult {
   const measurements: DerivedMeasurement[] = [];
   const records: RecordCandidate[] = [];
+  // Assisted efforts say nothing about the athlete's own capacity (D20).
+  if (activity.assisted) return { measurements, records };
   const m = activity.metrics ?? {};
   const duration = activity.durationSec;
 
@@ -109,7 +111,8 @@ export function deriveFromActivity(activity: ActivityInput, profile: AthleteProf
     }
   }
 
-  const distance = m.distanceKm ?? 0;
+  // An indoor ride's "distance" is the trainer's estimate, not ground covered.
+  const distance = activity.indoor && activity.typeKey === 'cycling' ? 0 : (m.distanceKm ?? 0);
   const source = evidenceSourceFor(activity, false);
 
   // ── running ──

@@ -57,7 +57,23 @@ export const createActivitySchema = z.object({
   notes: z.string().trim().max(2000).nullish(),
   /** Log it even though it looks like an activity that already exists. */
   force: z.boolean().default(false),
+  /** Treadmill, trainer, pool (A6). */
+  indoor: z.boolean().default(false),
+  /** E-bike or machine-assisted: paid XP, never evidence (A6). */
+  assisted: z.boolean().default(false),
 });
+
+/**
+ * Several activities in one request (A6): "log the week", or the legs of one
+ * brick / multi-sport session (`brick: true`), which share a session group and
+ * count as a single session for XP.
+ */
+export const batchActivitiesSchema = z
+  .object({
+    items: z.array(createActivitySchema).min(1).max(21),
+    brick: z.boolean().default(false),
+  })
+  .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });
 
 export const updateActivitySchema = z.object({
   startedAt: instant.optional(),
@@ -66,6 +82,8 @@ export const updateActivitySchema = z.object({
   /** Absent = keep the stored metrics. Present = replace them. */
   metrics: metricsObject.optional(),
   notes: z.string().trim().max(2000).nullish(),
+  indoor: z.boolean().optional(),
+  assisted: z.boolean().optional(),
 });
 
 export const listActivitiesSchema = z.object({
@@ -80,4 +98,5 @@ export const listActivitiesSchema = z.object({
 
 export type CreateActivityDto = z.infer<typeof createActivitySchema>;
 export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;
+export type BatchActivitiesDto = z.infer<typeof batchActivitiesSchema>;
 export type ListActivitiesDto = z.infer<typeof listActivitiesSchema>;

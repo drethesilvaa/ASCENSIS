@@ -1,4 +1,7 @@
 import { router } from 'expo-router';
+import { useT } from '@/lib/i18n';
+import { OfflineBanner } from '@/components/game/OfflineBanner';
+import { useQueuedMutation } from '@/api/training';
 import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -13,10 +16,11 @@ import { colors, space } from '@/theme';
 type Tab = 'daily' | 'weekly' | 'monthly' | 'milestones';
 
 export default function Quests() {
+  const { t } = useT();
   const quests = useQuests();
   const challenges = useChallenges();
   const achievements = useAchievements();
-  const claim = useClaimQuest();
+  const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: 'Claim a quest reward' }));
   const [tab, setTab] = useState<Tab>('daily');
   const { width: windowWidth } = useWindowDimensions();
   // Derive one fixed width from the content column so every card is identical
@@ -29,6 +33,7 @@ export default function Quests() {
   return (
     <Screen title="Quests" subtitle="Small, honest errands. Do what suits today." bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
       <WorldBanner screen="quests" />
+      <OfflineBanner />
       <Async query={quests}>
         {(q) => {
           const list = q[tab];
@@ -46,6 +51,7 @@ export default function Quests() {
               />
               <View style={{ marginTop: space.lg }}>
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
+                {claim.queued ? <Notice tone="warning">{t('a.offline.claimQueued')}</Notice> : null}
                 {list.length === 0 ? (
                   <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : 'New quests arrive with the next day, week or month.'} />
                 ) : (

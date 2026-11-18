@@ -2,6 +2,7 @@ import {
   addDays,
   evaluateObjective,
   questSafetyIssues,
+  isGentleQuest,
   questWindow,
   seededPick,
   XP_RULES_VERSION,
@@ -50,6 +51,8 @@ export interface QuestSyncInput {
   records: { key: string; localDate: string }[];
   /** Earliest local date touched by this recalculation. */
   since: string;
+  /** Paused (A10): only gentle quests are offered. */
+  paused?: boolean;
 }
 
 /**
@@ -73,6 +76,7 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
       (d.minLevel ?? 1) <= input.level &&
       (!d.disciplineKey || input.enrolledDisciplines.includes(d.disciplineKey)) &&
       (!d.rediscoveryOnly || input.rediscoveryActive) &&
+      (!input.paused || isGentleQuest(d)) &&
       (!d.startsOn || (d.startsOn <= today && (d.endsOn ?? today) >= today)),
   );
 

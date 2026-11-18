@@ -22,6 +22,13 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
     reward: { xp: 25 },
   },
   {
+    key: 'daily_steps', category: 'daily', title: 'Tread the long road',
+    description: 'Take 7,000 steps today. Any walking counts — to work, with the dog, around the house.',
+    lore: 'The oldest climbers say the mountain is mostly walked.',
+    objective: { kind: 'step_days', steps: 7000, target: 1 },
+    reward: { xp: 20 },
+  },
+  {
     key: 'daily_mobility', category: 'daily', title: 'Loosen the hinges',
     description: 'Complete a mobility or stretching routine of at least 10 minutes.',
     objective: { kind: 'activity_count', filter: { typeKeys: ['mobility', 'stretching'], minDurationMin: 10 }, target: 1 },
@@ -35,7 +42,7 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
   },
   {
     key: 'daily_sleep', category: 'daily', title: 'A full night',
-    description: 'Log a night of 7 to 9 hours of sleep.',
+    description: 'Log a full night of sleep: 7 to 9 hours, or your own target from Training preferences.',
     lore: 'The Wardens say more climbs are lost in the night before than on the wall.',
     objective: { kind: 'habit_days', habit: 'sleep_in_band', target: 1 },
     reward: { xp: 25 },

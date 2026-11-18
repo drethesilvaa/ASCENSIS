@@ -6,6 +6,7 @@ import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
+import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/units';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
@@ -199,12 +200,12 @@ export function CollectiveQuestCard({ quest }: { quest: CollectiveQuest }) {
 
 // ───────────────────────── Activities ─────────────────────────
 
-export function activitySummary(a: Activity): string {
+export function activitySummary(a: Activity, units?: UnitPrefs): string {
   const parts: string[] = [];
   const m = a.metrics ?? {};
-  if (m.distanceKm) parts.push(`${Math.round(m.distanceKm * 100) / 100} km`);
+  if (m.distanceKm) parts.push(a.typeKey === 'swimming' && units ? formatSwim(m.distanceKm * 1000, units.swim) : units ? formatDistance(m.distanceKm, units.distance) : `${Math.round(m.distanceKm * 100) / 100} km`);
   if (a.durationSec > 0) parts.push(formatDuration(a.durationSec));
-  if (a.typeKey === 'running' && m.distanceKm && a.durationSec) parts.push(formatPace(m.distanceKm, a.durationSec)!);
+  if (a.typeKey === 'running' && m.distanceKm && a.durationSec) parts.push(formatPace(m.distanceKm, a.durationSec, units)!);
   if (a.sets?.length) parts.push(`${a.sets.length} sets`);
   if (m.waterMl) parts.push(`${m.waterMl} ml`);
   if (m.meals?.length) parts.push(`${m.meals.length} meal${m.meals.length === 1 ? '' : 's'}`);
@@ -216,14 +217,15 @@ export function activitySummary(a: Activity): string {
 export function ActivityRow({ activity, showDate = true }: { activity: Activity; showDate?: boolean }) {
   const type = getActivityType(activity.typeKey);
   const flagged = activity.status === 'flagged';
+  const units = useUnits();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${type?.name ?? activity.typeKey}, ${activitySummary(activity)}`} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${type?.name ?? activity.typeKey}, ${activitySummary(activity, units)}`} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
       <View style={[styles.activityIcon, flagged ? { borderColor: colors.warning } : null]}>
         <Icon name={activityIcon(activity.typeKey)} size={19} color={flagged ? colors.warning : colors.textMuted} />
       </View>
       <View style={{ flex: 1 }}>
         <T variant="bodyStrong" numberOfLines={1}>{type?.name ?? activity.typeKey}</T>
-        <T variant="small" numberOfLines={1}>{activitySummary(activity)}</T>
+        <T variant="small" numberOfLines={1}>{activitySummary(activity, units)}</T>
         <T variant="tiny" numberOfLines={1}>
           {showDate ? `${formatDate(activity.startedAt)} · ` : ''}{formatTime(activity.startedAt)}
           {activity.source !== 'manual' ? ` · ${sourceLabel[activity.source]}` : ''}

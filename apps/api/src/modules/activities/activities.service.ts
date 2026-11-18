@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import {
   deriveFromActivity,
   ENGINE_VERSION,
+  explainActivityXp,
   findDuplicate,
   getActivityType,
   getAssessmentType,
@@ -12,6 +14,8 @@ import {
   type ActivitySource,
   type ActivityValidationResult,
   type AthleteProfile,
+  type XpDayMeter,
+  type XpExplanation,
 } from '@ascensis/engine';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
@@ -20,8 +24,10 @@ import type { Activity, Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import type { GameEvent, RecalcOutcome } from '../progression/types.js';
+import { weightAt } from '../progression/bodyweight.js';
+import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
-import type { CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
+import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue;
 
@@ -36,6 +42,9 @@ export interface IngestInput {
   externalId?: string;
   sourceApp?: string;
   sourceDevice?: string;
+  indoor?: boolean;
+  assisted?: boolean;
+  sessionGroupId?: string | null;
 }
 
 export type IngestResult =
@@ -48,6 +57,10 @@ export interface ActivityWriteResponse {
   activity: Activity;
   validation: ActivityValidationResult;
   progress: Pick<RecalcOutcome, 'events' | 'xp' | 'level' | 'power' | 'rank'>;
+  /** Why this activity earned what it did (A5). */
+  xpExplanation: XpExplanation;
+  /** Today's XP against the daily caps (A5). */
+  xpDay: XpDayMeter;
 }
 
 const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
@@ -69,7 +82,7 @@ export class ActivitiesService {
   async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean } = {}): Promise<IngestResult> {
     const type = getActivityType(input.typeKey);
     const offset = input.utcOffsetMinutes ?? profileOffset;
-    const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics };
+    const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics, indoor: input.indoor, assisted: input.assisted, sessionGroupId: input.sessionGroupId };
 
     if (input.externalId) {
       const seen = await tx.activity.findFirst({ where: { userId, source: input.source, externalId: input.externalId }, select: { id: true } });
@@ -111,6 +124,9 @@ export class ActivitiesService {
         externalId: input.externalId,
         metrics: json(metrics),
         notes: input.notes ?? null,
+        indoor: input.indoor ?? false,
+        assisted: input.assisted ?? false,
+        sessionGroupId: input.sessionGroupId ?? null,
         // An imported record that matches an existing one is kept for attribution but never counted.
         status: duplicate ? 'duplicate' : validation.status,
         validationIssues: validation.issues.length > 0 ? json(validation.issues) : undefined,
@@ -125,7 +141,9 @@ export class ActivitiesService {
   }
 
   /** Evidence and record candidates derived from an activity. Returns the record keys touched. */
-  private async writeDerived(tx: Tx, userId: string, activity: Activity, input: ActivityInput, athlete: AthleteProfile): Promise<string[]> {
+  private async writeDerived(tx: Tx, userId: string, activity: Activity, input: ActivityInput, current: AthleteProfile): Promise<string[]> {
+    // Scored against the bodyweight in force when the session happened (A8).
+    const athlete: AthleteProfile = { ...current, bodyweightKg: await weightAt(tx, userId, activity.startedAt, current.bodyweightKg) };
     const { measurements, records } = deriveFromActivity(input, athlete);
     for (const m of measurements) {
       const scored = scoreAssessment(m.assessmentType, m.rawValue, { profile: athlete, source: m.source });
@@ -173,6 +191,21 @@ export class ActivitiesService {
     return set.map((r) => ({ type: 'personal_record', payload: { key: r.key, label: r.label, value: r.value, unit: r.unit, activityId } }));
   }
 
+  /** The ledger's reason for this activity, and the day's XP against its caps. */
+  async xpReport(userId: string, activity: Activity): Promise<{ xpExplanation: XpExplanation; xpDay: XpDayMeter }> {
+    // Activity XP is keyed by the activity id; habit rewards by "<activity id>:<n>" (one activity can earn several).
+    const entries = await this.prisma.xpEntry.findMany({
+      where: { userId, OR: [{ sourceType: 'activity', sourceId: activity.id }, { sourceType: 'habit', sourceId: { startsWith: `${activity.id}:` } }] },
+      select: { amount: true, reason: true },
+    });
+    const entry = entries.length ? { amount: entries.reduce((n, e) => n + e.amount, 0), reason: entries.map((e) => e.reason).join(' · ') } : null;
+    return { xpExplanation: explainActivityXp({ typeKey: activity.typeKey, status: activity.status, entry }), xpDay: await this.xpDay(userId, activity.localDate) };
+  }
+
+  xpDay(userId: string, localDate: string): Promise<XpDayMeter> {
+    return xpDayFor(this.prisma, userId, localDate);
+  }
+
   // ───────────────────────── commands ─────────────────────────
 
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
@@ -190,7 +223,55 @@ export class ActivitiesService {
         events: await this.recordEvents(tx, result.activity.id),
       };
     });
-    return { ...value, progress: summarise(outcome) };
+    return { ...value, progress: summarise(outcome), ...(await this.xpReport(userId, value.activity)) };
+  }
+
+  /**
+   * Several activities in one transaction and one recalculation (A6). All or
+   * nothing: a rejected or duplicate item aborts the batch and names its index.
+   */
+  async createBatch(userId: string, dto: BatchActivitiesDto): Promise<{ activities: Activity[]; validations: ActivityValidationResult[]; sessionGroupId: string | null; progress: ActivityWriteResponse['progress']; xpDay: XpDayMeter }> {
+    const sessionGroupId = dto.brick ? randomUUID() : null;
+    if (dto.brick) {
+      const days = new Set(dto.items.map((i) => i.startedAt.slice(0, 10)));
+      const notTraining = dto.items.find((i) => !getActivityType(i.typeKey)?.isTraining);
+      if (notTraining) throw new UnprocessableEntityException({ message: `${notTraining.typeKey} cannot be part of a brick session.`, code: 'brick_invalid' });
+      if (days.size > 2) throw new UnprocessableEntityException({ message: 'The legs of a brick session happen on the same day.', code: 'brick_invalid' });
+    }
+    const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
+      const { profile, athlete } = await this.athlete(tx, userId);
+      const activities: Activity[] = [];
+      const validations: ActivityValidationResult[] = [];
+      const recordKeys: string[] = [];
+      const events: GameEvent[] = [];
+      for (const [index, item] of dto.items.entries()) {
+        let result: IngestResult;
+        try {
+          result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...item, source: 'manual', sessionGroupId }, { force: item.force || !!sessionGroupId });
+        } catch (error) {
+          if (error instanceof ConflictException) {
+            throw new ConflictException({ message: `Entry ${index + 1} looks like an activity you have already logged.`, itemIndex: index, code: 'duplicate_activity' });
+          }
+          throw error;
+        }
+        if (result.outcome === 'rejected') {
+          throw new UnprocessableEntityException({ message: `Entry ${index + 1} could not be recorded.`, issues: result.validation.issues, itemIndex: index, code: 'activity_rejected' });
+        }
+        if (result.outcome !== 'stored') throw new ConflictException({ message: `Entry ${index + 1} already exists.`, itemIndex: index });
+        activities.push(result.activity);
+        validations.push(result.validation);
+        recordKeys.push(...result.recordKeys);
+        events.push(...(await this.recordEvents(tx, result.activity.id)));
+      }
+      const changedDates = await recomputeRecords({ tx, userId }, recordKeys);
+      return {
+        value: { activities, validations },
+        trigger: { type: 'activity_created', ref: activities[0]!.id, dates: [...new Set([...activities.map((a) => a.localDate), ...changedDates])] },
+        events,
+      };
+    });
+    const last = value.activities[value.activities.length - 1]!;
+    return { ...value, sessionGroupId, progress: summarise(outcome), xpDay: await this.xpDay(userId, last.localDate) };
   }
 
   async update(userId: string, id: string, dto: UpdateActivityDto): Promise<ActivityWriteResponse> {
@@ -209,7 +290,9 @@ export class ActivitiesService {
       const durationSec = dto.durationSec ?? current.durationSec;
       const offset = dto.utcOffsetMinutes ?? existing.utcOffsetMinutes ?? profile.utcOffsetMinutes;
       const localDate = localDateFor(startedAt, offset);
-      const engineInput: ActivityInput = { typeKey: existing.typeKey, startedAt, durationSec, source: existing.source, metrics };
+      const indoor = dto.indoor ?? existing.indoor;
+      const assisted = dto.assisted ?? existing.assisted;
+      const engineInput: ActivityInput = { typeKey: existing.typeKey, startedAt, durationSec, source: existing.source, metrics, indoor, assisted, sessionGroupId: existing.sessionGroupId };
 
       const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate, id: { not: id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
       const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
@@ -232,6 +315,8 @@ export class ActivitiesService {
           utcOffsetMinutes: offset,
           metrics: json(rest),
           notes: dto.notes === undefined ? existing.notes : dto.notes,
+          indoor,
+          assisted,
           status: validation.status,
           validationIssues: validation.issues.length > 0 ? json(validation.issues) : json([]),
           editedAt: this.clock.now(),
@@ -246,7 +331,7 @@ export class ActivitiesService {
         events: await this.recordEvents(tx, id),
       };
     });
-    return { ...value, progress: summarise(outcome) };
+    return { ...value, progress: summarise(outcome), ...(await this.xpReport(userId, value.activity)) };
   }
 
   /**

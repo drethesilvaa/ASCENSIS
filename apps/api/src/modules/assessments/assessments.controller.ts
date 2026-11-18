@@ -1,4 +1,5 @@
 import {
+  isLadderAssessment,
   ASSESSMENT_TYPES,
   assessmentXpDue,
   ENGINE_VERSION,
@@ -17,6 +18,8 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile } from '../progression/mappers.js';
+import { ageGradedFor } from '../progression/age-grade.js';
+import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 
@@ -59,7 +62,7 @@ export class AssessmentsController {
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     const def = getAssessmentType(body.typeKey);
     if (!def) throw new NotFoundException('Unknown assessment.');
-    if (def.key === 'bjj_belt') throw new BadRequestException('Record belts as milestones.');
+    if (isLadderAssessment(def.key)) throw new BadRequestException('Record belts and grades as milestones.');
     // A protocol that is not a standardized field test can only ever be self-reported.
     const source = def.standardized ? body.source : 'self_reported';
 
@@ -69,7 +72,9 @@ export class AssessmentsController {
       const measuredAt = body.measuredAt ? new Date(body.measuredAt) : now;
       if (measuredAt.getTime() > now.getTime() + 10 * 60_000) throw new UnprocessableEntityException({ message: 'A result cannot be dated in the future.', issues: [{ code: 'in_future', severity: 'error', field: 'measuredAt', message: 'A result cannot be dated in the future.' }] });
 
-      const scored = scoreAssessment(def.key, body.rawValue, { profile: toAthleteProfile(profile), source, bodyweightKg: body.bodyweightKg });
+      // Scored against the bodyweight in force on the day of the result (A8), unless one is given.
+      const bodyweightKg = body.bodyweightKg ?? (await weightAt(tx, user.id, measuredAt, profile.bodyweightKg));
+      const scored = scoreAssessment(def.key, body.rawValue, { profile: toAthleteProfile(profile), source, bodyweightKg });
       if (!scored.ok || scored.score === undefined) {
         throw new UnprocessableEntityException({ message: scored.issues[0]?.message ?? 'This result could not be recorded.', issues: scored.issues, code: 'assessment_rejected' });
       }
@@ -87,18 +92,20 @@ export class AssessmentsController {
           localDate,
           source,
           status: scored.status,
-          bodyweightKg: body.bodyweightKg ?? profile.bodyweightKg,
+          bodyweightKg,
           note: body.note,
           issues: scored.issues.length ? json(scored.issues) : undefined,
           engineVersion: ENGINE_VERSION,
         },
       });
       const xp = await this.awardXp(tx, user.id, assessment.id, def.key, def.name, localDateFor(now, profile.utcOffsetMinutes), now, scored.status === 'flagged');
-      return { value: { assessment, scored, xp }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
+      return { value: { assessment, scored, xp, profile }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
     });
     return {
       assessment: { ...value.assessment, typeName: def.name },
       score: value.scored.score,
+      /** Beside the score, never instead of it (A9). */
+      ageGraded: ageGradedFor(value.profile, value.assessment),
       capped: value.scored.capped ?? false,
       issues: value.scored.issues,
       xpAwarded: value.xp,
@@ -134,7 +141,7 @@ export class AssessmentsController {
   async catalog(@CurrentUser() user: AuthUser) {
     const latest = await this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { measuredAt: 'desc' }, distinct: ['typeKey'] });
     const byType = new Map(latest.map((a) => [a.typeKey, a]));
-    return { types: ASSESSMENT_TYPES.filter((t) => t.key !== 'bjj_belt').map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
+    return { types: ASSESSMENT_TYPES.filter((t) => !isLadderAssessment(t.key)).map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
   }
 
   /** Remove a recorded result. Results derived from an activity are removed by deleting that activity. */

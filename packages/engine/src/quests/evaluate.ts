@@ -1,5 +1,5 @@
 import { getActivityType } from '../config/activities.js';
-import { hydrationTargetMl, sleepDurationScore } from '../lifestyle/compute.js';
+import { hydrationTargetMl, sleepBand, sleepDurationScore } from '../lifestyle/compute.js';
 import type { ActivityCategory, ActivityRecord, AthleteProfile, ValidationIssue } from '../types.js';
 import { addDays, circularStdMinutes, isoWeekKey, monthKey, round, toMs, weekStart } from '../util/math.js';
 
@@ -28,7 +28,9 @@ export type QuestObjective =
   | { kind: 'habit_days'; habit: 'sleep_in_band' | 'hydration_goal' | 'nutrition_logged'; target: number }
   | { kind: 'sleep_regularity'; maxBedtimeStdMin: number; minNights: number }
   | { kind: 'assessment_completed'; typeKeys?: string[]; target: number }
-  | { kind: 'personal_record'; recordKeyPrefix?: string; target: number };
+  | { kind: 'personal_record'; recordKeyPrefix?: string; target: number }
+  /** Days in the window with at least `steps` steps (A8). */
+  | { kind: 'step_days'; steps: number; target: number };
 
 export interface QuestReward {
   xp: number;
@@ -143,6 +145,13 @@ export function evaluateObjective(objective: QuestObjective, window: Pick<QuestW
       target = objective.target;
       progress = acts.filter((a) => matches(a, objective.filter)).reduce((s, a) => s + Math.min(a.durationSec / 60, QUEST_SESSION_MINUTE_CAP), 0);
       break;
+    case 'step_days': {
+      target = objective.target;
+      const best = new Map<string, number>();
+      for (const a of acts) if ((a.metrics.steps ?? 0) > 0) best.set(a.localDate, Math.max(best.get(a.localDate) ?? 0, a.metrics.steps ?? 0));
+      progress = [...best.values()].filter((s) => s >= objective.steps).length;
+      break;
+    }
     case 'distance_km':
       target = objective.target;
       progress = acts.filter((a) => matches(a, objective.filter)).reduce((s, a) => s + (a.metrics.distanceKm ?? 0), 0);
@@ -166,7 +175,7 @@ export function evaluateObjective(objective: QuestObjective, window: Pick<QuestW
     case 'habit_days': {
       target = objective.target;
       if (objective.habit === 'sleep_in_band') {
-        progress = new Set(acts.filter((a) => a.typeKey === 'sleep' && sleepDurationScore(a.durationSec / 3600) === 1).map((a) => a.localDate)).size;
+        progress = new Set(acts.filter((a) => a.typeKey === 'sleep' && sleepDurationScore(a.durationSec / 3600, sleepBand(ctx.profile)) === 1).map((a) => a.localDate)).size;
       } else if (objective.habit === 'nutrition_logged') {
         progress = new Set(acts.filter((a) => a.typeKey === 'nutrition').map((a) => a.localDate)).size;
       } else {

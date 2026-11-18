@@ -14,7 +14,8 @@ export function getLocale(): Locale { return currentLocale; }
 export function setLocale(locale: Locale): void { currentLocale = locale; listeners.forEach((listener) => listener()); }
 
 export function t(key: TranslationKey, vars?: Record<string, string | number>): string {
-  const template: string = catalogs[currentLocale][key] ?? catalogs.en[key] ?? key;
+  // Locales may be partial (Track A strings fall back to English until translated).
+  const template: string = (catalogs[currentLocale] as Partial<Record<TranslationKey, string>>)[key] ?? catalogs.en[key] ?? key;
   return Object.entries(vars ?? {}).reduce((value, [name, replacement]) => value.replaceAll(`{${name}}`, String(replacement)), template);
 }
 

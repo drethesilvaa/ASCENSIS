@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { cachedSession, stopOfflineCache } from '@/services/offlineCache';
 import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, saveTokens, setSessionLostHandler } from '@/api/client';
 import type { AuthResult, SessionUser } from '@/api/types';
 import { queryClient } from '@/api/query';
@@ -35,6 +36,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   async bootstrap() {
     setSessionLostHandler(() => {
       queryClient.clear();
+      void stopOfflineCache();
       set({ status: 'signedOut', user: null });
     });
     // An unreadable keychain (e.g. after a device restore) means signing in again, never a frozen splash screen.
@@ -47,8 +49,12 @@ export const useAuth = create<AuthState>((set, get) => ({
       identify(user.id);
       set({ status: 'signedIn', user });
     } catch (error) {
-      // Offline at launch: keep the tokens, show a retry screen instead of signing out.
-      if (error instanceof ApiError && error.isNetwork) set({ status: 'offline' });
+      // Offline at launch: keep the tokens. Open on the cached copy of this account if there is one (A13),
+      // else show a retry screen instead of signing out.
+      if (error instanceof ApiError && error.isNetwork) {
+        const cached = await cachedSession<SessionUser>();
+        set(cached ? { status: 'signedIn', user: cached } : { status: 'offline' });
+      }
       else set({ status: 'signedOut', user: null });
     }
   },
@@ -79,6 +85,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
     await clearTokens();
     queryClient.clear();
+    await stopOfflineCache();
     track('signed_out');
     identify(null);
     set({ status: 'signedOut', user: null });

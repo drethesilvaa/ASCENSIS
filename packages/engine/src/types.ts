@@ -12,6 +12,8 @@ export interface AthleteProfile {
   birthYear?: number | null;
   bodyweightKg?: number | null;
   heightCm?: number | null;
+  /** Personal sleep target in hours (A8); the healthy band follows it. */
+  sleepTargetHours?: number | null;
 }
 
 // ───────────────────────── Activities ─────────────────────────
@@ -74,6 +76,12 @@ export interface ActivityInput {
   durationSec: number;
   source: ActivitySource;
   metrics: ActivityMetrics;
+  /** Indoor: treadmill, trainer, pool. Indoor rides have no real distance, so they make no distance evidence. */
+  indoor?: boolean;
+  /** Motor- or machine-assisted (e-bike, assisted machine): recorded and paid XP, but never evidence or records. */
+  assisted?: boolean;
+  /** Legs of one brick / multi-sport session share an id and count as a single session for XP. */
+  sessionGroupId?: string | null;
 }
 
 /** An activity as stored and fed back into the engine. */
@@ -359,6 +367,14 @@ export interface ProgressionInput {
   powerHistory?: { at: string; overall: number }[];
   /** Attribute keys the user explicitly asked to reassess. */
   requestedReassessments?: string[];
+  /** Pause periods (A10): time inside them does not age evidence. */
+  pauses?: { from: string; to: string | null }[];
+  /**
+   * Attributes marked not applicable (A14, adaptive athletes): left out of
+   * power, rank and evolution requirements and class affinities instead of
+   * being counted at the neutral prior, and never prompted for retests.
+   */
+  notApplicable?: string[];
 }
 
 export interface LevelInfo {

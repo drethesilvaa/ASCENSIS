@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "doctor": "expo-doctor",
-    "eas-build-post-install": "pnpm art:select && pnpm --filter @ascensis/engine build"
+    "eas-build-post-install": "pnpm art:select && pnpm --filter @ascensis/engine build",
+    "test": "vitest run --dir test"
   },
   "dependencies": {
     "@ascensis/engine": "workspace:*",

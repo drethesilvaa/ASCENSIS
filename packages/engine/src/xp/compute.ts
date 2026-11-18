@@ -1,7 +1,7 @@
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
 import { LIFESTYLE_CONFIG } from '../config/attributes.js';
 import { XP_RULES as R } from '../config/xp.js';
-import { hydrationTargetMl } from '../lifestyle/compute.js';
+import { hydrationTargetMl, sleepBand } from '../lifestyle/compute.js';
 import type { ActivityRecord, AthleteProfile, LevelInfo } from '../types.js';
 import { clamp, DAY_MS, toMs } from '../util/math.js';
 
@@ -51,6 +51,7 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
   let activityTotal = 0;
   let trainingIndex = 0;
   let lightIndex = 0;
+  const groupSlots = new Map<string, number>();
   for (const a of eligible) {
     const type = getActivityType(a.typeKey);
     if (!type || type.xpPerMinute <= 0) continue;
@@ -65,7 +66,14 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
     if (minutes <= 0 && a.metrics.sets?.length) minutes = a.metrics.sets.filter((s) => !s.isWarmup).length * 2.5;
     const credited = Math.min(minutes, type.xpCapMinutes);
 
-    const slot = type.isTraining ? trainingIndex++ : lightIndex++;
+    // Legs of one brick / multi-sport session share a slot: a swim-bike-run is one session, not three (D08).
+    let slot: number;
+    if (!type.isTraining) slot = lightIndex++;
+    else if (a.sessionGroupId && groupSlots.has(a.sessionGroupId)) slot = groupSlots.get(a.sessionGroupId)!;
+    else {
+      slot = trainingIndex++;
+      if (a.sessionGroupId) groupSlots.set(a.sessionGroupId, slot);
+    }
     const sessionMultiplier = R.sessionMultipliers[Math.min(slot, R.sessionMultipliers.length - 1)]!;
     const rpe = rpeMultiplier(a.metrics.rpe);
     const rediscovery = type.disciplineKey
@@ -101,9 +109,19 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
   if (sleeps.length > 0) {
     const main = sleeps.reduce((longest, s) => (s.durationSec > longest.durationSec ? s : longest));
     const hours = main.durationSec / 3600;
-    const [lo, hi] = LIFESTYLE_CONFIG.sleepBandHours;
+    const [lo, hi] = sleepBand(input.profile);
     const inBand = hours >= lo && hours <= hi;
-    grant(main.id, inBand ? R.lifestyle.sleepInBand : R.lifestyle.sleepLogged, inBand ? 'A full night inside the 7–9 h band' : 'Sleep logged', { hours: Number(hours.toFixed(2)), inBand });
+    const bandLabel = `${lo}–${hi} h`;
+    grant(main.id, inBand ? R.lifestyle.sleepInBand : R.lifestyle.sleepLogged, inBand ? `A full night inside your ${bandLabel} band` : `Sleep logged (your band is ${bandLabel})`, { hours: Number(hours.toFixed(2)), inBand, bandLow: lo, bandHigh: hi });
+  }
+
+  // Daily steps (A8, D16): the light-activity tier. One award a day, from the highest count.
+  const stepDays = eligible.filter((a) => (a.metrics.steps ?? 0) > 0);
+  if (stepDays.length > 0) {
+    const best = stepDays.reduce((top, a) => ((a.metrics.steps ?? 0) > (top.metrics.steps ?? 0) ? a : top));
+    const steps = best.metrics.steps ?? 0;
+    const tier = [...R.lifestyle.steps].reverse().find((t) => steps >= t.steps);
+    if (tier) grant(best.id, tier.xp, `Daily steps: ${tier.steps.toLocaleString('en-US')}+`, { steps });
   }
 
   const firstNutrition = eligible.find((a) => a.typeKey === 'nutrition');

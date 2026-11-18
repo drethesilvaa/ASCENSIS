@@ -178,7 +178,7 @@ export const REALITY_UNIVERSES: readonly UniverseDefinition[] = [
   {
     key: 'the_circle', name: 'Combat Sports', tagline: 'Grappling and striking.',
     description: 'Brazilian jiu-jitsu, boxing, kickboxing and other combat sports.',
-    disciplineKeys: ['bjj', 'striking'], defaultMetric: 'specialization_power', palette: { primary: '#D9667E', secondary: '#3D1820' },
+    disciplineKeys: ['bjj', 'striking', 'judo', 'wrestling', 'karate'], defaultMetric: 'specialization_power', palette: { primary: '#D9667E', secondary: '#3D1820' },
   },
   {
     key: 'the_high_court', name: 'Team & Racket Sports', tagline: 'Fields, courts and nets.',

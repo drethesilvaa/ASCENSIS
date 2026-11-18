@@ -10,9 +10,25 @@ export function hydrationTargetMl(profile: AthleteProfile): number {
   return profile.bodyweightKg ? Math.round(profile.bodyweightKg * C.hydrationMlPerKg) : C.defaultHydrationMl;
 }
 
+/** Lowest personal sleep target accepted: below this the band would reward chronic short sleep. */
+export const MIN_SLEEP_TARGET_HOURS = 6;
+export const MAX_SLEEP_TARGET_HOURS = 10;
+
+/**
+ * The athlete's sleep band (A8, D13). Default 7–9 h; with a personal target
+ * (shift work, new parents) it is target − 0.5 h to target + 1.5 h, with the
+ * target kept between 6 and 10 h.
+ */
+export function sleepBand(profile?: Pick<AthleteProfile, 'sleepTargetHours'> | null): readonly [number, number] {
+  const t = profile?.sleepTargetHours;
+  if (!t) return C.sleepBandHours;
+  const target = clamp(t, MIN_SLEEP_TARGET_HOURS, MAX_SLEEP_TARGET_HOURS);
+  return [target - 0.5, target + 1.5] as const;
+}
+
 /** Score for one night: 1 inside the healthy band, falling off on both sides. */
-export function sleepDurationScore(hours: number): number {
-  const [lo, hi] = C.sleepBandHours;
+export function sleepDurationScore(hours: number, band: readonly [number, number] = C.sleepBandHours): number {
+  const [lo, hi] = band;
   if (hours >= lo && hours <= hi) return 1;
   if (hours < lo) return clamp((hours - 4) / (lo - 4), 0, 1);
   return clamp((12 - hours) / (12 - hi), 0, 1);
@@ -73,13 +89,13 @@ function discipline(activities: readonly ActivityRecord[], today: string): Lifes
  * Sleep Consistency — half duration (inside 7–9 h), half bedtime regularity.
  * Sleeping less is never rewarded: the duration score peaks inside the band.
  */
-function sleepConsistency(activities: readonly ActivityRecord[], today: string): LifestyleValue {
+function sleepConsistency(activities: readonly ActivityRecord[], today: string, band: readonly [number, number]): LifestyleValue {
   const start = addDays(today, -(C.windowDays - 1));
   const all = activities.filter((a) => counted(a) && a.typeKey === 'sleep');
   const nights = all.filter((a) => inRange(a.localDate, start, today));
   if (nights.length === 0) return { value: null, confidence: 0, days: new Set(all.map((a) => a.localDate)).size, lastAt: lastOf(all) };
 
-  const durationScore = mean(nights.map((n) => sleepDurationScore(n.durationSec / 3600)));
+  const durationScore = mean(nights.map((n) => sleepDurationScore(n.durationSec / 3600, band)));
   let regularity = durationScore;
   if (nights.length >= 3) {
     // Circular SD is unaffected by timezone offset, so UTC minutes are fine.
@@ -182,7 +198,7 @@ export interface LifestyleResult {
 export function computeLifestyle(activities: readonly ActivityRecord[], today: string, profile: AthleteProfile, now: string): LifestyleResult {
   const values: Record<string, LifestyleValue> = {
     discipline: discipline(activities, today),
-    sleep_consistency: sleepConsistency(activities, today),
+    sleep_consistency: sleepConsistency(activities, today, sleepBand(profile)),
     recovery_habits: recoveryHabits(activities, today),
     nutrition_consistency: nutritionConsistency(activities, today, profile),
   };

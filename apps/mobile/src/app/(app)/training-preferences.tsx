@@ -1,0 +1,139 @@
+import { CORE_ATTRIBUTES, MIN_APPLICABLE_CORE } from '@ascensis/engine';
+import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
+import { router } from 'expo-router';
+import { Linking, View } from 'react-native';
+import { Async, Button, Card, Chip, ListItem, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
+import { errorMessage } from '@/api/client';
+import { useT } from '@/lib/i18n';
+import { space } from '@/theme';
+
+type Choice<V extends string> = { value: V | 'auto'; label: string }[];
+
+/** Training preferences owned by the core loop: units today; wellbeing, sleep and pause settings join here. */
+export default function TrainingPreferencesScreen() {
+  const prefs = useTrainingPreferences();
+  const save = useUpdateTrainingPreferences();
+  const wellbeing = useWellbeing();
+  const { t } = useT();
+
+  return (
+    <Screen title={t('a.prefs.title')} back>
+      {save.error ? <Notice tone="danger">{errorMessage(save.error)}</Notice> : null}
+      <Async query={prefs}>
+        {(p) => (
+          <>
+            <Section title={t('a.prefs.units')} style={{ marginTop: 0 }}>
+              <Card>
+                <T variant="label" style={{ marginBottom: space.sm }}>{t('a.prefs.system')}</T>
+                <Segmented
+                  options={[{ value: 'metric', label: t('a.prefs.metric') }, { value: 'imperial', label: t('a.prefs.imperial') }]}
+                  value={p.units}
+                  onChange={(units) => save.mutate({ units })}
+                />
+                <UnitRow<'kg' | 'lb'> label={t('a.prefs.weights')} value={p.weightUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'lb' : 'kg' }) }, { value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} onChange={(v) => save.mutate({ weightUnit: v })} />
+                <UnitRow<'km' | 'mi'> label={t('a.prefs.distances')} value={p.distanceUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'mi' : 'km' }) }, { value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} onChange={(v) => save.mutate({ distanceUnit: v })} />
+                <UnitRow<'m' | 'yd'> label={t('a.prefs.poolLengths')} value={p.swimUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'yd' : 'm' }) }, { value: 'm', label: t('a.prefs.metres') }, { value: 'yd', label: t('a.prefs.yards') }]} onChange={(v) => save.mutate({ swimUnit: v })} />
+                <T variant="tiny" style={{ marginTop: space.md }}>
+                  {t('a.prefs.unitsNow', { weight: p.resolved.weight, distance: p.resolved.distance, swim: p.resolved.swim })}
+                </T>
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.sleep')}>
+              <Card>
+                <T variant="label" style={{ marginBottom: space.sm }}>{t('a.prefs.sleepTarget')}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                  <Chip label={t('a.prefs.sleepStandard')} selected={p.sleepTargetHours === null} onPress={() => save.mutate({ sleepTargetHours: null })} />
+                  {[6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => <Chip key={h} label={`${h} h`} selected={p.sleepTargetHours === h} onPress={() => save.mutate({ sleepTargetHours: h })} />)}
+                </View>
+                <T variant="tiny" style={{ marginTop: space.sm }}>
+                  {p.sleepTargetHours ? t('a.prefs.sleepBand', { low: p.sleepTargetHours - 0.5, high: p.sleepTargetHours + 1.5 }) : t('a.prefs.sleepBandStandard')} {t('a.prefs.sleepNote')}
+                </T>
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.bodyweight')}>
+              <Card>
+                {!p.hideBodyweightViews ? <ListItem icon="ruler" title={t('a.prefs.bodyweightHistory')} detail={t('a.prefs.bodyweightHistoryDetail')} onPress={() => router.push('/bodyweight')} /> : null}
+                <Toggle
+                  label={t('a.prefs.hideBodyweight')}
+                  description={t('a.prefs.hideBodyweightDetail')}
+                  value={p.hideBodyweightViews}
+                  onChange={(v) => save.mutate({ hideBodyweightViews: v })}
+                />
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.timeOut')}>
+              <Card>
+                <ListItem icon="anchor" title={t('a.prefs.pause')} detail={t('a.prefs.pauseDetail')} onPress={() => router.push('/pause')} />
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.adaptive')}>
+              <Card>
+                <Toggle
+                  label={t('a.prefs.adaptiveToggle')}
+                  description={t('a.prefs.adaptiveDetail')}
+                  value={p.adaptiveAthlete}
+                  onChange={(v) => save.mutate({ adaptiveAthlete: v })}
+                />
+                <T variant="label" style={{ marginTop: space.md, marginBottom: space.sm }}>{t('a.prefs.notApplicable')}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                  {CORE_ATTRIBUTES.map((a) => {
+                    const off = p.notApplicableAttributes.includes(a.key);
+                    const atLimit = !off && CORE_ATTRIBUTES.length - p.notApplicableAttributes.filter((k) => CORE_ATTRIBUTES.some((c) => c.key === k)).length <= MIN_APPLICABLE_CORE;
+                    return (
+                      <Chip
+                        key={a.key}
+                        label={off ? t('a.prefs.notApplicableChip', { name: a.name }) : a.name}
+                        selected={off}
+                        onPress={atLimit ? undefined : () => save.mutate({ notApplicableAttributes: off ? p.notApplicableAttributes.filter((k) => k !== a.key) : [...p.notApplicableAttributes, a.key] })}
+                      />
+                    );
+                  })}
+                </View>
+                <T variant="tiny" style={{ marginTop: space.sm }}>
+                  {t('a.prefs.notApplicableNote', { min: MIN_APPLICABLE_CORE })}
+                </T>
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.ageGrading')}>
+              <Card>
+                <Toggle
+                  label={t('a.prefs.ageGradingToggle')}
+                  description={p.birthYear ? t('a.prefs.ageGradingDetail') : t('a.prefs.ageGradingNeedsBirthYear')}
+                  value={p.ageGrading}
+                  onChange={(v) => save.mutate({ ageGrading: v })}
+                />
+                <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.prefs.ageGradingNote')}</T>
+              </Card>
+            </Section>
+
+            <Section title={t('a.prefs.wellbeing')}>
+              <Card>
+                <T variant="tiny">
+                  {t('a.prefs.wellbeingNote')}
+                </T>
+                {wellbeing.data ? (
+                  <Button label={wellbeing.data.resource.label} icon="link" variant="ghost" small onPress={() => void Linking.openURL(wellbeing.data!.resource.url)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+                ) : null}
+              </Card>
+            </Section>
+          </>
+        )}
+      </Async>
+    </Screen>
+  );
+}
+
+function UnitRow<V extends string>({ label, value, options, onChange }: { label: string; value: V | null; options: Choice<V>; onChange: (v: V | null) => void }) {
+  return (
+    <>
+      <T variant="label" style={{ marginTop: space.lg, marginBottom: space.sm }}>{label}</T>
+      <Segmented options={options} value={value ?? 'auto'} onChange={(v) => onChange(v === 'auto' ? null : (v as V))} />
+    </>
+  );
+}
+

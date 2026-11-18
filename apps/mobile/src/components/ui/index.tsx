@@ -29,7 +29,7 @@ import { colors, HIT, radius, space, type as typography, type TypeVariant } from
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { getActivityType } from '@ascensis/engine';
-import { useLiveActivity } from '@/stores/liveActivity';
+import { activeSeconds, useLiveActivity } from '@/stores/liveActivity';
 
 export { Icon, activityIcon, attributeIcon, hasIcon, type IconName } from './Icon';
 
@@ -96,22 +96,24 @@ function LiveActivityBanner() {
   const pathname = usePathname();
   const type = getActivityType(typeKey);
   const sets = useLiveActivity((state) => state.sets);
+  const pausedAt = useLiveActivity((state) => state.pausedAt);
+  const pausedMs = useLiveActivity((state) => state.pausedMs);
 
   useEffect(() => {
     if (!startedAt) return;
-    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    const update = () => setElapsed(activeSeconds({ startedAt, pausedAt, pausedMs }));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, [startedAt]);
+  }, [startedAt, pausedAt, pausedMs]);
 
   if (!startedAt || pathname === '/start') return null;
   const minutes = Math.floor(elapsed / 60);
   const seconds = elapsed % 60;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Return to active activity" onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={pausedAt ? 'Return to paused activity' : 'Return to active activity'} onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
       <AscensisLogo size={24} />
-      <Text style={styles.liveLabel}>ACTIVE</Text>
+      <Text style={styles.liveLabel}>{pausedAt ? 'PAUSED' : 'ACTIVE'}</Text>
       <Text style={styles.liveType} numberOfLines={1}>{type?.name ?? 'Activity'}</Text>
       <Text style={styles.liveTime}>{minutes}:{String(seconds).padStart(2, '0')}</Text>
       <Text style={styles.liveSets}>{sets.length} SETS</Text>

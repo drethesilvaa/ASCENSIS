@@ -1,4 +1,5 @@
-import { DEFAULT_APPEARANCE, DISCIPLINES } from '@ascensis/engine';
+import { checkProfileBasics, DEFAULT_APPEARANCE, DISCIPLINES, kgFrom, kgTo } from '@ascensis/engine';
+import { useT } from '@/lib/i18n';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -13,6 +14,8 @@ import { copy } from '@/edition';
 
 type Sex = 'male' | 'female' | 'unspecified';
 
+const PROFILE_FIELDS = ['birthYear', 'heightCm', 'bodyweightKg'];
+
 export default function Setup() {
   const user = useAuth((s) => s.user);
   return user?.onboarded ? <CreateCharacter /> : <Onboarding />;
@@ -21,13 +24,32 @@ export default function Setup() {
 // ───────────────────────── Onboarding ─────────────────────────
 
 function Onboarding() {
+  const { t } = useT();
   const refreshSession = useAuth((s) => s.refreshSession);
   const signOut = useAuth((s) => s.signOut);
   const [step, setStep] = useState(0);
   const [sex, setSex] = useState<Sex>('unspecified');
   const [birthYear, setBirthYear] = useState<number | null>(null);
   const [heightCm, setHeightCm] = useState<number | null>(null);
-  const [bodyweightKg, setBodyweightKg] = useState<number | null>(null);
+  const [bodyweight, setBodyweight] = useState<number | null>(null);
+  const [units, setUnits] = useState<'metric' | 'imperial'>('metric');
+  const [stepIssues, setStepIssues] = useState<Record<string, string>>({});
+  const imperial = units === 'imperial';
+  // Typed in the chosen unit; the API always receives metric.
+  const bodyweightKg = bodyweight === null ? null : Math.round(kgFrom(bodyweight, imperial ? 'lb' : 'kg') * 10) / 10;
+  const heightInCm = heightCm === null ? null : imperial ? Math.round(heightCm * 2.54 * 10) / 10 : heightCm;
+  const switchUnits = (next: 'metric' | 'imperial') => {
+    if (next === units) return;
+    if (bodyweight !== null) setBodyweight(Math.round((next === 'imperial' ? kgTo(bodyweight, 'lb') : kgFrom(bodyweight, 'lb')) * 10) / 10);
+    if (heightCm !== null) setHeightCm(Math.round((next === 'imperial' ? heightCm / 2.54 : heightCm * 2.54) * 10) / 10);
+    setUnits(next);
+  };
+  /** Step 2 is checked against the server's own limits before moving on. */
+  const continueFromProfile = () => {
+    const found = checkProfileBasics({ birthYear, heightCm: heightInCm, bodyweightKg });
+    setStepIssues(Object.fromEntries(found.map((i) => [i.field, i.message])));
+    if (found.length === 0) setStep(2);
+  };
   const [selected, setSelected] = useState<Record<string, number | null>>({});
   const [primary, setPrimary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,8 +79,9 @@ function Onboarding() {
         body: {
           sex,
           birthYear,
-          heightCm,
+          heightCm: heightInCm,
           bodyweightKg,
+          units,
           utcOffsetMinutes: -new Date().getTimezoneOffset(),
           disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })),
         },
@@ -67,6 +90,12 @@ function Onboarding() {
     } catch (e) {
       setError(e);
       setBusy(false);
+      // A problem with a field from the previous screen: take the athlete back to it.
+      const fieldIssues = e instanceof ApiError ? e.issues.filter((i) => i.field && PROFILE_FIELDS.includes(i.field)) : [];
+      if (fieldIssues.length) {
+        setStepIssues(Object.fromEntries(fieldIssues.map((i) => [i.field!, i.message])));
+        setStep(1);
+      }
     }
   };
 
@@ -82,7 +111,7 @@ function Onboarding() {
         </Animated.View>
         <View style={{ gap: space.sm }}>
           <Button label={copy.introAction} onPress={() => setStep(1)} />
-          <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+          <Button label={t('a.setup.signOut')} variant="ghost" onPress={() => void signOut()} />
         </View>
       </Screen>
     );
@@ -90,16 +119,21 @@ function Onboarding() {
 
   if (step === 1) {
     return (
-      <Screen title="About you" subtitle="All optional. It makes your scores fairer." footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label="Continue" onPress={() => setStep(2)} style={{ flex: 2 }} /></Row>}>
-        <T variant="label" style={{ marginBottom: space.xs }}>Reference group</T>
-        <Segmented<Sex> value={sex} onChange={setSex} options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'unspecified', label: 'Rather not say' }]} />
-        <T variant="tiny" style={{ marginTop: space.xs, marginBottom: space.lg }}>Used only to choose the benchmark table a result is scored against, so equal efforts earn equal scores. If you would rather not say, you are scored against the midpoint.</T>
-        <NumberField label="Bodyweight" unit="kg" value={bodyweightKg} onChange={setBodyweightKg} error={issues?.issueFor('bodyweightKg')} hint="Lifts are scored relative to bodyweight. Without it they are recorded but cannot be scored." />
+      <Screen title={t('a.setup.aboutTitle')} subtitle={t('a.setup.aboutSubtitle')} footer={<Row><Button label={t('a.setup.back')} variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label={t('a.setup.continue')} onPress={continueFromProfile} style={{ flex: 2 }} /></Row>}>
+        {Object.keys(stepIssues).length ? <Notice tone="danger" title={t('a.setup.checkThese')}>{Object.values(stepIssues).join(' ')}</Notice> : null}
+        <T variant="label" style={{ marginBottom: space.xs }}>{t('a.setup.units')}</T>
+        <Segmented<'metric' | 'imperial'> value={units} onChange={switchUnits} options={[{ value: 'metric', label: 'kg · cm · km' }, { value: 'imperial', label: 'lb · in · mi' }]} />
+        <View style={{ height: space.lg }} />
+        <T variant="label" style={{ marginBottom: space.xs }}>{t('a.setup.reference')}</T>
+        <Segmented<Sex> value={sex} onChange={setSex} options={[{ value: 'female', label: t('a.setup.female') }, { value: 'male', label: t('a.setup.male') }, { value: 'unspecified', label: t('a.setup.unspecified') }]} />
+        <T variant="tiny" style={{ marginTop: space.xs, marginBottom: space.lg }}>{t('a.setup.referenceNote')}</T>
+        <NumberField label={t('a.setup.bodyweight')} unit={imperial ? 'lb' : 'kg'} value={bodyweight} onChange={setBodyweight} error={stepIssues.bodyweightKg ?? issues?.issueFor('bodyweightKg')} hint={t('a.setup.bodyweightHint')} />
         <Row align="flex-start">
-          <View style={{ flex: 1 }}><NumberField label="Height" unit="cm" value={heightCm} onChange={setHeightCm} error={issues?.issueFor('heightCm')} /></View>
-          <View style={{ flex: 1 }}><NumberField label="Birth year" value={birthYear} onChange={setBirthYear} decimals={false} error={issues?.issueFor('birthYear')} placeholder="e.g. 1994" /></View>
+          <View style={{ flex: 1 }}><NumberField label={t('a.setup.height')} unit={imperial ? 'in' : 'cm'} value={heightCm} onChange={setHeightCm} error={stepIssues.heightCm ?? issues?.issueFor('heightCm')} /></View>
+          <View style={{ flex: 1 }}><NumberField label={t('a.setup.birthYear')} value={birthYear} onChange={setBirthYear} decimals={false} error={stepIssues.birthYear ?? issues?.issueFor('birthYear')} placeholder={t('a.setup.birthYearPlaceholder')} /></View>
         </Row>
-        <Notice>This stays private. It is never shown to other athletes.</Notice>
+        <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.setup.ageNote')}</T>
+        <Notice>{t('a.setup.private')}</Notice>
       </Screen>
     );
   }
@@ -107,10 +141,14 @@ function Onboarding() {
   const chosen = Object.keys(selected);
   return (
     <Screen
-      title="Your disciplines"
-      subtitle="Pick what you practise. You can change this at any time — the Ascent has many roads."
-      footer={<Row><Button label="Back" variant="ghost" onPress={() => setStep(1)} style={{ flex: 1 }} /><Button label={chosen.length ? 'Continue' : 'Skip for now'} onPress={submit} loading={busy} style={{ flex: 2 }} /></Row>}>
-      {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      title={t('a.setup.disciplinesTitle')}
+      subtitle={t('a.setup.disciplinesSubtitle')}
+      footer={<Row><Button label={t('a.setup.back')} variant="ghost" onPress={() => setStep(1)} style={{ flex: 1 }} /><Button label={chosen.length ? t('a.setup.continue') : t('a.setup.skip')} onPress={submit} loading={busy} style={{ flex: 2 }} /></Row>}>
+      {error ? (
+        <Notice tone="danger" title={issues?.issues.length ? t('a.setup.fix') : undefined}>
+          {issues?.issues.length ? issues.issues.map((i) => i.message).join(' ') : errorMessage(error)}
+        </Notice>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {DISCIPLINES.map((d) => (
           <Chip key={d.key} label={d.name} selected={d.key in selected} onPress={() => toggle(d.key)} />
@@ -125,14 +163,14 @@ function Onboarding() {
                 <T variant="heading">{d.name}</T>
                 <T variant="lore" style={{ fontSize: 15, lineHeight: 20 }}>{d.pathName}</T>
               </View>
-              <Chip label={primary === key ? 'Main' : 'Make main'} selected={primary === key} onPress={() => setPrimary(key)} />
+              <Chip label={primary === key ? t('a.setup.main') : t('a.setup.makeMain')} selected={primary === key} onPress={() => setPrimary(key)} />
             </Row>
             <View style={{ marginTop: space.md }}>
               <NumberField
-                label="Years of experience so far"
+                label={t('a.setup.years')}
                 value={selected[key] ?? null}
                 onChange={(v) => setSelected((s) => ({ ...s, [key]: v }))}
-                hint="Recognised as your history. It never raises a score — what you can do today is shown by what you log."
+                hint={t('a.setup.yearsHint')}
               />
             </View>
           </Card>
@@ -145,6 +183,7 @@ function Onboarding() {
 // ───────────────────────── Character creation ─────────────────────────
 
 function CreateCharacter() {
+  const { t } = useT();
   const refreshSession = useAuth((s) => s.refreshSession);
   const me = useMe();
   const upload = useUploadPhoto();
@@ -181,18 +220,18 @@ function CreateCharacter() {
   };
 
   return (
-    <Screen title="Your character" subtitle={copy.createSubtitle} footer={<Button label={copy.createAction} onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
+    <Screen title={t('a.setup.characterTitle')} subtitle={copy.createSubtitle} footer={<Button label={copy.createAction} onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={170} label="Your profile photo" />
-        <Button label={photoPreview ? 'Change profile photo' : 'Choose profile photo'} icon="plus" variant="secondary" onPress={() => void choosePhoto()} loading={upload.isPending} disabled={busy} style={{ marginTop: space.md }} />
-        <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>Use a photo of yourself, or skip for now and add one later from your profile.</T>
+        <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={170} label={t('a.setup.photoLabel')} />
+        <Button label={photoPreview ? t('a.setup.changePhoto') : t('a.setup.choosePhoto')} icon="plus" variant="secondary" onPress={() => void choosePhoto()} loading={upload.isPending} disabled={busy} style={{ marginTop: space.md }} />
+        <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>{t('a.setup.photoNote')}</T>
         {photoError ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{photoError}</Notice></View> : null}
-        <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || 'Unnamed'}</T>
-        <T variant="label" color={colors.textMuted}>Human · Dormant · Level 1</T>
+        <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || t('a.setup.unnamed')}</T>
+        <T variant="label" color={colors.textMuted}>{t('a.setup.dormant')}</T>
       </View>
       {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
-      <Field label="Character name" value={name} onChangeText={setName} maxLength={24} autoCapitalize="words" error={issues?.issueFor('name')} hint="2–24 characters. Shown to other athletes." />
-      <Notice>Character appearance controls are paused while Ascensis uses real profile photos. Your progression traits remain private and will not be exposed as internal codes.</Notice>
+      <Field label={t('a.setup.name')} value={name} onChangeText={setName} maxLength={24} autoCapitalize="words" error={issues?.issueFor('name')} hint={t('a.setup.nameHint')} />
+      <Notice>{t('a.setup.appearanceNote')}</Notice>
     </Screen>
   );
 }

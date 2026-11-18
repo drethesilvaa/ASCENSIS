@@ -14,6 +14,8 @@ import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { ProgressionService } from './progression.service.js';
+import { ageGradedFor } from './age-grade.js';
+import { xpDayFor } from './xp-day.js';
 
 const ALL_ATTRIBUTES = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];
 const attributeKeys = new Set<string>([...ALL_ATTRIBUTES.map((a) => a.key), ...LIFESTYLE_ATTRIBUTES.map((a) => a.key)]);
@@ -45,11 +47,13 @@ export class ProgressionController {
     const today = todayFor(profile.utcOffsetMinutes);
     const xpToday = await this.prisma.xpEntry.aggregate({ where: { userId: user.id, localDate: today }, _sum: { amount: true } });
     const unseenEvents = await this.prisma.progressionEvent.count({ where: { userId: user.id, seenAt: null } });
+    const xpDay = await xpDayFor(this.prisma, user.id, today);
     const { snapshot: _snapshot, ...characterFields } = character;
     return {
       character: characterFields,
       today,
       xpToday: xpToday._sum.amount ?? 0,
+      xpDay,
       unseenEvents,
       level: result.level,
       power: result.power,
@@ -82,11 +86,12 @@ export class ProgressionController {
       this.prisma.attributeSnapshot.findMany({ where: { userId: user.id, attributeKey: key }, orderBy: { createdAt: 'asc' }, take: 200 }),
     ]);
     const used = new Set(attribute.indicators.flatMap((i) => i.evidenceIds));
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     return {
       attribute,
       definition: ALL_ATTRIBUTES.find((a) => a.key === key) ?? LIFESTYLE_ATTRIBUTES.find((a) => a.key === key),
       assessmentTypes: typeKeys.map((k) => getAssessmentType(k)).filter(Boolean),
-      evidence: evidence.map((e) => ({ ...e, usedForCurrent: used.has(e.id), typeName: getAssessmentType(e.typeKey)?.name ?? e.typeKey })),
+      evidence: evidence.map((e) => ({ ...e, usedForCurrent: used.has(e.id), typeName: getAssessmentType(e.typeKey)?.name ?? e.typeKey, ageGraded: ageGradedFor(profile, e) })),
       history,
       reassessment: result.reassessments.find((r) => r.attributeKey === key) ?? null,
     };

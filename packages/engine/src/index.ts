@@ -10,6 +10,7 @@ export * from './version.js';
 export * from './types.js';
 
 export * from './util/math.js';
+export * from './util/units.js';
 
 export * from './config/confidence.js';
 export * from './config/assessments.js';
@@ -23,22 +24,29 @@ export * from './config/ranks.js';
 export * from './config/races.js';
 export * from './config/classes.js';
 export * from './config/appearance.js';
+export * from './config/profile.js';
+export * from './config/pace.js';
 
 export * from './activities/validate.js';
 export * from './activities/duplicates.js';
 export * from './activities/derive.js';
 export * from './assessments/score.js';
+export * from './assessments/age.js';
+export * from './pause/pause.js';
+export * from './config/adaptive.js';
 export * from './attributes/compute.js';
 export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';
 export * from './power/compute.js';
 export * from './xp/compute.js';
+export * from './xp/explain.js';
 export * from './ranks/eligibility.js';
 export * from './potential/estimate.js';
 export * from './evolution/eligibility.js';
 export * from './reassessment/triggers.js';
 export * from './quests/evaluate.js';
 export * from './fairness/compare.js';
+export * from './wellbeing/signals.js';
 
 export * from './content/quests.js';
 export * from './content/achievements.js';

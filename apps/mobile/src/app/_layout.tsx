@@ -22,6 +22,7 @@ import { CelebrationHost } from '@/components/game/Celebration';
 import { Button, Glow, Icon, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
+import { startOfflineCache } from '@/services/offlineCache';
 import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { reloadApp } from '@/theme/scheme';
@@ -63,6 +64,16 @@ function RootLayout() {
     void loadOutbox();
     void loadCustomExercises();
   }, [bootstrap, loadOutbox, loadCustomExercises]);
+
+  // Custom exercises live on the server (A11): fetch them once someone is signed in.
+  useEffect(() => {
+    if (user) void loadCustomExercises();
+  }, [user, loadCustomExercises]);
+
+  // Offline copy of the main screens (A13), tied to this account.
+  useEffect(() => {
+    if (user) void startOfflineCache(user);
+  }, [user]);
 
   // Anything logged offline is sent when the app comes back to the foreground.
   useEffect(() => {

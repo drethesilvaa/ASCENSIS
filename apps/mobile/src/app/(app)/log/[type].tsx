@@ -1,13 +1,17 @@
-import { getActivityType, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { getActivityType, KM_PER_MI, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { useT } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useActivity, useLogActivity, useUpdateActivity } from '@/api/hooks';
+import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
+import { useLastActivity, type XpReport } from '@/api/training';
 import { SetsEditor } from '@/components/game/SetsEditor';
-import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField } from '@/components/ui';
+import { TemplateBar } from '@/components/game/TemplateBar';
+import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
+import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
 import { colors, space } from '@/theme';
 
@@ -36,21 +40,32 @@ const parseSplits = (text: string): number[] | null => {
   return out;
 };
 
-const MEAL_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const MEAL_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'] as const;
+/** Types that can be indoors (treadmill, trainer, pool) or motor-assisted (e-bike). */
+const INDOOR_TYPES = new Set(['running', 'walking', 'cycling', 'swimming', 'rowing']);
+const ASSISTED_TYPES = new Set(['cycling']);
+/** Manual entries logged more than this many days late earn no XP (engine ACTIVITY_LIMITS.xpBackdateDays). */
+const XP_WINDOW_DAYS = 7;
 const WATER_STEPS = [250, 330, 500, 750];
-const RECOVERY_KINDS = ['Rest and breathing', 'Sauna', 'Massage', 'Cold exposure', 'Meditation', 'Nap'];
+const RECOVERY_KINDS = ['rest', 'sauna', 'massage', 'cold', 'meditation', 'nap'] as const;
 
 export default function LogActivity() {
+  const { t } = useT();
   const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string }>();
   const type = getActivityType(typeKey);
   const editing = useActivity(id);
-  if (!type) return <Screen title="Log an activity" back="close"><EmptyState icon="warning" title="Unknown activity" body="This activity type does not exist." /></Screen>;
-  if (id && editing.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
+  // Units come from the profile; wait for it so the form starts in the athlete's own units.
+  const me = useMe();
+  if (!type) return <Screen title={t('a.log.title')} back="close"><EmptyState icon="warning" title={t('a.form.unknown')} body={t('a.form.unknownBody')} /></Screen>;
+  if ((id && editing.isLoading) || me.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
   // Remount when the record to edit arrives, so the form starts from its values.
   return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} />;
 }
 
 function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string }) {
+  const { t } = useT();
+  /** Meal names are stored in English; only the label is translated. */
+  const mealName = (name: string) => ((MEAL_NAMES as readonly string[]).includes(name) ? t(`a.form.meal.${name as (typeof MEAL_NAMES)[number]}`) : name);
   const type = getActivityType(typeKey)!;
   const has = (f: ActivityField) => type.fields.includes(f);
   const isSleep = typeKey === 'sleep';
@@ -65,7 +80,15 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [durationSec, setDurationSec] = useState<number | null>(existing?.durationSec || startedDuration || null);
   const [bed, setBed] = useState(started && isSleep ? toTimeInput(started) : '23:00');
   const [wake, setWake] = useState(started && isSleep ? toTimeInput(new Date(started.getTime() + (existing?.durationSec ?? 0) * 1000)) : '07:00');
-  const [distanceKm, setDistanceKm] = useState<number | null>(m0.distanceKm ?? null);
+  const units = useUnits();
+  const isSwim = typeKey === 'swimming';
+  // The distance box holds the athlete's own unit (km/mi, or m/yd for swimming); it is converted to km on submit.
+  const [distance, setDistance] = useState<number | null>(() =>
+    m0.distanceKm == null ? null : isSwim ? swimIn(m0.distanceKm * 1000, units.swim) : distanceIn(m0.distanceKm, units.distance),
+  );
+  const distanceKm = distance === null ? null : isSwim ? parseSwim(distance, units.swim) / 1000 : parseDistance(distance, units.distance);
+  const distanceUnitLabel = isSwim ? units.swim : units.distance;
+  const distanceHint = !isSwim && ['running', 'walking', 'hiking', 'cycling'].includes(typeKey) ? hintForDistance(distance, units.distance, durationSec) : null;
   const [avgHeartRate, setAvgHeartRate] = useState<number | null>(m0.avgHeartRate ?? null);
   const [maxHeartRate, setMaxHeartRate] = useState<number | null>(m0.maxHeartRate ?? null);
   const [elevationGainM, setElevation] = useState<number | null>(m0.elevationGainM ?? null);
@@ -73,10 +96,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [rounds, setRounds] = useState<number | null>(m0.rounds ?? null);
   const [rpe, setRpe] = useState<number | null>(m0.rpe ?? null);
   const [sleepQuality, setSleepQuality] = useState<number | null>(m0.sleepQuality ?? null);
+  const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(s)).join(', ') ?? '');
+  const mileSplits = units.distance === 'mi';
+  const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
     if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup }));
     if (!startedSets) return [];
@@ -89,19 +114,35 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   });
   const [meals, setMeals] = useState<Meal[]>(m0.meals ?? []);
   const [more, setMore] = useState(!!existing);
+  const [indoor, setIndoor] = useState<boolean>((existing as { indoor?: boolean } | undefined)?.indoor ?? false);
+  const [assisted, setAssisted] = useState<boolean>((existing as { assisted?: boolean } | undefined)?.assisted ?? false);
+  const last = useLastActivity(!existing && !startedDuration && !instant && !isSleep ? typeKey : undefined);
+  const lastSession = last.data?.activity ?? null;
+  /** "Repeat last session": copy its duration, distance, effort, flags and sets — times stay as chosen. */
+  const repeatLast = () => {
+    if (!lastSession) return;
+    setDurationSec(lastSession.durationSec || null);
+    const km = lastSession.metrics.distanceKm;
+    if (km) setDistance(isSwim ? swimIn(km * 1000, units.swim) : distanceIn(km, units.distance));
+    if (lastSession.metrics.rpe) setRpe(lastSession.metrics.rpe);
+    setIndoor(!!lastSession.indoor);
+    setAssisted(!!lastSession.assisted);
+    if (lastSession.sets.length) setSets(lastSession.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup })));
+  };
   const [localError, setLocalError] = useState<string | null>(null);
   const [force, setForce] = useState(false);
-  const [result, setResult] = useState<ActivityWriteResponse | null>(null);
+  const [result, setResult] = useState<(ActivityWriteResponse & XpReport) | null>(null);
   const [queued, setQueued] = useState(false);
 
   const create = useLogActivity();
   const update = useUpdateActivity(existing?.id ?? '');
   const mutation = existing ? update : create;
   const addToOutbox = useOutbox((s) => s.add);
+  const enqueue = useOutbox((s) => s.enqueue);
   const apiError = mutation.error instanceof ApiError ? mutation.error : null;
   const duplicate = apiError?.code === 'duplicate_activity';
 
-  const pace = useMemo(() => (typeKey === 'running' && distanceKm && durationSec ? `${formatClock(durationSec / distanceKm)} /km` : null), [typeKey, distanceKm, durationSec]);
+  const pace = useMemo(() => (typeKey === 'running' && distanceKm && durationSec ? formatPaceIn(distanceKm, durationSec, units.distance) : null), [typeKey, distanceKm, durationSec, units.distance]);
 
   /** Resolve the chosen "when" into a start instant and a duration. */
   const resolve = (): { startedAt: Date; duration: number } | string => {
@@ -109,9 +150,9 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (isSleep) {
       const b = parseTime(bed);
       const w = parseTime(wake);
-      if (!b || !w) return 'Enter bedtime and wake-up time as HH:MM.';
+      if (!b || !w) return t('a.form.errSleepTimes');
       const wakeDay = when === 'yesterday' ? new Date(now.getTime() - 86_400_000) : when === 'custom' ? new Date(`${date}T12:00:00`) : now;
-      if (Number.isNaN(wakeDay.getTime())) return 'Enter the date as YYYY-MM-DD.';
+      if (Number.isNaN(wakeDay.getTime())) return t('a.form.errDate');
       const wakeAt = new Date(wakeDay.getFullYear(), wakeDay.getMonth(), wakeDay.getDate(), w.h, w.m);
       let minutes = w.h * 60 + w.m - (b.h * 60 + b.m);
       if (minutes <= 0) minutes += 1440;
@@ -120,10 +161,10 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     const duration = durationSec ?? 0;
     if (when === 'now') return { startedAt: timerStartedAt ? new Date(timerStartedAt) : new Date(now.getTime() - duration * 1000 - (instant ? 0 : 60_000)), duration };
     const base = when === 'today' ? now : when === 'yesterday' ? new Date(now.getTime() - 86_400_000) : new Date(`${date}T12:00:00`);
-    if (Number.isNaN(base.getTime())) return 'Enter the date as YYYY-MM-DD.';
-    const t = parseTime(time);
-    if (!t) return 'Enter the start time as HH:MM.';
-    return { startedAt: new Date(base.getFullYear(), base.getMonth(), base.getDate(), t.h, t.m), duration };
+    if (Number.isNaN(base.getTime())) return t('a.form.errDate');
+    const start = parseTime(time);
+    if (!start) return t('a.form.errTime');
+    return { startedAt: new Date(base.getFullYear(), base.getMonth(), base.getDate(), start.h, start.m), duration };
   };
 
   const submit = async (forced = force) => {
@@ -131,8 +172,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     const resolved = resolve();
     if (typeof resolved === 'string') return setLocalError(resolved);
     const splitsParsed = has('splits') ? parseSplits(splits) : [];
-    if (splitsParsed === null) return setLocalError('Enter splits as minutes:seconds, separated by commas — for example 5:10, 5:05, 5:12.');
-    if (type.requiresDuration && resolved.duration <= 0) return setLocalError('Add how long it lasted.');
+    if (splitsParsed === null) return setLocalError(t('a.form.errSplits'));
+    if (type.requiresDuration && resolved.duration <= 0) return setLocalError(t('a.form.errDuration'));
 
     const metrics: Record<string, unknown> = {};
     const put = (key: string, value: unknown) => {
@@ -147,10 +188,11 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (has('elevation')) put('elevationGainM', elevationGainM);
     if (has('power')) put('avgPowerW', avgPowerW);
     if (has('rounds')) put('rounds', rounds);
-    if (has('splits') && splitsParsed.length) put('splitsSecPerKm', splitsParsed);
+    if (has('splits') && splitsParsed.length) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
     if (has('sets') && sets.length) put('sets', sets.filter((s) => s.reps > 0 || (s.holdSec ?? 0) > 0));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
+    if (has('steps')) put('steps', steps);
     if (has('meals') && meals.length) put('meals', meals.filter((x) => x.name.trim()));
     if (has('label')) put('label', label.trim());
 
@@ -158,14 +200,16 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
       ? imported
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
-      : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced };
+      : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
+    if (existing && !imported) Object.assign(body, { indoor, assisted });
 
     try {
       setResult(await mutation.mutateAsync(body));
     } catch (error) {
-      // Offline while logging something new: keep it on the device and send it later.
-      if (!existing && error instanceof ApiError && error.isNetwork) {
-        await addToOutbox(body);
+      // Offline: keep it on the device and send it later — a new log, or an edit (A13).
+      if (error instanceof ApiError && error.isNetwork) {
+        if (existing) await enqueue({ kind: 'edit', method: 'PATCH', path: `/activities/${existing.id}`, label: t('a.form.queuedEdit', { name: type.name }), body });
+        else await addToOutbox(body);
         setQueued(true);
       }
     }
@@ -176,9 +220,9 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     return (
       <Screen title={type.name} back="close">
         <Card accent={colors.warning}>
-          <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">Saved on this device</T><T variant="small">You are offline. This will be sent — and its XP counted — as soon as you are connected.</T></View></Row>
+          <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.form.savedDevice')}</T><T variant="small">{existing ? t('a.form.offlineEdit') : t('a.form.offlineNew')}</T></View></Row>
         </Card>
-        <Button label="Done" onPress={() => router.dismissAll()} style={{ marginTop: space.lg }} />
+        <Button label={t('a.common.done')} onPress={() => router.dismissAll()} style={{ marginTop: space.lg }} />
       </Screen>
     );
   }
@@ -187,135 +231,171 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     const warnings = result.validation.issues.filter((i) => i.severity === 'warning');
     const noted = result.progress.events.filter((e) => ['quest_completed', 'personal_record', 'collective_quest_completed', 'challenge_completed', 'quest_reward_revoked'].includes(e.type));
     return (
-      <Screen title={existing ? 'Saved' : 'Logged'} back="close">
+      <Screen title={existing ? t('a.form.saved') : t('a.form.logged')} back="close">
         <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>
           <Icon name={activityIcon(typeKey)} size={36} color={colors.gold} />
           <T variant="heading" style={{ marginTop: space.sm }}>{type.name}</T>
           <T variant="number" color={gained > 0 ? colors.gold : colors.textMuted} style={{ marginTop: space.sm }}>{gained > 0 ? '+' : ''}{formatNumber(gained)} XP</T>
           {result.progress.power.after !== result.progress.power.before ? (
-            <T variant="small">Overall power {formatNumber(result.progress.power.before)} → {formatNumber(result.progress.power.after)}</T>
+            <T variant="small">{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T>
           ) : null}
         </Card>
         {result.validation.status === 'flagged' ? (
-          <Notice tone="warning" title="Held for review">This entry is unusual enough that it is recorded but not yet counted for XP or toward your peak. Nothing else is affected.</Notice>
+          <Notice tone="warning" title={t('a.form.heldTitle')}>{t('a.form.heldBody')}</Notice>
+        ) : null}
+        {result.xpExplanation ? (
+          <Notice title={result.xpExplanation.amount > 0 ? t('a.form.xpTitle') : t('a.form.noXpTitle')}>
+            <View>
+              <T variant="small" color={colors.text}>{result.xpExplanation.amount > 0 ? `+${result.xpExplanation.amount} XP — ` : ''}{result.xpExplanation.reason}</T>
+              {result.xpDay ? (
+                <T variant="tiny" style={{ marginTop: space.xs }}>
+                  {t('a.form.xpDay', { a: result.xpDay.activity.earned, acap: result.xpDay.activity.cap, l: result.xpDay.lifestyle.earned, lcap: result.xpDay.lifestyle.cap })}
+                </T>
+              ) : null}
+            </View>
+          </Notice>
         ) : gained === 0 && type.xpPerMinute > 0 && !existing ? (
-          <Notice title="Recorded, without XP">XP is not paid for a third session in a day, for entries logged more than a week late, or once the daily cap is reached. It still counts in your history.</Notice>
+          <Notice title={t('a.form.noXpTitle')}>{t('a.form.noXpBody')}</Notice>
         ) : null}
         {warnings.map((w) => <Notice key={w.code} tone="warning">{w.message}</Notice>)}
         {noted.length > 0 ? (
-          <Section title="Along the way" style={{ marginTop: space.md }}>
+          <Section title={t('a.form.along')} style={{ marginTop: space.md }}>
             {noted.map((e, i) => (
               <Row key={i} style={{ paddingVertical: space.xs }}>
                 <Icon name={e.type === 'personal_record' ? 'bolt' : e.type === 'quest_reward_revoked' ? 'info' : 'scroll'} size={18} color={colors.gold} />
                 <T variant="body" style={{ flex: 1 }}>
-                  {e.type === 'personal_record' ? `Personal record — ${String(e.payload.label)}` : e.type === 'quest_reward_revoked' ? `Quest reopened — ${String(e.payload.title)}` : `Quest complete — ${String(e.payload.title)}`}
+                  {e.type === 'personal_record' ? t('a.form.pr', { label: String(e.payload.label) }) : e.type === 'quest_reward_revoked' ? t('a.form.questReopened', { title: String(e.payload.title) }) : t('a.form.questDone', { title: String(e.payload.title) })}
                 </T>
               </Row>
             ))}
           </Section>
         ) : null}
-        <Button label="Done" onPress={() => router.dismissAll()} style={{ marginTop: space.xl }} />
-        {!existing ? <Button label="Log another" variant="ghost" onPress={() => router.replace('/log')} style={{ marginTop: space.sm }} /> : null}
+        <Button label={t('a.common.done')} onPress={() => router.dismissAll()} style={{ marginTop: space.xl }} />
+        {!existing ? <Button label={t('a.form.logAnother')} variant="ghost" onPress={() => router.replace('/log')} style={{ marginTop: space.sm }} /> : null}
       </Screen>
     );
   }
 
   // ───────────── form ─────────────
   const whenOptions: { value: When; label: string }[] = isSleep
-    ? [{ value: 'today', label: 'Last night' }, { value: 'yesterday', label: 'Night before' }, { value: 'custom', label: 'Another night' }]
-    : [{ value: 'now', label: instant ? 'Now' : 'Just finished' }, { value: 'today', label: 'Earlier today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'custom', label: 'Another day' }];
+    ? [{ value: 'today', label: t('a.form.lastNight') }, { value: 'yesterday', label: t('a.form.nightBefore') }, { value: 'custom', label: t('a.form.anotherNight') }]
+    : [{ value: 'now', label: instant ? t('a.form.now') : t('a.form.justFinished') }, { value: 'today', label: t('a.form.earlierToday') }, { value: 'yesterday', label: t('a.common.yesterday') }, { value: 'custom', label: t('a.form.anotherDay') }];
 
   return (
     <Screen
-      title={existing ? `Edit ${type.name.toLowerCase()}` : type.verb}
+      title={existing ? t('a.form.editTitle', { name: type.name.toLowerCase() }) : type.verb}
       back="close"
       glow={false}
-      footer={<Button label={existing ? 'Save changes' : 'Log it'} onPress={() => void submit()} loading={mutation.isPending} />}>
-      {imported ? <Notice title="Imported activity">Its measurements come from {existing?.sourceApp ?? 'your health app'} and cannot be edited here. You can add a note.</Notice> : null}
+      footer={<Button label={existing ? t('a.form.saveChanges') : t('a.form.logIt')} onPress={() => void submit()} loading={mutation.isPending} />}>
+      {imported ? <Notice title={t('a.form.importedTitle')}>{t('a.form.importedBody', { source: existing?.sourceApp ?? t('a.form.yourHealthApp') })}</Notice> : null}
       {localError ? <Notice tone="danger">{localError}</Notice> : null}
       {mutation.error && !duplicate && !(mutation.error instanceof ApiError && mutation.error.isNetwork && !existing) ? (
         <Notice tone="danger" title={errorMessage(mutation.error)}>
-          {apiError?.issues.length ? <View>{apiError.issues.map((i, k) => <T key={k} variant="small" color={colors.text}>• {i.message}</T>)}</View> : 'Nothing was saved.'}
+          {apiError?.issues.length ? <View>{apiError.issues.map((i, k) => <T key={k} variant="small" color={colors.text}>• {i.message}</T>)}</View> : t('a.common.nothingSaved')}
         </Notice>
       ) : null}
       {duplicate ? (
-        <Notice tone="warning" title="Already logged?">
+        <Notice tone="warning" title={t('a.form.dupTitle')}>
           <View>
-            <T variant="small" color={colors.text}>This overlaps an activity you have already recorded. Logging it twice would not earn anything extra.</T>
-            <Button label="It is a different session — log it" variant="secondary" small onPress={() => { setForce(true); void submit(true); }} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
+            <T variant="small" color={colors.text}>{t('a.form.dupBody')}</T>
+            <Button label={t('a.form.dupForce')} variant="secondary" small onPress={() => { setForce(true); void submit(true); }} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
           </View>
         </Notice>
       ) : null}
 
       {!imported ? (
         <>
-          <T variant="label" style={{ marginBottom: space.sm }}>When</T>
+          <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.when')}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>
             {whenOptions.map((o) => <Chip key={o.value} label={o.label} selected={when === o.value} onPress={() => setWhen(o.value)} />)}
           </View>
-          {when === 'custom' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
+          {when === 'custom' ? <DateField label={t('a.form.date')} value={date} onChange={setDate} /> : null}
+          {!existing && when === 'custom' ? <XpWindowNote date={date} /> : null}
+          {lastSession ? (
+            <Button label={t('a.form.repeat', { date: lastSession.localDate })} icon="refresh" variant="secondary" small onPress={repeatLast} style={{ alignSelf: 'flex-start', marginBottom: space.lg }} />
+          ) : null}
 
           {isSleep ? (
             <Row align="flex-start">
-              <View style={{ flex: 1 }}><TimeField label="Fell asleep" value={bed} onChange={setBed} /></View>
-              <View style={{ flex: 1 }}><TimeField label="Woke up" value={wake} onChange={setWake} /></View>
+              <View style={{ flex: 1 }}><TimeField label={t('a.form.fellAsleep')} value={bed} onChange={setBed} /></View>
+              <View style={{ flex: 1 }}><TimeField label={t('a.form.wokeUp')} value={wake} onChange={setWake} /></View>
             </Row>
           ) : (
             <>
-              {when !== 'now' ? <TimeField label={instant ? 'Time' : 'Start time'} value={time} onChange={setTime} /> : null}
+              {when !== 'now' ? <TimeField label={instant ? t('a.form.time') : t('a.form.startTime')} value={time} onChange={setTime} /> : null}
+              {has('sets') && !existing ? <TemplateBar typeKey={typeKey} sets={sets} onApply={setSets} /> : null}
               {has('sets') ? <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} /> : null}
               {has('duration') ? (
                 <DurationField
-                  label={type.requiresDuration ? 'Duration' : 'Duration (optional)'}
+                  label={type.requiresDuration ? t('a.form.duration') : t('a.form.durationOptional')}
                   seconds={durationSec}
                   onChange={setDurationSec}
                   showSeconds={['running', 'swimming', 'cycling'].includes(typeKey)}
                   error={apiError?.issueFor('durationSec')}
                 />
               ) : null}
-              {has('distance') ? <NumberField label="Distance" unit="km" value={distanceKm} onChange={setDistanceKm} error={apiError?.issueFor('distanceKm')} hint={pace ? `Pace ${pace}` : undefined} /> : null}
+              {has('distance') ? (
+                <>
+                  <NumberField label={t('a.form.distance')} unit={distanceUnitLabel} value={distance} onChange={setDistance} error={apiError?.issueFor('distanceKm')} hint={pace ? t('a.form.pace', { pace }) : undefined} />
+                  {distanceHint ? (
+                    <Notice tone="warning" title={t('a.form.checkUnit')}>
+                      <View>
+                        <T variant="small" color={colors.text}>{distanceHint.message}</T>
+                        <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.form.unitNote', { unit: units.distance })}</T>
+                      </View>
+                    </Notice>
+                  ) : null}
+                </>
+              ) : null}
               {has('label') ? (
                 <>
-                  <Field label={typeKey === 'habit' ? 'Habit' : typeKey === 'recovery' ? 'What kind' : typeKey === 'other_sport' ? 'Sport' : 'Label (optional)'} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
+                  <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
                   {typeKey === 'recovery' ? (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: -space.sm, marginBottom: space.lg }}>
-                      {RECOVERY_KINDS.map((k) => <Chip key={k} label={k} selected={label === k} onPress={() => setLabel(k)} />)}
+                      {RECOVERY_KINDS.map((k) => { const name = t(`a.form.rec.${k}`); return <Chip key={k} label={name} selected={label === name} onPress={() => setLabel(name)} />; })}
                     </View>
                   ) : null}
                 </>
               ) : null}
-              {has('rounds') ? <NumberField label="Rounds (optional)" value={rounds} onChange={setRounds} decimals={false} /> : null}
+              {has('steps') ? <NumberField label={t('a.form.steps')} value={steps} onChange={setSteps} decimals={false} error={apiError?.issueFor('steps')} hint={t('a.form.stepsHint')} /> : null}
+              {has('rounds') ? <NumberField label={t('a.form.rounds')} value={rounds} onChange={setRounds} decimals={false} /> : null}
+              {INDOOR_TYPES.has(typeKey) ? (
+                <Toggle label={typeKey === 'swimming' ? t('a.form.pool') : typeKey === 'cycling' ? t('a.form.indoorTrainer') : t('a.form.indoorMachine')} description={typeKey === 'cycling' ? t('a.form.trainerNote') : undefined} value={indoor} onChange={setIndoor} />
+              ) : null}
+              {ASSISTED_TYPES.has(typeKey) ? (
+                <Toggle label={t('a.form.assisted')} description={t('a.form.assistedNote')} value={assisted} onChange={setAssisted} />
+              ) : null}
             </>
           )}
 
           {has('sleepQuality') ? (
             <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>How did you sleep? (optional)</T>
-              <Row gap={space.sm}>{[1, 2, 3, 4, 5].map((q) => <Chip key={q} label={['Poor', 'Light', 'Fair', 'Good', 'Deep'][q - 1]!} selected={sleepQuality === q} onPress={() => setSleepQuality(sleepQuality === q ? null : q)} />)}</Row>
+              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.sleepQuality')}</T>
+              <Row gap={space.sm}>{[1, 2, 3, 4, 5].map((q) => <Chip key={q} label={t(`a.form.q${q as 1 | 2 | 3 | 4 | 5}`)} selected={sleepQuality === q} onPress={() => setSleepQuality(sleepQuality === q ? null : q)} />)}</Row>
             </View>
           ) : null}
 
           {has('meals') ? (
             <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>Meals</T>
+              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.meals')}</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 {MEAL_NAMES.map((name) => {
                   const on = meals.some((x) => x.name === name);
-                  return <Chip key={name} label={name} selected={on} onPress={() => setMeals(on ? meals.filter((x) => x.name !== name) : [...meals, { name, items: [] }])} />;
+                  return <Chip key={name} label={mealName(name)} selected={on} onPress={() => setMeals(on ? meals.filter((x) => x.name !== name) : [...meals, { name, items: [] }])} />;
                 })}
               </View>
               {meals.map((meal, index) => (
                 <View key={meal.name} style={{ marginTop: space.md }}>
                   <Field
-                    label={`${meal.name} — what you ate (optional)`}
+                    label={t('a.form.mealItems', { meal: mealName(meal.name) })}
                     value={(meal.items ?? []).map((i) => i.name).join(', ')}
                     onChangeText={(text) => setMeals(meals.map((x, i) => (i === index ? { ...x, items: text.split(',').map((s) => ({ name: s.trimStart() })).filter((it, k, all) => it.name || k === all.length - 1) } : x)))}
-                    placeholder="Oats, banana, coffee"
+                    placeholder={t('a.form.mealPlaceholder')}
                     style={{ marginBottom: -space.sm }}
                   />
                 </View>
               ))}
-              <T variant="tiny" style={{ marginTop: space.sm }}>Logging is what counts. Ascensis never scores you on eating less.</T>
+              <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.form.mealNote')}</T>
             </View>
           ) : null}
 
@@ -325,17 +405,17 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
               <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.sm }}>
                 {WATER_STEPS.map((ml) => <Chip key={ml} label={`${ml} ml`} icon="drop" selected={waterMl === ml} onPress={() => setWaterMl(waterMl === ml && typeKey === 'nutrition' ? null : ml)} />)}
               </Row>
-              <NumberField label="Amount" unit="ml" value={waterMl} onChange={setWaterMl} decimals={false} error={apiError?.issueFor('waterMl')} />
+              <NumberField label={t('a.form.amount')} unit="ml" value={waterMl} onChange={setWaterMl} decimals={false} error={apiError?.issueFor('waterMl')} />
             </View>
           ) : null}
 
           {has('rpe') ? (
             <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>Effort (optional)</T>
+              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.effort')}</T>
               <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <Chip key={v} label={String(v)} selected={rpe === v} onPress={() => setRpe(rpe === v ? null : v)} />)}
               </Row>
-              <T variant="tiny" style={{ marginTop: space.xs }}>1 = very easy · 10 = everything you had</T>
+              <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.form.effortScale')}</T>
             </View>
           ) : null}
         </>
@@ -343,21 +423,36 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
 
       {/* Everything below is optional and tucked away so a quick log stays quick. */}
       {!more && !imported ? (
-        <Button label="More details" variant="ghost" icon="chevronDown" small onPress={() => setMore(true)} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
+        <Button label={t('a.form.more')} variant="ghost" icon="chevronDown" small onPress={() => setMore(true)} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
       ) : (
         <>
           {!imported && has('heartRate') ? (
             <Row align="flex-start">
-              <View style={{ flex: 1 }}><NumberField label="Avg heart rate" unit="bpm" value={avgHeartRate} onChange={setAvgHeartRate} decimals={false} error={apiError?.issueFor('avgHeartRate')} /></View>
-              <View style={{ flex: 1 }}><NumberField label="Max heart rate" unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /></View>
+              <View style={{ flex: 1 }}><NumberField label={t('a.form.avgHr')} unit="bpm" value={avgHeartRate} onChange={setAvgHeartRate} decimals={false} error={apiError?.issueFor('avgHeartRate')} /></View>
+              <View style={{ flex: 1 }}><NumberField label={t('a.form.maxHr')} unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /></View>
             </Row>
           ) : null}
-          {!imported && has('splits') ? <Field label="Kilometre splits" value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint="Optional. With three or more splits, your pace consistency is measured." error={apiError?.issueFor('splitsSecPerKm')} /> : null}
-          {!imported && has('elevation') ? <NumberField label="Elevation gain" unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
-          {!imported && has('power') ? <NumberField label="Average power" unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint="With a 20–70 minute effort and your bodyweight, this estimates threshold power." /> : null}
-          <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={2000} style={{ minHeight: 88, paddingTop: space.md, textAlignVertical: 'top' }} />
+          {!imported && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
+          {!imported && has('elevation') ? <NumberField label={t('a.form.elevation')} unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
+          {!imported && has('power') ? <NumberField label={t('a.form.power20')} unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint={t('a.form.powerHint')} /> : null}
+          <Field label={t('a.form.notes')} value={notes} onChangeText={setNotes} multiline maxLength={2000} style={{ minHeight: 88, paddingTop: space.md, textAlignVertical: 'top' }} />
         </>
       )}
     </Screen>
+  );
+}
+
+/** D09: say up front whether a backdated entry still earns XP. */
+function XpWindowNote({ date }: { date: string }) {
+  const { t } = useT();
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  const daysAgo = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (daysAgo < 0) return null;
+  const left = XP_WINDOW_DAYS - daysAgo;
+  return (
+    <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.md }}>
+      {left > 0 ? t('a.form.xpLeft', { count: left }) : t('a.form.xpGone')}
+    </T>
   );
 }

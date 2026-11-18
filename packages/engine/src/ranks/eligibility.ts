@@ -34,6 +34,7 @@ export function rankFacts(input: RankInput): RankFacts {
   return {
     rankPower: input.rankPower,
     level: input.level,
+    // Not-applicable attributes (A14) are already filtered out by the caller.
     corePeaks: input.coreAttributes.map((a) => a.peak ?? 0),
     standardizedAssessments: standardizedTypes.size,
     verifiedResults: verifiedEvidence + verifiedMilestones,
@@ -49,12 +50,13 @@ export function checkRank(rank: RankDef, facts: RankFacts): RequirementCheck[] {
   ];
   if (r.coreAttributes) {
     const have = facts.corePeaks.filter((p) => p >= r.coreAttributes!.minScore).length;
+    const required = Math.min(r.coreAttributes.count, facts.corePeaks.length);
     checks.push({
       key: 'core_attributes',
       label: `Core attributes at ${r.coreAttributes.minScore}+`,
-      met: have >= r.coreAttributes.count,
+      met: have >= required,
       current: have,
-      required: r.coreAttributes.count,
+      required,
     });
   }
   if (r.standardizedAssessments) {

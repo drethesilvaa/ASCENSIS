@@ -4,6 +4,8 @@ import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import {
+  type BatchActivitiesDto,
+  batchActivitiesSchema,
   type CreateActivityDto,
   createActivitySchema,
   type ListActivitiesDto,
@@ -20,6 +22,7 @@ const activityPhotoSchema = z.object({
   caption: z.string().trim().max(160).nullish(),
 });
 
+const lastQuery = z.object({ typeKey: z.string().min(1).max(40) });
 const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).default(7) });
 
 @Controller('activities')
@@ -29,6 +32,23 @@ export class ActivitiesController {
   @Post()
   create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
     return this.activities.create(user.id, body);
+  }
+
+  /** "Log the week" or a brick session, in one transaction (A6). */
+  @Post('batch')
+  batch(@CurrentUser() user: AuthUser, @Body(new ZodPipe(batchActivitiesSchema)) body: BatchActivitiesDto) {
+    return this.activities.createBatch(user.id, body);
+  }
+
+  /** The most recent session of a type, with its sets — for "repeat last session" (A6). */
+  @Get('last')
+  async last(@CurrentUser() user: AuthUser, @Query(new ZodPipe(lastQuery)) query: z.infer<typeof lastQuery>) {
+    const activity = await this.prisma.activity.findFirst({
+      where: { userId: user.id, typeKey: query.typeKey, deletedAt: null, status: { in: ['accepted', 'flagged'] } },
+      orderBy: { startedAt: 'desc' },
+      include: { sets: { orderBy: { position: 'asc' } } },
+    });
+    return { activity };
   }
 
   @Get()

@@ -22,7 +22,8 @@ export type ActivityField =
   | 'meals'
   | 'water'
   | 'label'
-  | 'rounds';
+  | 'rounds'
+  | 'steps';
 
 export interface ActivityTypeDef {
   key: string;
@@ -65,8 +66,8 @@ const HOURS = 3600;
 export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   // ───────────── Fitness ─────────────
   {
-    key: 'steps', name: 'Daily steps', category: 'fitness', verb: 'Import daily steps',
-    fields: [], requiresDuration: false, xpPerMinute: 0, xpCapMinutes: 0, isTraining: false,
+    key: 'steps', name: 'Daily steps', category: 'fitness', verb: 'Log daily steps',
+    fields: ['steps'], requiresDuration: false, xpPerMinute: 0, xpCapMinutes: 0, isTraining: false,
     affinity: { endurance: 0.05 },
     limits: { minDurationSec: 0, maxDurationSec: 0 },
   },
@@ -139,7 +140,7 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
     fields: ['duration', 'label'], requiresDuration: true, xpPerMinute: 1.0, xpCapMinutes: 45, isTraining: false, isRecovery: true,
     affinity: { mobility: 0.8, recovery: 0.15 },
     limits: { minDurationSec: 3 * 60, maxDurationSec: 3 * HOURS },
-    healthKitTypes: ['flexibility', 'yoga'], healthConnectTypes: ['YOGA'],
+    healthKitTypes: ['flexibility'], healthConnectTypes: [],
   },
   {
     key: 'stretching', name: 'Stretching', category: 'fitness', verb: 'Log stretching',
@@ -183,7 +184,26 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
     fields: ['duration', 'rounds', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.6, xpCapMinutes: 120, isTraining: true,
     affinity: { strength: 0.25, endurance: 0.25, mobility: 0.15, coordination: 0.2 },
     limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
-    healthKitTypes: ['martialArts', 'wrestling'], healthConnectTypes: ['MARTIAL_ARTS'],
+    healthKitTypes: ['martialArts'], healthConnectTypes: ['MARTIAL_ARTS'],
+  },
+  {
+    key: 'judo', name: 'Judo', category: 'sport', verb: 'Log judo', disciplineKey: 'judo',
+    fields: ['duration', 'rounds', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.6, xpCapMinutes: 120, isTraining: true,
+    affinity: { strength: 0.3, endurance: 0.25, explosiveness: 0.15, coordination: 0.15 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
+  },
+  {
+    key: 'wrestling', name: 'Wrestling', category: 'sport', verb: 'Log wrestling', disciplineKey: 'wrestling',
+    fields: ['duration', 'rounds', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.6, xpCapMinutes: 120, isTraining: true,
+    affinity: { strength: 0.3, endurance: 0.3, explosiveness: 0.15, agility: 0.1 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
+    healthKitTypes: ['wrestling'], healthConnectTypes: [],
+  },
+  {
+    key: 'karate', name: 'Karate', category: 'sport', verb: 'Log karate', disciplineKey: 'karate',
+    fields: ['duration', 'rounds', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 120, isTraining: true,
+    affinity: { speed: 0.25, coordination: 0.25, explosiveness: 0.2, mobility: 0.15 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
   },
   {
     key: 'martial_arts', name: 'Striking / martial arts', category: 'sport', verb: 'Log martial arts', disciplineKey: 'striking',
@@ -191,6 +211,121 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
     affinity: { endurance: 0.25, speed: 0.2, coordination: 0.2, explosiveness: 0.15, agility: 0.1 },
     limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
     healthKitTypes: ['boxing', 'kickboxing'], healthConnectTypes: ['BOXING'],
+  },
+  // ── A11 (report F09, I17): more sports, each with its own type so it is named and counted ──
+  {
+    key: 'rowing', name: 'Rowing', category: 'fitness', verb: 'Log a row',
+    fields: ['duration', 'distance', 'heartRate', 'rpe', 'power'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 120, isTraining: true,
+    affinity: { endurance: 0.5, strength: 0.15 },
+    limits: { minDurationSec: 5 * 60, maxDurationSec: 8 * HOURS, maxSpeedKmh: 25, flagSpeedKmh: 21, maxDistanceKm: 200 },
+    healthKitTypes: ['rowing'], healthConnectTypes: ['ROWING', 'ROWING_MACHINE'],
+  },
+  {
+    key: 'climbing', name: 'Climbing / bouldering', category: 'sport', verb: 'Log climbing',
+    fields: ['duration', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 150, isTraining: true,
+    affinity: { strength: 0.35, mobility: 0.2, coordination: 0.2 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 12 * HOURS },
+    healthKitTypes: ['climbing'], healthConnectTypes: ['ROCK_CLIMBING'],
+  },
+  {
+    key: 'volleyball', name: 'Volleyball', category: 'sport', verb: 'Log volleyball',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.2, xpCapMinutes: 120, isTraining: true,
+    affinity: { explosiveness: 0.3, agility: 0.25, coordination: 0.25 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 5 * HOURS },
+    healthKitTypes: ['volleyball'], healthConnectTypes: ['VOLLEYBALL'],
+  },
+  {
+    key: 'rugby', name: 'Rugby', category: 'sport', verb: 'Log rugby',
+    fields: ['duration', 'distance', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 110, isTraining: true,
+    affinity: { strength: 0.25, endurance: 0.3, speed: 0.2, explosiveness: 0.1 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 4 * HOURS, maxSpeedKmh: 30, maxDistanceKm: 20 },
+    healthKitTypes: ['rugby'], healthConnectTypes: ['RUGBY'],
+  },
+  {
+    key: 'handball', name: 'Handball', category: 'sport', verb: 'Log handball',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 110, isTraining: true,
+    affinity: { endurance: 0.3, explosiveness: 0.2, agility: 0.2, coordination: 0.15 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 4 * HOURS },
+    healthKitTypes: ['handball'], healthConnectTypes: ['HANDBALL'],
+  },
+  {
+    key: 'skiing', name: 'Skiing / snowboarding', category: 'sport', verb: 'Log a ski day',
+    fields: ['duration', 'distance', 'elevation', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 0.9, xpCapMinutes: 180, isTraining: true,
+    affinity: { endurance: 0.3, coordination: 0.25, strength: 0.15 },
+    limits: { minDurationSec: 15 * 60, maxDurationSec: 12 * HOURS },
+    healthKitTypes: ['downhillSkiing', 'snowboarding', 'crossCountrySkiing'], healthConnectTypes: ['SKIING', 'SNOWBOARDING'],
+  },
+  {
+    key: 'surfing', name: 'Surfing / paddling', category: 'sport', verb: 'Log a surf',
+    fields: ['duration', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.1, xpCapMinutes: 150, isTraining: true,
+    affinity: { endurance: 0.3, coordination: 0.3, mobility: 0.1 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 8 * HOURS },
+    healthKitTypes: ['surfingSports', 'paddleSports'], healthConnectTypes: ['SURFING', 'PADDLING'],
+  },
+  {
+    key: 'dance', name: 'Dance', category: 'fitness', verb: 'Log dance',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.1, xpCapMinutes: 120, isTraining: true,
+    affinity: { endurance: 0.3, coordination: 0.3, mobility: 0.15 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 6 * HOURS },
+    healthKitTypes: ['cardioDance', 'socialDance'], healthConnectTypes: ['DANCING'],
+  },
+  // ── A14: adaptive sports ──
+  {
+    key: 'wheelchair_racing', name: 'Wheelchair racing / pushing', category: 'fitness', verb: 'Log a push', disciplineKey: 'running',
+    fields: ['distance', 'duration', 'heartRate', 'rpe', 'splits'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 150, isTraining: true,
+    affinity: { endurance: 0.55, speed: 0.2, strength: 0.1 },
+    limits: { minDurationSec: 3 * 60, maxDurationSec: 8 * HOURS, maxSpeedKmh: 40, flagSpeedKmh: 32, maxDistanceKm: 200 },
+    healthKitTypes: ['wheelchairRunPace', 'wheelchairWalkPace'], healthConnectTypes: ['WHEELCHAIR'],
+  },
+  {
+    key: 'handcycling', name: 'Handcycling', category: 'fitness', verb: 'Log a handbike ride', disciplineKey: 'cycling',
+    fields: ['distance', 'duration', 'heartRate', 'rpe', 'power', 'elevation'], requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 180, isTraining: true,
+    affinity: { endurance: 0.55, strength: 0.15 },
+    limits: { minDurationSec: 5 * 60, maxDurationSec: 10 * HOURS, maxSpeedKmh: 55, flagSpeedKmh: 42, maxDistanceKm: 300 },
+    healthKitTypes: ['handCycling'], healthConnectTypes: [],
+  },
+  {
+    key: 'wheelchair_basketball', name: 'Wheelchair basketball', category: 'sport', verb: 'Log wheelchair basketball', disciplineKey: 'basketball',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 120, isTraining: true,
+    affinity: { endurance: 0.35, speed: 0.2, coordination: 0.25, agility: 0.1 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
+    key: 'wheelchair_rugby', name: 'Wheelchair rugby', category: 'sport', verb: 'Log wheelchair rugby',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 120, isTraining: true,
+    affinity: { endurance: 0.35, strength: 0.2, speed: 0.2, agility: 0.1 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
+    key: 'sitting_volleyball', name: 'Sitting volleyball', category: 'sport', verb: 'Log sitting volleyball',
+    fields: ['duration', 'heartRate', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.2, xpCapMinutes: 120, isTraining: true,
+    affinity: { coordination: 0.3, agility: 0.25, explosiveness: 0.15, endurance: 0.15 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
+    key: 'boccia', name: 'Boccia', category: 'sport', verb: 'Log boccia',
+    fields: ['duration', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 0.8, xpCapMinutes: 120, isTraining: true,
+    affinity: { coordination: 0.5 },
+    limits: { minDurationSec: 10 * 60, maxDurationSec: 6 * HOURS },
+  },
+  {
+    key: 'para_swimming', name: 'Para swimming', category: 'fitness', verb: 'Log a swim', disciplineKey: 'swimming',
+    fields: ['distance', 'duration', 'heartRate', 'rpe'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 120, isTraining: true,
+    affinity: { endurance: 0.55, mobility: 0.1, strength: 0.1 },
+    limits: { minDurationSec: 5 * 60, maxDurationSec: 6 * HOURS, maxSpeedKmh: 8, flagSpeedKmh: 6.5, maxDistanceKm: 30 },
+  },
+  {
+    key: 'seated_strength', name: 'Seated strength training', category: 'fitness', verb: 'Log seated strength',
+    fields: ['sets', 'duration', 'rpe'], requiresDuration: false, xpPerMinute: 1.6, xpCapMinutes: 90, isTraining: true,
+    affinity: { strength: 0.6, endurance: 0.1 },
+    limits: { minDurationSec: 5 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
+    key: 'yoga', name: 'Yoga / pilates', category: 'fitness', verb: 'Log yoga', isRecovery: true,
+    fields: ['duration', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 0.8, xpCapMinutes: 90, isTraining: true,
+    affinity: { mobility: 0.5, recovery: 0.2, strength: 0.05 },
+    limits: { minDurationSec: 5 * 60, maxDurationSec: 4 * HOURS },
+    healthKitTypes: ['yoga', 'pilates'], healthConnectTypes: ['YOGA', 'PILATES'],
   },
   {
     key: 'other_sport', name: 'Other sport', category: 'sport', verb: 'Log a sport',

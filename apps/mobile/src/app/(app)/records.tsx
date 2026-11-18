@@ -2,9 +2,11 @@ import { router } from 'expo-router';
 import { useRecords } from '@/api/hooks';
 import { Async, Card, EmptyState, Icon, Row, Screen, Section, T } from '@/components/ui';
 import { formatAssessmentValue, formatDate } from '@/lib/format';
+import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 export default function Records() {
+  const units = useUnits();
   const records = useRecords();
   return (
     <Screen title="Personal records" back refreshing={records.isRefetching} onRefresh={() => void records.refetch()}>
@@ -21,7 +23,7 @@ export default function Records() {
                       <Row key={r.id} style={{ paddingVertical: space.sm }}>
                         <Icon name="bolt" size={18} color={colors.gold} />
                         <T variant="body" style={{ flex: 1 }}>{r.label}</T>
-                        <T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit)}</T>
+                        <T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T>
                         <T variant="tiny" style={{ width: 62, textAlign: 'right' }}>{formatDate(r.achievedAt, false)}</T>
                       </Row>
                     ))}
@@ -33,7 +35,7 @@ export default function Records() {
                   {bests.map((r) => (
                     <Row key={r.id} style={{ paddingVertical: space.sm }}>
                       <T variant="body" style={{ flex: 1 }}>{r.label}</T>
-                      <T variant="bodyStrong" color={colors.gold}>{formatAssessmentValue(r.value, r.unit)}</T>
+                      <T variant="bodyStrong" color={colors.gold}>{formatAssessmentValue(r.value, r.unit, units)}</T>
                       <T variant="tiny" style={{ width: 62, textAlign: 'right' }}>{formatDate(r.achievedAt, false)}</T>
                     </Row>
                   ))}

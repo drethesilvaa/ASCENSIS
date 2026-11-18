@@ -1,4 +1,5 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
+import { useT } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
@@ -6,6 +7,9 @@ import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
+import { OfflineBanner } from '@/components/game/OfflineBanner';
+import { WellbeingCard } from '@/components/game/WellbeingCard';
+import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
@@ -14,6 +18,7 @@ import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export default function Dashboard() {
+  const { t } = useT();
   const overview = useOverview();
   const me = useMe();
   const quests = useQuests();
@@ -21,7 +26,7 @@ export default function Dashboard() {
   const recent = useActivities();
   const friends = useFriends();
   const notifications = useNotifications();
-  const claim = useClaimQuest();
+  const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: t('a.dash.claimQueued') }));
   const pending = useOutbox((s) => s.items);
   const { width: windowWidth } = useWindowDimensions();
   const questCardWidth = Math.min(520, Math.max(280, windowWidth - 64));
@@ -55,24 +60,24 @@ export default function Dashboard() {
             <>
               {/* Identity */}
               <Row style={{ marginBottom: space.lg }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}>
-                  <Avatar photoUrl={me.data?.photoUrl} sex={me.data?.profile.sex} size={44} label="Your profile photo" />
+                <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.profile')} onPress={() => router.push('/profile')}>
+                  <Avatar photoUrl={me.data?.photoUrl} sex={me.data?.profile.sex} size={44} label={t('a.dash.profilePhoto')} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <T variant="label" color={race?.palette.primary ?? colors.textMuted}>{[race?.name, cls?.name].filter(Boolean).join(' · ')}</T>
                   <T variant="title" numberOfLines={1}>{o.character.name}</T>
                   {o.character.title ? <T variant="lore" style={{ fontSize: 15, lineHeight: 19 }}>{o.character.title}</T> : null}
                 </View>
-                <IconButton name="bell" label="Notifications" onPress={() => router.push('/notifications')} badge={notifications.data?.unread} />
-                <IconButton name="gear" label="Settings" onPress={() => router.push('/settings')} />
+                <IconButton name="bell" label={t('a.dash.notifications')} onPress={() => router.push('/notifications')} badge={notifications.data?.unread} />
+                <IconButton name="gear" label={t('a.dash.settings')} onPress={() => router.push('/settings')} />
               </Row>
 
               {/* Editorial power feature: the numbers and rank stay central. */}
-              <Card onPress={() => router.push('/power')} label="Power and rank" style={styles.heroCard}>
+              <Card onPress={() => router.push('/power')} label={t('a.dash.powerRank')} style={styles.heroCard}>
                 <View style={styles.heroCopy}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <View>
-                      <T variant="label">Overall power</T>
+                      <T variant="label">{t('a.dash.power')}</T>
                       <T variant="number">{formatNumber(o.power.overall)}</T>
                     </View>
                     <RankBadge rankKey={o.character.rankKey} size={54} />
@@ -80,23 +85,23 @@ export default function Dashboard() {
                   <Row style={{ justifyContent: 'space-between', marginTop: space.md }}>
                     <View style={{ flex: 1 }}>
                       <T variant="heading" color={rank?.color}>{rank?.name}</T>
-                      {o.rank.next ? <T variant="tiny">Next: {o.rank.next.name} · {Math.round(o.rank.next.progress * 100)}%</T> : <T variant="tiny">The summit</T>}
+                      {o.rank.next ? <T variant="tiny">{t('a.dash.next', { name: o.rank.next.name, pct: Math.round(o.rank.next.progress * 100) })}</T> : <T variant="tiny">{t('a.dash.summit')}</T>}
                     </View>
-                    <Pill label={confidenceLabel[o.power.confidenceLevel] ?? 'Not assessed'} color={confidenceColor[o.power.confidenceLevel]} />
+                    <Pill label={confidenceLabel[o.power.confidenceLevel] ?? t('a.dash.notAssessed')} color={confidenceColor[o.power.confidenceLevel]} />
                   </Row>
                 </View>
                 <View style={styles.statRow}>
-                  <Stat label="Physical" value={o.power.physical} />
+                  <Stat label={t('a.dash.physical')} value={o.power.physical} />
                   <View style={styles.statDivider} />
-                  <Stat label={top ? top.name : 'Discipline'} value={top ? top.power : '—'} />
+                  <Stat label={top ? top.name : t('a.dash.discipline')} value={top ? top.power : '—'} />
                   <View style={styles.statDivider} />
-                  <Stat label="Potential" value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
+                  <Stat label={t('a.dash.potential')} value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
                 </View>
               </Card>
 
               <Row align="stretch" gap={space.md} style={{ marginTop: space.md }}>
-                <Card style={styles.levelCard} label={`Level ${o.level.level}, ${formatNumber(o.level.xpIntoLevel)} of ${formatNumber(o.level.xpForNextLevel)} XP`}>
-                  <T variant="label">Level</T>
+                <Card style={styles.levelCard} label={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })}>
+                  <T variant="label">{t('a.dash.level')}</T>
                   <T variant="numberSmall">{o.level.level}</T>
                   <View style={{ flex: 1 }} />
                   <T variant="tiny" numberOfLines={1}>{formatNumber(o.level.xpIntoLevel)}/{formatNumber(o.level.xpForNextLevel)} XP</T>
@@ -106,27 +111,27 @@ export default function Dashboard() {
               </Row>
 
               {/* Things that need attention — at most a couple, never a wall */}
-              {pending.length > 0 ? (
-                <Notice tone="warning" title={`${pending.length} ${pending.length === 1 ? 'activity is' : 'activities are'} waiting to sync`}>Logged while offline. They will be sent as soon as you are connected.</Notice>
-              ) : null}
+              <View style={{ marginTop: space.md }}><OfflineBanner /></View>
+              {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
+              <WellbeingCard />
               {o.rediscovery[0] ? (
                 <Card accent={colors.warning} style={{ marginTop: space.md }}>
-                  <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>Rekindling</T><T variant="small">Welcome back. Your history stands, and XP comes {Math.round((o.rediscovery[0].xpMultiplier - 1) * 100)}% easier until {o.rediscovery[0].endsAt}.</T></View></Row>
+                  <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>{t('a.dash.rekindling')}</T><T variant="small">{t('a.dash.rekindlingBody', { pct: Math.round((o.rediscovery[0].xpMultiplier - 1) * 100), until: o.rediscovery[0].endsAt ?? '' })}</T></View></Row>
                 </Card>
               ) : null}
               {prompt ? (
                 <Card onPress={() => router.push(`/attributes/${prompt.attributeKey}`)} style={{ marginTop: space.md }}>
-                  <Row><Icon name="refresh" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">Reassessment suggested</T><T variant="small">{prompt.message}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
+                  <Row><Icon name="refresh" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.dash.reassess')}</T><T variant="small">{prompt.message}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
                 </Card>
               ) : null}
 
               {/* Daily progression */}
-              <Section title="This week" action="History" onAction={() => router.push('/activities')}>
+              <Section title={t('a.dash.week')} action={t('a.dash.history')} onAction={() => router.push('/activities')}>
                 <View style={styles.weeklyFeature}>
                   <Card style={styles.weeklyCard}>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-                    <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">Today</T></View>
-                    <View style={{ alignItems: 'flex-end' }}><T variant="numberSmall">{daily.data?.days.reduce((s, d) => s + d.sessions, 0) ?? 0}</T><T variant="label">Sessions · 7 days</T></View>
+                    <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">{t('a.dash.today')}</T></View>
+                    <View style={{ alignItems: 'flex-end' }}><T variant="numberSmall">{daily.data?.days.reduce((s, d) => s + d.sessions, 0) ?? 0}</T><T variant="label">{t('a.dash.sessions7')}</T></View>
                   </Row>
                   <Row align="flex-end" gap={space.sm} style={{ height: 64 }}>
                     {(daily.data?.days ?? []).map((d) => (
@@ -136,15 +141,16 @@ export default function Dashboard() {
                       </View>
                     ))}
                   </Row>
-                  <T variant="tiny" center style={{ marginTop: space.sm }}>Rest days are part of the climb. Nothing is lost by taking one.</T>
+                  <XpMeter meter={(o as { xpDay?: XpDayMeter }).xpDay} />
+                  <T variant="tiny" center style={{ marginTop: space.sm }}>{t('a.dash.restNote')}</T>
                   </Card>
                 </View>
               </Section>
 
               {/* Quests */}
-              <Section title="Active quests" action="All quests" onAction={() => router.push('/quests')}>
+              <Section title={t('a.dash.quests')} action={t('a.dash.allQuests')} onAction={() => router.push('/quests')}>
                 {quests.isLoading ? null : openQuests.length === 0 ? (
-                  <Card><T variant="small" center>Every quest for now is done. New ones arrive tomorrow.</T></Card>
+                  <Card><T variant="small" center>{t('a.dash.questsDone')}</T></Card>
                 ) : (
                   <>
                     <ScrollView
@@ -172,7 +178,7 @@ export default function Dashboard() {
               </Section>
 
               {/* Attributes */}
-              <Section title="Attributes" action="Character" onAction={() => router.push('/character')}>
+              <Section title={t('a.dash.attributes')} action={t('a.dash.character')} onAction={() => router.push('/character')}>
                 <Card style={styles.attributeCard}>
                   <View style={styles.attributeGrid}>
                     {core.map((a) => <AttributeRing key={a.key} attribute={a} onPress={() => router.push(`/attributes/${a.key}`)} />)}
@@ -181,9 +187,9 @@ export default function Dashboard() {
               </Section>
 
               {/* Recent activity */}
-              <Section title="Recent activity" action="See all" onAction={() => router.push('/activities')}>
+              <Section title={t('a.dash.recent')} action={t('a.dash.seeAll')} onAction={() => router.push('/activities')}>
                 {recent.data && recent.data.items.length === 0 ? (
-                  <Card><EmptyState icon="footprint" title="Your ledger is empty" body="Log your first activity — a run, a lift, last night's sleep — and your character starts to move." action="Log an activity" onAction={() => router.push('/log')} /></Card>
+                  <Card><EmptyState icon="footprint" title={t('a.dash.emptyTitle')} body={t('a.dash.emptyBody')} action={t('a.dash.logActivity')} onAction={() => router.push('/log')} /></Card>
                 ) : (
                   <Card style={{ paddingVertical: space.xs }}>
                     {(recent.data?.items ?? []).slice(0, 4).map((a, i) => (
@@ -195,12 +201,12 @@ export default function Dashboard() {
                 )}
               </Section>
 
-              <Section title="Friends" action="See all" onAction={() => router.push('/friends')}>
+              <Section title={t('a.dash.friends')} action={t('a.dash.seeAll')} onAction={() => router.push('/friends')}>
                 {friends.data?.friends.length ? (
                   <Card style={styles.friendsCard}>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.lg }}>
                       {friends.data.friends.slice(0, 8).map(({ player }) => (
-                        <Pressable key={player.userId} accessibilityRole="button" accessibilityLabel={`Open ${player.name}'s profile`} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => [styles.friendItem, pressed ? { opacity: 0.7 } : null]}>
+                        <Pressable key={player.userId} accessibilityRole="button" accessibilityLabel={t('a.dash.openPlayer', { name: player.name })} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => [styles.friendItem, pressed ? { opacity: 0.7 } : null]}>
                           <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
                           <T variant="tiny" center numberOfLines={1} style={{ width: 66, marginTop: space.xs }}>{player.name}</T>
                         </Pressable>
@@ -208,7 +214,7 @@ export default function Dashboard() {
                     </ScrollView>
                   </Card>
                 ) : (
-                  <Card><T variant="small" center>No friends yet. Find other climbers to share the ascent.</T></Card>
+                  <Card><T variant="small" center>{t('a.dash.noFriends')}</T></Card>
                 )}
               </Section>
 
@@ -236,3 +242,21 @@ const styles = StyleSheet.create({
   friendsCard: { paddingVertical: space.lg, paddingHorizontal: space.lg },
   friendItem: { alignItems: 'center', width: 66 },
 });
+
+/** Today's XP against the daily caps, and what the next session would pay (A5). */
+function XpMeter({ meter }: { meter?: XpDayMeter }) {
+  const { t } = useT();
+  if (!meter) return null;
+  const next = meter.nextSessionMultiplier === 1 ? t('a.dash.fullXp') : meter.nextSessionMultiplier > 0 ? t('a.dash.halfXp') : t('a.dash.noXp');
+  const capped = meter.activity.earned >= meter.activity.cap;
+  return (
+    <View style={{ marginTop: space.md }} accessibilityLabel={t('a.dash.meterLabel', { earned: meter.activity.earned, cap: meter.activity.cap, next })}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
+        <T variant="tiny">{t('a.dash.trainingXp', { earned: meter.activity.earned, cap: meter.activity.cap })}</T>
+        <T variant="tiny">{t('a.dash.restXp', { earned: meter.lifestyle.earned, cap: meter.lifestyle.cap })}</T>
+      </Row>
+      <ProgressBar value={meter.activity.earned} max={meter.activity.cap} color={capped ? colors.textMuted : colors.gold} />
+      <T variant="tiny" style={{ marginTop: space.xs }}>{capped ? t('a.dash.capped') : t('a.dash.nextSession', { next })}</T>
+    </View>
+  );
+}

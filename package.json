@@ -10,7 +10,7 @@
   "scripts": {
     "build": "pnpm --filter @ascensis/engine build && pnpm --filter @ascensis/api build",
     "engine:build": "pnpm --filter @ascensis/engine build",
-    "test": "pnpm --filter @ascensis/engine test && pnpm --filter @ascensis/api test",
+    "test": "pnpm --filter @ascensis/engine test && pnpm --filter @ascensis/api test && pnpm --filter @ascensis/mobile test",
     "test:e2e": "pnpm --filter @ascensis/api test:e2e",
     "typecheck": "pnpm --filter @ascensis/engine typecheck && pnpm --filter @ascensis/api typecheck && pnpm --filter @ascensis/mobile typecheck",
     "lint": "pnpm --filter @ascensis/engine lint && pnpm --filter @ascensis/api lint && pnpm --filter @ascensis/mobile lint",

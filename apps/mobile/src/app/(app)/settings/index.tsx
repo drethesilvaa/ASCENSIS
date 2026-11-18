@@ -39,6 +39,7 @@ export default function Settings() {
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile/edit')} />
           <ListItem icon="edit" title="Character appearance and title" onPress={() => router.push('/appearance')} />
+          <ListItem icon="ruler" title="Training preferences" detail="Units, rest days and pauses" onPress={() => router.push('/training-preferences')} />
           <ListItem icon="link" title="Health data" detail={Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health and Health Connect'} onPress={() => router.push('/settings/integrations')} />
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />
           <ListItem icon="lock" title="Privacy" detail="Visibility and search settings" onPress={() => router.push('/settings/privacy')} />
@@ -65,9 +66,9 @@ export default function Settings() {
       {outbox.items.length > 0 ? (
         <Section title="Waiting to sync">
           <Card>
-            <T variant="small" style={{ marginBottom: space.sm }}>{outbox.items.length} {outbox.items.length === 1 ? 'activity' : 'activities'} logged offline.</T>
+            <T variant="small" style={{ marginBottom: space.sm }}>{outbox.items.length} {outbox.items.length === 1 ? 'change' : 'changes'} saved offline{outbox.items.some((i) => i.label) ? `: ${[...new Set(outbox.items.map((i) => i.label ?? 'New activity'))].join(', ')}` : ''}.</T>
             {outbox.items.filter((i) => i.rejection).map((i) => (
-              <Notice key={i.localId} tone="danger" title={`Could not be recorded: ${String(i.body.typeKey)}`}>
+              <Notice key={i.localId} tone="danger" title={`Could not be recorded: ${i.label ?? String(i.body?.typeKey ?? "an activity")}`}>
                 <View>
                   <T variant="small" color={colors.text}>{i.rejection}</T>
                   <Button label="Discard" variant="ghost" small onPress={() => void outbox.remove(i.localId)} style={{ alignSelf: 'flex-start' }} />

@@ -33,6 +33,12 @@ export const XP_RULES = {
     /** A checked-off custom habit (first two per day). */
     habit: 5,
     maxHabitsPerDay: 2,
+    /** Light-activity tier: XP for a day's step count (highest tier reached). */
+    steps: [
+      { steps: 4000, xp: 5 },
+      { steps: 7000, xp: 10 },
+      { steps: 10000, xp: 15 },
+    ],
     /** Lifestyle XP that can be earned in one day. */
     dailyCap: 60,
   },

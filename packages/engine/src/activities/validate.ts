@@ -1,4 +1,5 @@
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
+import { speedCeilings } from '../config/pace.js';
 import { estimateOneRepMax, getExercise } from '../config/exercises.js';
 import type {
   ActivityInput,
@@ -28,6 +29,12 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
  *                weighted down as evidence until reviewed.
  *  - `accepted`: everything else.
  */
+/** More steps than this in a day is not a real count (ultramarathon days reach ~80,000). */
+export const MAX_DAILY_STEPS = 120_000;
+
+/** Ceiling for motor-assisted sessions (fast e-bikes are limited to 45 km/h). */
+export const ASSISTED_MAX_SPEED_KMH = 60;
+
 export function validateActivity(input: ActivityInput, ctx: ValidationContext): ActivityValidationResult {
   const issues: ValidationIssue[] = [];
   const error = (code: string, message: string, field?: string) => issues.push({ code, severity: 'error', message, field });
@@ -88,10 +95,21 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
       }
       if (isFiniteNumber(duration) && duration > 0) {
         const speed = m.distanceKm / (duration / 3600);
-        if (type.limits.maxSpeedKmh && speed > type.limits.maxSpeedKmh) {
-          error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is faster than is humanly possible for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
-        } else if (type.limits.flagSpeedKmh && speed > type.limits.flagSpeedKmh) {
-          warn('speed_elite', `An average of ${speed.toFixed(1)} km/h is elite-level for ${type.name.toLowerCase()}. It is held for review.`, 'distanceKm');
+        if (input.assisted) {
+          // Motor assistance: no elite flag (it is never evidence), only a road-legal ceiling.
+          if (speed > ASSISTED_MAX_SPEED_KMH) error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is beyond an assisted ${type.name.toLowerCase()} session. Check the distance and time.`, 'distanceKm');
+        } else {
+          // A pace curve where one exists (running, swimming); fixed limits otherwise.
+          const curve = speedCeilings(type.key, m.distanceKm);
+          const impossible = curve?.impossibleKmh ?? type.limits.maxSpeedKmh;
+          const veryFast = curve?.veryFastKmh ?? type.limits.flagSpeedKmh;
+          const over = curve ? ` over ${m.distanceKm} km` : '';
+          if (impossible && speed > impossible) {
+            error('speed_impossible', `An average of ${speed.toFixed(1)} km/h${over} is faster than the world record for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
+          } else if (veryFast && speed > veryFast) {
+            // Code kept as speed_elite for compatibility; the wording is "very fast", not "elite" (I18).
+            warn('speed_elite', `An average of ${speed.toFixed(1)} km/h${over} is very fast — close to world-class for ${type.name.toLowerCase()}. It is recorded and held for a quick review.`, 'distanceKm');
+          }
         }
       }
     }
@@ -174,6 +192,12 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
   if (m.sleepQuality != null && (!isFiniteNumber(m.sleepQuality) || m.sleepQuality < 1 || m.sleepQuality > 5)) {
     error('sleep_quality_out_of_range', 'Sleep quality must be between 1 and 5.', 'sleepQuality');
   }
+  if (m.steps != null) {
+    if (!Number.isInteger(m.steps) || m.steps < 0 || m.steps > MAX_DAILY_STEPS) {
+      error('invalid_steps', `Steps must be a whole number up to ${MAX_DAILY_STEPS.toLocaleString('en-US')}.`, 'steps');
+    }
+  }
+
   if (m.waterMl != null) {
     if (!isFiniteNumber(m.waterMl) || m.waterMl <= 0) {
       error('invalid_water', 'Water must be a positive amount in millilitres.', 'waterMl');
