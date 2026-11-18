@@ -18,6 +18,8 @@ export interface TrainingPreferences {
   sleepTargetHours: number | null;
   ageGrading: boolean;
   birthYear: number | null;
+  adaptiveAthlete: boolean;
+  notApplicableAttributes: string[];
   resolved: UnitPrefs;
 }
 

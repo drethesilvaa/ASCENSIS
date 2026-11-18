@@ -124,3 +124,11 @@ Default chosen: rest timer only in the live session, not on the after-the-fact l
 - Tests: pure rules in `stores/outbox-rules.ts` with the first mobile unit tests (`apps/mobile/test`, vitest; root `pnpm test` now runs them).
 
 Defaults chosen: a queued quest claim that the server later refuses (e.g. the quest expired) shows as refused in Settings; nothing is credited until the server accepts. Not verified: no device/airplane-mode walk; restoring the cache and the offline launch path are untested beyond typecheck.
+
+## A14 — Adaptive-athlete model (F13, D11)
+
+- Engine `config/adaptive.ts`: `validNotApplicable` / `notApplicableIssues` (core + specialization attributes only, at least `MIN_APPLICABLE_CORE` = 3 core stay counted). `ProgressionInput.notApplicable`: such attributes get weight 0 in power (shown as "Not applicable — not counted"), are dropped from rank/evolution "N core attributes at X+" counts (required count capped at what applies), a race that requires one uses the best applicable attribute instead, class affinities re-weight without them, potential uses applicable core only, and no retest prompts. Six seated/adaptive tests on the same indicators as the standing ones (6-minute push, arm crank, 20 m wheelchair sprint, seated med-ball throw, back scratch, seated reach) and eight adaptive sports (wheelchair racing, handcycling, wheelchair basketball/rugby, sitting volleyball, boccia, para swimming, seated strength). Adaptive types never create running/cycling/swimming benchmark evidence (derive is keyed by type).
+- API: `adaptiveAthlete` and `notApplicableAttributes` on `/progression/preferences` (validated; change recalculates); recalculation passes the list to the engine. E2E-tested.
+- Mobile: "Adaptive athlete" section in Training preferences (toggle + attribute chips), seated tests first with a "Seated" pill and n/a attributes collapsed on Assessments, an "Adaptive sports" group on the log picker.
+
+**Flag for André:** seated-test anchors are PLACEHOLDERS pending para-sport review; default substitution rule for evolution attribute requirements (best applicable attribute) is a product call. Not verified: no device walk; leaderboards (B) still compare adaptive athletes with everyone — a separate adaptive bracket is B's call.

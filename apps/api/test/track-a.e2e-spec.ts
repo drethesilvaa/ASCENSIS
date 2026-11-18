@@ -342,4 +342,28 @@ describe('track A — core loop', () => {
       expect(res.body.exercises.deadlift).toBeUndefined();
     });
   });
+
+  describe('adaptive athletes (A14)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Pusher');
+    });
+
+    it('records seated tests and adaptive sports', async () => {
+      await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'push_6min', rawValue: 1400, source: 'standardized_test' }).expect(201);
+      await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'seated_med_ball_throw', rawValue: 5.5, source: 'standardized_test' }).expect(201);
+      const res = await log(t, a, { typeKey: 'wheelchair_racing', startedAt: ago(1, 2), durationSec: 40 * 60, metrics: { distanceKm: 12 } });
+      expect(res.activity.status).toBe('accepted');
+    });
+
+    it('marks attributes not applicable, which lifts power instead of dragging it', async () => {
+      const before = await t.prisma.character.findUniqueOrThrow({ where: { userId: a.id } });
+      const res = await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ adaptiveAthlete: true, notApplicableAttributes: ['speed', 'agility'] }).expect(200);
+      expect(res.body).toMatchObject({ adaptiveAthlete: true, notApplicableAttributes: ['speed', 'agility'] });
+      const after = await t.prisma.character.findUniqueOrThrow({ where: { userId: a.id } });
+      expect(after.overallPower).toBeGreaterThanOrEqual(before.overallPower);
+      await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ notApplicableAttributes: ['strength', 'endurance', 'speed', 'agility', 'mobility', 'explosiveness'] }).expect(400);
+      await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ notApplicableAttributes: ['sleep_consistency'] }).expect(400);
+    });
+  });
 });

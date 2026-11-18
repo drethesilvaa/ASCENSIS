@@ -369,6 +369,12 @@ export interface ProgressionInput {
   requestedReassessments?: string[];
   /** Pause periods (A10): time inside them does not age evidence. */
   pauses?: { from: string; to: string | null }[];
+  /**
+   * Attributes marked not applicable (A14, adaptive athletes): left out of
+   * power, rank and evolution requirements and class affinities instead of
+   * being counted at the neutral prior, and never prompted for retests.
+   */
+  notApplicable?: string[];
 }
 
 export interface LevelInfo {

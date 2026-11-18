@@ -1,4 +1,5 @@
-import { ACTIVITY_TYPES, type ActivityCategory } from '@ascensis/engine';
+import { ACTIVITY_TYPES, ADAPTIVE_ACTIVITY_TYPES, type ActivityCategory } from '@ascensis/engine';
+import { useTrainingPreferences } from '@/api/training';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -30,6 +31,8 @@ export default function LogPicker() {
   const needle = query.trim().toLowerCase();
   const matches = (name: string, key: string) => !needle || `${name} ${key}`.toLowerCase().includes(needle);
   const recentKeys = [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].slice(0, 4);
+  const adaptive = useTrainingPreferences().data?.adaptiveAthlete ?? false;
+  const adaptiveKeys = ADAPTIVE_ACTIVITY_TYPES.filter((k) => !recentKeys.includes(k));
 
   return (
     <Screen title="Log an activity" back="close" glow={false}>
@@ -56,6 +59,16 @@ export default function LogPicker() {
         <Section title="Recent" style={{ marginTop: 0 }}>
           <View style={styles.grid}>
             {recentKeys.map((key) => {
+              const type = ACTIVITY_TYPES.find((t) => t.key === key);
+              return type && matches(type.name, type.key) ? <Tile key={key} typeKey={key} name={type.name} /> : null;
+            })}
+          </View>
+        </Section>
+      ) : null}
+      {adaptive && adaptiveKeys.some((k) => matches(ACTIVITY_TYPES.find((t) => t.key === k)?.name ?? k, k)) ? (
+        <Section title="Adaptive sports" style={{ marginTop: recentKeys.length ? undefined : 0 }}>
+          <View style={styles.grid}>
+            {adaptiveKeys.map((key) => {
               const type = ACTIVITY_TYPES.find((t) => t.key === key);
               return type && matches(type.name, type.key) ? <Tile key={key} typeKey={key} name={type.name} /> : null;
             })}

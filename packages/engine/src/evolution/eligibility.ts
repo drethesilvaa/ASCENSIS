@@ -13,12 +13,18 @@ export interface EvolutionFacts {
   bestSpecializationPower: number;
   maxDisciplineMasteryHours: number;
   lifestyleIndex: number;
+  /** Not-applicable attributes (A14). */
+  notApplicable?: readonly string[];
 }
 
 export function checkEvolution(race: RaceDef, facts: EvolutionFacts): RequirementCheck[] {
   const r = race.requirements;
   const checks: RequirementCheck[] = [];
+  const na = new Set(facts.notApplicable ?? []);
+  const applicable = facts.coreAttributes.filter((a) => !na.has(a.key));
   const peakOf = (key: string) => facts.coreAttributes.find((a) => a.key === key)?.peak ?? 0;
+  // A14: a required attribute that does not apply is replaced by the athlete's best applicable one.
+  const bestApplicable = applicable.reduce<AttributeResult | null>((best, a) => ((a.peak ?? 0) > (best?.peak ?? -1) ? a : best), null);
 
   if (r.minLevel) checks.push({ key: 'level', label: 'Level', met: facts.level >= r.minLevel, current: facts.level, required: r.minLevel });
   if (r.minRankKey) {
@@ -32,17 +38,23 @@ export function checkEvolution(race: RaceDef, facts: EvolutionFacts): Requiremen
     });
   }
   for (const a of r.attributes ?? []) {
+    if (na.has(a.key) && bestApplicable) {
+      const v = bestApplicable.peak ?? 0;
+      checks.push({ key: `attribute:${a.key}`, label: `${bestApplicable.name} (peak, in place of ${a.key})`, met: v >= a.minScore, current: round(v, 0), required: a.minScore });
+      continue;
+    }
     const name = facts.coreAttributes.find((x) => x.key === a.key)?.name ?? a.key;
     checks.push({ key: `attribute:${a.key}`, label: `${name} (peak)`, met: peakOf(a.key) >= a.minScore, current: round(peakOf(a.key), 0), required: a.minScore });
   }
   if (r.anyCoreAttributes) {
-    const have = facts.coreAttributes.filter((a) => (a.peak ?? 0) >= r.anyCoreAttributes!.minScore).length;
+    const have = applicable.filter((a) => (a.peak ?? 0) >= r.anyCoreAttributes!.minScore).length;
+    const required = Math.min(r.anyCoreAttributes.count, applicable.length);
     checks.push({
       key: 'core_attributes',
       label: `Core attributes at ${r.anyCoreAttributes.minScore}+`,
-      met: have >= r.anyCoreAttributes.count,
+      met: have >= required,
       current: have,
-      required: r.anyCoreAttributes.count,
+      required,
     });
   }
   if (r.minSpecializationPower) {
@@ -109,10 +121,12 @@ export function canEvolve(
  * Class affinities from the measured attribute profile.
  * A class unlocks only when enough of its drivers have actually been assessed.
  */
-export function classAffinities(attributes: readonly AttributeResult[]): ClassAffinity[] {
+export function classAffinities(attributes: readonly AttributeResult[], notApplicable: readonly string[] = []): ClassAffinity[] {
   const byKey = new Map(attributes.map((a) => [a.key, a]));
+  const na = new Set(notApplicable);
   return CLASSES.map((c) => {
-    const drivers = Object.entries(c.drivers).map(([attributeKey, weight]) => ({
+    // A14: drivers that do not apply are left out and the rest re-weighted.
+    const drivers = Object.entries(c.drivers).filter(([attributeKey]) => !na.has(attributeKey)).map(([attributeKey, weight]) => ({
       attributeKey,
       weight,
       value: byKey.get(attributeKey)?.effective ?? 0,

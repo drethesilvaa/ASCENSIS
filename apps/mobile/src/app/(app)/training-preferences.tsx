@@ -1,3 +1,4 @@
+import { CORE_ATTRIBUTES, MIN_APPLICABLE_CORE } from '@ascensis/engine';
 import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
 import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
@@ -64,6 +65,35 @@ export default function TrainingPreferencesScreen() {
             <Section title="Time out">
               <Card>
                 <ListItem icon="anchor" title="Pause" detail="Injury, illness, pregnancy or postpartum — hold your progress" onPress={() => router.push('/pause')} />
+              </Card>
+            </Section>
+
+            <Section title="Adaptive athlete">
+              <Card>
+                <Toggle
+                  label="I train adaptively"
+                  description="Shows seated and adaptive tests first (6-minute push, arm crank, seated throw…) and adaptive sports such as wheelchair racing, handcycling and boccia."
+                  value={p.adaptiveAthlete}
+                  onChange={(v) => save.mutate({ adaptiveAthlete: v })}
+                />
+                <T variant="label" style={{ marginTop: space.md, marginBottom: space.sm }}>Attributes that do not apply to you</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                  {CORE_ATTRIBUTES.map((a) => {
+                    const off = p.notApplicableAttributes.includes(a.key);
+                    const atLimit = !off && CORE_ATTRIBUTES.length - p.notApplicableAttributes.filter((k) => CORE_ATTRIBUTES.some((c) => c.key === k)).length <= MIN_APPLICABLE_CORE;
+                    return (
+                      <Chip
+                        key={a.key}
+                        label={off ? `${a.name} · n/a` : a.name}
+                        selected={off}
+                        onPress={atLimit ? undefined : () => save.mutate({ notApplicableAttributes: off ? p.notApplicableAttributes.filter((k) => k !== a.key) : [...p.notApplicableAttributes, a.key] })}
+                      />
+                    );
+                  })}
+                </View>
+                <T variant="tiny" style={{ marginTop: space.sm }}>
+                  Marked attributes are left out of your power, rank and evolution requirements — they neither count against you nor at a neutral default — and you are never asked to retest them. At least {MIN_APPLICABLE_CORE} stay counted. Private to you.
+                </T>
               </Card>
             </Section>
 

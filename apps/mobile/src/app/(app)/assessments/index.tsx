@@ -1,8 +1,9 @@
-import { CORE_ATTRIBUTES, DISCIPLINES } from '@ascensis/engine';
+import { ADAPTIVE_ASSESSMENTS, CORE_ATTRIBUTES, DISCIPLINES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAssessmentCatalog, useMe } from '@/api/hooks';
+import { useTrainingPreferences } from '@/api/training';
 import { Async, Card, Field, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatAssessmentValue, relativeTime } from '@/lib/format';
 import { useUnits } from '@/lib/units';
@@ -18,6 +19,9 @@ export default function Assessments() {
   const [tab, setTab] = useState<Tab>('physical');
   const [query, setQuery] = useState('');
   const enrolled = new Set(me.data?.disciplines.map((d) => d.disciplineKey));
+  const prefs = useTrainingPreferences();
+  const adaptive = prefs.data?.adaptiveAthlete ?? false;
+  const notApplicable = new Set(prefs.data?.notApplicableAttributes ?? []);
 
   return (
     <Screen title="Assessments" subtitle="What you show is what the ledger records. Repeat a test and its result becomes established." back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
@@ -36,7 +40,13 @@ export default function Assessments() {
             <>
               {groups.map((g) => {
                 const needle = query.trim().toLowerCase();
-                const items = types.filter((t) => t.indicators.some((i) => g.indicators.includes(i.key)) && (t.standardized || t.inputKind === 'rating') && (!needle || `${t.name} ${g.name} ${t.key}`.toLowerCase().includes(needle)));
+                if (notApplicable.has(g.key)) {
+                  return needle ? null : <T key={g.key} variant="tiny" style={{ marginTop: space.md }}>{g.name}: not applicable — left out of your power and rank.</T>;
+                }
+                const items = types
+                  .filter((t) => t.indicators.some((i) => g.indicators.includes(i.key)) && (t.standardized || t.inputKind === 'rating') && (!needle || `${t.name} ${g.name} ${t.key}`.toLowerCase().includes(needle)))
+                  // Adaptive athletes see seated alternatives first (A14).
+                  .sort((x, y) => (adaptive ? Number(ADAPTIVE_ASSESSMENTS.has(y.key)) - Number(ADAPTIVE_ASSESSMENTS.has(x.key)) : 0));
                 if (items.length === 0) return null;
                 return (
                   <Section key={g.key} title={g.name}>
@@ -49,6 +59,7 @@ export default function Assessments() {
                               {t.latest ? `${formatAssessmentValue(t.latest.rawValue, t.latest.unit, units)} · score ${Math.round(t.latest.score)} · ${relativeTime(t.latest.measuredAt)}` : t.standardized ? 'Standardized test · not taken yet' : 'Rating · not recorded yet'}
                             </T>
                           </View>
+                          {ADAPTIVE_ASSESSMENTS.has(t.key) ? <Pill label="Seated" color={colors.lume} /> : null}
                           {t.latest ? <Pill label={String(Math.round(t.latest.score))} color={colors.gold} /> : null}
                           <Icon name="chevronRight" size={16} color={colors.textFaint} />
                         </Row>

@@ -588,6 +588,59 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   rating('karate_kumite', 'Kumite rating', 'karate.kumite', 'karate', 'Distance, timing and scoring in controlled sparring (1–10).'),
   rating('karate_kata', 'Kata rating', 'karate.kata', 'karate', 'Precision, power and rhythm in your current kata (1–10).'),
 
+  // ───────────── Adaptive / seated alternatives (A14) ─────────────
+  // Same indicators as the standing tests they stand in for, so a wheelchair
+  // user or amputee can evidence the same attributes. Anchors are PLACEHOLDERS
+  // pending review with para-sport coaches.
+  {
+    key: 'push_6min', name: '6-minute push', unit: 'm', inputKind: 'number', better: 'higher',
+    protocol: 'Everyday or sports wheelchair on a flat, measured loop. Push as far as you can in 6 minutes at a steady hard effort. Record metres.',
+    indicators: [{ key: 'core.endurance.aerobic' }],
+    standardized: true,
+    anchors: [[300, 10], [500, 25], [700, 42], [900, 58], [1100, 72], [1300, 84], [1600, 96]],
+    bounds: { min: 50, max: 2500 }, suspiciousBeyond: 2000, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'arm_crank_6min', name: '6-minute arm crank', unit: 'm', inputKind: 'number', better: 'higher',
+    protocol: 'Arm-crank ergometer or handbike on a trainer, moderate resistance. Record the distance shown after 6 minutes at a steady hard effort.',
+    indicators: [{ key: 'core.endurance.aerobic' }, { key: 'core.endurance.muscular', weight: 0.5 }],
+    standardized: true,
+    anchors: [[400, 10], [700, 25], [1000, 42], [1300, 58], [1600, 72], [1900, 84], [2400, 96]],
+    bounds: { min: 50, max: 4000 }, suspiciousBeyond: 3200, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'wheelchair_sprint_20m', name: '20 m wheelchair sprint', unit: 'sec', inputKind: 'duration', better: 'lower',
+    protocol: 'From a standstill, sprint 20 m on a flat hard surface. Best of three, two minutes apart.',
+    indicators: [{ key: 'core.speed.acceleration' }, { key: 'core.explosiveness.power', weight: 0.4 }],
+    standardized: true,
+    anchors: [[14, 10], [11, 25], [9, 42], [7.5, 58], [6.5, 72], [5.8, 84], [5, 96]],
+    bounds: { min: 3.5, max: 40 }, suspiciousBeyond: 4.6, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'seated_med_ball_throw', name: 'Seated medicine-ball chest throw (3 kg)', unit: 'm', inputKind: 'number', better: 'higher',
+    protocol: 'Seated upright, back against a wall or chair back, 3 kg ball at the chest. Throw as far as you can. Best of three, measured to where it lands.',
+    indicators: [{ key: 'core.explosiveness.power' }],
+    standardized: true,
+    anchors: [[1.5, 10], [2.5, 25], [3.3, 42], [4, 58], [4.7, 72], [5.4, 84], [6.4, 96]],
+    femaleFactor: 0.72, bounds: { min: 0.3, max: 12 }, suspiciousBeyond: 8.5, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'back_scratch', name: 'Back scratch (shoulder reach)', unit: 'cm', inputKind: 'number', better: 'higher',
+    protocol: 'One hand over the shoulder, the other up the back; reach the fingertips toward each other. Record the overlap in cm (negative for a gap). Best side.',
+    indicators: [{ key: 'core.mobility.shoulders' }],
+    standardized: true,
+    anchors: [[-30, 5], [-20, 18], [-10, 35], [0, 52], [5, 65], [10, 78], [16, 92]],
+    bounds: { min: -60, max: 30 }, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'seated_balance_reach', name: 'Seated forward reach', unit: 'cm', inputKind: 'number', better: 'higher',
+    protocol: 'Seated without back support, arm raised to shoulder height. Reach forward as far as you can without losing balance; record cm travelled by the fingertips.',
+    indicators: [{ key: 'core.coordination.balance' }],
+    standardized: true,
+    anchors: [[5, 10], [12, 25], [20, 42], [28, 58], [35, 72], [42, 84], [50, 96]],
+    bounds: { min: 0, max: 90 }, selfReportCap: 75, retestDays: 21,
+  },
+
   // ───────────── Hybrid / general fitness ─────────────
   {
     key: 'row_2k', name: '2 km row', unit: 'sec', inputKind: 'duration', better: 'lower',

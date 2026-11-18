@@ -16,6 +16,8 @@ export interface PowerInput {
   lifestyleAttributes?: readonly AttributeResult[];
   /** Disciplines the athlete practises. When given, only these are rated. */
   enrolledDisciplines?: readonly string[];
+  /** Attributes left out entirely (A14). */
+  notApplicable?: readonly string[];
 }
 
 const valueOf = (a: AttributeResult, mode: PowerMode): number => (mode === 'peak' ? a.peakEffective : a.effective);
@@ -29,6 +31,9 @@ const valueOf = (a: AttributeResult, mode: PowerMode): number => (mode === 'peak
  */
 export function computePower(input: PowerInput, mode: PowerMode = 'current'): PowerResult {
   const byKey = new Map(input.attributes.map((a) => [a.key, a]));
+  const na = new Set(input.notApplicable ?? []);
+  // Not applicable: weight 0, so the term is shown but neither helps nor drags.
+  const exclude = (t: PowerTerm): PowerTerm => (na.has(t.key) ? { ...t, weight: 0, note: 'Not applicable — not counted' } : t);
 
   // ── Physical ──
   const physicalTerms: PowerTerm[] = CORE_ATTRIBUTES.map((def) => {
@@ -42,7 +47,7 @@ export function computePower(input: PowerInput, mode: PowerMode = 'current'): Po
       contribution: 0,
       note: !a || a.current === null ? 'Not assessed — counted at the neutral prior' : `${a.confidenceLevel} confidence`,
     };
-  });
+  }).map(exclude);
   const physicalIndex = powerMean(physicalTerms, P.physicalExponent);
   // Contribution = share of the power-mean numerator, for display.
   const numerator = physicalTerms.reduce((s, t) => s + t.weight * t.value ** P.physicalExponent, 0);
@@ -69,13 +74,14 @@ export function computePower(input: PowerInput, mode: PowerMode = 'current'): Po
       weight: def.weight,
       contribution: 0,
       note: !result || result.current === null ? 'Not assessed' : `${result.confidenceLevel} confidence`,
-    }));
+    })).map(exclude);
     const index = powerMean(terms, P.specializationExponent);
     const num = terms.reduce((s, t) => s + t.weight * t.value ** P.specializationExponent, 0);
     for (const t of terms) t.contribution = num > 0 ? round(((t.weight * t.value ** P.specializationExponent) / num) * index, 2) : 0;
 
-    const totalWeight = attrs.reduce((s, a) => s + a.def.weight, 0);
-    const confidence = totalWeight > 0 ? attrs.reduce((s, a) => s + a.def.weight * (a.result?.confidence ?? 0), 0) / totalWeight : 0;
+    const counted = attrs.filter((a) => !na.has(a.def.key));
+    const totalWeight = counted.reduce((s, a) => s + a.def.weight, 0);
+    const confidence = totalWeight > 0 ? counted.reduce((s, a) => s + a.def.weight * (a.result?.confidence ?? 0), 0) / totalWeight : 0;
     specializations.push({
       disciplineKey: discipline.key,
       name: discipline.name,

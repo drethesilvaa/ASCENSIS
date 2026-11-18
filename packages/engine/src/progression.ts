@@ -1,4 +1,5 @@
 import { computeAttribute } from './attributes/compute.js';
+import { validNotApplicable } from './config/adaptive.js';
 import { freezeEvidence } from './pause/pause.js';
 import { computeMastery, computeRediscovery } from './attributes/mastery.js';
 import { CORE_ATTRIBUTES } from './config/attributes.js';
@@ -42,11 +43,14 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   const attributes = [...core, ...specialization, ...lifestyle.attributes];
 
   // ── power: current (competitive) and peak (rank) ──
+  const notApplicable = validNotApplicable(input.notApplicable);
+  const applicableCore = core.filter((a) => !notApplicable.includes(a.key));
   const powerInput = {
     attributes: [...core, ...specialization],
     lifestyleIndex: lifestyle.index,
     lifestyleAttributes: lifestyle.attributes,
     enrolledDisciplines: enrolled,
+    notApplicable,
   };
   const power = computePower(powerInput, 'current');
   const peakPower = computePower(powerInput, 'peak');
@@ -57,7 +61,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   const rank = evaluateRank({
     rankPower: peakPower.overall,
     level: level.level,
-    coreAttributes: core,
+    coreAttributes: applicableCore,
     bestSpecializationPower: bestPeakSpecialization,
     evidence: input.evidence,
     milestones: input.milestones,
@@ -83,7 +87,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   // ── potential ──
   const potential = estimatePotential({
     power,
-    coreAttributes: core,
+    coreAttributes: applicableCore,
     disciplineValue: lifestyle.attributes.find((a) => a.key === 'discipline')?.current ?? null,
     totalMasteryHours: disciplineMastery.reduce((s, d) => s + d.hours, 0),
     powerHistory: input.powerHistory ?? [],
@@ -91,7 +95,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   });
 
   // ── classes, evolutions ──
-  const classes = classAffinities(attributes);
+  const classes = classAffinities(attributes, notApplicable);
   const evolutions = evolutionOptions(input.currentRaceKey ?? 'human', {
     level: level.level,
     rankIndex: rank.rankIndex,
@@ -99,10 +103,11 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
     bestSpecializationPower: bestPeakSpecialization,
     maxDisciplineMasteryHours,
     lifestyleIndex: lifestyle.index,
+    notApplicable,
   });
 
-  // ── reassessment ──
-  const reassessments = reassessmentPrompts({
+  // ── reassessment ── (never for attributes that do not apply)
+  const allPrompts = reassessmentPrompts({
     attributes,
     activities: input.activities,
     rediscovery,
@@ -110,6 +115,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
     requested: input.requestedReassessments,
     today: input.today,
   });
+  const reassessments = allPrompts.filter((p) => !notApplicable.includes(p.attributeKey));
 
   return {
     engineVersion: ENGINE_VERSION,

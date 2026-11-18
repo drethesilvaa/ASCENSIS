@@ -33,6 +33,7 @@ export * from './activities/derive.js';
 export * from './assessments/score.js';
 export * from './assessments/age.js';
 export * from './pause/pause.js';
+export * from './config/adaptive.js';
 export * from './attributes/compute.js';
 export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';

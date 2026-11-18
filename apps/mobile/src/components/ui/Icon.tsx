@@ -84,6 +84,7 @@ export function activityIcon(typeKey: string): IconName {
     hiit: 'bolt', mobility: 'leaf', stretching: 'leaf', football: 'flag', basketball: 'star', tennis: 'compass', padel: 'compass', bjj: 'swords', martial_arts: 'sword',
     judo: 'swords', wrestling: 'swords', karate: 'sword', rowing: 'anchor', climbing: 'mountain', volleyball: 'star', rugby: 'shield', handball: 'star',
     skiing: 'mountain', surfing: 'drop', dance: 'sparkle', yoga: 'leaf', steps: 'footprint',
+    wheelchair_racing: 'run', handcycling: 'bike', wheelchair_basketball: 'star', wheelchair_rugby: 'shield', sitting_volleyball: 'star', boccia: 'compass', para_swimming: 'swim', seated_strength: 'dumbbell',
     other_sport: 'trophy', sleep: 'moon', nutrition: 'utensils', hydration: 'drop', recovery: 'heart', habit: 'check',
   };
   return map[typeKey] ?? 'flame';

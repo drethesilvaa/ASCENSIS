@@ -190,6 +190,7 @@ export class ProgressionService {
     // ── 3. quests, challenges, collective goals, rivalries ──
     const since = dates.length > 0 ? [...dates].sort()[0]! : today;
     const pause = await pausesFor(tx, userId, now);
+    const notApplicable = (await tx.profile.findUniqueOrThrow({ where: { userId }, select: { notApplicableAttributes: true } })).notApplicableAttributes;
     const recordRows = await tx.recordEntry.findMany({ where: { userId, isRecord: true, activity: { deletedAt: null, status: 'accepted' } }, select: { key: true, localDate: true } });
     await syncQuests(ctx, {
       level: character.level,
@@ -211,6 +212,7 @@ export class ProgressionService {
         now: now.toISOString(),
         today,
         pauses: pause.intervals,
+        notApplicable: notApplicable,
         profile: ctx.profile,
         disciplines,
         activities: ctx.activities,
