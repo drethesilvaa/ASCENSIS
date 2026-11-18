@@ -1,4 +1,5 @@
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
+import { speedCeilings } from '../config/pace.js';
 import { estimateOneRepMax, getExercise } from '../config/exercises.js';
 import type {
   ActivityInput,
@@ -94,10 +95,18 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
         if (input.assisted) {
           // Motor assistance: no elite flag (it is never evidence), only a road-legal ceiling.
           if (speed > ASSISTED_MAX_SPEED_KMH) error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is beyond an assisted ${type.name.toLowerCase()} session. Check the distance and time.`, 'distanceKm');
-        } else if (type.limits.maxSpeedKmh && speed > type.limits.maxSpeedKmh) {
-          error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is faster than is humanly possible for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
-        } else if (type.limits.flagSpeedKmh && speed > type.limits.flagSpeedKmh) {
-          warn('speed_elite', `An average of ${speed.toFixed(1)} km/h is elite-level for ${type.name.toLowerCase()}. It is held for review.`, 'distanceKm');
+        } else {
+          // A pace curve where one exists (running, swimming); fixed limits otherwise.
+          const curve = speedCeilings(type.key, m.distanceKm);
+          const impossible = curve?.impossibleKmh ?? type.limits.maxSpeedKmh;
+          const veryFast = curve?.veryFastKmh ?? type.limits.flagSpeedKmh;
+          const over = curve ? ` over ${m.distanceKm} km` : '';
+          if (impossible && speed > impossible) {
+            error('speed_impossible', `An average of ${speed.toFixed(1)} km/h${over} is faster than the world record for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
+          } else if (veryFast && speed > veryFast) {
+            // Code kept as speed_elite for compatibility; the wording is "very fast", not "elite" (I18).
+            warn('speed_elite', `An average of ${speed.toFixed(1)} km/h${over} is very fast — close to world-class for ${type.name.toLowerCase()}. It is recorded and held for a quick review.`, 'distanceKm');
+          }
         }
       }
     }

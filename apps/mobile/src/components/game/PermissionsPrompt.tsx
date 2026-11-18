@@ -8,6 +8,7 @@ import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
 import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
 import { pushAlreadyAllowed, registerForPush } from '@/services/push';
+import { syncTimezone } from '@/services/timezone';
 import { colors, radius, space } from '@/theme';
 
 /** Bump the suffix to ask everyone again after the prompt changes. */
@@ -30,6 +31,15 @@ export function PermissionsPrompt() {
   const [busy, setBusy] = useState(false);
   // Opt-in: off until the athlete turns it on.
   const [analytics, setAnalytics] = useState(false);
+
+  // Follow the device's timezone (travel, daylight saving) on launch and every foreground — web too.
+  useEffect(() => {
+    void syncTimezone();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncTimezone();
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;

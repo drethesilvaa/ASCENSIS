@@ -64,3 +64,11 @@ Not verified: no browser/device walk of the new result notice and meter.
 - Mobile: log form gets Indoor/Pool and E-bike toggles, **Repeat last session**, and a countdown under a custom date ("Earns XP if logged within N more days"). New sheets **Log the week** (`/log/week`: day chips, type chips, duration, distance, "Same again, the day before") and **Brick / multi-sport** (`/log/brick`), linked from the log picker.
 
 Not verified: no device/browser walk of the new sheets. Brick legs are timed back to back from "finished N minutes ago"; exact leg start times are not editable yet.
+
+## A7 — Distance-dependent speed ceilings, raw results, timezone refresh (I18, D21, I15)
+
+- Engine `config/pace.ts`: world-record speed curves by distance for running and swimming, interpolated on log-distance. Faster than record × 1.04 → rejected; faster than record × 0.86 → held for review. The message now says **"very fast — close to world-class"**, not "elite" (code stays `speed_elite` for compatibility). Result: a 14:59 5 K is accepted, a 28:00 10 K is still held, 100 km in 4 h is rejected. Other types keep their fixed limits. Unit-tested.
+- I15: `services/timezone.ts` refreshes `utcOffsetMinutes` and the IANA `timezone` through `PATCH /me/profile` on launch and on every foreground, so "today" follows travel and daylight-saving changes.
+- D21 (raw beside scores): A screens already show the raw value next to each score (result screen, assessments list, attribute evidence, activity evidence). No change needed; leaderboards are B's.
+
+Not verified: the timezone refresh on a device crossing a zone. Curves use open men's records, so the "very fast" flag is relatively lenient for women — a deliberate, conservative choice to flag fewer honest results; review with the benchmark tables. IANA zone per activity is not stored (no schema change made).
