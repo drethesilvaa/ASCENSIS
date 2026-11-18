@@ -36,7 +36,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       queryClient.clear();
       set({ status: 'signedOut', user: null });
     });
-    if (!(await loadTokens())) {
+    // An unreadable keychain (e.g. after a device restore) means signing in again, never a frozen splash screen.
+    if (!(await loadTokens().catch(() => false))) {
       set({ status: 'signedOut', user: null });
       return;
     }
