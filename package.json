@@ -2,7 +2,7 @@
   "name": "ascensis",
   "private": true,
   "version": "0.1.0",
-  "description": "Ascensis \u2014 a real-life progression RPG. Monorepo: progression engine, API and mobile app.",
+  "description": "Ascensis — a real-life progression RPG. Monorepo: progression engine, API and mobile app.",
   "packageManager": "pnpm@11.27.0",
   "engines": {
     "node": ">=22"
@@ -24,6 +24,7 @@
     "mobile": "pnpm --filter @ascensis/mobile start",
     "mobile:fantasy": "APP_VARIANT=fantasy pnpm --filter @ascensis/mobile start",
     "mobile:reality": "APP_VARIANT=reality pnpm --filter @ascensis/mobile start",
-    "db:validate": "pnpm --filter @ascensis/api db:validate"
+    "db:validate": "pnpm --filter @ascensis/api db:validate",
+    "release:mobile": "node tools/release-mobile.mjs"
   }
 }

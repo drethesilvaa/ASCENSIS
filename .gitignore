@@ -27,3 +27,8 @@ apps/mobile/android/
 
 # Reality-edition API build (pnpm api:reality)
 dist-reality/
+
+# Logs written by tools/release-mobile.mjs
+apps/mobile/release-logs/
+# Google Play upload key, if kept on disk (see apps/mobile/README.md)
+apps/mobile/google-service-account.json

@@ -28,6 +28,8 @@ The EAS project id is already configured in `app.json`, `eas.json`, and the exam
 
 ## 3. Build test versions
 
+For store releases (TestFlight and Google Play), the one-time store setup and the `pnpm release:mobile` script that builds and uploads both apps at once, see [`apps/mobile/README.md`](../apps/mobile/README.md).
+
 ```bash
 npx eas-cli@latest build --platform android --profile preview
 npx eas-cli@latest build --platform ios --profile preview
