@@ -28,3 +28,9 @@
 - Due rivalries are explicitly included even when an athlete's cached calculation is already current; notifications and push delivery reuse the existing rivalry settlement path.
 - The scheduler stays disabled during tests and prevents overlapping runs.
 - Not verified: production process supervision, multi-instance locking, and real push delivery. Pause-aware quest filtering is consumed from A10 once the merged progression branch is deployed.
+
+## 2026-11-18 — B8 health sync status
+
+- Added persistent `lastError` to health connections; failed syncs now leave a concise, user-visible error while successful syncs clear it through the normal connected update.
+- Mobile Health Data screen shows the last sync error and existing last-sync timestamp.
+- Not verified: real Apple Health/Health Connect device execution or provider-specific error wording.
