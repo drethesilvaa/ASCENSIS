@@ -1,4 +1,5 @@
 import { explainActivityXp, getActivityType, getExercise } from '@ascensis/engine';
+import { useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -23,10 +24,11 @@ function Line({ label, value }: { label: string; value: string | null | undefine
 }
 
 export default function ActivityDetail() {
+  const { t } = useT();
   const units = useUnits();
   const { id } = useLocalSearchParams<{ id: string }>();
   const activity = useActivity(id);
-  const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: 'Delete an activity' }));
+  const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: t('a.act.deleteQueued') }));
   const uploadPhoto = useUploadActivityPhoto();
   const [confirming, setConfirming] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export default function ActivityDetail() {
   };
 
   return (
-    <Screen title="Activity" back refreshing={activity.isRefetching} onRefresh={() => void activity.refetch()}>
+    <Screen title={t('a.act.title')} back refreshing={activity.isRefetching} onRefresh={() => void activity.refetch()}>
       <Async query={activity}>
         {(a) => {
           const type = getActivityType(a.typeKey);
@@ -62,55 +64,55 @@ export default function ActivityDetail() {
                 <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
                   <Pill label={sourceLabel[a.source] ?? a.source} icon={a.source === 'manual' ? 'edit' : 'link'} color={colors.textMuted} />
                   {a.sourceApp ? <Pill label={a.sourceDevice ? `${a.sourceApp} · ${a.sourceDevice}` : a.sourceApp} color={colors.textMuted} /> : null}
-                  {a.status === 'flagged' ? <Pill label="Held for review" color={colors.warning} icon="warning" /> : null}
-                  {a.editedAt ? <Pill label="Edited" color={colors.textFaint} /> : null}
+                  {a.status === 'flagged' ? <Pill label={t('a.act.held')} color={colors.warning} icon="warning" /> : null}
+                  {a.editedAt ? <Pill label={t('a.act.edited')} color={colors.textFaint} /> : null}
                 </Row>
               </Card>
 
               {a.status === 'flagged' ? (
                 <View style={{ marginTop: space.md }}>
-                  <Notice tone="warning" title="Held for review">
+                  <Notice tone="warning" title={t('a.act.held')}>
                     <View>{(a.validationIssues ?? []).filter((i) => i.severity === 'warning').map((i) => <T key={i.code} variant="small" color={colors.text}>• {i.message}</T>)}</View>
                   </Notice>
                 </View>
               ) : null}
 
-              <Section title="Details">
+              <Section title={t('a.act.details')}>
                 <Card>
-                  <Line label="Summary" value={activitySummary(a, units)} />
-                  <Line label="Duration" value={a.durationSec ? formatDuration(a.durationSec) : null} />
-                  <Line label="Distance" value={m.distanceKm ? (a.typeKey === 'swimming' ? formatSwim(m.distanceKm * 1000, units.swim) : formatDistance(m.distanceKm, units.distance)) : null} />
-                  <Line label="Pace" value={a.typeKey === 'running' && m.distanceKm ? formatPace(m.distanceKm, a.durationSec, units) : null} />
-                  <Line label="Heart rate" value={m.avgHeartRate ? `${m.avgHeartRate} bpm avg${m.maxHeartRate ? ` · ${m.maxHeartRate} max` : ''}` : null} />
-                  <Line label="Effort" value={m.rpe ? `${m.rpe} / 10` : null} />
-                  <Line label="Elevation gain" value={m.elevationGainM ? `${m.elevationGainM} m` : null} />
-                  <Line label="Average power" value={m.avgPowerW ? `${m.avgPowerW} W` : null} />
-                  <Line label="Rounds" value={m.rounds ? String(m.rounds) : null} />
-                  <Line label="Splits" value={m.splitsSecPerKm?.length ? m.splitsSecPerKm.map((s) => formatClock(s)).join(' · ') : null} />
-                  <Line label="Sleep quality" value={m.sleepQuality ? `${m.sleepQuality} / 5` : null} />
-                  <Line label="Water" value={m.waterMl ? `${m.waterMl} ml` : null} />
-                  {m.meals?.map((meal) => <Line key={meal.name} label={meal.name} value={(meal.items ?? []).map((i) => i.name).filter(Boolean).join(', ') || 'Logged'} />)}
+                  <Line label={t('a.act.summary')} value={activitySummary(a, units)} />
+                  <Line label={t('a.act.duration')} value={a.durationSec ? formatDuration(a.durationSec) : null} />
+                  <Line label={t('a.act.distance')} value={m.distanceKm ? (a.typeKey === 'swimming' ? formatSwim(m.distanceKm * 1000, units.swim) : formatDistance(m.distanceKm, units.distance)) : null} />
+                  <Line label={t('a.act.pace')} value={a.typeKey === 'running' && m.distanceKm ? formatPace(m.distanceKm, a.durationSec, units) : null} />
+                  <Line label={t('a.act.hr')} value={m.avgHeartRate ? `${t('a.act.hrValue', { avg: m.avgHeartRate })}${m.maxHeartRate ? t('a.act.hrMax', { max: m.maxHeartRate }) : ''}` : null} />
+                  <Line label={t('a.act.effort')} value={m.rpe ? `${m.rpe} / 10` : null} />
+                  <Line label={t('a.act.elevation')} value={m.elevationGainM ? `${m.elevationGainM} m` : null} />
+                  <Line label={t('a.act.power')} value={m.avgPowerW ? `${m.avgPowerW} W` : null} />
+                  <Line label={t('a.act.rounds')} value={m.rounds ? String(m.rounds) : null} />
+                  <Line label={t('a.act.splits')} value={m.splitsSecPerKm?.length ? m.splitsSecPerKm.map((s) => formatClock(s)).join(' · ') : null} />
+                  <Line label={t('a.act.sleepQuality')} value={m.sleepQuality ? `${m.sleepQuality} / 5` : null} />
+                  <Line label={t('a.act.water')} value={m.waterMl ? `${m.waterMl} ml` : null} />
+                  {m.meals?.map((meal) => <Line key={meal.name} label={meal.name} value={(meal.items ?? []).map((i) => i.name).filter(Boolean).join(', ') || t('a.act.mealLogged')} />)}
                   {a.notes ? <T variant="lore" style={{ marginTop: space.sm, fontSize: 16, lineHeight: 22 }}>{a.notes}</T> : null}
                 </Card>
               </Section>
 
               {['fitness', 'sport'].includes(a.category) ? (
-                <Section title="Event photos">
+                <Section title={t('a.act.photos')}>
                   <Card>
-                    <T variant="tiny" style={{ marginBottom: space.md }}>Keep a visual record of the moments behind this event. Photos are shared only with accepted friends when you allow it in Privacy.</T>
+                    <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.act.photosNote')}</T>
                     {(a.photos ?? []).length > 0 ? (
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}>
-                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={132} label={`Photo from ${formatDate(a.startedAt, false)}`} />)}
+                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={132} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />)}
                       </ScrollView>
                     ) : null}
                     {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
-                    {(a.photos ?? []).length === 0 ? <Button label="Add a photo" icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void addPhoto()} /> : <T variant="tiny">One event photo is attached to this activity.</T>}
+                    {(a.photos ?? []).length === 0 ? <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void addPhoto()} /> : <T variant="tiny">{t('a.act.onePhoto')}</T>}
                   </Card>
                 </Section>
               ) : null}
 
               {exercises.length > 0 ? (
-                <Section title="Sets">
+                <Section title={t('a.act.sets')}>
                   <Card>
                     {exercises.map((key) => (
                       <View key={key} style={{ marginBottom: space.sm }}>
@@ -125,7 +127,7 @@ export default function ActivityDetail() {
               ) : null}
 
               {a.xpEntries.length > 0 ? (
-                <Section title="Experience">
+                <Section title={t('a.act.xp')}>
                   <Card>
                     {a.xpEntries.map((e) => (
                       <Row key={e.id} style={{ justifyContent: 'space-between', paddingVertical: space.xs }} align="flex-start">
@@ -136,7 +138,7 @@ export default function ActivityDetail() {
                   </Card>
                 </Section>
               ) : (
-                <Section title="Experience">
+                <Section title={t('a.act.xp')}>
                   <Card>
                     {/* No ledger entry: say why instead of a bare 0 (A5). */}
                     <T variant="small">{explainActivityXp({ typeKey: a.typeKey, status: a.status as 'accepted' | 'flagged' | 'rejected' | 'duplicate' }).reason}</T>
@@ -145,7 +147,7 @@ export default function ActivityDetail() {
               )}
 
               {a.assessments.length > 0 ? (
-                <Section title="Evidence this produced">
+                <Section title={t('a.act.evidence')}>
                   <Card>
                     {a.assessments.map((e) => (
                       <View key={e.id} style={{ paddingVertical: space.xs }}>
@@ -156,31 +158,31 @@ export default function ActivityDetail() {
                         {e.note ? <T variant="tiny">{e.note}</T> : null}
                       </View>
                     ))}
-                    <T variant="tiny" style={{ marginTop: space.sm }}>Training evidence counts for less than a standardized test of the same quality. Scores are game scores, not clinical measurements.</T>
+                    <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.evidenceNote')}</T>
                   </Card>
                 </Section>
               ) : null}
 
               {a.records.some((r) => r.isRecord) ? (
-                <Section title="Personal records">
+                <Section title={t('a.act.records')}>
                   <Card>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T></Row>)}</Card>
                 </Section>
               ) : null}
 
               <View style={{ marginTop: space.xl, gap: space.sm }}>
                 {remove.error ? <Notice tone="danger">{errorMessage(remove.error)}</Notice> : null}
-                <Button label={a.source === 'manual' ? 'Edit' : 'Add a note'} icon="edit" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: a.typeKey, id: a.id } })} />
+                <Button label={a.source === 'manual' ? t('a.act.edit') : t('a.act.addNote')} icon="edit" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: a.typeKey, id: a.id } })} />
                 {confirming ? (
                   <Card accent={colors.danger}>
-                    <T variant="heading">Delete this activity?</T>
-                    <T variant="small" style={{ marginTop: space.xs }}>Its XP, the evidence it produced and any quest progress it gave are recalculated as if it had never been logged. This is recorded in your calculation history.</T>
+                    <T variant="heading">{t('a.act.deleteTitle')}</T>
+                    <T variant="small" style={{ marginTop: space.xs }}>{t('a.act.deleteBody')}</T>
                     <Row style={{ marginTop: space.md }}>
-                      <Button label="Keep it" variant="ghost" onPress={() => setConfirming(false)} style={{ flex: 1 }} />
-                      <Button label="Delete" variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back(), onQueued: () => router.back() })} style={{ flex: 1 }} />
+                      <Button label={t('a.act.keep')} variant="ghost" onPress={() => setConfirming(false)} style={{ flex: 1 }} />
+                      <Button label={t('a.act.delete')} variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back(), onQueued: () => router.back() })} style={{ flex: 1 }} />
                     </Row>
                   </Card>
                 ) : (
-                  <Button label="Delete" icon="trash" variant="ghost" onPress={() => setConfirming(true)} />
+                  <Button label={t('a.act.delete')} icon="trash" variant="ghost" onPress={() => setConfirming(true)} />
                 )}
               </View>
             </>
