@@ -47,3 +47,10 @@
 - Added explicit client-granted coach consent, revocation, coach client listing, and session read access scoped to active consent.
 - Added e2e coverage proving access is denied before consent and after revocation.
 - Not verified: coach-specific mobile screens, organisation-level role assignment, or legal consent copy review.
+
+## 2026-11-18 — B11 edition transfer
+
+- Added authenticated compressed bundles for moving source records between Fantasy and Reality, excluding credentials and preserving imported records as non-verified evidence.
+- Import is idempotency-protected by source edition and original record ids; same-edition imports are rejected.
+- Added e2e coverage for bundle generation and the same-edition guard.
+- Not verified: cross-deployment transfer between two live databases, mobile import/export UX, and native file/share handling.
