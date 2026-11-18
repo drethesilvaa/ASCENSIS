@@ -12,6 +12,8 @@ export interface AthleteProfile {
   birthYear?: number | null;
   bodyweightKg?: number | null;
   heightCm?: number | null;
+  /** Personal sleep target in hours (A8); the healthy band follows it. */
+  sleepTargetHours?: number | null;
 }
 
 // ───────────────────────── Activities ─────────────────────────

@@ -1,8 +1,8 @@
 import type { ActivityMetrics, ActivityRecord, AthleteProfile, Evidence, MilestoneRecord } from '@ascensis/engine';
 import type { Activity, ActivitySet, Assessment, Milestone, Profile } from '../../generated/prisma/client.js';
 
-export function toAthleteProfile(profile: Pick<Profile, 'sex' | 'birthYear' | 'bodyweightKg' | 'heightCm'>): AthleteProfile {
-  return { sex: profile.sex, birthYear: profile.birthYear, bodyweightKg: profile.bodyweightKg, heightCm: profile.heightCm };
+export function toAthleteProfile(profile: Pick<Profile, 'sex' | 'birthYear' | 'bodyweightKg' | 'heightCm'> & Partial<Pick<Profile, 'sleepTargetHours'>>): AthleteProfile {
+  return { sex: profile.sex, birthYear: profile.birthYear, bodyweightKg: profile.bodyweightKg, heightCm: profile.heightCm, sleepTargetHours: profile.sleepTargetHours ?? null };
 }
 
 export function toEngineActivity(row: Activity & { sets?: ActivitySet[] }): ActivityRecord {

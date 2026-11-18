@@ -13,6 +13,7 @@ export interface TrainingPreferences {
   distanceUnit: 'km' | 'mi' | null;
   swimUnit: 'm' | 'yd' | null;
   hideBodyweightViews: boolean;
+  sleepTargetHours: number | null;
   resolved: UnitPrefs;
 }
 
@@ -100,3 +101,16 @@ export interface BatchResponse {
 
 /** A6: "log the week" or a brick session in one request. */
 export const useLogBatch = () => useApiMutation<{ items: BatchItem[]; brick?: boolean }, BatchResponse>((body) => ({ path: '/activities/batch', method: 'POST', body }));
+
+/** A8: bodyweight history. */
+export interface BodyweightEntry {
+  id: string;
+  kg: number;
+  measuredAt: string;
+  localDate: string;
+  source: string;
+}
+export const useBodyweight = () =>
+  useQuery<{ current: number | null; hidden: boolean; entries: BodyweightEntry[] }, Error>({ queryKey: ['bodyweight'], queryFn: () => api('/progression/bodyweight') });
+export const useAddBodyweight = () => useApiMutation<{ kg: number; measuredAt?: string }, { rescored: number }>((body) => ({ path: '/progression/bodyweight', method: 'POST', body }));
+export const useRemoveBodyweight = () => useApiMutation<string, { rescored: number }>((id) => ({ path: `/progression/bodyweight/${id}`, method: 'DELETE' }));

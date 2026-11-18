@@ -23,13 +23,15 @@ export function describeObjective(objective: QuestObjective): string {
     case 'rest_days':
       return `Take ${objective.target} rest days`;
     case 'habit_days':
-      return `${objective.target} days of ${{ sleep_in_band: '7–9 h sleep', hydration_goal: 'reaching your water target', nutrition_logged: 'logging meals' }[objective.habit]}`;
+      return `${objective.target} days of ${{ sleep_in_band: 'a full night of sleep', hydration_goal: 'reaching your water target', nutrition_logged: 'logging meals' }[objective.habit]}`;
     case 'sleep_regularity':
       return `${objective.minNights} nights with a regular bedtime`;
     case 'assessment_completed':
       return `${objective.target} assessment${objective.target === 1 ? '' : 's'}`;
     case 'personal_record':
       return `${objective.target} personal record${objective.target === 1 ? '' : 's'}`;
+    case 'step_days':
+      return objective.target === 1 ? `${objective.steps.toLocaleString('en-US')} steps` : `${objective.steps.toLocaleString('en-US')} steps on ${objective.target} days`;
   }
 }
 

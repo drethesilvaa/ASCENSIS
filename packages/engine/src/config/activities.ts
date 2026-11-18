@@ -22,7 +22,8 @@ export type ActivityField =
   | 'meals'
   | 'water'
   | 'label'
-  | 'rounds';
+  | 'rounds'
+  | 'steps';
 
 export interface ActivityTypeDef {
   key: string;
@@ -65,8 +66,8 @@ const HOURS = 3600;
 export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   // ───────────── Fitness ─────────────
   {
-    key: 'steps', name: 'Daily steps', category: 'fitness', verb: 'Import daily steps',
-    fields: [], requiresDuration: false, xpPerMinute: 0, xpCapMinutes: 0, isTraining: false,
+    key: 'steps', name: 'Daily steps', category: 'fitness', verb: 'Log daily steps',
+    fields: ['steps'], requiresDuration: false, xpPerMinute: 0, xpCapMinutes: 0, isTraining: false,
     affinity: { endurance: 0.05 },
     limits: { minDurationSec: 0, maxDurationSec: 0 },
   },

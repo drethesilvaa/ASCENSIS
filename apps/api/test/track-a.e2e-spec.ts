@@ -162,4 +162,62 @@ describe('track A — core loop', () => {
       expect(none.body.activity).toBeNull();
     });
   });
+
+  describe('bodyweight history, sleep target and steps (A8)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Scale', { bodyweightKg: 90 });
+    });
+
+    it('scores a lift against the bodyweight on its day, and re-scores when history is added', async () => {
+      const res = await log(t, a, lift(10, 'back_squat', 140, 3));
+      const before = await t.prisma.assessment.findFirst({ where: { activityId: res.activity.id, typeKey: 'e1rm_squat' } });
+      expect(before!.bodyweightKg).toBe(90);
+      // Twelve days ago the athlete weighed 80 kg: the same squat is now a better relative result.
+      const added = await t.api().post('/api/v1/progression/bodyweight').set(a.auth).send({ kg: 80, measuredAt: ago(12) }).expect(201);
+      expect(added.body.rescored).toBeGreaterThan(0);
+      const after = await t.prisma.assessment.findFirst({ where: { id: before!.id } });
+      expect(after!.bodyweightKg).toBe(80);
+      expect(after!.score).toBeGreaterThan(before!.score);
+      // An older entry does not change the current bodyweight.
+      const me = await t.api().get('/api/v1/me').set(a.auth).expect(200);
+      expect(me.body.profile.bodyweightKg).toBe(90);
+    });
+
+    it('makes the newest entry the current bodyweight and lists the history', async () => {
+      await t.api().post('/api/v1/progression/bodyweight').set(a.auth).send({ kg: 88.5 }).expect(201);
+      const list = await t.api().get('/api/v1/progression/bodyweight').set(a.auth).expect(200);
+      expect(list.body.current).toBe(88.5);
+      // The profile's 90 kg was kept as the history's starting point when the first entry came in.
+      expect(list.body.entries.map((e: { kg: number }) => e.kg)).toEqual([88.5, 90, 80]);
+      await t.api().post('/api/v1/progression/bodyweight').set(a.auth).send({ kg: 12 }).expect(400);
+    });
+
+    it('removes an entry and re-scores what it covered', async () => {
+      const list = await t.api().get('/api/v1/progression/bodyweight').set(a.auth).expect(200);
+      const old = list.body.entries.find((e: { kg: number }) => e.kg === 80);
+      await t.api().delete(`/api/v1/progression/bodyweight/${old.id}`).set(a.auth).expect(200);
+      const squat = await t.prisma.assessment.findFirst({ where: { userId: a.id, typeKey: 'e1rm_squat' } });
+      expect(squat!.bodyweightKg).toBe(90);
+      const other = await createAthlete(t, 'Other');
+      await t.api().delete(`/api/v1/progression/bodyweight/${list.body.entries[0].id}`).set(other.auth).expect(404);
+    });
+
+    it('pays a full night inside a personal sleep band', async () => {
+      const night = { typeKey: 'sleep', startedAt: new Date(Date.now() - 7 * 3600_000).toISOString(), durationSec: 6.5 * 3600, metrics: {} };
+      const first = await log(t, a, night);
+      expect(first.xpExplanation.amount).toBe(8);
+      await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ sleepTargetHours: 6.5 }).expect(200);
+      const entry = await t.prisma.xpEntry.findFirst({ where: { userId: a.id, sourceType: 'habit', sourceId: { startsWith: first.activity.id } } });
+      expect(entry).toMatchObject({ amount: 20, reason: expect.stringMatching(/6–8 h/) });
+      await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ sleepTargetHours: 4 }).expect(400);
+    });
+
+    it('pays daily steps and offers the steps quest', async () => {
+      const res = await log(t, a, { typeKey: 'steps', startedAt: ago(0, 1), durationSec: 0, metrics: { steps: 8200 } });
+      expect(res.xpExplanation).toMatchObject({ amount: 10, reason: 'Daily steps: 7,000+' });
+      const def = await t.prisma.questDefinition.findUnique({ where: { key: 'daily_steps' } });
+      expect(def).not.toBeNull();
+    });
+  });
 });

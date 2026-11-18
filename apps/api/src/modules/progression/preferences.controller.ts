@@ -2,7 +2,9 @@ import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
+import { todayFor } from '../../common/dates.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
+import { ProgressionService } from './progression.service.js';
 
 /**
  * Training preferences: how the athlete wants numbers shown and how the game
@@ -18,6 +20,8 @@ const preferencesSchema = z
     swimUnit: z.enum(['m', 'yd']).nullish(),
     /** Wellbeing: hide bodyweight numbers and bodyweight-relative views on this athlete's own screens. */
     hideBodyweightViews: z.boolean().optional(),
+    /** Personal sleep target in hours (A8). Applies from today; past nights keep their XP. */
+    sleepTargetHours: z.number().min(6).max(10).nullish(),
   })
   .strict();
 
@@ -29,11 +33,15 @@ const SELECT = {
   distanceUnit: true,
   swimUnit: true,
   hideBodyweightViews: true,
+  sleepTargetHours: true,
 } as const;
 
 @Controller('progression/preferences')
 export class PreferencesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly progression: ProgressionService,
+  ) {}
 
   @Get()
   get(@CurrentUser() user: AuthUser) {
@@ -42,7 +50,12 @@ export class PreferencesController {
 
   @Patch()
   async update(@CurrentUser() user: AuthUser, @Body(new ZodPipe(preferencesSchema)) body: PreferencesInput) {
-    await this.prisma.profile.update({ where: { userId: user.id }, data: body });
+    const profile = await this.prisma.profile.update({ where: { userId: user.id }, data: body });
+    if (body.sleepTargetHours !== undefined) {
+      // A new sleep band applies from today: recompute today's lifestyle XP and attributes only.
+      const character = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } });
+      if (character) await this.progression.recalculate(user.id, { type: 'sleep_target_updated', dates: [todayFor(profile.utcOffsetMinutes)] });
+    }
     return this.read(user.id);
   }
 

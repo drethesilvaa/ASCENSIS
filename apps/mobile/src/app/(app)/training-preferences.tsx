@@ -1,6 +1,7 @@
 import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
-import { Linking } from 'react-native';
-import { Async, Button, Card, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
+import { router } from 'expo-router';
+import { Linking, View } from 'react-native';
+import { Async, Button, Card, Chip, ListItem, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { errorMessage } from '@/api/client';
 import { space } from '@/theme';
 
@@ -35,15 +36,34 @@ export default function TrainingPreferencesScreen() {
               </Card>
             </Section>
 
-            <Section title="Wellbeing">
+            <Section title="Sleep">
               <Card>
+                <T variant="label" style={{ marginBottom: space.sm }}>Your sleep target</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                  <Chip label="Standard (7–9 h)" selected={p.sleepTargetHours === null} onPress={() => save.mutate({ sleepTargetHours: null })} />
+                  {[6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => <Chip key={h} label={`${h} h`} selected={p.sleepTargetHours === h} onPress={() => save.mutate({ sleepTargetHours: h })} />)}
+                </View>
+                <T variant="tiny" style={{ marginTop: space.sm }}>
+                  {p.sleepTargetHours ? `A full night is ${p.sleepTargetHours - 0.5}–${p.sleepTargetHours + 1.5} h for you.` : 'A full night is 7–9 h.'} For shift work, new parents or a schedule that is simply yours. Applies from today; nights already logged keep their XP. The lowest target is 6 h.
+                </T>
+              </Card>
+            </Section>
+
+            <Section title="Bodyweight">
+              <Card>
+                {!p.hideBodyweightViews ? <ListItem icon="ruler" title="Bodyweight history" detail="Weigh-ins, and scores against the weight at the time" onPress={() => router.push('/bodyweight')} /> : null}
                 <Toggle
                   label="Hide bodyweight views"
                   description="Hides your bodyweight history and bodyweight numbers on your own screens. Lifts are still scored fairly in the background; nothing about your weight is ever shown to others."
                   value={p.hideBodyweightViews}
                   onChange={(v) => save.mutate({ hideBodyweightViews: v })}
                 />
-                <T variant="tiny" style={{ marginTop: space.sm }}>
+              </Card>
+            </Section>
+
+            <Section title="Wellbeing">
+              <Card>
+                <T variant="tiny">
                   Ascensis suggests a rest day after long streaks or very heavy weeks, and checks in after unusually big days. These notes are private, never change your scores, and can be dismissed.
                 </T>
                 {wellbeing.data ? (

@@ -72,3 +72,12 @@ Not verified: no device/browser walk of the new sheets. Brick legs are timed bac
 - D21 (raw beside scores): A screens already show the raw value next to each score (result screen, assessments list, attribute evidence, activity evidence). No change needed; leaderboards are B's.
 
 Not verified: the timezone refresh on a device crossing a zone. Curves use open men's records, so the "very fast" flag is relatively lenient for women — a deliberate, conservative choice to flag fewer honest results; review with the benchmark tables. IANA zone per activity is not stored (no schema change made).
+
+## A8 — Bodyweight history, personal sleep target, steps (F20, F22, F23, D12, D13, D16)
+
+- **Bodyweight** (D12): `GET/POST/DELETE /progression/bodyweight`. Results relative to bodyweight are scored against the weight in force on their day (`weightAt`: latest entry on/before, else earliest entry, else profile) — in activity-derived evidence and in manual assessments. Adding or removing an entry re-scores the results it covers and recalculates. The first entry seeds the history with the profile's current weight, so a backdated weigh-in describes the past without changing today's weight; the newest entry becomes the profile's current weight. E2E-tested (re-score up and back, ownership, limits). Mobile **Bodyweight** screen (weigh-ins with deltas, another-day entry, delete), reached from Training preferences, and hidden when "Hide bodyweight views" is on.
+- **Sleep target** (D13): `Profile.sleepTargetHours` (6–10 h) → band target − 0.5 h … target + 1.5 h for XP, the sleep-consistency attribute and sleep quests. Applies from today (only today is recomputed, so it cannot be used to re-price past nights). Chips in Training preferences.
+- **Steps** (D16): light-activity tier — 4,000 / 7,000 / 10,000 steps pay 5 / 10 / 15 XP once a day, inside the lifestyle cap; new quest objective `step_days` and daily quest "Tread the long road" (7,000 steps); `steps` field on the Daily steps form (validated ≤ 120,000); staff content API accepts `step_days`.
+- Engine unit tests for band, step tiers and quest safety.
+
+Not verified: no device/browser walk. "Light activity relative to the person's baseline" is implemented as fixed tiers, not a personal baseline. Touched `content/content.controller.ts` (unowned) with one additive line for the new objective kind. Sleep quest copy updated in seed content; existing databases pick it up on the next seed.

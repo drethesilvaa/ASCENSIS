@@ -24,6 +24,7 @@ import type { Activity, Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import type { GameEvent, RecalcOutcome } from '../progression/types.js';
+import { weightAt } from '../progression/bodyweight.js';
 import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
@@ -140,7 +141,9 @@ export class ActivitiesService {
   }
 
   /** Evidence and record candidates derived from an activity. Returns the record keys touched. */
-  private async writeDerived(tx: Tx, userId: string, activity: Activity, input: ActivityInput, athlete: AthleteProfile): Promise<string[]> {
+  private async writeDerived(tx: Tx, userId: string, activity: Activity, input: ActivityInput, current: AthleteProfile): Promise<string[]> {
+    // Scored against the bodyweight in force when the session happened (A8).
+    const athlete: AthleteProfile = { ...current, bodyweightKg: await weightAt(tx, userId, activity.startedAt, current.bodyweightKg) };
     const { measurements, records } = deriveFromActivity(input, athlete);
     for (const m of measurements) {
       const scored = scoreAssessment(m.assessmentType, m.rawValue, { profile: athlete, source: m.source });
@@ -190,7 +193,12 @@ export class ActivitiesService {
 
   /** The ledger's reason for this activity, and the day's XP against its caps. */
   async xpReport(userId: string, activity: Activity): Promise<{ xpExplanation: XpExplanation; xpDay: XpDayMeter }> {
-    const entry = await this.prisma.xpEntry.findFirst({ where: { userId, sourceId: activity.id, sourceType: { in: ['activity', 'habit'] } }, select: { amount: true, reason: true } });
+    // Activity XP is keyed by the activity id; habit rewards by "<activity id>:<n>" (one activity can earn several).
+    const entries = await this.prisma.xpEntry.findMany({
+      where: { userId, OR: [{ sourceType: 'activity', sourceId: activity.id }, { sourceType: 'habit', sourceId: { startsWith: `${activity.id}:` } }] },
+      select: { amount: true, reason: true },
+    });
+    const entry = entries.length ? { amount: entries.reduce((n, e) => n + e.amount, 0), reason: entries.map((e) => e.reason).join(' · ') } : null;
     return { xpExplanation: explainActivityXp({ typeKey: activity.typeKey, status: activity.status, entry }), xpDay: await this.xpDay(userId, activity.localDate) };
   }
 

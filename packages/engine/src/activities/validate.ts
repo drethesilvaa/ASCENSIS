@@ -29,6 +29,9 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
  *                weighted down as evidence until reviewed.
  *  - `accepted`: everything else.
  */
+/** More steps than this in a day is not a real count (ultramarathon days reach ~80,000). */
+export const MAX_DAILY_STEPS = 120_000;
+
 /** Ceiling for motor-assisted sessions (fast e-bikes are limited to 45 km/h). */
 export const ASSISTED_MAX_SPEED_KMH = 60;
 
@@ -189,6 +192,12 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
   if (m.sleepQuality != null && (!isFiniteNumber(m.sleepQuality) || m.sleepQuality < 1 || m.sleepQuality > 5)) {
     error('sleep_quality_out_of_range', 'Sleep quality must be between 1 and 5.', 'sleepQuality');
   }
+  if (m.steps != null) {
+    if (!Number.isInteger(m.steps) || m.steps < 0 || m.steps > MAX_DAILY_STEPS) {
+      error('invalid_steps', `Steps must be a whole number up to ${MAX_DAILY_STEPS.toLocaleString('en-US')}.`, 'steps');
+    }
+  }
+
   if (m.waterMl != null) {
     if (!isFiniteNumber(m.waterMl) || m.waterMl <= 0) {
       error('invalid_water', 'Water must be a positive amount in millilitres.', 'waterMl');

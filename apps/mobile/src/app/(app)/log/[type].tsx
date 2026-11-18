@@ -90,6 +90,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [rounds, setRounds] = useState<number | null>(m0.rounds ?? null);
   const [rpe, setRpe] = useState<number | null>(m0.rpe ?? null);
   const [sleepQuality, setSleepQuality] = useState<number | null>(m0.sleepQuality ?? null);
+  const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
@@ -184,6 +185,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (has('sets') && sets.length) put('sets', sets.filter((s) => s.reps > 0 || (s.holdSec ?? 0) > 0));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
+    if (has('steps')) put('steps', steps);
     if (has('meals') && meals.length) put('meals', meals.filter((x) => x.name.trim()));
     if (has('label')) put('label', label.trim());
 
@@ -346,6 +348,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
                   ) : null}
                 </>
               ) : null}
+              {has('steps') ? <NumberField label="Steps" value={steps} onChange={setSteps} decimals={false} error={apiError?.issueFor('steps')} hint="4,000+, 7,000+ and 10,000+ steps each earn a little XP — once a day, from your highest count." /> : null}
               {has('rounds') ? <NumberField label="Rounds (optional)" value={rounds} onChange={setRounds} decimals={false} /> : null}
               {INDOOR_TYPES.has(typeKey) ? (
                 <Toggle label={typeKey === 'swimming' ? 'Pool' : typeKey === 'cycling' ? 'Indoor (trainer)' : 'Indoor (treadmill or machine)'} description={typeKey === 'cycling' ? 'Trainer distance is an estimate, so it does not count toward distance records.' : undefined} value={indoor} onChange={setIndoor} />

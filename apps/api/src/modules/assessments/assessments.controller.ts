@@ -17,6 +17,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile } from '../progression/mappers.js';
+import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 
@@ -69,7 +70,9 @@ export class AssessmentsController {
       const measuredAt = body.measuredAt ? new Date(body.measuredAt) : now;
       if (measuredAt.getTime() > now.getTime() + 10 * 60_000) throw new UnprocessableEntityException({ message: 'A result cannot be dated in the future.', issues: [{ code: 'in_future', severity: 'error', field: 'measuredAt', message: 'A result cannot be dated in the future.' }] });
 
-      const scored = scoreAssessment(def.key, body.rawValue, { profile: toAthleteProfile(profile), source, bodyweightKg: body.bodyweightKg });
+      // Scored against the bodyweight in force on the day of the result (A8), unless one is given.
+      const bodyweightKg = body.bodyweightKg ?? (await weightAt(tx, user.id, measuredAt, profile.bodyweightKg));
+      const scored = scoreAssessment(def.key, body.rawValue, { profile: toAthleteProfile(profile), source, bodyweightKg });
       if (!scored.ok || scored.score === undefined) {
         throw new UnprocessableEntityException({ message: scored.issues[0]?.message ?? 'This result could not be recorded.', issues: scored.issues, code: 'assessment_rejected' });
       }
@@ -87,7 +90,7 @@ export class AssessmentsController {
           localDate,
           source,
           status: scored.status,
-          bodyweightKg: body.bodyweightKg ?? profile.bodyweightKg,
+          bodyweightKg,
           note: body.note,
           issues: scored.issues.length ? json(scored.issues) : undefined,
           engineVersion: ENGINE_VERSION,
