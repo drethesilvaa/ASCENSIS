@@ -1,6 +1,6 @@
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
-import type { ActivityWidgetProps } from '@/widgets/activity';
+import type { ActivityWidgetProps } from '@/widgets/activity.android';
 import { startAndroidForegroundActivity, updateAndroidForegroundActivity, stopAndroidForegroundActivity } from '../../modules/ascensis-activity';
 
 const logoAsset = require('@/assets/images/icon.png');
@@ -22,7 +22,7 @@ async function logoUri(): Promise<string | undefined> {
 
 export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
   try {
-    const { startActivityWidget } = await import('@/widgets/activity');
+    const { startActivityWidget } = await import('@/widgets/activity.android');
     startActivityWidget({ ...props, logoUri: await logoUri() });
     startAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   } catch {
@@ -32,7 +32,7 @@ export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUr
 
 export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
   try {
-    const { updateActivityWidget } = await import('@/widgets/activity');
+    const { updateActivityWidget } = await import('@/widgets/activity.android');
     updateActivityWidget({ ...props, logoUri: await logoUri() });
     updateAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   } catch {
@@ -41,6 +41,6 @@ export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoU
 }
 
 export function endLiveActivity() {
-  void import('@/widgets/activity').then(({ endActivityWidget }) => endActivityWidget()).catch(() => undefined);
+  void import('@/widgets/activity.android').then(({ endActivityWidget }) => endActivityWidget()).catch(() => undefined);
   stopAndroidForegroundActivity();
 }

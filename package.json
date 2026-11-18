@@ -22,8 +22,8 @@
     "api:fantasy": "pnpm --filter @ascensis/api dev:edition fantasy",
     "api:reality": "pnpm --filter @ascensis/api dev:edition reality",
     "mobile": "pnpm --filter @ascensis/mobile start",
-    "mobile:fantasy": "APP_VARIANT=fantasy pnpm --filter @ascensis/mobile start",
-    "mobile:reality": "APP_VARIANT=reality pnpm --filter @ascensis/mobile start",
+    "mobile:fantasy": "APP_VARIANT=fantasy pnpm --filter @ascensis/mobile art:select && APP_VARIANT=fantasy pnpm --filter @ascensis/mobile start",
+    "mobile:reality": "APP_VARIANT=reality pnpm --filter @ascensis/mobile art:select && APP_VARIANT=reality pnpm --filter @ascensis/mobile start",
     "db:validate": "pnpm --filter @ascensis/api db:validate",
     "release:mobile": "node tools/release-mobile.mjs"
   }

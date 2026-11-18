@@ -5,13 +5,14 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
+    "art:select": "node scripts/select-art-manifest.mjs",
     "ios": "expo run:ios",
     "android": "expo run:android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "doctor": "expo-doctor",
-    "eas-build-post-install": "pnpm --filter @ascensis/engine build"
+    "eas-build-post-install": "pnpm art:select && pnpm --filter @ascensis/engine build"
   },
   "dependencies": {
     "@ascensis/engine": "workspace:*",
