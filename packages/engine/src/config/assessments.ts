@@ -427,7 +427,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'sparring_rounds', name: 'Sparring round capacity', unit: 'reps', inputKind: 'number', better: 'higher',
     protocol: 'Number of consecutive 5-minute live rounds (1 minute rest) completed at an honest, competitive pace.',
-    indicators: [{ key: 'core.endurance.sport_specific' }, { key: 'striking.conditioning' }, { key: 'bjj.grappling', weight: 0.4 }],
+    indicators: [{ key: 'core.endurance.sport_specific' }, { key: 'striking.conditioning' }, { key: 'wrestling.conditioning' }, { key: 'bjj.grappling', weight: 0.4 }],
     standardized: false,
     anchors: [[1, 15], [2, 30], [3, 42], [5, 60], [7, 74], [10, 88], [14, 96]],
     bounds: { min: 0, max: 30 }, suspiciousBeyond: 16, selfReportCap: 65, retestDays: 21,
@@ -560,6 +560,33 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     'Mechanics, combinations and defence on pads and in controlled sparring (1–10).'),
   rating('striking_ring_iq', 'Ring IQ rating', 'striking.ring_iq', 'striking',
     'Distance management, feints, reading and countering opponents (1–10).'),
+
+  // ───────────── Judo, wrestling, karate (A11) ─────────────
+  {
+    key: 'judo_belt', name: 'Judo grade', unit: 'level', inputKind: 'number', better: 'higher',
+    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only — a grade is never converted into any physical attribute.',
+    indicators: [{ key: 'judo.technical_mastery' }],
+    standardized: false,
+    anchors: [[0, 15], [1, 28], [2, 38], [3, 48], [4, 58], [5, 70], [6, 90]],
+    bounds: { min: 0, max: 6 }, selfReportCap: 80, disciplineKey: 'judo', retestDays: 180,
+  },
+  rating('judo_throws', 'Throwing rating', 'judo.throws', 'judo', 'How often you throw partners of similar size and grade in randori (1–10).'),
+  rating('judo_grips', 'Grip fighting rating', 'judo.grip_fighting', 'judo', 'Winning your grips and denying theirs (1–10).'),
+  rating('judo_newaza', 'Newaza rating', 'judo.newaza', 'judo', 'Pins, turnovers, chokes and armlocks on the ground (1–10).'),
+  rating('judo_fight_iq', 'Fight IQ rating', 'judo.fight_iq', 'judo', 'Tactics, penalties, scoring and pacing a contest (1–10).'),
+  rating('wrestling_takedowns', 'Takedown rating', 'wrestling.takedowns', 'wrestling', 'Shots, finishes and sprawls against resisting partners (1–10).'),
+  rating('wrestling_mat_control', 'Mat control rating', 'wrestling.mat_control', 'wrestling', 'Riding, turning and escaping on the mat (1–10).'),
+  rating('wrestling_hand_fighting', 'Hand fighting rating', 'wrestling.hand_fighting', 'wrestling', 'Ties, pummelling and controlling position on the feet (1–10).'),
+  {
+    key: 'karate_belt', name: 'Karate grade', unit: 'level', inputKind: 'number', better: 'higher',
+    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only — a grade is never converted into any physical attribute.',
+    indicators: [{ key: 'karate.technical_mastery' }],
+    standardized: false,
+    anchors: [[0, 15], [1, 25], [2, 34], [3, 43], [4, 52], [5, 61], [6, 72], [7, 90]],
+    bounds: { min: 0, max: 7 }, selfReportCap: 80, disciplineKey: 'karate', retestDays: 180,
+  },
+  rating('karate_kumite', 'Kumite rating', 'karate.kumite', 'karate', 'Distance, timing and scoring in controlled sparring (1–10).'),
+  rating('karate_kata', 'Kata rating', 'karate.kata', 'karate', 'Precision, power and rhythm in your current kata (1–10).'),
 
   // ───────────── Hybrid / general fitness ─────────────
   {

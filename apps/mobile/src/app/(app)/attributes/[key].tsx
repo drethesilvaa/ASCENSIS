@@ -1,3 +1,4 @@
+import { isLadderAssessment } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -98,10 +99,10 @@ export default function AttributeDetail() {
               {assessmentTypes.length > 0 ? (
                 <Section title="Ways to measure it">
                   <Card style={{ paddingVertical: space.xs }}>
-                    {assessmentTypes.filter((t) => t.key !== 'bjj_belt').map((t) => (
+                    {assessmentTypes.filter((t) => !isLadderAssessment(t.key)).map((t) => (
                       <ListItem key={t.key} icon={t.standardized ? 'ruler' : 'edit'} title={t.name} detail={t.standardized ? 'Standardized test' : t.inputKind === 'rating' ? 'Rating — self-reported unless verified' : 'Measured from your logged activities'} onPress={() => router.push(`/assessments/${t.key}`)} />
                     ))}
-                    {assessmentTypes.some((t) => t.key === 'bjj_belt') ? <ListItem icon="crest" title="Belt rank" detail="Recorded as a milestone" onPress={() => router.push('/milestones')} /> : null}
+                    {assessmentTypes.some((t) => isLadderAssessment(t.key)) ? <ListItem icon="crest" title="Belt rank" detail="Recorded as a milestone" onPress={() => router.push('/milestones')} /> : null}
                   </Card>
                 </Section>
               ) : null}

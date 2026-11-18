@@ -271,4 +271,45 @@ describe('track A — core loop', () => {
       await t.api().delete('/api/v1/progression/pause').set(a.auth).expect(409);
     });
   });
+
+  describe('sports, grades and custom exercises (A11)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Judoka');
+    });
+
+    it('creates a custom exercise once, and logs sets against it with records but no evidence', async () => {
+      const first = await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'Cable lateral raise', group: 'push', mode: 'load' }).expect(201);
+      expect(first.body.key).toBe('custom:push:load:cable_lateral_raise');
+      const again = await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'Cable lateral raise', group: 'push', mode: 'load' }).expect(201);
+      expect(again.body.id).toBe(first.body.id);
+      const res = await log(t, a, lift(1, first.body.key, 12.5, 8));
+      expect(res.activity.status).toBe('accepted');
+      const evidence = await t.prisma.assessment.count({ where: { activityId: res.activity.id } });
+      expect(evidence).toBe(0);
+      const records = await t.prisma.recordEntry.findMany({ where: { activityId: res.activity.id } });
+      expect(records.map((r) => r.key)).toContain(`e1rm:${first.body.key}`);
+      const list = await t.api().get('/api/v1/catalog/exercises/custom').set(a.auth).expect(200);
+      expect(list.body.items).toHaveLength(1);
+      await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'x', group: 'arms', mode: 'load' }).expect(400);
+      await t.api().delete(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).expect(204);
+    });
+
+    it('logs judo and records a judo grade as a milestone', async () => {
+      const res = await log(t, a, { typeKey: 'judo', startedAt: ago(2, 2), durationSec: 90 * 60, metrics: { rpe: 7 } });
+      expect(res.activity.status).toBe('accepted');
+      const m = await t.api().post('/api/v1/milestones').set(a.auth).send({ disciplineKey: 'judo', kind: 'belt', key: 'green', achievedAt: ago(30) }).expect(201);
+      expect(m.body.milestone.key).toBe('green');
+      const ev = await t.prisma.assessment.findFirst({ where: { userId: a.id, typeKey: 'judo_belt' } });
+      expect(ev!.rawValue).toBe(3);
+      await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'karate_belt', rawValue: 2, source: 'self_reported' }).expect(400);
+    });
+
+    it('accepts the new sports', async () => {
+      for (const typeKey of ['climbing', 'rowing', 'yoga', 'wrestling', 'karate', 'volleyball']) {
+        const res = await log(t, a, { typeKey, startedAt: ago(3, 2), durationSec: 45 * 60, metrics: {} });
+        expect(res.activity.status, typeKey).toBe('accepted');
+      }
+    });
+  });
 });

@@ -62,8 +62,12 @@ export default function Milestones() {
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md }}>
                     {ladder.steps.map((s) => <Chip key={s.key} label={s.name} selected={belt === s.key} onPress={() => setBelt(s.key)} />)}
                   </View>
-                  <T variant="label" style={{ marginBottom: space.sm }}>Stripes</T>
-                  <Row gap={space.sm} style={{ marginBottom: space.lg }}>{Array.from({ length: ladder.maxStripes + 1 }, (_, i) => <Chip key={i} label={String(i)} selected={stripes === i} onPress={() => setStripes(i)} />)}</Row>
+                  {ladder.maxStripes > 0 ? (
+                    <>
+                      <T variant="label" style={{ marginBottom: space.sm }}>Stripes</T>
+                      <Row gap={space.sm} style={{ marginBottom: space.lg }}>{Array.from({ length: ladder.maxStripes + 1 }, (_, i) => <Chip key={i} label={String(i)} selected={stripes === i} onPress={() => setStripes(i)} />)}</Row>
+                    </>
+                  ) : <View style={{ height: space.md }} />}
                   <Notice>A belt informs Technical Mastery in {discipline.name} only. It is never converted into strength or any physical attribute, and it counts as self-reported until verified.</Notice>
                 </>
               ) : (

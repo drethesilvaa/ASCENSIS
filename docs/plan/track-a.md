@@ -99,3 +99,12 @@ Not verified: no device walk; age is by birth year only (profile has no birth da
 
 Defaults chosen (flag for André): reason is never shown to others, nor is the fact of being paused (B7 should keep it that way on profiles/leaderboards); quests already assigned before the pause run out normally rather than being withdrawn; XP and streak-free design unchanged. Lifestyle attributes (sleep, nutrition) keep their normal windows while paused.
 Not verified: no device walk; the time freeze is engine-tested, only the quest filter and pause lifecycle are e2e-tested.
+
+## A11 — More sports, exercises, custom exercises, judo/wrestling/karate (F09, I17, D04, D19)
+
+- Engine: disciplines `judo` (7-step grade ladder), `wrestling`, `karate` (8-step ladder) with specialization attributes, rating assessments and `judo_belt` / `karate_belt`; activity types judo, wrestling, karate, rowing, climbing, volleyball, rugby, handball, skiing, surfing, dance, yoga (with HealthKit / Health Connect mappings; yoga moved off `mobility`). 43 more exercises. Combat universe lists the new disciplines. `isLadderAssessment()` replaces the `bjj_belt` special cases (API + mobile).
+- Custom exercises: key `custom:<group>:<mode>:<slug>` parsed by `getExercise`, so sets validate everywhere and give records (no benchmark evidence). API `GET/POST/PATCH/DELETE /catalog/exercises/custom` (create is idempotent by name/key). Mobile store syncs with the server, caches on disk/web, creates offline with the same key and uploads later — including pre-A11 local-only `custom_…` exercises, which the server used to reject.
+- Tests: engine catalog test; e2e for custom exercise lifecycle, judo grade milestone, ladder assessments rejected as direct results, new sports accepted.
+
+**Flag for André:** judo/karate belt colours are one common progression (federations and styles differ); grade anchors are placeholders like the other ladders. Default: karate leaves the "Striking" path; existing karate sessions logged as `martial_arts` stay there.
+Touched outside A's list: `(app)/milestones.tsx` (hide stripes when a ladder has none), `app/_layout.tsx` (reload custom exercises on sign-in), `stores/exercises.ts`, `components/ui/Icon.tsx` (icons for new types). Not verified: no device walk; renaming a custom exercise does not relabel old records (labels come from the key).

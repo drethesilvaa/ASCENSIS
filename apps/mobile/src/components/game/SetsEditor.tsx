@@ -122,7 +122,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
           {creating ? (
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl + insets.bottom }}>
               <T variant="heading">Create a custom exercise</T>
-              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>Add an exercise once and keep it available on this phone, even when you are offline.</T>
+              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>Add it once and it is there on every device, offline too. It counts for volume, mastery and personal records; only catalogue benchmark lifts feed your attribute scores.</T>
               <View style={styles.createBox}>
                 <Field label="Name" value={customName} onChangeText={setCustomName} placeholder="Cable lateral raise" autoCorrect={false} />
                 <T variant="label" style={{ marginBottom: space.sm }}>Category</T>

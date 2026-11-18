@@ -1,4 +1,5 @@
 import {
+  isLadderAssessment,
   ASSESSMENT_TYPES,
   assessmentXpDue,
   ENGINE_VERSION,
@@ -61,7 +62,7 @@ export class AssessmentsController {
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     const def = getAssessmentType(body.typeKey);
     if (!def) throw new NotFoundException('Unknown assessment.');
-    if (def.key === 'bjj_belt') throw new BadRequestException('Record belts as milestones.');
+    if (isLadderAssessment(def.key)) throw new BadRequestException('Record belts and grades as milestones.');
     // A protocol that is not a standardized field test can only ever be self-reported.
     const source = def.standardized ? body.source : 'self_reported';
 
@@ -140,7 +141,7 @@ export class AssessmentsController {
   async catalog(@CurrentUser() user: AuthUser) {
     const latest = await this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { measuredAt: 'desc' }, distinct: ['typeKey'] });
     const byType = new Map(latest.map((a) => [a.typeKey, a]));
-    return { types: ASSESSMENT_TYPES.filter((t) => t.key !== 'bjj_belt').map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
+    return { types: ASSESSMENT_TYPES.filter((t) => !isLadderAssessment(t.key)).map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
   }
 
   /** Remove a recorded result. Results derived from an activity are removed by deleting that activity. */

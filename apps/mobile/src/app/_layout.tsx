@@ -64,6 +64,11 @@ function RootLayout() {
     void loadCustomExercises();
   }, [bootstrap, loadOutbox, loadCustomExercises]);
 
+  // Custom exercises live on the server (A11): fetch them once someone is signed in.
+  useEffect(() => {
+    if (user) void loadCustomExercises();
+  }, [user, loadCustomExercises]);
+
   // Anything logged offline is sent when the app comes back to the foreground.
   useEffect(() => {
     if (status !== 'signedIn') return;

@@ -177,13 +177,86 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
     key: 'striking',
     name: 'Striking Arts',
     pathName: 'The Open Hand',
-    description: 'Boxing, kickboxing, Muay Thai, karate, taekwondo and other striking arts.',
+    description: 'Boxing, kickboxing, Muay Thai, taekwondo and other striking arts.',
     activityTypes: ['martial_arts'],
     attributes: [
       spec('striking', 'technique', 'Technique', 'Mechanics, combinations and defence.', 1.2),
       spec('striking', 'ring_iq', 'Ring IQ', 'Distance, feints and counters.'),
       spec('striking', 'conditioning', 'Fight Conditioning', 'Round capacity at competitive pace.'),
     ],
+  },
+  // ── A11 (report D04, D19): judo, wrestling and karate as their own paths ──
+  {
+    key: 'judo',
+    name: 'Judo',
+    pathName: 'The Gentle Way',
+    description: 'Throws, pins and grip fighting.',
+    activityTypes: ['judo'],
+    attributes: [
+      spec('judo', 'throws', 'Throwing', 'Entries, kuzushi and finishing throws in randori.', 1.2),
+      spec('judo', 'technical_mastery', 'Technical Mastery', 'Depth of technique; grade milestones inform it.', 1.2),
+      spec('judo', 'grip_fighting', 'Grip Fighting', 'Winning and breaking grips.'),
+      spec('judo', 'newaza', 'Newaza', 'Pins, turnovers and submissions on the ground.'),
+      spec('judo', 'fight_iq', 'Fight IQ', 'Tactics, scoring and energy management.'),
+    ],
+    milestoneLadder: {
+      kind: 'belt',
+      assessmentType: 'judo_belt',
+      stripeIncrement: 0.2,
+      maxStripes: 0,
+      // A common kyū progression; federations differ in colours (flag for review).
+      steps: [
+        { key: 'white', name: 'White belt', level: 0 },
+        { key: 'yellow', name: 'Yellow belt', level: 1 },
+        { key: 'orange', name: 'Orange belt', level: 2 },
+        { key: 'green', name: 'Green belt', level: 3 },
+        { key: 'blue', name: 'Blue belt', level: 4 },
+        { key: 'brown', name: 'Brown belt', level: 5 },
+        { key: 'black', name: 'Black belt (1st dan +)', level: 6 },
+      ],
+    },
+  },
+  {
+    key: 'wrestling',
+    name: 'Wrestling',
+    pathName: 'The Clinch',
+    description: 'Freestyle, Greco-Roman and folkstyle wrestling.',
+    activityTypes: ['wrestling'],
+    attributes: [
+      spec('wrestling', 'takedowns', 'Takedowns', 'Shots, finishes and takedown defence.', 1.2),
+      spec('wrestling', 'mat_control', 'Mat Control', 'Rides, turns and escapes.', 1.1),
+      spec('wrestling', 'hand_fighting', 'Hand Fighting', 'Ties, pummelling and position on the feet.'),
+      spec('wrestling', 'conditioning', 'Mat Conditioning', 'Holding pace through full periods.'),
+    ],
+  },
+  {
+    key: 'karate',
+    name: 'Karate',
+    pathName: 'The Empty Hand',
+    description: 'Kihon, kata and kumite.',
+    activityTypes: ['karate'],
+    attributes: [
+      spec('karate', 'kumite', 'Kumite', 'Sparring: distance, timing and scoring.', 1.2),
+      spec('karate', 'kata', 'Kata', 'Precision, power and rhythm in forms.', 1.1),
+      spec('karate', 'technical_mastery', 'Technical Mastery', 'Depth of technique; grade milestones inform it.', 1.1),
+    ],
+    milestoneLadder: {
+      kind: 'belt',
+      assessmentType: 'karate_belt',
+      stripeIncrement: 0.2,
+      maxStripes: 0,
+      // Kyū colours vary by style and dojo; levels are what count (flag for review).
+      steps: [
+        { key: 'white', name: 'White belt', level: 0 },
+        { key: 'yellow', name: 'Yellow belt', level: 1 },
+        { key: 'orange', name: 'Orange belt', level: 2 },
+        { key: 'green', name: 'Green belt', level: 3 },
+        { key: 'blue', name: 'Blue belt', level: 4 },
+        { key: 'purple', name: 'Purple belt', level: 5 },
+        { key: 'brown', name: 'Brown belt', level: 6 },
+        { key: 'black', name: 'Black belt (1st dan +)', level: 7 },
+      ],
+    },
   },
   {
     key: 'hybrid',
@@ -216,3 +289,7 @@ export function ladderLevel(discipline: DisciplineDef, stepKey: string, stripes 
   const s = Math.max(0, Math.min(ladder.maxStripes, Math.floor(stripes)));
   return step.level + s * ladder.stripeIncrement;
 }
+
+/** Assessment types that are fed only by a discipline's belt/grade ladder (recorded as milestones). */
+export const LADDER_ASSESSMENT_TYPES: ReadonlySet<string> = new Set(DISCIPLINES.flatMap((d) => (d.milestoneLadder ? [d.milestoneLadder.assessmentType] : [])));
+export const isLadderAssessment = (typeKey: string): boolean => LADDER_ASSESSMENT_TYPES.has(typeKey);

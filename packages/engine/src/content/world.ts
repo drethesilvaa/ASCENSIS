@@ -109,7 +109,7 @@ export const DEFAULT_UNIVERSES: readonly UniverseDefinition[] = [
   {
     key: 'the_circle', name: 'The Circle', tagline: 'Two enter. Both leave better.',
     description: 'The sparring halls of the Binding Art and the Open Hand.',
-    disciplineKeys: ['bjj', 'striking'], defaultMetric: 'specialization_power', palette: { primary: '#D9667E', secondary: '#3D1820' },
+    disciplineKeys: ['bjj', 'striking', 'judo', 'wrestling', 'karate'], defaultMetric: 'specialization_power', palette: { primary: '#D9667E', secondary: '#3D1820' },
   },
   {
     key: 'the_high_court', name: 'The High Court', tagline: 'The game is the teacher.',
