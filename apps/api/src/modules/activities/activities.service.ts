@@ -1,6 +1,7 @@
 import {
   deriveFromActivity,
   ENGINE_VERSION,
+  explainActivityXp,
   findDuplicate,
   getActivityType,
   getAssessmentType,
@@ -12,6 +13,8 @@ import {
   type ActivitySource,
   type ActivityValidationResult,
   type AthleteProfile,
+  type XpDayMeter,
+  type XpExplanation,
 } from '@ascensis/engine';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
@@ -20,6 +23,7 @@ import type { Activity, Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import type { GameEvent, RecalcOutcome } from '../progression/types.js';
+import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 import type { CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 
@@ -48,6 +52,10 @@ export interface ActivityWriteResponse {
   activity: Activity;
   validation: ActivityValidationResult;
   progress: Pick<RecalcOutcome, 'events' | 'xp' | 'level' | 'power' | 'rank'>;
+  /** Why this activity earned what it did (A5). */
+  xpExplanation: XpExplanation;
+  /** Today's XP against the daily caps (A5). */
+  xpDay: XpDayMeter;
 }
 
 const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
@@ -173,6 +181,16 @@ export class ActivitiesService {
     return set.map((r) => ({ type: 'personal_record', payload: { key: r.key, label: r.label, value: r.value, unit: r.unit, activityId } }));
   }
 
+  /** The ledger's reason for this activity, and the day's XP against its caps. */
+  async xpReport(userId: string, activity: Activity): Promise<{ xpExplanation: XpExplanation; xpDay: XpDayMeter }> {
+    const entry = await this.prisma.xpEntry.findFirst({ where: { userId, sourceId: activity.id, sourceType: { in: ['activity', 'habit'] } }, select: { amount: true, reason: true } });
+    return { xpExplanation: explainActivityXp({ typeKey: activity.typeKey, status: activity.status, entry }), xpDay: await this.xpDay(userId, activity.localDate) };
+  }
+
+  xpDay(userId: string, localDate: string): Promise<XpDayMeter> {
+    return xpDayFor(this.prisma, userId, localDate);
+  }
+
   // ───────────────────────── commands ─────────────────────────
 
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
@@ -190,7 +208,7 @@ export class ActivitiesService {
         events: await this.recordEvents(tx, result.activity.id),
       };
     });
-    return { ...value, progress: summarise(outcome) };
+    return { ...value, progress: summarise(outcome), ...(await this.xpReport(userId, value.activity)) };
   }
 
   async update(userId: string, id: string, dto: UpdateActivityDto): Promise<ActivityWriteResponse> {
@@ -246,7 +264,7 @@ export class ActivitiesService {
         events: await this.recordEvents(tx, id),
       };
     });
-    return { ...value, progress: summarise(outcome) };
+    return { ...value, progress: summarise(outcome), ...(await this.xpReport(userId, value.activity)) };
   }
 
   /**

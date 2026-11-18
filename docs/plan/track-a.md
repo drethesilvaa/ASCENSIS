@@ -48,3 +48,11 @@ Not verified: copy has not been reviewed by a clinician; no device walk. `hideBo
 - Permission sheet waits until the first activity is logged (copy: "First one logged — nice"), so nothing is asked before the app has shown value.
 
 Not verified: permission flow on a device (the sheet is native-only). The API's own limits live in B's `users.controller.ts`; B could import `PROFILE_LIMITS` to keep one source (handoff).
+
+## A5 — Real XP reason and daily-cap meter (F16, I10, D08, D09)
+
+- Engine `xp/explain.ts`: `explainActivityXp()` (ledger reason, or a plain reason when nothing was awarded: flagged, duplicate, second meal log, water below target, non-XP types) and `xpDayMeter()`. Unit-tested.
+- API: every activity create/update response now carries `xpExplanation` and `xpDay` (training XP vs 300 cap, rest-and-fuel XP vs 60, sessions today, next-session multiplier); the overview carries `xpDay`. E2E: third session explained, second meal explained, meter on overview.
+- Mobile: the result screen shows "+N XP — <reason>" or "Recorded, without XP — <reason>" plus today's totals; dashboard "This week" card shows a training-XP meter and what the next session would pay; activity detail explains a missing ledger entry.
+
+Not verified: no browser/device walk of the new result notice and meter.

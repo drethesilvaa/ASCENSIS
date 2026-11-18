@@ -1,4 +1,4 @@
-import { getActivityType, getExercise } from '@ascensis/engine';
+import { explainActivityXp, getActivityType, getExercise } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -134,7 +134,14 @@ export default function ActivityDetail() {
                     ))}
                   </Card>
                 </Section>
-              ) : null}
+              ) : (
+                <Section title="Experience">
+                  <Card>
+                    {/* No ledger entry: say why instead of a bare 0 (A5). */}
+                    <T variant="small">{explainActivityXp({ typeKey: a.typeKey, status: a.status as 'accepted' | 'flagged' | 'rejected' | 'duplicate' }).reason}</T>
+                  </Card>
+                </Section>
+              )}
 
               {a.assessments.length > 0 ? (
                 <Section title="Evidence this produced">

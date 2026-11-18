@@ -75,4 +75,36 @@ describe('track A — core loop', () => {
       expect(w.body.hideBodyweightViews).toBe(true);
     });
   });
+
+  describe('XP reasons and the daily meter (A5)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Ledger');
+    });
+
+    it('explains every result, including the unpaid third session', async () => {
+      const first = await log(t, a, run(0, 5, 30, {}, 6));
+      expect(first.xpExplanation.amount).toBeGreaterThan(0);
+      expect(first.xpExplanation.reason).toMatch(/Running: 30 min/);
+      expect(first.xpDay).toMatchObject({ trainingSessions: 1, nextSessionMultiplier: 0.5, activity: { cap: 300 } });
+      await log(t, a, run(0, 5, 30, {}, 4));
+      const third = await log(t, a, run(0, 5, 30, {}, 2));
+      expect(third.xpExplanation).toEqual({ amount: 0, reason: expect.stringMatching(/beyond two sessions/) });
+      expect(third.xpDay.nextSessionMultiplier).toBe(0);
+    });
+
+    it('explains a second meal log', async () => {
+      const meal = { typeKey: 'nutrition', durationSec: 0, metrics: { meals: [{ name: 'Lunch', items: [{ name: 'Rice' }] }] } };
+      await log(t, a, { ...meal, startedAt: new Date(Date.now() - 3 * 3600_000).toISOString() });
+      const second = await log(t, a, { ...meal, startedAt: new Date(Date.now() - 3600_000).toISOString() });
+      expect(second.xpExplanation.reason).toMatch(/first meal/);
+    });
+
+    it('puts the meter on the dashboard overview', async () => {
+      const o = await overview(t, a);
+      expect(o.xpDay.activity.earned).toBeGreaterThan(0);
+      expect(o.xpDay.trainingSessions).toBe(3);
+      expect(o.xpDay.lifestyle.earned).toBe(10);
+    });
+  });
 });

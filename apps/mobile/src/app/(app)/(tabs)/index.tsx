@@ -7,6 +7,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
+import type { XpDayMeter } from '@/api/training';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
@@ -138,6 +139,7 @@ export default function Dashboard() {
                       </View>
                     ))}
                   </Row>
+                  <XpMeter meter={(o as { xpDay?: XpDayMeter }).xpDay} />
                   <T variant="tiny" center style={{ marginTop: space.sm }}>Rest days are part of the climb. Nothing is lost by taking one.</T>
                   </Card>
                 </View>
@@ -238,3 +240,20 @@ const styles = StyleSheet.create({
   friendsCard: { paddingVertical: space.lg, paddingHorizontal: space.lg },
   friendItem: { alignItems: 'center', width: 66 },
 });
+
+/** Today's XP against the daily caps, and what the next session would pay (A5). */
+function XpMeter({ meter }: { meter?: XpDayMeter }) {
+  if (!meter) return null;
+  const next = meter.nextSessionMultiplier === 1 ? 'full XP' : meter.nextSessionMultiplier > 0 ? 'half XP' : 'no XP (recorded only)';
+  const capped = meter.activity.earned >= meter.activity.cap;
+  return (
+    <View style={{ marginTop: space.md }} accessibilityLabel={`Training XP today ${meter.activity.earned} of ${meter.activity.cap}. Next session earns ${next}.`}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
+        <T variant="tiny">Training XP {meter.activity.earned} / {meter.activity.cap}</T>
+        <T variant="tiny">Rest and fuel {meter.lifestyle.earned} / {meter.lifestyle.cap}</T>
+      </Row>
+      <ProgressBar value={meter.activity.earned} max={meter.activity.cap} color={capped ? colors.textMuted : colors.gold} />
+      <T variant="tiny" style={{ marginTop: space.xs }}>{capped ? 'Daily XP cap reached — anything else today is recorded without XP.' : `Next training session today: ${next}.`}</T>
+    </View>
+  );
+}

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
+import type { XpReport } from '@/api/training';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
@@ -103,7 +104,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [more, setMore] = useState(!!existing);
   const [localError, setLocalError] = useState<string | null>(null);
   const [force, setForce] = useState(false);
-  const [result, setResult] = useState<ActivityWriteResponse | null>(null);
+  const [result, setResult] = useState<(ActivityWriteResponse & XpReport) | null>(null);
   const [queued, setQueued] = useState(false);
 
   const create = useLogActivity();
@@ -210,6 +211,18 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         </Card>
         {result.validation.status === 'flagged' ? (
           <Notice tone="warning" title="Held for review">This entry is unusual enough that it is recorded but not yet counted for XP or toward your peak. Nothing else is affected.</Notice>
+        ) : null}
+        {result.xpExplanation ? (
+          <Notice title={result.xpExplanation.amount > 0 ? 'XP for this entry' : 'Recorded, without XP'}>
+            <View>
+              <T variant="small" color={colors.text}>{result.xpExplanation.amount > 0 ? `+${result.xpExplanation.amount} XP — ` : ''}{result.xpExplanation.reason}</T>
+              {result.xpDay ? (
+                <T variant="tiny" style={{ marginTop: space.xs }}>
+                  Today: {result.xpDay.activity.earned} / {result.xpDay.activity.cap} training XP · {result.xpDay.lifestyle.earned} / {result.xpDay.lifestyle.cap} rest & fuel XP
+                </T>
+              ) : null}
+            </View>
+          </Notice>
         ) : gained === 0 && type.xpPerMinute > 0 && !existing ? (
           <Notice title="Recorded, without XP">XP is not paid for a third session in a day, for entries logged more than a week late, or once the daily cap is reached. It still counts in your history.</Notice>
         ) : null}

@@ -35,6 +35,7 @@ export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';
 export * from './power/compute.js';
 export * from './xp/compute.js';
+export * from './xp/explain.js';
 export * from './ranks/eligibility.js';
 export * from './potential/estimate.js';
 export * from './evolution/eligibility.js';

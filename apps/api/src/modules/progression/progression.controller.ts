@@ -14,6 +14,7 @@ import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { ProgressionService } from './progression.service.js';
+import { xpDayFor } from './xp-day.js';
 
 const ALL_ATTRIBUTES = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];
 const attributeKeys = new Set<string>([...ALL_ATTRIBUTES.map((a) => a.key), ...LIFESTYLE_ATTRIBUTES.map((a) => a.key)]);
@@ -45,11 +46,13 @@ export class ProgressionController {
     const today = todayFor(profile.utcOffsetMinutes);
     const xpToday = await this.prisma.xpEntry.aggregate({ where: { userId: user.id, localDate: today }, _sum: { amount: true } });
     const unseenEvents = await this.prisma.progressionEvent.count({ where: { userId: user.id, seenAt: null } });
+    const xpDay = await xpDayFor(this.prisma, user.id, today);
     const { snapshot: _snapshot, ...characterFields } = character;
     return {
       character: characterFields,
       today,
       xpToday: xpToday._sum.amount ?? 0,
+      xpDay,
       unseenEvents,
       level: result.level,
       power: result.power,

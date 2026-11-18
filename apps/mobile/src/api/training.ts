@@ -43,3 +43,19 @@ export const useDismissWellbeing = () => useApiMutation<void, WellbeingState>(()
 export function useHideBodyweight(): boolean {
   return useWellbeing().data?.hideBodyweightViews ?? false;
 }
+
+/** A5: XP explanation and daily meter, returned with every activity write and on the overview. */
+export interface XpExplanation {
+  amount: number;
+  reason: string;
+}
+export interface XpDayMeter {
+  activity: { earned: number; cap: number };
+  lifestyle: { earned: number; cap: number };
+  trainingSessions: number;
+  nextSessionMultiplier: number;
+}
+export interface XpReport {
+  xpExplanation?: XpExplanation;
+  xpDay?: XpDayMeter;
+}
