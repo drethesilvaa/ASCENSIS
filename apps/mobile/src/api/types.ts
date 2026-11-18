@@ -134,7 +134,7 @@ export interface Activity {
   startedAt: string;
   durationSec: number;
   localDate: string;
-  source: 'manual' | 'apple_health' | 'health_connect' | 'wearable';
+  source: 'manual' | 'import' | 'apple_health' | 'health_connect' | 'wearable';
   sourceApp: string | null;
   sourceDevice: string | null;
   metrics: ActivityMetrics;

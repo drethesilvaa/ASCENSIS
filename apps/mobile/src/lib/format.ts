@@ -99,6 +99,7 @@ export const titleCase = (s: string): string => s.replace(/_/g, ' ').replace(/\b
 
 export const sourceLabel: Record<string, string> = {
   manual: 'Logged by hand',
+  import: 'Imported file',
   apple_health: 'Apple Health',
   health_connect: 'Health Connect',
   wearable: 'Wearable',

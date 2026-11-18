@@ -1,4 +1,5 @@
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
+import { isBackdatedForXp } from '../activities/sources.js';
 import { LIFESTYLE_CONFIG } from '../config/attributes.js';
 import { XP_RULES as R } from '../config/xp.js';
 import { hydrationTargetMl, sleepBand } from '../lifestyle/compute.js';
@@ -57,7 +58,7 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
     if (!type || type.xpPerMinute <= 0) continue;
 
     const backdatedDays = (toMs(a.loggedAt) - toMs(a.startedAt)) / DAY_MS;
-    if (a.source === 'manual' && backdatedDays > ACTIVITY_LIMITS.xpBackdateDays) {
+    if (isBackdatedForXp(a.source, backdatedDays, ACTIVITY_LIMITS.xpBackdateDays)) {
       awards.push({ activityId: a.id, kind: 'activity', amount: 0, reason: 'Logged more than 7 days after it happened — kept in history, no XP', detail: { backdatedDays: Math.round(backdatedDays) } });
       continue;
     }

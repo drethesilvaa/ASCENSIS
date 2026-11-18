@@ -1,4 +1,5 @@
 import { estimateOneRepMax, getExercise } from '../config/exercises.js';
+import { evidenceSourceForActivity } from './sources.js';
 import type { ActivityInput, AthleteProfile, EvidenceSource } from '../types.js';
 import { mean, round, stdDev } from '../util/math.js';
 
@@ -38,8 +39,7 @@ const RIEGEL_RUN = 1.06;
 const RIEGEL_SWIM = 1.03;
 
 function evidenceSourceFor(activity: ActivityInput, structured: boolean): EvidenceSource {
-  if (activity.source !== 'manual') return 'wearable_import';
-  return structured ? 'workout_record' : 'manual_activity';
+  return evidenceSourceForActivity(activity.source, structured);
 }
 
 /**

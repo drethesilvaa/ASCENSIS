@@ -140,3 +140,11 @@ Defaults chosen: a queued quest claim that the server later refuses (e.g. the qu
 - Test `apps/mobile/test/i18n-catalog.test.ts`: translations use known keys with the same `{placeholders}`, PT covers every key, key shape.
 
 Defaults chosen: pt-PT register ("tu"), matching B's auth strings; plurals use "(s)" forms rather than a plural engine. **Flag for André:** es/fr/de/ar translations of A strings and a native-speaker pass on PT are pending. Not verified: no device walk in PT; strings that come from the engine/API (wellbeing signals, XP reasons, validation messages, activity/exercise/assessment names, rank names, `confidenceLabel`/`sourceLabel` in `lib/`) are still English — they need server-side or catalogue-level localisation; edition copy (`copy.*` in setup) untouched.
+
+## Review follow-up — `import` activity source (for B's CSV import and edition transfer)
+
+- Engine: `ActivitySource` gains `'import'` (an uploaded file). `activities/sources.ts`: `PERSON_ENTERED_SOURCES = ['manual', 'import']`, `isPersonEntered`, `isBackdatedForXp(source, days, limit)`, `evidenceSourceForActivity(source, structured)`. The 7-day XP window (`xp/compute.ts`) and the personal-record XP rule (`progression/xp-sync.ts`) now apply to imports; derived evidence from an import is `workout_record` (sets) or `manual_activity`, never `wearable_import`.
+- Schema: enum value `import` (migration `20261119000000_a_import_source`, `ALTER TYPE … ADD VALUE`). Mobile type + "Imported file" label.
+- Tests: engine `import-source.test.ts`; e2e `import-source.e2e-spec.ts` (30-day-old import: 0 XP, workout_record evidence; 1-day-old import: XP paid).
+
+Defaults chosen: imports are **not** flagged "held for review" for being old (history is old by nature; it already earns no XP), and like device data their measurements cannot be edited after import (notes can). Not verified: B's controllers still send `source: 'wearable'` until B switches them.

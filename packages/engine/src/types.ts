@@ -19,7 +19,8 @@ export interface AthleteProfile {
 // ───────────────────────── Activities ─────────────────────────
 
 export type ActivityCategory = 'fitness' | 'sport' | 'lifestyle';
-export type ActivitySource = 'manual' | 'apple_health' | 'health_connect' | 'wearable';
+/** `import`: an uploaded file (CSV history, edition transfer) — trusted like `manual`. See activities/sources.ts. */
+export type ActivitySource = 'manual' | 'import' | 'apple_health' | 'health_connect' | 'wearable';
 export type ActivityValidationStatus = 'accepted' | 'flagged' | 'rejected' | 'duplicate';
 
 export interface StrengthSet {
