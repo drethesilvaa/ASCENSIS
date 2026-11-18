@@ -19,6 +19,7 @@ import { SchedulerModule } from './modules/scheduler/scheduler.module.js';
 import { ImportsModule } from './modules/imports/imports.module.js';
 import { EditionsModule } from './modules/editions/editions.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { OrgsModule } from './modules/orgs/orgs.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -38,6 +39,7 @@ import { UsersModule } from './modules/users/users.module.js';
     PrismaModule,
     AuthModule,
     NotificationsModule,
+    OrgsModule,
     ProgressionModule,
     CatalogModule,
     UsersModule,

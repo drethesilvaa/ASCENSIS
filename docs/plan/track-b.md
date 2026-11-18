@@ -67,3 +67,10 @@
 - Provider credentials and callback URLs are optional environment values; no external connection can be activated accidentally in the current deployment.
 - Added e2e coverage for the disabled state.
 - Not verified: provider credential exchange, token encryption/rotation, webhooks, or real Strava/Garmin imports; those require André's developer-app credentials and callback URLs.
+
+## 2026-11-18 — B14 organisation challenges and roster export
+
+- Added organisation creation and membership management with organiser-only controls.
+- Added reusable, safety-checked challenge templates, launches linked to the organisation, anonymous aggregate totals, and CSV roster export.
+- Added the organisation schema migration and e2e coverage for template launch, member totals, and roster access control.
+- Not verified: native organisation management screens, invitations by email, billing, or multi-instance organisation administration.

@@ -1,0 +1,91 @@
+import { addDays } from '@ascensis/engine';
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { assertSafeChallenge, objectiveSchema } from '../social/challenges.controller.js';
+
+const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
+const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
+const templateSchema = z.object({ title: z.string().trim().min(3).max(60), description: z.string().trim().max(400).default(''), objective: objectiveSchema, rewardXp: z.number().int().min(0).max(500).default(0) });
+const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number().int().min(1).max(31) });
+
+const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+
+@Controller('organisations')
+export class OrgsController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Post()
+  async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(organisationSchema)) body: z.infer<typeof organisationSchema>) {
+    return this.prisma.$transaction(async (tx) => {
+      const organisation = await tx.organisation.create({ data: { ownerId: user.id, name: body.name, kind: body.kind } });
+      await tx.organisationMember.create({ data: { organisationId: organisation.id, userId: user.id, role: 'organiser' } });
+      return { organisation, myRole: 'organiser' };
+    });
+  }
+
+  @Get('mine')
+  async mine(@CurrentUser() user: AuthUser) {
+    return this.prisma.organisationMember.findMany({ where: { userId: user.id }, orderBy: { joinedAt: 'asc' }, include: { organisation: { include: { _count: { select: { members: true, challenges: true } } } } } });
+  }
+
+  @Post(':id/members')
+  async addMember(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(memberSchema)) body: z.infer<typeof memberSchema>) {
+    await this.assertOrganiser(user.id, id);
+    if (!(await this.prisma.user.findUnique({ where: { id: body.userId }, select: { id: true } }))) throw new NotFoundException('Athlete not found.');
+    return this.prisma.organisationMember.upsert({ where: { organisationId_userId: { organisationId: id, userId: body.userId } }, create: { organisationId: id, userId: body.userId, role: body.role }, update: { role: body.role }, select: { organisationId: true, userId: true, role: true, joinedAt: true } });
+  }
+
+  @Post(':id/templates')
+  async createTemplate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(templateSchema)) body: z.infer<typeof templateSchema>) {
+    await this.assertOrganiser(user.id, id);
+    assertSafeChallenge(body.objective, 31, body.rewardXp, true);
+    return this.prisma.organisationChallengeTemplate.create({ data: { organisationId: id, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, rewardXp: body.rewardXp } });
+  }
+
+  @Post(':id/templates/:templateId/launch')
+  async launch(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('templateId', ParseUUIDPipe) templateId: string, @Body(new ZodPipe(launchSchema)) body: z.infer<typeof launchSchema>) {
+    await this.assertOrganiser(user.id, id);
+    const template = await this.prisma.organisationChallengeTemplate.findFirst({ where: { id: templateId, organisationId: id, active: true } });
+    if (!template) throw new NotFoundException('Challenge template not found.');
+    return this.prisma.challenge.create({ data: { scope: 'community', title: template.title, description: template.description, objective: template.objective as Prisma.InputJsonValue, creatorId: user.id, organisationId: id, startsOn: body.startsOn, endsOn: addDays(body.startsOn, body.durationDays - 1), rewardXp: template.rewardXp } });
+  }
+
+  @Get(':id/roster.csv')
+  async roster(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Res() response: Response) {
+    await this.assertOrganiser(user.id, id);
+    const rows = await this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, include: { user: { select: { id: true, email: true, profile: { select: { displayName: true } } } } } });
+    const lines = ['user_id,email,display_name,role,joined_at', ...rows.map((row) => [row.user.id, row.user.email, row.user.profile?.displayName, row.role, row.joinedAt.toISOString()].map(csv).join(','))];
+    response.type('text/csv').send(`${lines.join('\n')}\n`);
+  }
+
+  @Get(':id/totals')
+  async totals(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.member(id, user.id);
+    const [members, challenges, participants, progress] = await Promise.all([
+      this.prisma.organisationMember.count({ where: { organisationId: id } }),
+      this.prisma.challenge.count({ where: { organisationId: id } }),
+      this.prisma.challengeParticipant.count({ where: { challenge: { organisationId: id } } }),
+      this.prisma.challengeParticipant.aggregate({ where: { challenge: { organisationId: id } }, _sum: { progress: true } }),
+    ]);
+    return { members, challenges, participants, totalProgress: progress._sum.progress ?? 0, anonymous: true };
+  }
+
+  private async member(organisationId: string, userId: string) {
+    const row = await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId, userId } } });
+    if (!row) throw new NotFoundException('Organisation not found.');
+    return row;
+  }
+
+  private async assertOrganiser(userId: string, organisationId: string) {
+    const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId }, select: { ownerId: true } });
+    if (!organisation) throw new NotFoundException('Organisation not found.');
+    if (organisation.ownerId === userId) return;
+    const member = await this.member(organisationId, userId);
+    if (member.role !== 'organiser') throw new ForbiddenException('Only organisation organisers can manage this organisation.');
+  }
+}

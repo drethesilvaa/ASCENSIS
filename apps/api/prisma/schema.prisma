@@ -277,8 +277,23 @@ model Organisation {
   createdAt DateTime             @default(now())
   owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members   OrganisationMember[]
+  challengeTemplates OrganisationChallengeTemplate[]
+  challenges Challenge[]
 
   @@index([ownerId])
+}
+
+model OrganisationChallengeTemplate {
+  id             String       @id @default(uuid()) @db.Uuid
+  organisationId String       @db.Uuid
+  title          String
+  description    String       @default("")
+  objective      Json
+  rewardXp       Int          @default(0)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  @@index([organisationId, active])
 }
 
 model OrganisationMember {
@@ -1063,6 +1078,7 @@ model Challenge {
   objective   Json
   creatorId   String?        @db.Uuid
   guildId     String?        @db.Uuid
+  organisationId String?      @db.Uuid
   universeKey String?
   startsOn    String
   endsOn      String
@@ -1070,10 +1086,12 @@ model Challenge {
   createdAt   DateTime       @default(now())
 
   creator      User?                  @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  organisation Organisation?          @relation(fields: [organisationId], references: [id], onDelete: SetNull)
   participants ChallengeParticipant[]
 
   @@index([scope, endsOn])
   @@index([guildId])
+  @@index([organisationId])
 }
 
 enum ChallengeEntryStatus {
