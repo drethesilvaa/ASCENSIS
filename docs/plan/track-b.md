@@ -14,3 +14,10 @@
 - Added the mobile staff review queue, proof links, approve/reject actions, and an admin-only Settings entry.
 - Uses the B3 staff API and tells reviewers when proof is still missing.
 - Not verified: native navigation, production staff permissions beyond the existing `ADMIN` role, or browser/device visual QA.
+
+## 2026-11-18 — B6 coach verification foundation
+
+- Added coach invitation, athlete acceptance, coach attestation, and coach-submitted competition-result endpoints.
+- Competition results remain `pending` until staff verification; no progression credit is granted at submission time.
+- Added e2e coverage for the consent gate and pending result path.
+- Not verified: real invite delivery, a dedicated `COACH` role, coach mobile screens, and staff review of the submitted competition result.
