@@ -4,7 +4,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
-export const NOTIFICATION_CATEGORIES = ['quest', 'challenge', 'guild', 'rivalry', 'achievement', 'milestone'] as const;
+export const NOTIFICATION_CATEGORIES = ['quest', 'challenge', 'guild', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /**
@@ -15,6 +15,7 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 export const DEFAULT_PREFERENCES: Record<NotificationCategory, { inApp: boolean; push: boolean }> = {
   quest: { inApp: true, push: false },
   guild: { inApp: true, push: false },
+  organisation: { inApp: true, push: true },
   challenge: { inApp: true, push: true },
   rivalry: { inApp: true, push: true },
   achievement: { inApp: true, push: true },

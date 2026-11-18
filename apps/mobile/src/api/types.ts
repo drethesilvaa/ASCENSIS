@@ -60,6 +60,7 @@ export interface Profile {
   publicActivityPhotos: boolean;
   discoverable: boolean;
   hideFromMinors: boolean;
+  ageBracketVisible: boolean;
 }
 
 export interface Me extends SessionUser {

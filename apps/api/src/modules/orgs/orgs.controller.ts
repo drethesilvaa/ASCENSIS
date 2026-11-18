@@ -8,6 +8,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { assertSafeChallenge, objectiveSchema } from '../social/challenges.controller.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
@@ -18,7 +19,7 @@ const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`
 
 @Controller('organisations')
 export class OrgsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}
 
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(organisationSchema)) body: z.infer<typeof organisationSchema>) {
@@ -39,18 +40,35 @@ export class OrgsController {
     await this.assertOrganiser(user.id, id);
     if (!(await this.prisma.user.findUnique({ where: { id: body.userId }, select: { id: true } }))) throw new NotFoundException('Athlete not found.');
     if (await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId: id, userId: body.userId } } })) throw new ConflictException('This athlete is already a member.');
-    return this.prisma.organisationInvitation.create({ data: { organisationId: id, userId: body.userId, invitedById: user.id, role: body.role }, select: { id: true, organisationId: true, userId: true, role: true, createdAt: true } });
+    const pending = await this.prisma.organisationInvitation.findFirst({ where: { organisationId: id, userId: body.userId, acceptedAt: null, declinedAt: null } });
+    if (pending) throw new ConflictException('This athlete already has a pending invitation.');
+    const invitation = await this.prisma.organisationInvitation.create({ data: { organisationId: id, userId: body.userId, invitedById: user.id, role: body.role }, select: { id: true, organisationId: true, userId: true, role: true, createdAt: true } });
+    const push = await this.notifications.create([{ userId: body.userId, category: 'organisation', title: 'Organisation invitation', body: 'You have been invited to join an organisation.', data: { screen: 'organisation-invitations', invitationId: invitation.id } }]);
+    void this.notifications.push(push);
+    return invitation;
+  }
+
+  @Get('invitations')
+  async invitations(@CurrentUser() user: AuthUser) {
+    return this.prisma.organisationInvitation.findMany({ where: { userId: user.id, acceptedAt: null, declinedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true, role: true, createdAt: true, organisation: { select: { id: true, name: true, kind: true } } } });
   }
 
   @Post('invitations/:invitationId/accept')
   async acceptInvitation(@CurrentUser() user: AuthUser, @Param('invitationId', ParseUUIDPipe) invitationId: string) {
-    const invitation = await this.prisma.organisationInvitation.findFirst({ where: { id: invitationId, userId: user.id, acceptedAt: null } });
+    const invitation = await this.prisma.organisationInvitation.findFirst({ where: { id: invitationId, userId: user.id, acceptedAt: null, declinedAt: null } });
     if (!invitation) throw new NotFoundException('Organisation invitation not found.');
     return this.prisma.$transaction(async (tx) => {
       const membership = await tx.organisationMember.upsert({ where: { organisationId_userId: { organisationId: invitation.organisationId, userId: user.id } }, create: { organisationId: invitation.organisationId, userId: user.id, role: invitation.role }, update: { role: invitation.role }, select: { organisationId: true, userId: true, role: true, joinedAt: true } });
       await tx.organisationInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
       return membership;
     });
+  }
+
+  @Post('invitations/:invitationId/decline')
+  async declineInvitation(@CurrentUser() user: AuthUser, @Param('invitationId', ParseUUIDPipe) invitationId: string) {
+    const result = await this.prisma.organisationInvitation.updateMany({ where: { id: invitationId, userId: user.id, acceptedAt: null, declinedAt: null }, data: { declinedAt: new Date() } });
+    if (result.count === 0) throw new NotFoundException('Organisation invitation not found.');
+    return { declined: true };
   }
 
   @Post(':id/templates')

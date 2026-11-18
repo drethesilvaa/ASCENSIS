@@ -7,7 +7,7 @@ import { Async, Button, Card, EmptyState, Icon, Row, Screen, T, type IconName } 
 import { relativeTime } from '@/lib/format';
 import { colors, space } from '@/theme';
 
-const ICON: Record<string, IconName> = { quest: 'scroll', challenge: 'flag', guild: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
+const ICON: Record<string, IconName> = { quest: 'scroll', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
 
 /** Where a notification leads. Unknown targets simply stay in the inbox. */
 function target(n: NotificationItem): Href | null {

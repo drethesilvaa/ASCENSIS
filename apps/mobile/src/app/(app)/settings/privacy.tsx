@@ -25,6 +25,12 @@ export default function PrivacySettings() {
                   onChange={(v) => saveProfile.mutate({ leaderboardVisible: v })}
                 />
                 <Toggle
+                  label="Show my age bracket"
+                  description="If enabled, you may appear in age-bracket leaderboards. Your birth year is never shown."
+                  value={m.profile.ageBracketVisible}
+                  onChange={(v) => saveProfile.mutate({ ageBracketVisible: v })}
+                />
+                <Toggle
                   label="Share my journey summary"
                   description="Accepted friends can see aggregate active days, sessions and training focus from the last 28 days."
                   value={m.profile.publicActivitySummary}

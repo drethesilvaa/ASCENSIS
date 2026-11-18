@@ -18,6 +18,8 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    /** Shared between the Fantasy and Reality deployments; never reuse a login secret. */
+    EDITION_TRANSFER_SECRET: optional,
     JWT_ACCESS_TTL: z.string().default('15m'),
     JWT_REFRESH_TTL: z.string().default('30d'),
     PUSH_ENABLED: bool(false),
@@ -43,6 +45,7 @@ export const envSchema = z
       if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
         ctx.addIssue({ code: 'custom', path: ['JWT_REFRESH_SECRET'], message: 'Access and refresh secrets must differ' });
       }
+      if (!env.EDITION_TRANSFER_SECRET || env.EDITION_TRANSFER_SECRET.length < 32) ctx.addIssue({ code: 'custom', path: ['EDITION_TRANSFER_SECRET'], message: 'Set a dedicated shared edition-transfer secret in production' });
     }
   });
 

@@ -73,7 +73,7 @@ export default function Leaderboards() {
                 <T variant="label" style={{ marginBottom: space.sm }}>Age bracket</T>
                 <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
                   <Chip label="All ages" selected={!ageBracket} onPress={() => setAgeBracket(undefined)} />
-                  {b.ageBrackets.map((x) => <Chip key={x.key} label={x.key === b.me.ageBracket?.key ? `${x.label} · yours` : x.label} selected={b.ageBracket?.key === x.key} onPress={() => setAgeBracket(x.key)} />)}
+                  {b.ageBrackets.filter((x) => x.key !== 'u18' || b.me.ageBracket?.key === 'u18').map((x) => <Chip key={x.key} label={x.key === b.me.ageBracket?.key ? `${x.label} · yours` : x.label} selected={b.ageBracket?.key === x.key} onPress={() => setAgeBracket(x.key)} />)}
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.sm }}>Age brackets change who you compete against; they never change your stored score.</T>
               </View>

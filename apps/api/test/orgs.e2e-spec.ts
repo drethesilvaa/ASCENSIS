@@ -15,7 +15,11 @@ describe('organisations', () => {
   it('creates an organisation, launches a template, and exposes anonymous totals to members', async () => {
     const organisation = (await t.api().post('/api/v1/organisations').set(owner.auth).send({ name: 'North Star Club' }).expect(201)).body.organisation;
     const invitation = (await t.api().post(`/api/v1/organisations/${organisation.id}/members`).set(owner.auth).send({ userId: member.id }).expect(201)).body;
+    await t.api().post(`/api/v1/organisations/${organisation.id}/members`).set(owner.auth).send({ userId: member.id }).expect(409);
+    const pending = (await t.api().get('/api/v1/organisations/invitations').set(member.auth).expect(200)).body;
+    expect(pending).toHaveLength(1);
     await t.api().post(`/api/v1/organisations/invitations/${invitation.id}/accept`).set(member.auth).expect(201);
+    expect((await t.api().get('/api/v1/organisations/invitations').set(member.auth).expect(200)).body).toHaveLength(0);
     const template = (await t.api().post(`/api/v1/organisations/${organisation.id}/templates`).set(owner.auth).send({ title: 'Three active days', objective: { kind: 'active_days', target: 3 }, rewardXp: 30 }).expect(201)).body;
     const startsOn = new Date().toISOString().slice(0, 10);
     const challenge = (await t.api().post(`/api/v1/organisations/${organisation.id}/templates/${template.id}/launch`).set(owner.auth).send({ startsOn, durationDays: 30 }).expect(201)).body;

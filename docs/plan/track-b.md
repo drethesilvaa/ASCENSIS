@@ -88,3 +88,10 @@
 - Added organisation-only challenge scope, a 50 XP reward cap, today-or-later starts, explicit member invitations, email-free rosters, and anonymous totals.
 - Added opt-in age-bracket visibility, blocked adult access to the under-18 board, and applied `hideFromMinors` for minor viewers.
 - Added e2e coverage for bundle tampering and invitation acceptance. Remaining review items: coach log/privacy hardening, CSV locale/unit parsing, health-error redaction, OAuth state, and scheduler scaling.
+
+## 2026-11-19 — Review follow-up: transfer ownership and invitation UX
+
+- Edition transfers now use a dedicated `EDITION_TRANSFER_SECRET` in production, expire after 30 days, and are bound to the exporting account's email hash.
+- Assessment source is preserved across transfer so self-reported caps remain effective.
+- Organisation invitations now have pending-list, accept, decline, duplicate-blocking, and in-app notification flows.
+- Added the mobile age-bracket privacy switch and hides Under 18 from adult viewers.

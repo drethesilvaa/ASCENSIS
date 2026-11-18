@@ -318,11 +318,12 @@ model OrganisationInvitation {
   role           String       @default("member")
   createdAt      DateTime     @default(now())
   acceptedAt     DateTime?
+  declinedAt     DateTime?
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   user           User         @relation("OrganisationInviteRecipient", fields: [userId], references: [id], onDelete: Cascade)
   invitedBy      User         @relation("OrganisationInviteSender", fields: [invitedById], references: [id], onDelete: Cascade)
   @@index([userId, acceptedAt])
-  @@unique([organisationId, userId, acceptedAt])
+  @@index([organisationId, userId, acceptedAt, declinedAt])
 }
 
 model RefreshToken {
