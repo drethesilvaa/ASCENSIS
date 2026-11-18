@@ -33,12 +33,12 @@ enum Sex {
 }
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
   passwordHash String
-  role         Role      @default(USER)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   profile               Profile?
   photo                 ProfilePhoto?
@@ -73,6 +73,17 @@ model User {
   healthConnections     HealthConnection[]
   syncBatches           SyncBatch[]
   reassessmentRequests  ReassessmentRequest[]
+  // Track A (wave 0)
+  bodyweightEntries     BodyweightEntry[]
+  workoutTemplates      WorkoutTemplate[]
+  customExercises       CustomExercise[]
+
+  /// Pause / modified mode (injury, illness, pregnancy, postpartum, other).
+  /// While pausedAt is set and pauseUntil is null or in the future: decay is
+  /// frozen, quests are gentle, and schedulers skip nudges and quest rollover.
+  pausedAt    DateTime?
+  pauseReason String?
+  pauseUntil  DateTime?
 }
 
 model RefreshToken {
@@ -94,28 +105,44 @@ model RefreshToken {
 }
 
 model Profile {
-  userId             String    @id @db.Uuid
-  displayName        String
-  sex                Sex       @default(unspecified)
-  birthYear          Int?
-  heightCm           Float?
-  bodyweightKg       Float?
+  userId                  String    @id @db.Uuid
+  displayName             String
+  sex                     Sex       @default(unspecified)
+  birthYear               Int?
+  heightCm                Float?
+  bodyweightKg            Float?
   /// Offset of the athlete's local time from UTC, in minutes. Defines "today".
-  utcOffsetMinutes   Int       @default(0)
-  timezone           String    @default("UTC")
-  units              String    @default("metric")
+  utcOffsetMinutes        Int       @default(0)
+  timezone                String    @default("UTC")
+  units                   String    @default("metric")
   /// When false the athlete is never listed on a leaderboard.
-  leaderboardVisible Boolean   @default(true)
+  leaderboardVisible      Boolean   @default(true)
   /// Controls whether accepted friends can see aggregate training activity on the public profile.
-  publicActivitySummary Boolean @default(true)
+  publicActivitySummary   Boolean   @default(true)
   /// Controls whether accepted friends can see achievements, evolutions and the journey timeline.
-  publicRecognition Boolean @default(true)
+  publicRecognition       Boolean   @default(true)
   /// Controls whether accepted friends can see selected personal records.
-  publicRecords Boolean @default(false)
+  publicRecords           Boolean   @default(false)
   /// Controls whether accepted friends can see photos attached to logged events.
-  publicActivityPhotos Boolean @default(true)
-  onboardedAt        DateTime?
-  updatedAt          DateTime  @updatedAt
+  publicActivityPhotos    Boolean   @default(true)
+  /// Track A (wave 0). Per-quantity unit overrides; null follows `units`.
+  /// weightUnit: kg | lb. distanceUnit: km | mi. swimUnit: m | yd.
+  weightUnit              String?
+  distanceUnit            String?
+  swimUnit                String?
+  /// Wellbeing: hides bodyweight-relative scores and bodyweight history views.
+  hideBodyweightViews     Boolean   @default(false)
+  /// Wellbeing: last time the athlete dismissed a rest-day nudge.
+  restNudgeDismissedAt    DateTime?
+  /// Personal sleep target in hours (engine default applies when null).
+  sleepTargetHours        Float?
+  /// Show age-graded scores next to raw scores.
+  ageGrading              Boolean   @default(true)
+  /// Adaptive athletes: attribute keys marked "not applicable"; excluded from power.
+  notApplicableAttributes String[]  @default([])
+  adaptiveAthlete         Boolean   @default(false)
+  onboardedAt             DateTime?
+  updatedAt               DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -278,12 +305,17 @@ model Activity {
   status           ActivityStatus @default(accepted)
   validationIssues Json?
   duplicateOfId    String?        @db.Uuid
+  /// Track A (wave 0). Indoor (treadmill, trainer, pool) and assisted (machine, band, e-bike) flags.
+  indoor           Boolean        @default(false)
+  assisted         Boolean        @default(false)
+  /// Links the legs of a brick / multi-sport session.
+  sessionGroupId   String?        @db.Uuid
   editedAt         DateTime?
   deletedAt        DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   sets        ActivitySet[]
   assessments Assessment[]
   records     RecordEntry[]
@@ -293,6 +325,7 @@ model Activity {
   @@index([userId, localDate])
   @@index([userId, startedAt(sort: Desc)])
   @@index([userId, typeKey, startedAt])
+  @@index([userId, sessionGroupId])
 }
 
 /// A JPEG attached to a logged fitness or sport event. Metadata is stripped
@@ -981,4 +1014,58 @@ model SyncBatch {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// ───────────────────────── Track A (wave 0) ─────────────────────────
+
+/// Bodyweight history. Profile.bodyweightKg stays the current value; scores
+/// that normalise by bodyweight use the entry in force at the activity date.
+model BodyweightEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  kg         Float
+  measuredAt DateTime
+  /// Calendar day in the athlete's timezone (YYYY-MM-DD).
+  localDate  String
+  source     String   @default("manual")
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, measuredAt(sort: Desc)])
+}
+
+/// A saved workout the athlete can start from (exercises and target sets).
+model WorkoutTemplate {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  name       String
+  typeKey    String
+  /// { exercises: [{ exerciseKey, sets: [{ reps, weightKg?, holdSec? }] }] }
+  payload    Json
+  /// Default rest between sets, in seconds.
+  restSec    Int?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+}
+
+/// An athlete-defined exercise mapped to an engine movement group so it scores.
+model CustomExercise {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  /// Stable key used in ActivitySet.exerciseKey, prefixed "custom:".
+  key           String
+  name          String
+  movementGroup String
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@unique([userId, name])
 }

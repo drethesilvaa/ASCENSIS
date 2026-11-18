@@ -1,0 +1,13 @@
+# Handoffs between Track A and Track B
+
+Append-only. Each entry: date, from → to, what, where.
+
+## Working conventions (set by Track A in wave 0)
+
+- Branches are local (`track-a/*`, `track-b/*`) in separate worktrees (`../ASCENSIS-a`, `../ASCENSIS-b`). A "PR" is a local branch merged into `main` with `git merge --no-ff` from the main worktree after the definition-of-done gates pass. Nothing is pushed to `origin` until André asks.
+- Migration names: `<timestamp>_a_<topic>` / `<timestamp>_b_<topic>`.
+
+## Log
+
+- 2026-11-18 · A → B · **H4 (schema)**: pause fields live on `User` (`pausedAt`, `pauseReason`, `pauseUntil`). A user is paused when `pausedAt != null && (pauseUntil == null || pauseUntil > now)`. A helper will be exported from the engine as `isPaused()` in A10.
+- 2026-11-18 · A → B · New per-user tables `BodyweightEntry`, `WorkoutTemplate`, `CustomExercise` cascade on delete. **B (users module) should add them to the data export.**
