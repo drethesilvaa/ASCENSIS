@@ -74,3 +74,9 @@
 - Added reusable, safety-checked challenge templates, launches linked to the organisation, anonymous aggregate totals, and CSV roster export.
 - Added the organisation schema migration and e2e coverage for template launch, member totals, and roster access control.
 - Not verified: native organisation management screens, invitations by email, billing, or multi-instance organisation administration.
+
+## 2026-11-18 — B15 locale coverage and RTL foundation
+
+- Completed locale catalog shape for English, Portuguese, Spanish, French, German and Arabic; auth copy is translated in every locale and all remaining core-loop keys fall back safely to English until native-speaker copy is supplied.
+- Added explicit RTL metadata and an app-root direction pass for Arabic, with catalog/direction tests.
+- Not verified: full native-speaker translations of the 524 core-loop strings, device rendering in every locale, and Arabic typography/accessibility review.

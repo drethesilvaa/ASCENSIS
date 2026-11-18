@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { catalogs, type Locale, type TranslationKey } from '@/locales';
+import { catalogs, isRtlLocale, type Locale, type TranslationKey } from '@/locales';
 
 const listeners = new Set<() => void>();
 let currentLocale: Locale = detectLocale();
@@ -11,6 +11,8 @@ function detectLocale(): Locale {
 }
 
 export function getLocale(): Locale { return currentLocale; }
+export function isRTL(): boolean { return isRtlLocale(currentLocale); }
+export function textDirection(): 'ltr' | 'rtl' { return isRTL() ? 'rtl' : 'ltr'; }
 export function setLocale(locale: Locale): void { currentLocale = locale; listeners.forEach((listener) => listener()); }
 
 export function t(key: TranslationKey, vars?: Record<string, string | number>): string {

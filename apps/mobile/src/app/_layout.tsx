@@ -26,6 +26,7 @@ import { startOfflineCache } from '@/services/offlineCache';
 import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { reloadApp } from '@/theme/scheme';
+import { useT } from '@/lib/i18n';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
 void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
@@ -40,6 +41,7 @@ if (themePreference === 'system') {
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootLayout() {
+  const { locale } = useT();
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
@@ -106,7 +108,7 @@ function RootLayout() {
   const signedIn = status === 'signedIn' && !!user;
   const setUp = signedIn && user.onboarded && user.hasCharacter;
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
       <QueryClientProvider client={queryClient}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
