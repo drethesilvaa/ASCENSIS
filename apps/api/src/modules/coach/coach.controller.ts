@@ -10,6 +10,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 const inviteSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), note: z.string().trim().max(500).optional() });
 const acceptSchema = z.object({ token: z.string().min(20).max(256) });
 const competitionSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), key: z.string().trim().min(1).max(60), label: z.string().trim().min(1).max(120), achievedAt: z.iso.datetime({ offset: true }), eventName: z.string().trim().max(160), placing: z.number().int().min(1).max(10000).optional(), federation: z.string().trim().max(120).optional(), details: z.string().trim().max(500).optional() });
+const consentSchema = z.object({ coachId: z.uuid() });
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
@@ -47,6 +48,33 @@ export class CoachController {
   @Get('attestations')
   async list(@CurrentUser() user: AuthUser) {
     return this.prisma.coachAttestation.findMany({ where: { OR: [{ coachId: user.id }, { athleteId: user.id }] }, orderBy: { createdAt: 'desc' }, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, note: true, status: true, expiresAt: true, createdAt: true } });
+  }
+
+  @Post('consent')
+  async grantConsent(@CurrentUser() client: AuthUser, @Body(new ZodPipe(consentSchema)) body: z.infer<typeof consentSchema>) {
+    if (client.id === body.coachId) throw new ConflictException('You cannot grant coaching access to yourself.');
+    const relationship = await this.prisma.coachAttestation.findFirst({ where: { coachId: body.coachId, athleteId: client.id, status: 'verified' }, select: { id: true } });
+    if (!relationship) throw new ConflictException('Verify a coach relationship before granting session access.');
+    return this.prisma.coachConsent.upsert({ where: { coachId_clientId: { coachId: body.coachId, clientId: client.id } }, create: { coachId: body.coachId, clientId: client.id }, update: { revokedAt: null }, select: { coachId: true, clientId: true, grantedAt: true, revokedAt: true } });
+  }
+
+  @Post('consent/:coachId/revoke')
+  async revokeConsent(@CurrentUser() client: AuthUser, @Param('coachId', ParseUUIDPipe) coachId: string) {
+    await this.prisma.coachConsent.updateMany({ where: { coachId, clientId: client.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { revoked: true };
+  }
+
+  @Get('clients')
+  async clients(@CurrentUser() coach: AuthUser) {
+    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, email: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
+  }
+
+  @Get('clients/:clientId/activities')
+  async clientActivities(@CurrentUser() coach: AuthUser, @Param('clientId', ParseUUIDPipe) clientId: string) {
+    const consent = await this.prisma.coachConsent.findUnique({ where: { coachId_clientId: { coachId: coach.id, clientId } } });
+    if (!consent || consent.revokedAt) throw new NotFoundException('Client access is not active.');
+    const items = await this.prisma.activity.findMany({ where: { userId: clientId, deletedAt: null }, orderBy: { startedAt: 'desc' }, take: 100, select: { id: true, typeKey: true, category: true, startedAt: true, durationSec: true, localDate: true, source: true, metrics: true, status: true, notes: true } });
+    return { clientId, items };
   }
 
   @Post('competition-results')

@@ -41,3 +41,9 @@
 - Imported rows go through the shared activity validation/derivation pipeline and never become verified evidence.
 - Added e2e coverage for a supported import and a repeated import.
 - Not verified: exact export dialects from every app version, non-English headers, or imports with unsupported custom exercises.
+
+## 2026-11-18 — B10 coach read access
+
+- Added explicit client-granted coach consent, revocation, coach client listing, and session read access scoped to active consent.
+- Added e2e coverage proving access is denied before consent and after revocation.
+- Not verified: coach-specific mobile screens, organisation-level role assignment, or legal consent copy review.
