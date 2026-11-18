@@ -8,3 +8,9 @@
 - Added the mobile i18n skeleton (`t`, `useT`, locale detection and catalogs for EN/PT/ES/FR/DE/AR), plus forgot-password and email-verification screens.
 - Closes I01, I02, I03, F01, F05, F06 (API half), F08a.
 - Not verified: real email delivery, production staff-role policy, device deep links, native screen-reader/RTL rendering, and a real PostgreSQL migration run (the local database was not available during validation).
+
+## 2026-11-18 — B5 staff review console
+
+- Added the mobile staff review queue, proof links, approve/reject actions, and an admin-only Settings entry.
+- Uses the B3 staff API and tells reviewers when proof is still missing.
+- Not verified: native navigation, production staff permissions beyond the existing `ADMIN` role, or browser/device visual QA.

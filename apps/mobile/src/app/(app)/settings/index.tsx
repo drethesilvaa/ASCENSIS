@@ -43,6 +43,7 @@ export default function Settings() {
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />
           <ListItem icon="lock" title="Privacy" detail="Visibility and search settings" onPress={() => router.push('/settings/privacy')} />
           <ListItem icon="scroll" title="Your data" detail="Export your Ascensis data" onPress={() => router.push('/settings/data')} />
+          {me.data?.role === 'ADMIN' ? <ListItem icon="warning" title="Staff review queue" detail="Flagged results and submitted proof" onPress={() => router.push('/staff/reviews')} /> : null}
         </Card>
       </Section>
 

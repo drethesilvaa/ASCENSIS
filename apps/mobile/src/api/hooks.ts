@@ -32,6 +32,7 @@ import type {
   RivalryView,
   Universe,
   Assessment,
+  ReviewQueueItem,
 } from './types';
 import type { AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
@@ -82,6 +83,8 @@ export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
 export const useNotifications = () => get<{ items: NotificationItem[]; unread: number }>(['notifications'], '/notifications');
 export const useNotificationPrefs = () => get<{ preferences: { category: string; inApp: boolean; push: boolean }[] }>(['notification-prefs'], '/notifications/preferences');
 export const useHealthStatus = () => get<HealthStatus>(['health'], '/integrations/health');
+export const useReviewQueue = () => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews');
+export const useReviewDecision = () => useApiMutation<{ id: string; status: 'approved' | 'rejected'; note?: string }, ReviewQueueItem>((input) => ({ path: `/staff/reviews/${input.id}/decision`, method: 'POST', body: { status: input.status, note: input.note } }));
 
 // ───────────────────────── mutations ─────────────────────────
 

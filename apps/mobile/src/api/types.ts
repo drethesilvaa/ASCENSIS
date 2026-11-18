@@ -34,6 +34,16 @@ export interface AuthResult {
   user: SessionUser;
 }
 
+export interface ReviewQueueItem {
+  id: string;
+  userId: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  proofs: { id: string; kind: string; uri: string; note: string | null }[];
+  user: { id: string; email: string };
+}
+
 export interface Profile {
   displayName: string;
   sex: 'male' | 'female' | 'unspecified';
