@@ -154,7 +154,8 @@ export interface ActivityDetail extends Activity {
   assessments: Assessment[];
   records: { id: string; key: string; label: string; value: number; unit: string; isRecord: boolean }[];
   xpEntries: { id: string; amount: number; reason: string; sourceType: string }[];
-  photos: ActivityPhoto[];
+  /** The activity endpoint returns only the photo row itself; its id is the photo id. */
+  photos: { id: string; caption: string | null; createdAt: string }[];
 }
 
 export interface ActivityPhoto {

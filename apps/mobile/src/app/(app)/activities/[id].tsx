@@ -97,7 +97,7 @@ export default function ActivityDetail() {
                     <T variant="tiny" style={{ marginBottom: space.md }}>Keep a visual record of the moments behind this event. Photos are shared only with accepted friends when you allow it in Privacy.</T>
                     {(a.photos ?? []).length > 0 ? (
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}>
-                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.photoId} width={132} height={132} label={`Photo from ${formatDate(photo.activity.startedAt, false)}`} />)}
+                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={132} label={`Photo from ${formatDate(a.startedAt, false)}`} />)}
                       </ScrollView>
                     ) : null}
                     {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
