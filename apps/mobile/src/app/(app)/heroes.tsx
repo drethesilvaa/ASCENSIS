@@ -8,7 +8,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { Async, Card, Field, Icon, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
-import { copy } from '@/edition';
+import { copy, isReality } from '@/edition';
 
 /** Heroes: a scannable index of fictional benchmarks. Each hero opens a focused profile. */
 export default function Heroes() {
@@ -17,7 +17,7 @@ export default function Heroes() {
 
   return (
     <Screen title={copy.heroesTitle} subtitle={copy.heroesSubtitle} back refreshing={heroes.isRefetching} onRefresh={() => void heroes.refetch()}>
-      <Field label="Search heroes" value={query} onChangeText={setQuery} placeholder="Name, archetype or story" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
+      <Field label={copy.heroesSearchLabel} value={query} onChangeText={setQuery} placeholder="Name, archetype or story" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       <Async query={heroes}>
         {({ heroes: list, closest, notice }) => (
           <>
@@ -30,7 +30,7 @@ export default function Heroes() {
               return (
                 <Card key={h.key} onPress={() => router.push(`/heroes/${h.key}`)} style={{ marginBottom: space.md }} accent={closest === h.key ? h.palette.primary : undefined} label={`Open ${h.name}`}>
                   <Row align="flex-start">
-                    {heroArt ? (
+                    {isReality ? null : heroArt ? (
                       <Image source={heroArt} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surfaceSunken }} resizeMode="cover" accessibilityLabel={`${h.name} portrait`} />
                     ) : (
                       <Portrait raceKey={h.raceKey} size={64} round appearance={{ accentColor: 'gilt', hairStyle: h.key.length % 2 ? 'long' : 'tied', hairColor: ['raven', 'auburn', 'frost', 'chestnut', 'umber', 'wheat'][h.name.length % 6], outfit: h.classKey === 'pathfinder' ? 'trail' : h.classKey === 'stillhand' ? 'studio' : h.classKey === 'shadeblade' ? 'city' : 'training' }} />

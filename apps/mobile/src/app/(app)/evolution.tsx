@@ -8,7 +8,7 @@ import { RequirementList } from '@/components/game';
 import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
-import { copy } from '@/edition';
+import { copy, isReality } from '@/edition';
 
 const STAGE = copy.stages;
 
@@ -27,8 +27,8 @@ export default function Evolution() {
           return (
             <>
               <Card accent={current.palette.primary} style={{ alignItems: 'center' }}>
-                <Portrait appearance={o.character.appearance} raceKey={current.key} size={150} />
-                <T variant="label" color={current.palette.primary} style={{ marginTop: space.sm }}>{current.aspect}</T>
+                {isReality ? null : <Portrait appearance={o.character.appearance} raceKey={current.key} size={150} />}
+                <T variant="label" color={current.palette.primary} style={isReality ? undefined : { marginTop: space.sm }}>{current.aspect}</T>
                 <T variant="title">{current.name}</T>
                 <T variant="lore" center style={{ marginTop: space.sm }}>{current.lore}</T>
               </Card>
@@ -46,7 +46,7 @@ export default function Evolution() {
                       return (
                         <Card key={race.key} style={{ marginBottom: space.md, opacity: reachable ? 1 : 0.6 }} accent={option?.eligible ? race.palette.primary : undefined}>
                           <Row align="flex-start">
-                            <Portrait appearance={o.character.appearance} raceKey={race.key} size={64} round />
+                            {isReality ? null : <Portrait appearance={o.character.appearance} raceKey={race.key} size={64} round />}
                             <View style={{ flex: 1 }}>
                               <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
                                 <T variant="heading" color={race.palette.primary}>{race.name}</T>

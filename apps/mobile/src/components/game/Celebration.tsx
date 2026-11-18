@@ -10,7 +10,7 @@ import { Portrait } from '@/components/art/Portrait';
 import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
 import { useCelebrations } from '@/stores/celebrations';
 import { colors, isDark, space } from '@/theme';
-import { copy } from '@/edition';
+import { copy, isReality } from '@/edition';
 
 interface Scene {
   eyebrow: string;
@@ -35,7 +35,7 @@ function scene(event: GameEvent): Scene {
         body: String(p.tagline ?? ''),
         lore: String(p.lore ?? ''),
         color: p.palette?.glow ?? colors.lume,
-        art: <Portrait raceKey={String(p.toRaceKey)} size={150} />,
+        art: isReality ? <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> : <Portrait raceKey={String(p.toRaceKey)} size={150} />,
       };
     case 'level_up':
       return { eyebrow: 'Level up', title: `Level ${p.to}`, body: copy.levelUpBody, color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };

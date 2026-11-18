@@ -1,11 +1,51 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { getDiscipline, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { CORE_ATTRIBUTES, getDiscipline, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { cardSelect, cardsFor, friendIds, toCard } from './players.js';
+
+type PhotoActivityRow = {
+  typeKey: string; startedAt: Date; localDate: string; durationSec: number; metrics: unknown;
+  source: string; sourceApp: string | null; sourceDevice: string | null;
+  sets: { reps: number; weightKg: number; isWarmup: boolean }[];
+};
+
+const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+
+/**
+ * The event behind a photo, Strava-style: what was done, when, where it was recorded and the
+ * headline numbers. Friends get the numbers only when the athlete shares their activity
+ * summary, and heart rate is only ever shown to the athlete themselves.
+ */
+function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate: boolean }) {
+  const base = { typeKey: a.typeKey, startedAt: a.startedAt, localDate: a.localDate };
+  if (!allow.details) return base;
+  const m = (a.metrics ?? {}) as Record<string, unknown>;
+  const working = a.sets.filter((set) => !set.isWarmup);
+  return {
+    ...base,
+    durationSec: a.durationSec,
+    source: a.source,
+    sourceApp: a.sourceApp,
+    sourceDevice: a.sourceDevice,
+    stats: {
+      distanceKm: num(m.distanceKm),
+      elevationGainM: num(m.elevationGainM),
+      avgPowerW: num(m.avgPowerW),
+      steps: num(m.steps),
+      rounds: num(m.rounds),
+      rpe: num(m.rpe),
+      label: typeof m.label === 'string' ? m.label : null,
+      avgHeartRate: allow.heartRate ? num(m.avgHeartRate) : null,
+      maxHeartRate: allow.heartRate ? num(m.maxHeartRate) : null,
+      sets: working.length || null,
+      volumeKg: num(working.reduce((sum, set) => sum + set.reps * set.weightKg, 0)),
+    },
+  };
+}
 
 const requestSchema = z.object({ userId: z.uuid() });
 const searchQuery = z.object({ q: z.string().trim().min(2).max(24) });
@@ -76,16 +116,17 @@ export class FriendsController {
     const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
 
     const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] } } };
-    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends] = await Promise.all([
+    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates] = await Promise.all([
       this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
       this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
       this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
       this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
-      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { select: { reps: true, weightKg: true, isWarmup: true } } } } } }) : Promise.resolve([]),
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
+      this.prisma.attributeState.findMany({ where: { userId, layer: 'core' }, select: { attributeKey: true, current: true } }),
     ]);
 
     const countByKey = new Map(disciplineCounts.map((item) => [item.disciplineKey ?? '', item._count._all]));
@@ -119,14 +160,23 @@ export class FriendsController {
       disciplines: publicDisciplines.slice(0, 5),
     } : null;
 
+    // Strongest four physical attributes; unassessed ones fill the gaps in catalog order.
+    const currentByKey = new Map(attributeStates.map((item) => [item.attributeKey, item.current]));
+    const topAttributes = CORE_ATTRIBUTES
+      .map((def, order) => ({ key: def.key, name: def.name, layer: 'core' as const, current: currentByKey.get(def.key) ?? null, order }))
+      .sort((a, b) => (b.current ?? -1) - (a.current ?? -1) || a.order - b.order)
+      .slice(0, 4)
+      .map(({ order: _order, ...item }) => item);
+
     return {
       memberSince,
+      topAttributes,
       friendSince: friendship ? friendship.respondedAt ?? friendship.createdAt : null,
       windowDays: 28,
       activity,
       recognition: visibility.recognition ? recentRecognition : null,
       records: visibility.records ? records : null,
-      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id })) : null,
+      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id, activity: photoActivity(photo.activity, { details: viewerId === userId || visibility.activity, heartRate: viewerId === userId }) })) : null,
       timeline: visibility.recognition ? timeline : null,
       photoCount: visibility.photos ? photoCount : null,
       friendCount: targetFriends.length,

@@ -163,7 +163,30 @@ export interface ActivityPhoto {
   photoId: string;
   caption: string | null;
   createdAt: string;
-  activity: { typeKey: string; startedAt: string; localDate: string };
+  activity: {
+    typeKey: string;
+    startedAt: string;
+    localDate: string;
+    /** The fields below are present when the viewer may see the event's numbers. */
+    durationSec?: number;
+    source?: Activity['source'];
+    sourceApp?: string | null;
+    sourceDevice?: string | null;
+    stats?: {
+      distanceKm: number | null;
+      elevationGainM: number | null;
+      avgPowerW: number | null;
+      steps: number | null;
+      rounds: number | null;
+      rpe: number | null;
+      label: string | null;
+      /** Only ever sent to the athlete themselves. */
+      avgHeartRate: number | null;
+      maxHeartRate: number | null;
+      sets: number | null;
+      volumeKg: number | null;
+    };
+  };
 }
 
 export interface ActivityWriteResponse {
@@ -253,6 +276,8 @@ export interface PublicJourneySummary {
   memberSince: string;
   friendSince: string | null;
   windowDays: number;
+  /** The four strongest physical attributes (current 0–100, null when not assessed). */
+  topAttributes?: { key: string; name: string; layer: 'core'; current: number | null }[];
   activity: { activeDays: number; sessions: number; trainingMinutes: number; disciplines: { key: string; name: string; sessions: number; primary: boolean }[] } | null;
   recognition: { kind: 'achievement' | 'evolution'; title: string; detail: string; icon: string; at: string }[] | null;
   records: { label: string; value: number; unit: string; achievedAt: string }[] | null;

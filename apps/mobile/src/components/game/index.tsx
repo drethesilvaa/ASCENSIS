@@ -1,4 +1,4 @@
-import { getActivityType, getRank, type AttributeResult, type LevelInfo, type RequirementCheck } from '@ascensis/engine';
+import { getActivityType, getRace, getRank, type AttributeResult, type EvolutionOption, type LevelInfo, type RequirementCheck } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -8,7 +8,45 @@ import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
+import { copy } from '@/edition';
 export { EventPhoto } from './EventPhoto';
+
+/**
+ * Always-visible evolution summary: the current form, and either the form that is ready
+ * or progress toward the closest one. Opens the evolution screen.
+ */
+export function EvolutionCard({ raceKey, evolutions, style }: { raceKey: string; evolutions: EvolutionOption[]; style?: Parameters<typeof Card>[0]['style'] }) {
+  const race = getRace(raceKey);
+  const ready = evolutions.find((e) => e.eligible);
+  const closest = ready ?? [...evolutions]
+    .filter((e) => e.requirements.length > 0)
+    .sort((a, b) => b.requirements.filter((r) => r.met).length / b.requirements.length - a.requirements.filter((r) => r.met).length / a.requirements.length)[0];
+  const met = closest ? closest.requirements.filter((r) => r.met).length : 0;
+  const total = closest?.requirements.length ?? 0;
+  const tint = ready ? colors.lume : race?.palette.primary ?? colors.gold;
+  return (
+    <Card accent={tint} onPress={() => router.push('/evolution')} label={copy.evolutionTitle} style={style}>
+      <Row>
+        <Icon name="flame" color={tint} />
+        <View style={{ flex: 1 }}>
+          <T variant="label" color={tint}>{ready ? copy.evolutionAwaits : copy.evolutionTitle}</T>
+          <T variant="heading">{ready ? ready.name : race?.name ?? raceKey}</T>
+          {ready ? <T variant="small">{copy.evolutionAvailableBody}</T> : race?.aspect ? <T variant="tiny">{race.aspect}</T> : null}
+        </View>
+        <Icon name="chevronRight" size={16} color={colors.textFaint} />
+      </Row>
+      {!ready && closest ? (
+        <View style={{ marginTop: space.md }}>
+          <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
+            <T variant="tiny" numberOfLines={1} style={{ flex: 1 }}>Next: {closest.name}</T>
+            <T variant="tiny">{met}/{total}</T>
+          </Row>
+          <ProgressBar value={met} max={Math.max(1, total)} color={tint} height={6} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
 
 // ───────────────────────── Level / XP ─────────────────────────
 
@@ -66,7 +104,7 @@ export function AttributeBar({ attribute, onPress, color = colors.gold }: { attr
 }
 
 /** Compact dashboard attribute: the score is carried by a circular progress ring. */
-export function AttributeRing({ attribute, onPress, color = colors.gold }: { attribute: AttributeResult; onPress?: () => void; color?: string }) {
+export function AttributeRing({ attribute, onPress, color = colors.gold }: { attribute: Pick<AttributeResult, 'key' | 'name' | 'layer' | 'current'>; onPress?: () => void; color?: string }) {
   const assessed = attribute.current !== null;
   const iconName: IconName = attribute.layer === 'specialization' ? 'sparkle' : attributeIcon(attribute.key);
   const size = 78;

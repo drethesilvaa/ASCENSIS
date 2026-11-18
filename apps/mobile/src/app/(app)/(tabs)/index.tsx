@@ -5,12 +5,11 @@ import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotificat
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { ActivityRow, AttributeRing, QuestCard, Stat, XpBar } from '@/components/game';
-import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
+import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
-import { copy } from '@/edition';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -49,7 +48,6 @@ export default function Dashboard() {
             .filter((q) => q.status !== 'claimed')
             .sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || b.progress / b.target - a.progress / a.target)
             .slice(0, 3);
-          const evolvable = o.evolutions.find((e) => e.eligible);
           const prompt = o.reassessments.find((r) => r.priority <= 2);
           const maxXp = Math.max(1, ...(daily.data?.days.map((d) => d.xp) ?? [1]));
 
@@ -96,18 +94,20 @@ export default function Dashboard() {
                 </View>
               </Card>
 
-              <Card style={{ marginTop: space.md }}>
-                <XpBar level={o.level} />
-              </Card>
+              <Row align="stretch" gap={space.md} style={{ marginTop: space.md }}>
+                <Card style={styles.levelCard} label={`Level ${o.level.level}, ${formatNumber(o.level.xpIntoLevel)} of ${formatNumber(o.level.xpForNextLevel)} XP`}>
+                  <T variant="label">Level</T>
+                  <T variant="numberSmall">{o.level.level}</T>
+                  <View style={{ flex: 1 }} />
+                  <T variant="tiny" numberOfLines={1}>{formatNumber(o.level.xpIntoLevel)}/{formatNumber(o.level.xpForNextLevel)} XP</T>
+                  <View style={{ marginTop: space.xs }}><ProgressBar value={o.level.xpIntoLevel} max={Math.max(1, o.level.xpForNextLevel)} /></View>
+                </Card>
+                <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ flex: 1 }} />
+              </Row>
 
               {/* Things that need attention — at most a couple, never a wall */}
               {pending.length > 0 ? (
                 <Notice tone="warning" title={`${pending.length} ${pending.length === 1 ? 'activity is' : 'activities are'} waiting to sync`}>Logged while offline. They will be sent as soon as you are connected.</Notice>
-              ) : null}
-              {evolvable ? (
-                <Card accent={colors.lume} onPress={() => router.push('/evolution')} style={{ marginTop: space.md }}>
-                  <Row><Icon name="flame" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading" color={colors.lume}>{copy.evolutionAwaits}</T><T variant="small">You can become {evolvable.name}.</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
-                </Card>
               ) : null}
               {o.rediscovery[0] ? (
                 <Card accent={colors.warning} style={{ marginTop: space.md }}>
@@ -222,6 +222,7 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
+  levelCard: { width: 96, paddingHorizontal: space.md },
   heroCard: { padding: 0, overflow: 'hidden', position: 'relative' },
   heroAction: { position: 'absolute', right: -8, bottom: 28 },
   weeklyFeature: { position: 'relative', overflow: 'visible' },

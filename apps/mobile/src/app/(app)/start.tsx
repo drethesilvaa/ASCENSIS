@@ -28,8 +28,8 @@ function sessionDate(timestamp: number | null): string | undefined {
 function SlideToFinish({ onFinish }: { onFinish: () => void }) {
   const [trackWidth, setTrackWidth] = useState(0);
   const offset = useMemo(() => new Animated.Value(0), []);
-  const thumb = 44;
-  const max = Math.max(0, trackWidth - thumb - 8);
+  const thumb = 60;
+  const max = Math.max(0, trackWidth - thumb - 10);
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
@@ -49,7 +49,7 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
       <View style={styles.sliderTrack} onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}>
         <Text style={styles.sliderLabel}>SLIDE TO FINISH</Text>
         <Animated.View {...pan.panHandlers} style={[styles.sliderThumb, { transform: [{ translateX: offset }] }]}> 
-          <Icon name="chevronRight" size={24} color={colors.bg} />
+          <Icon name="chevronRight" size={28} color={colors.bg} />
         </Animated.View>
       </View>
     </View>
@@ -142,8 +142,8 @@ const styles = StyleSheet.create({
   timerCopy: { flex: 1, marginLeft: space.md },
   timer: { fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  sliderWrap: { width: '100%' },
-  sliderTrack: { height: 52, borderRadius: 26, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.goldDeep, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  sliderWrap: { width: '100%', alignItems: 'center' },
+  sliderTrack: { width: 230, height: 70, borderRadius: 35, paddingLeft: 60, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.goldDeep, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   sliderLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
-  sliderThumb: { position: 'absolute', left: 4, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  sliderThumb: { position: 'absolute', left: 5, width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
 });

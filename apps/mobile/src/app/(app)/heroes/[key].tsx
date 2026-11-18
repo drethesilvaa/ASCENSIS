@@ -7,6 +7,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { HeroAction } from '@/components/art/HeroAction';
 import { Async, Card, EmptyState, Icon, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { isReality } from '@/edition';
 
 export default function HeroProfile() {
   const { key } = useLocalSearchParams<{ key: string }>();
@@ -24,13 +25,18 @@ export default function HeroProfile() {
           return (
             <>
               <Card style={{ padding: 0, overflow: 'hidden' }} accent={hero.palette.primary}>
-                <View style={{ height: 238, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: colors.surfaceRaised }}>
+                {isReality ? null : <View style={{ height: 238, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: colors.surfaceRaised }}>
                   <HeroAction heroKey={hero.key} size={260} style={{ position: 'absolute', bottom: -8 }} />
                   {heroArt ? <Image source={heroArt} style={{ width: 72, height: 72, borderRadius: 36, position: 'absolute', top: space.lg, left: space.lg, backgroundColor: colors.surfaceSunken }} resizeMode="cover" accessibilityLabel={`${hero.name} portrait`} /> : null}
                   <View style={{ position: 'absolute', top: space.lg, right: space.lg }}><RankBadge rankKey={hero.rankKey} size={68} /></View>
-                </View>
+                </View>}
                 <View style={{ padding: space.lg + 2 }}>
-                  <T variant="title" color={hero.palette.primary}>{hero.name}</T>
+                  {isReality ? (
+                    <Row align="flex-start">
+                      <T variant="title" color={hero.palette.primary} style={{ flex: 1 }}>{hero.name}</T>
+                      <RankBadge rankKey={hero.rankKey} size={56} />
+                    </Row>
+                  ) : <T variant="title" color={hero.palette.primary}>{hero.name}</T>}
                   <T variant="lore" style={{ marginTop: space.xs }}>{hero.epithet}</T>
                   <T variant="small" style={{ marginTop: space.xs }}>{hero.archetype}</T>
                   <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>

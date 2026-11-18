@@ -1,15 +1,15 @@
 import { getActivityType, getRace } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
 import { ProfilePhoto } from '@/components/art/Avatar';
-import { Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
-import { formatDate, formatDuration, formatNumber } from '@/lib/format';
+import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
+import { formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
-import { Stat } from './index';
+import { AttributeRing, Stat } from './index';
 
 type Tab = 'photos' | 'journey';
 
@@ -62,6 +62,14 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
       </View>
 
       <View style={{ marginTop: space.md }}>{actions}</View>
+
+      {summary?.topAttributes && summary.topAttributes.length > 0 ? (
+        <Card style={{ marginTop: space.md, paddingVertical: space.lg }} label={isMe ? 'Your top attributes' : `${p.name}'s top attributes`}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            {summary.topAttributes.map((a) => <AttributeRing key={a.key} attribute={a} onPress={isMe ? () => router.push(`/attributes/${a.key}`) : undefined} />)}
+          </Row>
+        </Card>
+      ) : null}
 
       {summary ? (
         <>
@@ -136,20 +144,68 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
   );
 }
 
+/** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
+function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
+  const st = a.stats;
+  if (!st) return [];
+  const out: { label: string; value: string }[] = [];
+  const duration = a.durationSec ?? 0;
+  if (st.distanceKm) out.push({ label: 'Distance', value: `${(Math.round(st.distanceKm * 100) / 100).toFixed(2)} km` });
+  if (st.distanceKm && duration) {
+    out.push(a.typeKey === 'cycling'
+      ? { label: 'Avg speed', value: `${(st.distanceKm / (duration / 3600)).toFixed(1)} km/h` }
+      : { label: 'Pace', value: formatPace(st.distanceKm, duration)! });
+  }
+  if (duration) out.push({ label: 'Time', value: formatDuration(duration) });
+  if (st.elevationGainM) out.push({ label: 'Elevation', value: `${formatNumber(Math.round(st.elevationGainM))} m` });
+  if (st.avgHeartRate) out.push({ label: 'Avg heart rate', value: `${Math.round(st.avgHeartRate)} bpm` });
+  if (st.maxHeartRate) out.push({ label: 'Max heart rate', value: `${Math.round(st.maxHeartRate)} bpm` });
+  if (st.avgPowerW) out.push({ label: 'Avg power', value: `${Math.round(st.avgPowerW)} W` });
+  if (st.sets) out.push({ label: 'Sets', value: String(st.sets) });
+  if (st.volumeKg) out.push({ label: 'Volume', value: `${formatNumber(Math.round(st.volumeKg))} kg` });
+  if (st.rounds) out.push({ label: 'Rounds', value: String(st.rounds) });
+  if (st.steps) out.push({ label: 'Steps', value: formatNumber(Math.round(st.steps)) });
+  if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });
+  return out;
+}
+
 function PhotoViewer({ photo, onClose }: { photo: ActivityPhoto | null; onClose: () => void }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const size = Math.min(width - space.lg * 2, 600);
+  const a = photo?.activity;
+  const stats = a ? photoStats(a) : [];
+  const recordedWith = a?.source && a.source !== 'manual'
+    ? [a.sourceApp ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
+    : null;
+  const title = a ? a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey : '';
   return (
     <Modal visible={!!photo} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close photo" onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.lg }}>
-        {photo ? (
-          <Pressable onPress={() => undefined} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', width: size }}>
-            <EventPhoto photoId={photo.photoId} width={size} height={size} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
-            <View style={{ padding: space.md }}>
-              <T variant="heading">{getActivityType(photo.activity.typeKey)?.name ?? photo.activity.typeKey}</T>
-              {photo.caption ? <T variant="small" style={{ marginTop: space.xs }}>{photo.caption}</T> : null}
-              <T variant="tiny" style={{ marginTop: space.xs }}>{formatDate(photo.activity.startedAt, false)}</T>
-            </View>
+        {photo && a ? (
+          <Pressable onPress={() => undefined} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', width: size, maxHeight: height - space.xl * 3 }}>
+            <ScrollView bounces={false}>
+              <Row style={{ padding: space.md }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T variant="heading" numberOfLines={1}>{title}</T>
+                  <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+                </View>
+              </Row>
+              {photo.caption ? <T variant="small" style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>{photo.caption}</T> : null}
+              {stats.length > 0 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.md, paddingBottom: space.md, rowGap: space.md }}>
+                  {stats.map((item) => (
+                    <View key={item.label} style={{ width: '33.33%' }}>
+                      <T variant="label">{item.label}</T>
+                      <T variant="heading" style={{ marginTop: 2 }}>{item.value}</T>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              <EventPhoto photoId={photo.photoId} width={size} height={size} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
+            </ScrollView>
           </Pressable>
         ) : null}
       </Pressable>

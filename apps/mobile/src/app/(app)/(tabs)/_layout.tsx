@@ -56,12 +56,12 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         <Animated.View pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ scale: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }, { translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
           <View style={styles.actionRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Start a live activity" onPress={() => { setActionOpen(false); router.push('/start'); }} style={styles.actionChoice}>
-            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={22} color={colors.textInverse} /></View>
             <Text style={styles.actionTitle}>Start live</Text>
+            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={22} color={colors.textInverse} /></View>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Log a completed activity" onPress={() => { setActionOpen(false); router.push('/log'); }} style={styles.actionChoice}>
-            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={22} color={colors.textInverse} /></View>
             <Text style={styles.actionTitle}>Log</Text>
+            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={22} color={colors.textInverse} /></View>
           </Pressable>
           </View>
         </Animated.View>
@@ -99,5 +99,5 @@ const styles = StyleSheet.create({
   actionRow: { width: 184, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   actionChoice: { width: 76, alignItems: 'center', gap: space.xs },
   actionBubble: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg, shadowColor: '#3C342A', shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
-  actionTitle: { color: colors.text, fontSize: 11, fontWeight: '600' },
+  actionTitle: { color: colors.text, fontSize: 11, fontWeight: '600', backgroundColor: colors.bg, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
 });

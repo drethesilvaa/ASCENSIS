@@ -30,6 +30,7 @@ type Copy = {
   heroesTitle: string;
   heroesSubtitle: string;
   heroesTile: string;
+  heroesSearchLabel: string;
   codexTile: string;
   codexDetail: string;
   evolutionTitle: string;
@@ -78,6 +79,7 @@ const FANTASY: Copy = {
   heroesTitle: 'Heroes of Ilvaren',
   heroesSubtitle: 'Legends of the Ascent. Measure your attributes against theirs.',
   heroesTile: 'Six legends to measure yourself against, attribute by attribute.',
+  heroesSearchLabel: 'Search heroes',
   codexTile: 'Codex',
   codexDetail: 'The story so far, and what is known of the Lume.',
   evolutionTitle: 'Evolution',
@@ -126,6 +128,7 @@ const REALITY: Copy = {
   heroesTitle: 'Elite benchmarks',
   heroesSubtitle: 'Archetypes of elite athletes. Compare your attributes with theirs.',
   heroesTile: 'Six elite archetypes to compare yourself with, attribute by attribute.',
+  heroesSearchLabel: 'Search benchmarks',
   codexTile: 'Guides',
   codexDetail: 'How Ascensis measures you, and how to progress.',
   evolutionTitle: 'Athlete profile',
