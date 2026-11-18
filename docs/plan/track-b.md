@@ -60,3 +60,10 @@
 - Added age-bracket filters to realm leaderboards using A9's `ageBracket()`/`AGE_BRACKETS`, with server-side birth-year filtering and no birth-year disclosure.
 - Added mobile age-bracket chips; raw stored scores remain unchanged.
 - Not verified: coach review of age-grading tables, native layout with all bracket chips, or a separate adaptive leaderboard policy.
+
+## 2026-11-18 — B13 external-import scaffolding
+
+- Added Strava/Garmin connection status and disconnect endpoints plus OAuth authorization-url scaffolding behind `EXTERNAL_IMPORTS_ENABLED=false` by default.
+- Provider credentials and callback URLs are optional environment values; no external connection can be activated accidentally in the current deployment.
+- Added e2e coverage for the disabled state.
+- Not verified: provider credential exchange, token encryption/rotation, webhooks, or real Strava/Garmin imports; those require André's developer-app credentials and callback URLs.

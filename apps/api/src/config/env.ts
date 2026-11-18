@@ -23,6 +23,14 @@ export const envSchema = z
     PUSH_ENABLED: bool(false),
     EXPO_ACCESS_TOKEN: optional,
     PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),
+    /** External OAuth imports stay off until provider credentials and callback URLs exist. */
+    EXTERNAL_IMPORTS_ENABLED: bool(false),
+    STRAVA_CLIENT_ID: optional,
+    STRAVA_CLIENT_SECRET: optional,
+    STRAVA_REDIRECT_URI: optional,
+    GARMIN_CLIENT_ID: optional,
+    GARMIN_CLIENT_SECRET: optional,
+    GARMIN_REDIRECT_URI: optional,
     /** Sentry project DSN. Crash reporting is off when unset. */
     SENTRY_DSN: optional,
   })
