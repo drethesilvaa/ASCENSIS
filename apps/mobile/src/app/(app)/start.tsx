@@ -2,15 +2,16 @@ import { ACTIVITY_TYPES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { activityIcon, Button, Card, Chip, Icon, Screen, Section, T } from '@/components/ui';
-import { HeroAction } from '@/components/art/HeroAction';
+import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
-import { useLiveActivity } from '@/stores/liveActivity';
+import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveActivity';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { colors, space } from '@/theme';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training']);
+/** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
+const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
 
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -48,7 +49,17 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
     <View style={styles.sliderWrap}>
       <View style={styles.sliderTrack} onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}>
         <Text style={styles.sliderLabel}>SLIDE TO FINISH</Text>
-        <Animated.View {...pan.panHandlers} style={[styles.sliderThumb, { transform: [{ translateX: offset }] }]}> 
+        <Animated.View
+          {...pan.panHandlers}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel="Finish session"
+          accessibilityHint="Slide right, or double-tap, to finish and add details."
+          accessibilityActions={[{ name: 'activate', label: 'Finish session' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'activate') onFinish();
+          }}
+          style={[styles.sliderThumb, { transform: [{ translateX: offset }] }]}>
           <Icon name="chevronRight" size={28} color={colors.bg} />
         </Animated.View>
       </View>
@@ -64,61 +75,105 @@ export default function StartActivity() {
   const begin = useLiveActivity((state) => state.begin);
   const setSets = useLiveActivity((state) => state.setSets);
   const clear = useLiveActivity((state) => state.clear);
-  const [elapsed, setElapsed] = useState(0);
+  const pausedAt = useLiveActivity((state) => state.pausedAt);
+  const pausedMs = useLiveActivity((state) => state.pausedMs);
+  const pause = useLiveActivity((state) => state.pause);
+  const resume = useLiveActivity((state) => state.resume);
+  const [elapsed, setElapsed] = useState(() => activeSeconds({ startedAt, pausedAt, pausedMs }));
+  const [search, setSearch] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const running = startedAt !== null;
-  const types = useMemo(() => QUICK_TYPES.map((key) => ACTIVITY_TYPES.find((type) => type.key === key)).filter(Boolean), []);
+  const paused = pausedAt !== null;
+  // Still running from a launch before the app was closed — likely forgotten.
+  const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
+  const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity';
+  const needle = search.trim().toLowerCase();
+  const types = useMemo(() => {
+    if (needle) return TIMED_TYPES.filter((t) => `${t.name} ${t.key}`.toLowerCase().includes(needle));
+    if (showAll) return TIMED_TYPES;
+    const quick = QUICK_TYPES.map((key) => TIMED_TYPES.find((type) => type.key === key)).filter((t) => t !== undefined);
+    // Keep a type chosen from the full list visible after collapsing it.
+    const chosen = TIMED_TYPES.find((t) => t.key === typeKey);
+    return chosen && !quick.includes(chosen) ? [chosen, ...quick] : quick;
+  }, [needle, showAll, typeKey]);
 
   useEffect(() => {
     if (!startedAt) return;
-    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    const update = () => setElapsed(activeSeconds({ startedAt, pausedAt, pausedMs }));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, [startedAt]);
+  }, [startedAt, pausedAt, pausedMs]);
 
   useEffect(() => {
     if (!startedAt) return;
-    void updateLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt, setCount: sets.length });
-  }, [sets.length, startedAt, typeKey]);
-
-  useEffect(() => {
-    if (!startedAt) return;
-    const timer = setInterval(() => {
-      void updateLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt, setCount: sets.length });
-    }, 1000);
+    // The widget counts from a start instant; shift it by the paused time so it shows active time.
+    const push = () => void updateLiveActivity({ activityName: paused ? `${typeName} (paused)` : typeName, startedAt: Date.now() - activeSeconds({ startedAt, pausedAt, pausedMs }) * 1000, setCount: sets.length });
+    push();
+    if (paused) return;
+    const timer = setInterval(push, 1000);
     return () => clearInterval(timer);
-  }, [sets.length, startedAt, typeKey]);
+  }, [sets.length, startedAt, typeName, paused, pausedAt, pausedMs]);
+
+  const discard = () => {
+    endLiveActivity();
+    clear();
+  };
 
   const finish = () => {
     if (!startedAt) return;
-    const durationSec = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
+    const durationSec = Math.max(1, activeSeconds({ startedAt, pausedAt, pausedMs }));
     router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined } });
     endLiveActivity();
     clear();
   };
 
   return (
-    <Screen title={running ? (ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity') : 'Start activity'} subtitle={running ? sessionDate(startedAt) : undefined} back="close" glow={false} footer={running ? <SlideToFinish onFinish={finish} /> : undefined}>
+    <Screen
+      title={running ? typeName : 'Start activity'}
+      subtitle={running ? sessionDate(startedAt) : undefined}
+      back="close"
+      glow={false}
+      footer={running ? (
+        <View style={{ gap: space.sm }}>
+          <SlideToFinish onFinish={finish} />
+          <Row gap={space.sm} style={{ justifyContent: 'center' }}>
+            <Button label={paused ? 'Resume' : 'Pause'} icon={paused ? 'run' : 'clock'} variant="secondary" small onPress={paused ? resume : pause} />
+            <Button label="Finish" icon="check" variant="secondary" small onPress={finish} />
+          </Row>
+        </View>
+      ) : undefined}>
       <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
         <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
           <Icon name={activityIcon(typeKey)} size={24} color={running ? colors.gold : colors.textMuted} />
         </View>
         <View style={styles.timerCopy}>
           <T variant="number" color={running ? colors.text : colors.textMuted} style={styles.timer}>{clock(elapsed)}</T>
-          <T variant="small" color={colors.textMuted}>{running ? 'Session in progress' : 'Choose an activity to begin'}</T>
+          <T variant="small" color={colors.textMuted} accessibilityLiveRegion="polite">{running ? (paused ? 'Paused — the clock is stopped' : 'Session in progress') : 'Choose an activity to begin'}</T>
         </View>
-        {running ? <T variant="label" color={colors.gold}>LIVE</T> : null}
+        {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
       </Card>
+      {running && stale ? (
+        <Notice tone="warning" title="Still running from earlier">
+          <View>
+            <T variant="small" color={colors.text}>This session started {sessionDate(startedAt)?.split(' · ')[0]} and is still open — probably the app was closed. Finish it and correct the duration on the next screen, or discard it.</T>
+            <Button label="Discard session" variant="ghost" small onPress={discard} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+          </View>
+        </Notice>
+      ) : null}
 
       {!running ? (
         <>
           <Section title="Activity type" style={{ marginTop: space.xl }}>
+            <Field label="Search all activities" value={search} onChangeText={setSearch} placeholder="Rowing, judo, climbing…" autoCorrect={false} returnKeyType="search" />
             <View style={styles.grid}>
-              {types.map((type) => type ? <Chip key={type.key} label={type.name} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => chooseType(type.key)} /> : null)}
+              {types.map((type) => <Chip key={type.key} label={type.name} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => chooseType(type.key)} />)}
             </View>
+            {types.length === 0 ? <T variant="small" style={{ marginTop: space.sm }}>No activity matches “{search}”.</T> : null}
+            {!needle ? <Button label={showAll ? 'Show fewer' : `All ${TIMED_TYPES.length} activities`} variant="ghost" small icon={showAll ? 'close' : 'chevronDown'} onPress={() => setShowAll(!showAll)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
           </Section>
-          <Button label="Begin session" onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? 'Activity', startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
-          <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>You can add sets, distance, effort and notes after you stop the timer.</T>
+          <Button label={`Begin ${typeName.toLowerCase()}`} onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: typeName, startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
+          <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>You can pause, and add sets, distance, effort and notes after you stop the timer. The session survives closing the app.</T>
         </>
       ) : (
         <>

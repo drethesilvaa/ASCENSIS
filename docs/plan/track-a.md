@@ -21,3 +21,13 @@ Not verified: nothing reads these columns yet; behaviour arrives with each WP.
 - Storage stays metric; switching units never changes a score.
 
 Not verified: no browser or device walk of the screens (typecheck and lint only). Leaderboard units and `ProfileView` (B-owned screens) still print metric — handed to B via H2.
+
+## A2 — Live session (F03, F04, I07, I08, I11)
+
+- `stores/liveActivity.ts`: session written to disk (web: localStorage) on every change and restored at launch; wall-clock accounting (`activeSeconds`) so time is correct after a kill. The app-wide "ACTIVE" banner therefore reappears after relaunch.
+- Pause / resume; paused time is excluded from the logged duration and from the lock-screen widget (start instant shifted by paused time).
+- Finish: the slider is now an accessible button (label, hint, `activate` action for VoiceOver/TalkBack) and a plain **Finish** button sits beside **Pause**.
+- Activity picker: search over every timed activity type plus "All N activities", instead of 12 fixed chips.
+- A session older than 6 h on reopening shows "Still running from earlier" with Discard.
+
+Not verified: app kill and relaunch on iOS/Android (file-system branch), VoiceOver/TalkBack actions, widget display while paused. Typecheck and lint only.
