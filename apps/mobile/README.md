@@ -203,12 +203,12 @@ How it's configured:
 - **API:** `apps/api/src/instrument.ts`, loaded first with `node --import` (needed for tracing in this ESM app) and `--enable-source-maps`, so stack traces point at the `.ts` lines. `dataCollection` turns off user info, IP, headers, cookies, bodies, query parameters, database query data and local variables. 10% of requests are traced in production. `SentryModule` and `@SentryExceptionCaptured()` capture unexpected errors, and 5xx HttpExceptions are reported too.
 - **App:** `src/services/monitoring.ts`. Errors, logs, and Expo Router navigation tracing at 10% (templated route names only). Session Replay and profiling are off.
 
-**2. PostHog.** Create an account at <https://eu.posthog.com> (EU cloud) and a project. Copy its **Project API key** (`phc_…`):
-```bash
-npx eas-cli env:create --environment production --name EXPO_PUBLIC_POSTHOG_KEY --value "phc_…" --visibility plaintext
-npx eas-cli env:create --environment preview    --name EXPO_PUBLIC_POSTHOG_KEY --value "phc_…" --visibility plaintext
-```
-If you use PostHog's US cloud instead, also set `EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com`.
+**2. PostHog** (free: 1M events a month, hard-capped without a card). Already done:
+- EU cloud project. `EXPO_PUBLIC_POSTHOG_KEY` and `EXPO_PUBLIC_POSTHOG_HOST=https://eu.i.posthog.com` are set in the EAS `production` and `preview` environments.
+- In the project's onboarding, autocapture, heatmaps, web vitals, Session Replay and data-warehouse sources were all left off.
+- In PostHog → Settings → Project, turn on **Discard client IP data**.
+
+The app sends events only for users who opted in. To use a different project, replace both variables with `eas-cli env:update`.
 
 **3. Rebuild.** The keys are read when the app is built, so run `pnpm release:mobile`. Over-the-air updates can also deliver new `EXPO_PUBLIC_*` values (publish with `eas update --environment production`), but only to builds that already contain the Sentry and PostHog packages, meaning builds made after this change.
 
