@@ -132,3 +132,11 @@ Defaults chosen: a queued quest claim that the server later refuses (e.g. the qu
 - Mobile: "Adaptive athlete" section in Training preferences (toggle + attribute chips), seated tests first with a "Seated" pill and n/a attributes collapsed on Assessments, an "Adaptive sports" group on the log picker.
 
 **Flag for André:** seated-test anchors are PLACEHOLDERS pending para-sport review; default substitution rule for evolution attribute requirements (best applicable attribute) is a product call. Not verified: no device walk; leaderboards (B) still compare adaptive athletes with everyone — a separate adaptive bracket is B's call.
+
+## A15 — i18n extraction for A-owned screens (F16 groundwork)
+
+- `apps/mobile/src/locales/track-a.ts`: 524 keys `a.<screen>.<name>`, English complete, **Portuguese (pt-PT) for every key**; es/fr/de/ar fall back to English. Spread into B's `catalogs.en` / `catalogs.pt` (seam edit: one import + two spreads in `locales/index.ts`) and `t()` reads locales as partial (one-line cast in `lib/i18n/index.ts`) — see HANDOFFS.
+- Converted to `useT()`: training preferences, pause, bodyweight, log picker, log form, log the week, brick, live session, activity detail, assessments (list + record), attribute detail, dashboard, quests (offline notice), onboarding (setup), SetsEditor, TemplateBar, PermissionsPrompt, OfflineBanner, WellbeingCard. Stored values stay English (meal names, recovery label chips write the shown text as a free label).
+- Test `apps/mobile/test/i18n-catalog.test.ts`: translations use known keys with the same `{placeholders}`, PT covers every key, key shape.
+
+Defaults chosen: pt-PT register ("tu"), matching B's auth strings; plurals use "(s)" forms rather than a plural engine. **Flag for André:** es/fr/de/ar translations of A strings and a native-speaker pass on PT are pending. Not verified: no device walk in PT; strings that come from the engine/API (wellbeing signals, XP reasons, validation messages, activity/exercise/assessment names, rank names, `confidenceLabel`/`sourceLabel` in `lib/`) are still English — they need server-side or catalogue-level localisation; edition copy (`copy.*` in setup) untouched.
