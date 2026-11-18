@@ -21,3 +21,10 @@
 - Competition results remain `pending` until staff verification; no progression credit is granted at submission time.
 - Added e2e coverage for the consent gate and pending result path.
 - Not verified: real invite delivery, a dedicated `COACH` role, coach mobile screens, and staff review of the submitted competition result.
+
+## 2026-11-18 — B7 scheduler
+
+- Added an idempotent 15-minute scheduler and staff manual trigger for daily quest rollover and expired-rivalry settlement through the existing progression pipeline.
+- Due rivalries are explicitly included even when an athlete's cached calculation is already current; notifications and push delivery reuse the existing rivalry settlement path.
+- The scheduler stays disabled during tests and prevents overlapping runs.
+- Not verified: production process supervision, multi-instance locking, and real push delivery. Pause-aware quest filtering is consumed from A10 once the merged progression branch is deployed.
