@@ -1,0 +1,331 @@
+<title>Ascensis Persona Report</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column. Summary first, ranked priorities second, then tabbed detail and a persona explorer. */
+:root {
+  --bg: #f3f4f6; --surface: #ffffff; --ink: #14181f; --muted: #556070; --faint: #8893a2; --line: #dde1e8; --soft: #eceef2;
+  --accent: #8f6410; --accent-soft: #f3e8cf; --on-accent: #ffffff;
+  --s1: #b3261e; --s2: #c2590b; --s3: #8a6d00; --s4: #5b6575; --ok: #1f7a4d;
+  --s1-bg: #fbe9e7; --s2-bg: #fdeede; --s3-bg: #f8f1d2; --s4-bg: #eceef2; --ok-bg: #e3f3ea;
+  --font-display: 'Space Grotesk', system-ui, sans-serif; --font-body: 'Inter', system-ui, sans-serif; --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1116; --surface: #161a21; --ink: #e8eaee; --muted: #9aa4b2; --faint: #6f7a89; --line: #262c36; --soft: #1d222b;
+  --accent: #e2b24d; --accent-soft: #2b2415; --on-accent: #14181f;
+  --s1: #ff8a80; --s2: #ffa564; --s3: #e6cb5c; --s4: #9aa4b2; --ok: #6fd6a0;
+  --s1-bg: #35191a; --s2-bg: #33210f; --s3-bg: #2e2810; --s4-bg: #1f242d; --ok-bg: #12301f; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #161a21; --ink: #e8eaee; --muted: #9aa4b2; --faint: #6f7a89; --line: #262c36; --soft: #1d222b;
+  --accent: #e2b24d; --accent-soft: #2b2415; --on-accent: #14181f;
+  --s1: #ff8a80; --s2: #ffa564; --s3: #e6cb5c; --s4: #9aa4b2; --ok: #6fd6a0;
+  --s1-bg: #35191a; --s2-bg: #33210f; --s3-bg: #2e2810; --s4-bg: #1f242d; --ok-bg: #12301f; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; font-weight: 700; }
+h2 { font-size: 22px; font-weight: 600; }
+h3 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+p { margin: 0; }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.label { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+header { display: flex; flex-direction: column; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+.lede { max-width: 68ch; font-size: 17px; line-height: 1.5; }
+.notice { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 12px 14px; border-radius: 6px; max-width: 78ch; font-size: 14px; }
+.notice b { font-weight: 600; }
+.theme { align-self: flex-start; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: 500 12px var(--font-body); cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 2px; }
+.tile .n { font: 700 28px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile .d { font-size: 12.5px; color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 14px; }
+.sub { color: var(--muted); max-width: 72ch; font-size: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--font-body); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.sev1 { background: var(--s1-bg); color: var(--s1); } .sev2 { background: var(--s2-bg); color: var(--s2); } .sev3 { background: var(--s3-bg); color: var(--s3); } .sev4 { background: var(--s4-bg); color: var(--s4); }
+.pill.eff { background: var(--soft); color: var(--muted); } .pill.ok { background: var(--ok-bg); color: var(--ok); }
+.rank { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.rrow { display: grid; grid-template-columns: 28px 1fr minmax(120px, 190px); gap: 14px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: center; }
+.rrow:first-child { border-top: 0; }
+.rrow .num { font: 600 13px var(--font-mono); color: var(--faint); }
+.rrow .t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rrow .t b { font-weight: 600; }
+.bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.reach { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font: 500 13.5px var(--font-body); cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab .c { font: 500 11.5px var(--font-mono); opacity: .75; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.card .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.card .id { font: 500 12px var(--font-mono); color: var(--faint); }
+.card .area { font-size: 12px; color: var(--muted); }
+.card .reachline { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card p.what { max-width: 76ch; }
+.kv { display: grid; grid-template-columns: 76px 1fr; gap: 4px 12px; font-size: 13.5px; }
+.kv dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding-top: 2px; } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font: 500 12px var(--font-body); background: var(--soft); color: var(--ink); padding: 2px 8px; border-radius: 4px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); font: 500 13px var(--font-body); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+input[type=search], select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 14px var(--font-body); min-width: 0; }
+input[type=search] { flex: 1 1 220px; }
+.prow { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.prow > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: start; }
+.prow > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.pid { font: 500 12px var(--font-mono); color: var(--faint); padding-top: 3px; }
+.pmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pmain b { font-weight: 600; } .pmain span { color: var(--muted); font-size: 13.5px; }
+.pstat { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 240px; }
+.pdetail { border-top: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.att { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 13.5px; padding: 6px 0; border-top: 1px dashed var(--line); } .att:first-child { border-top: 0; }
+.att .m { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+.segs { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+.seg { display: grid; grid-template-columns: minmax(130px, 200px) 1fr 46px; gap: 12px; align-items: center; font-size: 13.5px; }
+.seg .bar { height: 10px; }
+.exp { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.exp .card { gap: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.scroll { overflow-x: auto; }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+code { font-family: var(--font-mono); font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--soft); border-radius: 6px; padding: 10px 12px; overflow-x: auto; font: 12.5px/1.5 var(--font-mono); margin: 0; }
+@media (max-width: 640px) {
+  .rrow { grid-template-columns: 24px 1fr; } .rrow .reach { grid-column: 2; }
+  .prow > button { grid-template-columns: 28px 1fr; } .pstat { grid-column: 2; justify-content: flex-start; max-width: none; }
+  .seg { grid-template-columns: 1fr 40px; } .seg .bar { grid-column: 1 / -1; grid-row: 2; }
+  .kv { grid-template-columns: 1fr; } .card .reachline { margin-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .bar i { transition: width .4s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="label">Persona simulation · <span id="when"></span></span>
+    <h1>100 athletes walk into Ascensis</h1>
+    <p class="lede" id="lede"></p>
+    <div class="notice"><b>What is real and what is inferred.</b> The 100 people are invented. Every activity and test result they log was run through the real Ascensis engine (version <span id="ev"></span>), so validation, flags, XP and scores are what the code actually does. Screens, onboarding, accessibility and social behaviour come from reading the app code and the project's own STATUS notes; nothing was driven on a device, and no real user was asked.</div>
+    <button class="theme" id="theme" type="button">Switch theme</button>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section id="priorities">
+    <h2>Fix first</h2>
+    <p class="sub">Ranked by severity weight times the number of the 100 personas who hit it. Every severity 1 item is always listed, however few personas hit it in this set. Severity: 1 blocks or harms the people affected, 2 is high, 3 medium, 4 low. Reach reflects who was invented for this set, so read it as a guide.</p>
+    <div class="rank" id="rank"></div>
+  </section>
+
+  <section id="detail">
+    <h2>Everything found</h2>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <p class="sub" id="tabsub"></p>
+    <div class="tools" id="listtools" hidden>
+      <label class="muted" for="effort">Effort</label>
+      <select id="effort"><option value="">All</option><option value="S">Small (days)</option><option value="M">Medium (weeks)</option><option value="L">Large (a project)</option></select>
+    </div>
+    <div class="list" id="list" role="tabpanel"></div>
+  </section>
+
+  <section id="segments">
+    <h2>Who struggles most</h2>
+    <p class="sub">Average weighted friction per persona in each group: severity weights (8, 4, 2, 1) summed over the issues, adversities and hard tasks that persona hits. Higher means the app fits them worse today.</p>
+    <div class="segs" id="segbars"></div>
+  </section>
+
+  <section id="personas">
+    <h2>The 100 personas</h2>
+    <p class="sub">Open any row to see what they tried, what the engine did with it, and which findings apply.</p>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Search name, story, tag or country" aria-label="Search personas">
+      <select id="segsel" aria-label="Filter by group"></select>
+      <select id="statsel" aria-label="Filter by outcome"><option value="">All outcomes</option><option value="flagged">Had a flagged result</option><option value="rejected">Had a rejected entry</option><option value="zero">Had an entry with 0 XP</option><option value="blocked">Blocked at sign-up</option></select>
+    </div>
+    <div class="muted" id="pcount" style="font-size:13px"></div>
+    <div class="list" id="plist"></div>
+  </section>
+
+  <section id="experiments">
+    <h2>Controlled experiments</h2>
+    <p class="sub">Same input through the engine, one thing changed. These back several findings above.</p>
+    <div class="exp" id="exp"></div>
+  </section>
+
+  <section id="method">
+    <h2>Method and limits</h2>
+    <div class="card" id="methodcard"></div>
+  </section>
+</div>
+
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  var W = { 1: 8, 2: 4, 3: 2, 4: 1 };
+  var N = D.totals.personas;
+  var byId = {}; D.personas.forEach(function (p) { byId[p.id] = p; });
+  var firstName = function (p) { return p.name; };
+  var theme = null; try { theme = localStorage.getItem('persona-theme'); } catch (e) {}
+  if (theme) document.documentElement.setAttribute('data-theme', theme);
+  $('theme').onclick = function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('persona-theme', next); } catch (e) {}
+  };
+
+  $('when').textContent = D.meta.date + ' · code ' + D.meta.commit + (D.meta.dirty ? ' (+ local edits)' : '');
+  $('ev').textContent = D.totals.engineVersion;
+  var counts = { issue: 0, adversity: 0, hard: 0, unverified: 0 };
+  D.findings.forEach(function (f) { counts[f.kind]++; });
+  $('lede').textContent = 'Across ' + D.totals.attempts + ' logged activities and ' + D.totals.assessments + ' test results, ' + D.findings.length + ' findings came out: ' + counts.issue + ' issues, ' + counts.adversity + ' adversities, ' + counts.hard + ' hard tasks and ' + counts.unverified + ' things that could not be judged. ' + D.strengths.length + ' things were easy, and ' + D.features.length + ' features would help.';
+
+  var tiles = [
+    [N, 'personas, 12 groups'], [D.totals.attempts, 'activities replayed'], [D.totals.assessments, 'test results scored'],
+    [D.totals.flagged + D.totals.assessmentsFlagged, 'results held for review'], [D.totals.rejected, 'entries rejected'], [D.totals.zeroXpAccepted, 'valid sessions that paid 0 XP'], [D.totals.blockedAtSignup, 'blocked at sign-up']
+  ];
+  $('tiles').innerHTML = tiles.map(function (t) { return '<div class="tile"><span class="n">' + t[0] + '</span><span class="d">' + esc(t[1]) + '</span></div>'; }).join('');
+
+  var sevPill = function (s) { return '<span class="pill sev' + s + '">Severity ' + s + '</span>'; };
+  var names = function (ids) { return ids.map(function (i) { return '<span class="chip">' + esc(firstName(byId[i])) + '</span>'; }).join(''); };
+  var reachBar = function (n) { return '<div class="reach"><span><b>' + n + '</b> of ' + N + ' personas</span><div class="bar"><i style="width:' + Math.max(2, Math.round(n / N * 100)) + '%"></i></div></div>'; };
+
+  // priorities
+  var all = D.findings.filter(function (f) { return f.kind !== 'unverified' && f.personas.length; }).map(function (f) { return { f: f, s: W[f.sev] * f.personas.length }; }).sort(function (a, b) { return b.s - a.s; });
+  var top = all.filter(function (x) { return x.f.sev === 1; });
+  var scored = top.concat(all.filter(function (x) { return x.f.sev !== 1; }).slice(0, Math.max(0, 10 - top.length))).sort(function (a, b) { return b.s - a.s; });
+  $('rank').innerHTML = scored.map(function (x, i) {
+    return '<div class="rrow"><span class="num">' + (i + 1) + '</span><div class="t"><span><b>' + esc(x.f.title) + '</b></span><span class="muted" style="font-size:13px">' + esc(x.f.area) + ' · ' + esc(x.f.id) + ' · ' + sevPill(x.f.sev) + '</span></div>' + reachBar(x.f.personas.length) + '</div>';
+  }).join('');
+
+  // tabs
+  var TABS = [
+    { key: 'issue', label: 'Issues', sub: 'Something is wrong, misleading or broken.', items: function () { return D.findings.filter(function (f) { return f.kind === 'issue'; }); } },
+    { key: 'adversity', label: 'Problems and adversities', sub: 'The app works as designed, and real life makes it hurt.', items: function () { return D.findings.filter(function (f) { return f.kind === 'adversity'; }); } },
+    { key: 'hard', label: 'Not easy to do', sub: 'Tasks people could finish, slowly.', items: function () { return D.findings.filter(function (f) { return f.kind === 'hard'; }); } },
+    { key: 'unverified', label: 'Could not judge', sub: 'Areas where the code and notes are not enough to say. Test these on a device.', items: function () { return D.findings.filter(function (f) { return f.kind === 'unverified'; }); } },
+    { key: 'feature', label: 'Good to have', sub: 'Features that would remove the findings above, most-wanted first.', items: function () { return D.features.slice(); } },
+    { key: 'easy', label: 'What was easy', sub: 'Keep these. Each one helped the personas listed.', items: function () { return D.strengths.slice(); } }
+  ];
+  var cur = 'issue';
+  var sortFor = function (k, a) { return a.sort(function (x, y) { return k === 'feature' || k === 'easy' ? y.personas.length - x.personas.length : (x.sev - y.sev) || (y.personas.length - x.personas.length); }); };
+  var findTitle = function (id) { var f = D.findings.filter(function (x) { return x.id === id; })[0]; return f ? f.title : id; };
+  function card(it, k) {
+    var open = {};
+    var head = '<div class="top"><span class="id">' + esc(it.id) + '</span>' + (it.sev ? sevPill(it.sev) : '') + (it.effort ? '<span class="pill eff">Effort ' + esc(it.effort) + '</span>' : '') + (k === 'easy' ? '<span class="pill ok">Works</span>' : '') + (it.area ? '<span class="area">' + esc(it.area) + '</span>' : '') + '<span class="reachline">' + it.personas.length + ' of ' + N + '</span></div>';
+    var body = '<h3>' + esc(it.title) + '</h3>';
+    if (it.what) body += '<p class="what">' + esc(it.what) + '</p>';
+    if (it.why) body += '<p class="what">' + esc(it.why) + '</p>';
+    var kv = '';
+    if (it.fix) kv += '<dt>Fix</dt><dd>' + esc(it.fix) + '</dd>';
+    if (it.fixes && it.fixes.length) kv += '<dt>Resolves</dt><dd>' + it.fixes.map(function (id) { return '<span class="mono">' + esc(id) + '</span> ' + esc(findTitle(id)); }).join('<br>') + '</dd>';
+    var ev = it.evidence ? (Array.isArray(it.evidence) ? it.evidence : [it.evidence]) : [];
+    if (ev.length) kv += '<dt>Evidence</dt><dd>' + ev.map(function (e) { return '<span class="mono">' + esc(e) + '</span>'; }).join('<br>') + '</dd>';
+    if (kv) body += '<dl class="kv" style="margin:0">' + kv + '</dl>';
+    var who = it.personas.length ? '<button class="link" type="button" aria-expanded="false">Show the ' + it.personas.length + ' personas</button><div class="chips" hidden>' + names(it.personas) + '</div>' : '';
+    var el = document.createElement('div'); el.className = 'card'; el.innerHTML = head + body + who;
+    var b = el.querySelector('button.link');
+    if (b) b.onclick = function () { var c = el.querySelector('.chips'); var o = c.hidden; c.hidden = !o; b.setAttribute('aria-expanded', String(o)); b.textContent = (o ? 'Hide' : 'Show') + ' the ' + it.personas.length + ' personas'; };
+    return el;
+  }
+  function renderTab() {
+    var t = TABS.filter(function (x) { return x.key === cur; })[0];
+    $('tabsub').textContent = t.sub;
+    $('listtools').hidden = cur !== 'feature';
+    var items = sortFor(cur, t.items());
+    var eff = $('effort').value;
+    if (cur === 'feature' && eff) items = items.filter(function (i) { return i.effort === eff; });
+    var list = $('list'); list.innerHTML = '';
+    items.forEach(function (it) { list.appendChild(card(it, cur)); });
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-selected', String(b.dataset.k === cur)); });
+  }
+  $('tabs').innerHTML = TABS.map(function (t) { return '<button class="tab" role="tab" type="button" data-k="' + t.key + '">' + esc(t.label) + '<span class="c">' + t.items().length + '</span></button>'; }).join('');
+  $('tabs').onclick = function (e) { var b = e.target.closest('button'); if (b) { cur = b.dataset.k; renderTab(); } };
+  $('effort').onchange = renderTab;
+  renderTab();
+
+  // segments
+  var segs = {}; D.personas.forEach(function (p) { (segs[p.segment] = segs[p.segment] || []).push(p); });
+  var weights = {}; D.personas.forEach(function (p) { weights[p.id] = 0; });
+  D.findings.forEach(function (f) { if (f.kind === 'unverified') return; f.personas.forEach(function (id) { weights[id] += W[f.sev]; }); });
+  var rows = Object.keys(segs).map(function (s) { var a = segs[s].reduce(function (t, p) { return t + weights[p.id]; }, 0) / segs[s].length; return { s: s, a: a, n: segs[s].length }; }).sort(function (x, y) { return y.a - x.a; });
+  var max = Math.max.apply(null, rows.map(function (r) { return r.a; }));
+  $('segbars').innerHTML = rows.map(function (r) { return '<div class="seg"><span>' + esc(r.s) + ' <span class="muted">(' + r.n + ')</span></span><div class="bar"><i style="width:' + Math.round(r.a / max * 100) + '%"></i></div><span class="mono" style="text-align:right">' + r.a.toFixed(1) + '</span></div>'; }).join('');
+
+  // personas
+  var fByPersona = {}; D.findings.forEach(function (f) { f.personas.forEach(function (id) { (fByPersona[id] = fByPersona[id] || []).push(f); }); });
+  $('segsel').innerHTML = '<option value="">All groups</option>' + Object.keys(segs).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
+  var fmtMin = function (m) { return m >= 60 ? Math.floor(m / 60) + ' h ' + (Math.round(m % 60) ? Math.round(m % 60) + ' min' : '') : (Math.round(m * 10) / 10) + ' min'; };
+  var sexLabel = { male: 'M', female: 'F', unspecified: '—' };
+  function pcard(p) {
+    var r = p.result, acc = r.attempts.filter(function (a) { return a.status === 'accepted'; }).length, fl = r.attempts.filter(function (a) { return a.status === 'flagged'; }).length, rj = r.attempts.filter(function (a) { return a.status === 'rejected'; }).length;
+    var stats = [];
+    if (r.gate.length) stats.push('<span class="pill sev1">Blocked at sign-up</span>');
+    if (fl) stats.push('<span class="pill sev3">' + fl + ' held</span>'); if (rj) stats.push('<span class="pill sev2">' + rj + ' rejected</span>');
+    if (r.attempts.length) stats.push('<span class="pill eff">' + r.xpTotal + ' XP</span>');
+    var fs = (fByPersona[p.id] || []).slice().sort(function (a, b) { return a.sev - b.sev; });
+    var el = document.createElement('div'); el.className = 'prow';
+    el.innerHTML = '<button type="button" aria-expanded="false"><span class="pid">#' + p.id + '</span><span class="pmain"><b>' + esc(p.name) + ' <span class="muted" style="font-weight:400">· ' + p.age + (sexLabel[p.sex] ? ' ' + sexLabel[p.sex] : '') + ' · ' + esc(p.cc) + ' · ' + esc(p.device) + '</span></b><span>' + esc(p.story) + '</span></span><span class="pstat">' + stats.join('') + '</span></button><div class="pdetail" hidden></div>';
+    el.querySelector('button').onclick = function () {
+      var d = el.querySelector('.pdetail'), b = el.querySelector('button'), o = d.hidden;
+      if (o && !d.innerHTML) {
+        var h = '<div class="chips">' + p.tags.map(function (t) { return '<span class="chip mono">' + esc(t) + '</span>'; }).join('') + '</div>';
+        if (r.gate.length) h += '<p>The API refuses this profile: ' + esc(r.gate.join('; ')) + ' In the app this surfaces as "Request validation failed" on the last onboarding screen (I04).</p>';
+        if (r.attempts.length) h += '<div><div class="label" style="margin-bottom:4px">Tried to log</div>' + r.attempts.map(function (a) {
+          var cls = a.status === 'accepted' ? 'ok' : a.status === 'flagged' ? 'sev3' : 'sev2';
+          var m = a.issues.length ? a.issues[0].message : (a.xpNote || ''); if (a.want) m = 'No native type for ' + a.want + '; logged as Other sport. ' + m;
+          return '<div class="att"><span>' + esc(a.typeKey.replace(/_/g, ' ')) + ' · ' + fmtMin(a.minutes) + (a.daysAgo ? ' · ' + a.daysAgo + ' d ago' : '') + '</span><span><span class="pill ' + cls + '">' + a.status + '</span> <span class="mono">' + a.xp + ' XP</span></span>' + (m ? '<span class="m">' + esc(m) + '</span>' : '') + '</div>';
+        }).join('') + '</div>';
+        if (r.assessments.length) h += '<div><div class="label" style="margin-bottom:4px">Test results</div>' + r.assessments.map(function (a) { return '<div class="att"><span>' + esc(a.typeKey.replace(/_/g, ' ')) + ' = ' + a.value + ' <span class="muted">(' + esc(a.source.replace(/_/g, ' ')) + ')</span></span><span class="mono">' + (a.ok ? 'score ' + a.score + (a.capped ? ' (capped from ' + a.uncapped + ')' : '') + (a.status === 'flagged' ? ' · held' : '') : 'not scored') + '</span></div>'; }).join('') + '</div>';
+        if (r.missingExercises.length) h += '<p class="muted">Wanted but not in the catalogue: ' + r.missingExercises.map(esc).join(', ') + '.</p>';
+        h += '<div><div class="label" style="margin-bottom:4px">Findings that apply (' + fs.length + ')</div>' + (fs.length ? fs.map(function (f) { return '<div style="font-size:13.5px;padding:2px 0"><span class="mono muted">' + f.id + '</span> ' + esc(f.title) + '</div>'; }).join('') : '<span class="muted">None.</span>') + '</div>';
+        d.innerHTML = h;
+      }
+      d.hidden = !o; b.setAttribute('aria-expanded', String(o));
+    };
+    return el;
+  }
+  function renderP() {
+    var q = $('q').value.trim().toLowerCase(), s = $('segsel').value, st = $('statsel').value;
+    var list = D.personas.filter(function (p) {
+      var r = p.result, f = p.facts;
+      if (s && p.segment !== s) return false;
+      if (st === 'flagged' && !f.flagged) return false; if (st === 'rejected' && !f.rejected) return false; if (st === 'zero' && !(f.zeroXpAny || f.noXpThirdSession || f.noXpBackdated)) return false; if (st === 'blocked' && !f.blocked) return false;
+      if (q && (p.name + ' ' + p.story + ' ' + p.tags.join(' ') + ' ' + p.cc + ' ' + p.segment).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    $('pcount').textContent = list.length + ' of ' + N + ' shown';
+    var box = $('plist'); box.innerHTML = ''; list.forEach(function (p) { box.appendChild(pcard(p)); });
+  }
+  $('q').oninput = renderP; $('segsel').onchange = renderP; $('statsel').onchange = renderP; renderP();
+
+  // experiments
+  var X = D.experiments, ex = $('exp');
+  function tbl(head, rows) { return '<div class="scroll"><table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
+  var E = [];
+  E.push(['E1 · Does age change a score?', 'Same male, 75 kg, same results. 5 km in 28:00 and a 100 kg estimated bench max.', tbl(['Age', '5 km score', 'Bench score'], X.ageGrading.map(function (r) { return [r.age, r.run5k_28min, r.bench_e1rm_100kg]; })), 'Identical at every age. Birth year is stored and never used.']);
+  E.push(['E2 · Does the reference group matter?', 'Same results, 70 kg adult: 5 km in 25:00 and an 80 kg bench max.', tbl(['Group', '5 km', 'Bench'], X.sex.map(function (r) { return [r.sex === 'unspecified' ? 'Rather not say' : r.sex, r.run5k_25min, r.bench_e1rm_80kg_bw70]; })), 'Up to 30 points on strength tests, chosen by the user.']);
+  E.push(['E3 · Pounds typed into a kilogram field', 'Lifter at 92 kg. Estimated max and 0–100 score, as entered and as true.', tbl(['Lift', 'Entered', 'Est. max (kg)', 'True (kg)', 'Score', 'True score'], X.unitSlip.map(function (r) { return [r.lift.replace('_', ' '), r.entered, r.e1rmAsEntered, r.e1rmTruth, r.scoreAsEntered, r.scoreTruth]; })), 'Accepted without a warning for squat and bench. Only the deadlift crossed the 4× bodyweight flag.']);
+  var x = X.xp;
+  E.push(['E4 · What a day of training pays', 'XP for one day, 80 kg adult.', tbl(['Day', 'XP'], [['One 60-minute run', x.oneHonestRun60], ['Run + lift (two sessions)', x.twoSessions], ['Run + lift + ride (third pays 0)', x.threeSessions], ['5-hour run, 40 km', x.fiveHourEndurance], ['Eight 10-minute push-up sessions', x.farm8x10min], ['120 minutes of walking', x.walk120], ['45-min run at effort 1', x.rpe1], ['45-min run at effort 10', x.rpe10]]), 'Farming is neutralised: eight sessions pay about a quarter of one honest hour.']);
+  var t = X.thresholds;
+  E.push(['E5 · Where the checks draw the line', 'Status the engine gives each entry.', tbl(['Entry', 'Result'], [['5 km in 15:00', t.run_5k_in_15_00.status], ['5 km in 14:59', t.run_5k_in_14_59.status + ' (' + t.run_5k_in_14_59.codes + ')'], ['Deadlift 230 kg at 57 kg bodyweight', t.deadlift_230kg_x1_at_57kg.status], ['2,000 yd typed into km, swim', t.swim_2000_typed_into_km_field.status], ['Walk at 9.5 km/h', t.walk_9kmh_race_walker.status], ['3.5 L water, one entry', t.water_3500ml_one_entry.status], ['Logged 6 days late (30 min run)', t.backdated_6_days + ' XP'], ['Logged 8 days late', t.backdated_8_days + ' XP'], ['Logged 61 days late', t.backdated_61_days_status.status]]), 'A 3:00/km average is a strong club result, so legitimate runners land in the held pile.']);
+  E.push(['E6 · Sleep reward by hours', 'XP for one logged night.', tbl(['Hours', 'XP'], X.sleepXp.map(function (r) { return [r.hours, r.xp]; })), 'A cliff at 7.0 h: 6.9 h pays 8, 7.0 h pays 20.']);
+  E.push(['E7 · Daily water target by bodyweight', '30 ml per kg. One entry is capped at 3,000 ml.', tbl(['Bodyweight', 'Target'], X.hydration.map(function (r) { return [r.bw + ' kg', r.targetMl + ' ml']; })), 'Above 100 kg the target needs two entries; above 233 kg it passes the 7 L flag.']);
+  E.push(['E8 · Self-report cap', 'Same result, self-reported and tested.', tbl(['Test', 'Self-reported', 'Tested'], X.selfReportCap.map(function (r) { return [r.type.replace(/_/g, ' '), r.selfScore, r.stdScore]; })), 'Pull-ups and bench are capped when self-reported. The 5 km test has no cap in this table.']);
+  ex.innerHTML = E.map(function (e) { return '<div class="card"><h3>' + esc(e[0]) + '</h3><p class="muted" style="font-size:13px">' + esc(e[1]) + '</p>' + e[2] + '<p style="font-size:13.5px"><b>Reading:</b> ' + esc(e[3]) + '</p></div>'; }).join('');
+
+  $('methodcard').innerHTML =
+    '<h3>What ran</h3><ul class="plain"><li>100 personas in 12 groups (' + Object.keys(segs).join(', ') + '), each with a profile, a scenario, behaviour tags and the things they try to log.</li><li>For every attempt: <code>validateActivity</code>, then <code>computeDayXp</code> per day. For every test result: <code>scoreAssessment</code>. The API sign-up limits (age 13+, 90–250 cm, 30–300 kg) are mirrored from the controller.</li><li>Findings are written once, with the code that causes them, and matched to personas by tag or by what the engine returned.</li></ul>' +
+    '<h3>What did not run</h3><ul class="plain"><li>No device, simulator or browser session. Screens, copy and gestures are read from source.</li><li>No database or API: nothing here exercises auth, social, notifications or health sync. Those findings rest on code and on STATUS.md.</li><li>Duplicate detection, rank, class, evolution and quest logic were not replayed.</li><li>Personas are archetypes written by the author of this report; the 100 are not a representative sample, and the counts show reach inside this set, not market share.</li></ul>' +
+    '<h3>Run it again after fixes</h3><pre>pnpm engine:build\nnode tools/persona-sim/run.mjs\nnode tools/persona-sim/build-report.mjs</pre><p class="muted" style="font-size:13px">Files: tools/persona-sim/personas.mjs (people), findings.mjs (findings, features, strengths), run.mjs (engine replay and experiments), build-report.mjs (this page).</p>';
+})();
+</script>

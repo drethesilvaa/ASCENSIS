@@ -91,6 +91,7 @@ for (const p of PERSONAS) {
   f.hydrationOverEntryCap = r.hydrationTargetMl > 3000;
   f.sleepOutOfBand = r.attempts.some((a) => a.typeKey === 'sleep' && (a.minutes / 60 < 7 || a.minutes / 60 > 9));
   f.stepsOnly = r.attempts.some((a) => a.typeKey === 'steps');
+  f.speedFlag = r.attempts.some((a) => a.issues.some((i) => i.code === 'speed_elite'));
   f.overCap = p.attempts.some((a) => { const ty = E.getActivityType(a.typeKey); return ty && ty.xpCapMinutes > 0 && a.min > ty.xpCapMinutes; });
   p.facts = f;
 }
@@ -144,6 +145,10 @@ exp.thresholds = {
   backdated_8_days: (() => { const v = E.computeDayXp({ activities: [{ typeKey: 'running', startedAt: when(8, 7), durationSec: 1800, source: 'manual', metrics: {}, id: 'b', localDate: when(8, 7).slice(0, 10), loggedAt: NOW, validationStatus: 'accepted' }], profile: pr('male', 30, 80) }); return v.reduce((s, x) => s + x.amount, 0); })(),
   backdated_61_days_status: summ(val({ typeKey: 'running', min: 30, d: 61, metrics: { distanceKm: 5 } })),
 };
+
+// E3 detail: pounds typed into a kilogram field, scored as if it were true.
+const slip = (key, ex, reps, lb, bw) => { const wrong = E.estimateOneRepMax(lb, reps), right = E.estimateOneRepMax(lb / 2.2046, reps); const sc = (v) => E.scoreAssessment(key, v, { profile: pr('male', 30, bw), source: 'workout_record' }).score; return { lift: ex, entered: `${lb} x${reps}`, bodyweightKg: bw, e1rmAsEntered: Math.round(wrong), e1rmTruth: Math.round(right), scoreAsEntered: sc(wrong), scoreTruth: sc(right) }; };
+exp.unitSlip = [slip('e1rm_bench', 'bench_press', 5, 225, 92), slip('e1rm_squat', 'back_squat', 5, 315, 92), slip('e1rm_deadlift', 'deadlift', 3, 405, 92)];
 exp.selfReportCap = ['max_pullups', 'e1rm_bench', 'run_5k'].map((k) => ({ k, self: E.scoreAssessment(k, k === 'max_pullups' ? 25 : k === 'e1rm_bench' ? 120 : 20 * 60, { profile: pr('male', 30, 80), source: 'self_reported' }), std: E.scoreAssessment(k, k === 'max_pullups' ? 25 : k === 'e1rm_bench' ? 120 : 20 * 60, { profile: pr('male', 30, 80), source: 'standardized_test' }) })).map((x) => ({ type: x.k, selfScore: x.self.score, selfUncapped: x.self.uncappedScore, stdScore: x.std.score }));
 
 // ── write ──
