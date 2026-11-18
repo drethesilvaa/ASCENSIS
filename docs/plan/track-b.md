@@ -95,3 +95,12 @@
 - Assessment source is preserved across transfer so self-reported caps remain effective.
 - Organisation invitations now have pending-list, accept, decline, duplicate-blocking, and in-app notification flows.
 - Added the mobile age-bracket privacy switch and hides Under 18 from adult viewers.
+
+## 2026-11-19 — Remaining medium/low hardening
+
+- Coach invite logs no longer contain personal email addresses or raw tokens; coach client lists expose display/profile data without emails, and attestation verification is staff-only.
+- Health sync failures are logged server-side with a generic user-facing message.
+- External OAuth state is random, hashed at rest, short-lived, and tied to the requesting account.
+- CSV imports now handle day-first dates, timezone-bearing timestamps, pound weights, compound durations, and stable session identifiers across reordered exports.
+- Scheduler runs use a shared database lease so multiple API instances do not refresh the same population concurrently.
+- Organisation invitations respect discoverability, including safer handling when a minor is involved.

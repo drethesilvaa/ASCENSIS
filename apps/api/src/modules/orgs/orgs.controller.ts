@@ -38,7 +38,15 @@ export class OrgsController {
   @Post(':id/members')
   async addMember(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(memberSchema)) body: z.infer<typeof memberSchema>) {
     await this.assertOrganiser(user.id, id);
-    if (!(await this.prisma.user.findUnique({ where: { id: body.userId }, select: { id: true } }))) throw new NotFoundException('Athlete not found.');
+    const [target, inviterProfile] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: body.userId }, select: { id: true, profile: { select: { discoverable: true, birthYear: true, hideFromMinors: true } } } }),
+      this.prisma.profile.findUnique({ where: { userId: user.id }, select: { birthYear: true } }),
+    ]);
+    if (!target || !target.profile?.discoverable) throw new NotFoundException('Athlete cannot receive organisation invitations.');
+    const year = new Date().getUTCFullYear();
+    const targetMinor = target.profile.birthYear !== null && year - target.profile.birthYear < 18;
+    const inviterMinor = inviterProfile?.birthYear !== null && inviterProfile?.birthYear !== undefined && year - inviterProfile.birthYear < 18;
+    if (inviterMinor && !targetMinor && target.profile.hideFromMinors) throw new NotFoundException('Athlete cannot receive organisation invitations.');
     if (await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId: id, userId: body.userId } } })) throw new ConflictException('This athlete is already a member.');
     const pending = await this.prisma.organisationInvitation.findFirst({ where: { organisationId: id, userId: body.userId, acceptedAt: null, declinedAt: null } });
     if (pending) throw new ConflictException('This athlete already has a pending invitation.');

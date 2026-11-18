@@ -2,7 +2,7 @@ import { getDiscipline } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -27,7 +27,7 @@ export class CoachController {
     if (!athlete) throw new NotFoundException('Athlete not found.');
     const raw = randomBytes(32).toString('base64url');
     const attestation = await this.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, note: body.note, inviteTokenHash: hashToken(raw), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, select: { id: true, disciplineKey: true, status: true, expiresAt: true } });
-    this.logger.log(`Coach invitation for ${athlete.email}; console transport token=${raw}`);
+    this.logger.log(`Coach invitation created id=${attestation.id} for athlete=${athlete.id}`);
     return { attestation, inviteToken: raw, next: 'Send this one-time link to the athlete. They must accept it before you can attest results.' };
   }
 
@@ -39,8 +39,9 @@ export class CoachController {
   }
 
   @Post('attestations/:id/attest')
-  async attest(@CurrentUser() coach: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    const row = await this.prisma.coachAttestation.findFirst({ where: { id, coachId: coach.id, status: 'accepted' } });
+  @Roles('ADMIN')
+  async attest(@Param('id', ParseUUIDPipe) id: string) {
+    const row = await this.prisma.coachAttestation.findFirst({ where: { id, status: 'accepted' } });
     if (!row) throw new NotFoundException('Accepted coach relationship not found.');
     return this.prisma.coachAttestation.update({ where: { id }, data: { status: 'verified' }, select: { id: true, athleteId: true, disciplineKey: true, status: true } });
   }
@@ -66,7 +67,7 @@ export class CoachController {
 
   @Get('clients')
   async clients(@CurrentUser() coach: AuthUser) {
-    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, email: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
+    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
   }
 
   @Get('clients/:clientId/activities')

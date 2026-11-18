@@ -239,6 +239,8 @@ model ExternalConnection {
   lastError             String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+  oauthStateHash        String?
+  oauthStateExpiresAt   DateTime?
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
@@ -1264,6 +1266,13 @@ model SyncBatch {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+model SchedulerLease {
+  id         Int      @id @default(1)
+  owner      String?
+  lockedUntil DateTime?
+  updatedAt  DateTime @updatedAt
 }
 
 // ───────────────────────── Track A (wave 0) ─────────────────────────

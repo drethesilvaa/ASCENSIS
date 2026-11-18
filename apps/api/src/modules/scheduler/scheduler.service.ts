@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 
@@ -27,6 +28,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number }> {
     if (this.running) return { trigger, athletes: 0, refreshed: 0, failed: 0 };
+    const owner = randomUUID();
+    const now = new Date();
+    await this.prisma.schedulerLease.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+    const claimed = await this.prisma.schedulerLease.updateMany({ where: { id: 1, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] }, data: { owner, lockedUntil: new Date(now.getTime() + 10 * 60_000) } });
+    if (claimed.count === 0) return { trigger, athletes: 0, refreshed: 0, failed: 0 };
     this.running = true;
     try {
       const cutoff = new Date(Date.now() - 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -44,6 +50,9 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       }
       if (failed > 0) this.logger.warn(`Scheduler ${trigger}: ${failed}/${ids.size} athlete refreshes failed.`);
       return { trigger, athletes: ids.size, refreshed, failed };
-    } finally { this.running = false; }
+    } finally {
+      this.running = false;
+      await this.prisma.schedulerLease.updateMany({ where: { id: 1, owner }, data: { owner: null, lockedUntil: null } });
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { ENGINE_VERSION, localDateFor, scoreAssessment } from '@ascensis/engine';
-import { Body, ConflictException, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -53,6 +53,7 @@ const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)
  */
 @Controller('integrations/health')
 export class HealthController {
+  private readonly logger = new Logger(HealthController.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly activities: ActivitiesService,
@@ -174,7 +175,8 @@ export class HealthController {
       });
       return value;
     } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 500) : 'Health sync failed.';
+      this.logger.error(`Health sync failed for user=${user.id} provider=${body.provider}`, error instanceof Error ? error.stack : undefined);
+      const message = 'Health sync failed. Try again later.';
       await this.prisma.healthConnection.upsert({
         where: { userId_provider: { userId: user.id, provider: body.provider } },
         create: { userId: user.id, provider: body.provider, status: 'error', lastError: message },

@@ -29,7 +29,37 @@ function csvRows(input: string): CsvRow[] {
 
 const first = (row: CsvRow, ...keys: string[]) => keys.map((key) => row[key]).find((value) => value);
 const number = (value: string | undefined): number | null => { if (!value) return null; const parsed = Number(value.replace(',', '.').replace(/[^0-9.-]/g, '')); return Number.isFinite(parsed) ? parsed : null; };
-const dateOf = (value: string | undefined): Date | null => { if (!value) return null; const parsed = new Date(value); if (Number.isFinite(parsed.getTime())) return parsed; const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(value); return match ? new Date(Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 12)) : null; };
+const dateOf = (value: string | undefined): Date | null => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/[T\s]\d{1,2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
+    const zoned = new Date(trimmed);
+    return Number.isFinite(zoned.getTime()) ? zoned : null;
+  }
+  const dayFirst = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
+  if (dayFirst) return new Date(Date.UTC(Number(dayFirst[3]), Number(dayFirst[2]) - 1, Number(dayFirst[1]), Number(dayFirst[4] ?? 12), Number(dayFirst[5] ?? 0), Number(dayFirst[6] ?? 0)));
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(trimmed);
+  if (isoDate) return new Date(Date.UTC(Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3]), Number(isoDate[4] ?? 12), Number(isoDate[5] ?? 0), Number(isoDate[6] ?? 0)));
+  const parsed = new Date(trimmed);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+};
+const durationSeconds = (value: string | undefined): number | null => {
+  if (!value) return null;
+  const text = value.trim().toLowerCase();
+  const hours = Number(text.match(/([\d.,]+)\s*h/)?.[1]?.replace(',', '.') ?? 0);
+  const minutes = Number(text.match(/([\d.,]+)\s*m/)?.[1]?.replace(',', '.') ?? 0);
+  if (hours || minutes) return Math.round(hours * 3600 + minutes * 60);
+  const parsed = number(value);
+  return parsed === null ? null : Math.round(parsed * (parsed > 1000 ? 1 : 60));
+};
+const weightKg = (row: CsvRow): number | null => {
+  const raw = first(row, 'weight', 'weight_kg', 'load', 'weight_lb', 'weight_lbs', 'load_lb');
+  const value = number(raw);
+  if (value === null) return null;
+  const key = raw === row.weight_lb || raw === row.weight_lbs || raw === row.load_lb ? raw : null;
+  const unit = first(row, 'weight_unit', 'weight_units', 'unit', 'units')?.toLowerCase();
+  return key || unit === 'lb' || unit === 'lbs' || unit === 'pound' || unit === 'pounds' ? value * 0.45359237 : value;
+};
 const slug = (value: string) => value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const exerciseKey = (name: string): string | null => {
   const normalized = slug(name);
@@ -68,17 +98,18 @@ export class ImportsController {
           const typeKey = exercise ? 'strength_training' : ({ run: 'running', running: 'running', walk: 'walking', walking: 'walking', cycle: 'cycling', cycling: 'cycling', bike: 'cycling', swim: 'swimming', swimming: 'swimming' }[typeRaw] ?? typeRaw);
           if (!getActivityType(typeKey)) { errors.push({ line: index + 2, message: `Unsupported activity type: ${typeKey}.` }); continue; }
           const day = localDateFor(startedAt, profile.utcOffsetMinutes);
-          const key = `${day}|${typeKey}`;
-          const existing = groups.get(key) ?? { startedAt, typeKey, metrics: {}, durationSec: groupDuration(typeKey), sourceId: `${body.source}:${index + 2}` };
+          const sessionId = first(row, 'workout_id', 'session_id', 'external_id', 'id');
+          const key = `${day}|${typeKey}|${sessionId ?? 'day'}`;
+          const existing = groups.get(key) ?? { startedAt, typeKey, metrics: {}, durationSec: groupDuration(typeKey), sourceId: `${body.source}:${day}:${typeKey}:${sessionId ?? 'day'}` };
           existing.startedAt = existing.startedAt < startedAt ? existing.startedAt : startedAt;
-          const duration = number(first(row, 'duration', 'duration_min', 'minutes'));
-          if (duration !== null) existing.durationSec = Math.max(existing.durationSec, Math.round(duration * (duration > 1000 ? 1 : 60)));
+          const duration = durationSeconds(first(row, 'duration', 'duration_min', 'minutes'));
+          if (duration !== null) existing.durationSec = Math.max(existing.durationSec, duration);
           const distance = number(first(row, 'distance', 'distance_km', 'distance_mi')); if (distance !== null) existing.metrics = { ...existing.metrics, distanceKm: row.distance_mi ? distance * 1.609344 : distance };
           const sets = (existing.metrics.sets as ActivityMetrics['sets'] | undefined) ?? [];
           if (exercise) {
             const keyName = exerciseKey(exercise);
             const reps = number(first(row, 'reps', 'repetitions'));
-            const weight = number(first(row, 'weight', 'weight_kg', 'load'));
+            const weight = weightKg(row);
             if (!keyName || reps === null) { errors.push({ line: index + 2, message: `Unsupported exercise or missing reps: ${exercise}.` }); continue; }
             sets.push({ exerciseKey: keyName, reps: Math.round(reps), weightKg: weight ?? 0 });
             existing.metrics = { ...existing.metrics, sets };
