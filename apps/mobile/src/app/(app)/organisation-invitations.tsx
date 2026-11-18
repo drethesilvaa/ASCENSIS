@@ -1,0 +1,29 @@
+import { useAcceptOrganisationInvitation, useDeclineOrganisationInvitation, useOrganisationInvitations } from '@/api/hooks';
+import { Async, Button, Card, EmptyState, Row, Screen, Section, T } from '@/components/ui';
+import { space } from '@/theme';
+
+export default function OrganisationInvitations() {
+  const invitations = useOrganisationInvitations();
+  const accept = useAcceptOrganisationInvitation();
+  const decline = useDeclineOrganisationInvitation();
+  return (
+    <Screen title="Organisation invitations" back refreshing={invitations.isRefetching} onRefresh={() => void invitations.refetch()}>
+      <Async query={invitations}>
+        {(items) => items.length === 0 ? <EmptyState icon="banner" title="No invitations" body="Organisation invitations will appear here." /> : (
+          <Section title="Pending invitations" style={{ marginTop: 0 }}>
+            {items.map((item) => (
+              <Card key={item.id} style={{ marginBottom: space.md }}>
+                <T variant="title">{item.organisation.name}</T>
+                <T variant="small" style={{ marginTop: space.xs }}>You have been invited as {item.role}.</T>
+                <Row gap={space.sm} style={{ marginTop: space.md }}>
+                  <Button label="Accept" onPress={() => accept.mutate(item.id)} loading={accept.isPending} style={{ flex: 1 }} />
+                  <Button label="Decline" variant="ghost" onPress={() => decline.mutate(item.id)} loading={decline.isPending} style={{ flex: 1 }} />
+                </Row>
+              </Card>
+            ))}
+          </Section>
+        )}
+      </Async>
+    </Screen>
+  );
+}

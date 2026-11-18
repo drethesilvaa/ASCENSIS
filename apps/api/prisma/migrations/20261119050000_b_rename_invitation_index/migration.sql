@@ -1,0 +1,1 @@
+ALTER INDEX "OrganisationInvitation_organisationId_userId_acceptedAt_decline" RENAME TO "OrganisationInvitation_organisationId_userId_acceptedAt_dec_idx";

@@ -20,6 +20,7 @@ function target(n: NotificationItem): Href | null {
     case 'friends': return '/friends';
     case 'rivalry': return typeof d.rivalryId === 'string' ? `/rivalries/${d.rivalryId}` : '/rivalries';
     case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
+    case 'organisation-invitations': return '/organisation-invitations';
     case 'guild': return typeof d.guildId === 'string' ? `/guilds/${d.guildId}` : '/guilds';
     default: return null;
   }

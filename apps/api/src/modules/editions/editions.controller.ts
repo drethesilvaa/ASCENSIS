@@ -79,7 +79,7 @@ export class EditionsController {
         if (existingAssessment) { duplicates++; continue; }
         const scored = scoreAssessment(source.typeKey, source.rawValue, { profile: athlete, source: source.source, bodyweightKg: source.bodyweightKg });
         if (!scored.ok || scored.score === undefined) { duplicates++; continue; }
-        await tx.assessment.create({ data: { userId: user.id, typeKey: source.typeKey, disciplineKey: source.disciplineKey, rawValue: source.rawValue, unit: source.unit, normalizedValue: scored.normalizedValue ?? null, score: scored.score, measuredAt: new Date(source.measuredAt), localDate: source.localDate, source: 'wearable_import', status: scored.status, bodyweightKg: source.bodyweightKg, note: `Transferred from ${bundle.sourceEdition}${source.note ? ` · ${source.note}` : ''}`, externalId, engineVersion: 'transfer' } });
+        await tx.assessment.create({ data: { userId: user.id, typeKey: source.typeKey, disciplineKey: source.disciplineKey, rawValue: source.rawValue, unit: source.unit, normalizedValue: scored.normalizedValue ?? null, score: scored.score, measuredAt: new Date(source.measuredAt), localDate: source.localDate, source: source.source, status: scored.status, bodyweightKg: source.bodyweightKg, note: `Transferred from ${bundle.sourceEdition}${source.note ? ` · ${source.note}` : ''}`, externalId, engineVersion: 'transfer' } });
         importedAssessments++;
       }
       for (const source of bundle.milestones) {

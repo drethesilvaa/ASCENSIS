@@ -63,6 +63,13 @@ export interface Profile {
   ageBracketVisible: boolean;
 }
 
+export interface OrganisationInvitation {
+  id: string;
+  role: string;
+  createdAt: string;
+  organisation: { id: string; name: string; kind: string };
+}
+
 export interface Me extends SessionUser {
   profile: Profile;
   photoUrl: string | null;

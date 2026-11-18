@@ -22,6 +22,7 @@ import type {
   Me,
   Milestone,
   NotificationItem,
+  OrganisationInvitation,
   Overview,
   PlayerCard,
   PublicJourneySummary,
@@ -81,6 +82,7 @@ export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], 
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
 export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
 export const useNotifications = () => get<{ items: NotificationItem[]; unread: number }>(['notifications'], '/notifications');
+export const useOrganisationInvitations = () => get<OrganisationInvitation[]>(['organisation-invitations'], '/organisations/invitations');
 export const useNotificationPrefs = () => get<{ preferences: { category: string; inApp: boolean; push: boolean }[] }>(['notification-prefs'], '/notifications/preferences');
 export const useHealthStatus = () => get<HealthStatus>(['health'], '/integrations/health');
 export const useReviewQueue = () => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews');
@@ -119,3 +121,5 @@ export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>
 export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/photo', method: 'DELETE' }));
 export const useUploadActivityPhoto = () => useApiMutation<{ id: string; data: string; caption?: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photos`, method: 'POST', body: { mimeType: 'image/jpeg', data: input.data, caption: input.caption } }));
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));
+export const useAcceptOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/accept`, method: 'POST' }));
+export const useDeclineOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/decline`, method: 'POST' }));
