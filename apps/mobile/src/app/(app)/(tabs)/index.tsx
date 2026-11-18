@@ -6,8 +6,9 @@ import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
+import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
-import type { XpDayMeter } from '@/api/training';
+import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
@@ -23,7 +24,7 @@ export default function Dashboard() {
   const recent = useActivities();
   const friends = useFriends();
   const notifications = useNotifications();
-  const claim = useClaimQuest();
+  const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: 'Claim a quest reward' }));
   const pending = useOutbox((s) => s.items);
   const { width: windowWidth } = useWindowDimensions();
   const questCardWidth = Math.min(520, Math.max(280, windowWidth - 64));
@@ -108,9 +109,8 @@ export default function Dashboard() {
               </Row>
 
               {/* Things that need attention — at most a couple, never a wall */}
-              {pending.length > 0 ? (
-                <Notice tone="warning" title={`${pending.length} ${pending.length === 1 ? 'activity is' : 'activities are'} waiting to sync`}>Logged while offline. They will be sent as soon as you are connected.</Notice>
-              ) : null}
+              <View style={{ marginTop: space.md }}><OfflineBanner /></View>
+              {pending.some((p) => p.rejection) ? <Notice tone="danger" title="An offline change was refused">See Settings to review it.</Notice> : null}
               <WellbeingCard />
               {o.rediscovery[0] ? (
                 <Card accent={colors.warning} style={{ marginTop: space.md }}>

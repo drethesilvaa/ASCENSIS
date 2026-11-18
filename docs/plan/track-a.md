@@ -114,3 +114,13 @@ Touched outside A's list: `(app)/milestones.tsx` (hide stripes when a ladder has
 - API `GET/POST/PATCH/DELETE /activities/templates` (sets-based types only, exercises validated, unique name per athlete, `used: true` stamps `lastUsedAt` for ordering) and `GET /activities/exercises/last?keys=` (working sets from the latest session of each exercise). `TemplatesController` is registered before `ActivitiesController` so its static routes win over `:id`. E2E-tested.
 - Mobile `TemplateBar` (apply / save current sets / delete) on the log form and in the live session; SetsEditor pre-fills a newly picked exercise with last time's working sets ("Pre-filled from <date>"); live session gets a wall-clock rest timer (template's `restSec`, else 90 s; ±15 s, skip).
 Default chosen: rest timer only in the live session, not on the after-the-fact log form. Not verified: no device walk; no haptic/sound at the end of rest (needs a device check); pre-fill overwrites edits made during the ~100 ms lookup.
+
+## A13 — Offline cache, queued edits/deletes/claims, offline banner (F24, I14)
+
+- `services/offlineCache.ts`: successful queries for the main screens (dashboard, quests, history, records, preferences, templates…) are written to disk/web storage with the account id and the session, and restored on launch (marked old, so they refetch online). Wiped on sign-out and session loss; ignored for another account or after 14 days.
+- Offline launch: `stores/auth.ts` opens on the cached session when the server cannot be reached (else the existing retry screen). **Touched a B-adjacent file — two lines; see HANDOFFS.**
+- Outbox generalised: `kind` log | edit | delete | claim with method/path/label; old entries still send as new logs. A later edit replaces a queued edit of the same record; a 404 on a queued delete counts as done. `useQueuedMutation` wraps delete (activity detail), claim (dashboard, quests) and the edit path of the log form.
+- `stores/connectivity.ts` (offline when a query fails with a network error, online on the next success — no native module) + `OfflineBanner` on dashboard and quests ("Offline — showing your last saved data", waiting count, Retry). Settings lists queued changes by label.
+- Tests: pure rules in `stores/outbox-rules.ts` with the first mobile unit tests (`apps/mobile/test`, vitest; root `pnpm test` now runs them).
+
+Defaults chosen: a queued quest claim that the server later refuses (e.g. the quest expired) shows as refused in Settings; nothing is credited until the server accepts. Not verified: no device/airplane-mode walk; restoring the cache and the offline launch path are untested beyond typecheck.

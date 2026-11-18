@@ -65,9 +65,9 @@ export default function Settings() {
       {outbox.items.length > 0 ? (
         <Section title="Waiting to sync">
           <Card>
-            <T variant="small" style={{ marginBottom: space.sm }}>{outbox.items.length} {outbox.items.length === 1 ? 'activity' : 'activities'} logged offline.</T>
+            <T variant="small" style={{ marginBottom: space.sm }}>{outbox.items.length} {outbox.items.length === 1 ? 'change' : 'changes'} saved offline{outbox.items.some((i) => i.label) ? `: ${[...new Set(outbox.items.map((i) => i.label ?? 'New activity'))].join(', ')}` : ''}.</T>
             {outbox.items.filter((i) => i.rejection).map((i) => (
-              <Notice key={i.localId} tone="danger" title={`Could not be recorded: ${String(i.body.typeKey)}`}>
+              <Notice key={i.localId} tone="danger" title={`Could not be recorded: ${i.label ?? String(i.body?.typeKey ?? "an activity")}`}>
                 <View>
                   <T variant="small" color={colors.text}>{i.rejection}</T>
                   <Button label="Discard" variant="ghost" small onPress={() => void outbox.remove(i.localId)} style={{ alignSelf: 'flex-start' }} />

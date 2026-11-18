@@ -2,9 +2,11 @@
  * Track A client: training preferences and other core-loop endpoints.
  * Kept out of `types.ts` / `hooks.ts` so both tracks can edit the client in parallel.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseMutationResult } from '@tanstack/react-query';
 import type { UnitPrefs } from '@ascensis/engine';
-import { api } from './client';
+import { useState } from 'react';
+import { useOutbox, type OutboxKind } from '@/stores/outbox';
+import { api, ApiError } from './client';
 import { useApiMutation } from './hooks';
 
 export interface TrainingPreferences {
@@ -161,3 +163,42 @@ export const useUseTemplate = () => useApiMutation<string, WorkoutTemplate>((id)
 export const useDeleteTemplate = () => useApiMutation<string, void>((id) => ({ path: `/activities/templates/${id}`, method: 'DELETE' }));
 export const fetchLastSets = (keys: string[]) =>
   api<{ exercises: Record<string, { startedAt: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }> }>('/activities/exercises/last', { query: { keys: keys.join(',') } });
+
+/** A13: a write that is kept in the outbox when the device is offline. */
+export interface QueuedOp {
+  kind: OutboxKind;
+  method: 'POST' | 'PATCH' | 'DELETE';
+  path: string;
+  label: string;
+  body?: Record<string, unknown>;
+}
+
+/**
+ * Wrap a mutation so a network failure queues it instead of failing. `queued`
+ * holds the input that was queued; `error` excludes network errors.
+ */
+export function useQueuedMutation<TOut, TIn>(m: UseMutationResult<TOut, Error, TIn>, toOp: (input: TIn) => QueuedOp) {
+  const enqueue = useOutbox((s) => s.enqueue);
+  const [queued, setQueued] = useState<TIn | null>(null);
+  const offline = m.error instanceof ApiError && m.error.isNetwork;
+  return {
+    isPending: m.isPending,
+    variables: m.variables,
+    error: offline ? null : m.error,
+    queued,
+    mutate: (input: TIn, opts?: { onSuccess?: () => void; onQueued?: () => void }) => {
+      setQueued(null);
+      m.mutate(input, {
+        onSuccess: () => opts?.onSuccess?.(),
+        onError: (error) => {
+          if (error instanceof ApiError && error.isNetwork) {
+            void enqueue(toOp(input)).then(() => {
+              setQueued(input);
+              opts?.onQueued?.();
+            });
+          }
+        },
+      });
+    },
+  };
+}

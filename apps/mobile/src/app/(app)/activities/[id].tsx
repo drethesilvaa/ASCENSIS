@@ -1,4 +1,5 @@
 import { explainActivityXp, getActivityType, getExercise } from '@ascensis/engine';
+import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -25,7 +26,7 @@ export default function ActivityDetail() {
   const units = useUnits();
   const { id } = useLocalSearchParams<{ id: string }>();
   const activity = useActivity(id);
-  const remove = useDeleteActivity();
+  const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: 'Delete an activity' }));
   const uploadPhoto = useUploadActivityPhoto();
   const [confirming, setConfirming] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
@@ -175,7 +176,7 @@ export default function ActivityDetail() {
                     <T variant="small" style={{ marginTop: space.xs }}>Its XP, the evidence it produced and any quest progress it gave are recalculated as if it had never been logged. This is recorded in your calculation history.</T>
                     <Row style={{ marginTop: space.md }}>
                       <Button label="Keep it" variant="ghost" onPress={() => setConfirming(false)} style={{ flex: 1 }} />
-                      <Button label="Delete" variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back() })} style={{ flex: 1 }} />
+                      <Button label="Delete" variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back(), onQueued: () => router.back() })} style={{ flex: 1 }} />
                     </Row>
                   </Card>
                 ) : (

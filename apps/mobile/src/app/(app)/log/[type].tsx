@@ -133,6 +133,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const update = useUpdateActivity(existing?.id ?? '');
   const mutation = existing ? update : create;
   const addToOutbox = useOutbox((s) => s.add);
+  const enqueue = useOutbox((s) => s.enqueue);
   const apiError = mutation.error instanceof ApiError ? mutation.error : null;
   const duplicate = apiError?.code === 'duplicate_activity';
 
@@ -200,9 +201,10 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     try {
       setResult(await mutation.mutateAsync(body));
     } catch (error) {
-      // Offline while logging something new: keep it on the device and send it later.
-      if (!existing && error instanceof ApiError && error.isNetwork) {
-        await addToOutbox(body);
+      // Offline: keep it on the device and send it later — a new log, or an edit (A13).
+      if (error instanceof ApiError && error.isNetwork) {
+        if (existing) await enqueue({ kind: 'edit', method: 'PATCH', path: `/activities/${existing.id}`, label: `Edit ${type.name}`, body });
+        else await addToOutbox(body);
         setQueued(true);
       }
     }
@@ -213,7 +215,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     return (
       <Screen title={type.name} back="close">
         <Card accent={colors.warning}>
-          <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">Saved on this device</T><T variant="small">You are offline. This will be sent — and its XP counted — as soon as you are connected.</T></View></Row>
+          <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">Saved on this device</T><T variant="small">{existing ? 'You are offline. The change will be sent — and XP recounted — as soon as you are connected.' : 'You are offline. This will be sent — and its XP counted — as soon as you are connected.'}</T></View></Row>
         </Card>
         <Button label="Done" onPress={() => router.dismissAll()} style={{ marginTop: space.lg }} />
       </Screen>
