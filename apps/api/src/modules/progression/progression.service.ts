@@ -20,6 +20,7 @@ import {
   type AttributeResult,
   type ProgressionResult,
 } from '@ascensis/engine';
+import { pausesFor } from './pause.js';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Clock, todayFor } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
@@ -188,6 +189,7 @@ export class ProgressionService {
 
     // ── 3. quests, challenges, collective goals, rivalries ──
     const since = dates.length > 0 ? [...dates].sort()[0]! : today;
+    const pause = await pausesFor(tx, userId, now);
     const recordRows = await tx.recordEntry.findMany({ where: { userId, isRecord: true, activity: { deletedAt: null, status: 'accepted' } }, select: { key: true, localDate: true } });
     await syncQuests(ctx, {
       level: character.level,
@@ -196,6 +198,7 @@ export class ProgressionService {
       assessments: assessmentRows.filter((a) => !a.activityId && !a.milestoneId && a.status !== 'rejected').map((a) => ({ typeKey: a.typeKey, localDate: a.localDate })),
       records: recordRows,
       since,
+      paused: pause.paused,
     });
     await syncChallenges(ctx, since);
     await syncCollective(ctx);
@@ -207,6 +210,7 @@ export class ProgressionService {
       computeProgression({
         now: now.toISOString(),
         today,
+        pauses: pause.intervals,
         profile: ctx.profile,
         disciplines,
         activities: ctx.activities,

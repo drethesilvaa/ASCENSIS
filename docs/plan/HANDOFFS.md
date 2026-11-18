@@ -18,3 +18,6 @@ Append-only. Each entry: date, from → to, what, where.
 
 ### H3 — `ageBracket()` (A9 → B12) — published
 `import { ageBracket, AGE_BRACKETS } from '@ascensis/engine'`. `ageBracket(birthYear, asOf?)` → `{ key: 'u18'|'open'|'m35'…'m75'|'m80', label, minAge, maxAge }` or null without a birth year. For masters leaderboards, rank by `ageGrade(...).gradedScore`; the stored `score` is always open-table.
+
+### H4 — pause (A10 → B7) — published
+`import { isPaused } from '@ascensis/engine'`; `isPaused({ pausedAt, pauseUntil }, now)`. API: `GET /progression/pause` → `{ paused, pausedAt, pauseReason, pauseUntil }` (own user only). B7: do not reveal pause status or reason to others; leaderboards may exclude paused athletes from "inactive" logic but must not label them.

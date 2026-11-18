@@ -126,3 +126,15 @@ export interface AgeGraded {
   bracket: { key: string; label: string };
   version: string;
 }
+
+/** A10: pause / modified mode. */
+export type PauseReason = 'injury' | 'illness' | 'pregnancy' | 'postpartum' | 'other';
+export interface PauseStatus {
+  paused: boolean;
+  pausedAt: string | null;
+  pauseReason: PauseReason | null;
+  pauseUntil: string | null;
+}
+export const usePause = () => useQuery<PauseStatus, Error>({ queryKey: ['pause'], queryFn: () => api('/progression/pause') });
+export const useStartPause = () => useApiMutation<{ reason: PauseReason; until?: string }, PauseStatus>((body) => ({ path: '/progression/pause', method: 'POST', body }));
+export const useEndPause = () => useApiMutation<void, PauseStatus>(() => ({ path: '/progression/pause', method: 'DELETE' }));

@@ -61,6 +61,12 @@ export default function TrainingPreferencesScreen() {
               </Card>
             </Section>
 
+            <Section title="Time out">
+              <Card>
+                <ListItem icon="anchor" title="Pause" detail="Injury, illness, pregnancy or postpartum — hold your progress" onPress={() => router.push('/pause')} />
+              </Card>
+            </Section>
+
             <Section title="Age grading">
               <Card>
                 <Toggle

@@ -1,4 +1,5 @@
 import { computeAttribute } from './attributes/compute.js';
+import { freezeEvidence } from './pause/pause.js';
 import { computeMastery, computeRediscovery } from './attributes/mastery.js';
 import { CORE_ATTRIBUTES } from './config/attributes.js';
 import { DISCIPLINES, getDiscipline } from './config/disciplines.js';
@@ -27,9 +28,15 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   const enrolled = [...new Set([...input.disciplines.map((d) => d.key), ...Object.keys(mastery.byDiscipline)])];
 
   // ── attributes ──
-  const core = CORE_ATTRIBUTES.map((def) => computeAttribute(def, input.evidence, input.now, mastery.byAttribute[def.key] ?? 0));
+  // Paused time does not age evidence (A10); dates shown are mapped back to the real ones.
+  const frozen = freezeEvidence(input.evidence, input.now, input.pauses);
+  const real = <T extends { lastEvidenceAt: string | null; peakAt?: string | null }>(a: T): T =>
+    frozen.realDate.size === 0
+      ? a
+      : { ...a, lastEvidenceAt: a.lastEvidenceAt ? (frozen.realDate.get(a.lastEvidenceAt) ?? a.lastEvidenceAt) : null, ...(a.peakAt ? { peakAt: frozen.realDate.get(a.peakAt) ?? a.peakAt } : {}) };
+  const core = CORE_ATTRIBUTES.map((def) => real(computeAttribute(def, frozen.evidence, input.now, mastery.byAttribute[def.key] ?? 0)));
   const specialization = DISCIPLINES.flatMap((d) =>
-    d.attributes.map((def) => computeAttribute(def, input.evidence, input.now, mastery.byDiscipline[d.key]?.hours ?? 0)),
+    d.attributes.map((def) => real(computeAttribute(def, frozen.evidence, input.now, mastery.byDiscipline[d.key]?.hours ?? 0))),
   );
   const lifestyle = computeLifestyle(input.activities, input.today, input.profile, input.now);
   const attributes = [...core, ...specialization, ...lifestyle.attributes];

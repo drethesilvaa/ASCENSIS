@@ -90,3 +90,12 @@ Not verified: no device/browser walk. "Light activity relative to the person's b
 
 **Flag for André:** factors are PLACEHOLDERS (`AGE_GRADING_VERSION = '0.1-unreviewed'`), shaped on WMA and McCulloch/Foster curves; need coach/sports-science review. Default chosen: grading on, shown beside (not replacing) the raw score.
 Not verified: no device walk; age is by birth year only (profile has no birth date), so it can be up to a year off.
+
+## A10 — Pause / modified mode (F12, D10; H4)
+
+- Engine `pause/pause.ts`: `isPaused()` (H4 rule), `pausedMsBetween`, `freezeEvidence` (evidence moved forward by the pause after it, so confidence ages on active time only; real dates mapped back in results), `isGentleQuest` (steps, sleep, habits, rest, recovery/walking minutes; never tests or records). `ProgressionInput.pauses`.
+- API `GET/POST/DELETE /progression/pause` (reason injury | illness | pregnancy | postpartum | other, optional end date). Finished pauses are kept as `pause_ended` progression events (marked seen, not celebrated) — no extra table. Recalculation feeds all pause intervals to the engine and offers only gentle quests while paused.
+- Mobile: Pause screen (reason, length, end), entry in Training preferences, a "Paused — your progress is held" card on the dashboard in place of wellbeing nudges.
+
+Defaults chosen (flag for André): reason is never shown to others, nor is the fact of being paused (B7 should keep it that way on profiles/leaderboards); quests already assigned before the pause run out normally rather than being withdrawn; XP and streak-free design unchanged. Lifestyle attributes (sleep, nutrition) keep their normal windows while paused.
+Not verified: no device walk; the time freeze is engine-tested, only the quest filter and pause lifecycle are e2e-tested.

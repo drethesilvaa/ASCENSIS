@@ -244,4 +244,31 @@ describe('track A — core loop', () => {
       expect(res.body.ageGraded).toBeNull();
     });
   });
+
+  describe('pause mode (A10)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Paused');
+    });
+
+    it('pauses with a private reason and offers only gentle quests', async () => {
+      await t.prisma.userQuest.deleteMany({ where: { userId: a.id } });
+      const res = await t.api().post('/api/v1/progression/pause').set(a.auth).send({ reason: 'injury' }).expect(201);
+      expect(res.body).toMatchObject({ paused: true, pauseReason: 'injury' });
+      const quests = await t.prisma.userQuest.findMany({ where: { userId: a.id } });
+      const defs = await t.prisma.questDefinition.findMany({ where: { key: { in: quests.map((q) => q.questKey) } } });
+      const { isGentleQuest } = await import('@ascensis/engine');
+      expect(defs.length).toBeGreaterThan(0);
+      for (const d of defs) expect(isGentleQuest({ category: d.category as never, objective: d.objective as never })).toBe(true);
+      await t.api().post('/api/v1/progression/pause').set(a.auth).send({ reason: 'bored' }).expect(400);
+    });
+
+    it('ends the pause and keeps it on record', async () => {
+      const res = await t.api().delete('/api/v1/progression/pause').set(a.auth).expect(200);
+      expect(res.body).toMatchObject({ paused: false, pausedAt: null });
+      const ended = await t.prisma.progressionEvent.findFirst({ where: { userId: a.id, type: 'pause_ended' } });
+      expect(ended!.payload).toMatchObject({ reason: 'injury' });
+      await t.api().delete('/api/v1/progression/pause').set(a.auth).expect(409);
+    });
+  });
 });

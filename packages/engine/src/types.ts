@@ -367,6 +367,8 @@ export interface ProgressionInput {
   powerHistory?: { at: string; overall: number }[];
   /** Attribute keys the user explicitly asked to reassess. */
   requestedReassessments?: string[];
+  /** Pause periods (A10): time inside them does not age evidence. */
+  pauses?: { from: string; to: string | null }[];
 }
 
 export interface LevelInfo {
