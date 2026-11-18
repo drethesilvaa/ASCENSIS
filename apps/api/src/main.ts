@@ -1,3 +1,5 @@
+// Must stay first: Sentry has to load before the modules it instruments.
+import './instrument.js';
 import 'reflect-metadata';
 import { setEdition } from '@ascensis/engine';
 import { Logger } from '@nestjs/common';

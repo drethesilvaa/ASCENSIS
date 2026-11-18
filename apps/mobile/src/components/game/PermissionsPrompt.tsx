@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
-import { Button, Icon, Row, T } from '@/components/ui';
+import { Button, Icon, Row, T, Toggle } from '@/components/ui';
 import { autoSyncHealth, connectHealth } from '@/services/health/autoSync';
 import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
+import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
 import { pushAlreadyAllowed, registerForPush } from '@/services/push';
 import { colors, radius, space } from '@/theme';
 
@@ -21,6 +22,8 @@ const ASKED_KEY = 'ascensis.permissions-asked.v1';
 export function PermissionsPrompt() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Opt-in: off until the athlete turns it on.
+  const [analytics, setAnalytics] = useState(false);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -36,8 +39,12 @@ export function PermissionsPrompt() {
     return () => sub.remove();
   }, []);
 
-  const finish = async () => {
+  const finish = async (answer: 'allowed' | 'later') => {
     await setSecret(ASKED_KEY, new Date().toISOString()).catch(() => undefined);
+    if (analyticsAvailable) {
+      await setAnalyticsConsent(analytics);
+      track('permissions_prompt_answered', { answer });
+    }
     setVisible(false);
   };
 
@@ -47,12 +54,12 @@ export function PermissionsPrompt() {
     await registerForPush();
     if (await connectHealth().catch(() => false)) await scheduleBackgroundHealthSync();
     setBusy(false);
-    await finish();
+    await finish('allowed');
   };
 
   if (!visible) return null;
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={() => void finish()} statusBarTranslucent>
+    <Modal transparent animationType="fade" visible onRequestClose={() => void finish('later')} statusBarTranslucent>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <T variant="title">Two quick permissions</T>
@@ -76,8 +83,14 @@ export function PermissionsPrompt() {
             </Row>
           ) : null}
 
+          {analyticsAvailable ? (
+            <View style={{ marginTop: space.md }}>
+              <Toggle label="Share usage analytics" description="Which screens you open and what you do, linked to your account. Never your health data. Helps us improve Ascensis." value={analytics} onChange={setAnalytics} />
+            </View>
+          ) : null}
+
           <Button label="Allow" loading={busy} onPress={() => void allow()} style={{ marginTop: space.xl }} />
-          <Button label="Not now" variant="ghost" disabled={busy} onPress={() => void finish()} style={{ marginTop: space.sm }} />
+          <Button label="Not now" variant="ghost" disabled={busy} onPress={() => void finish('later')} style={{ marginTop: space.sm }} />
         </View>
       </View>
     </Modal>

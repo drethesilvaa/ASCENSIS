@@ -94,6 +94,7 @@ pnpm --filter @ascensis/mobile android
 | `PUSH_ENABLED` | no | `false` | Send push notifications through the Expo push service. When false, notifications are in-app only. |
 | `EXPO_ACCESS_TOKEN` | no | — | Only if "Enhanced Security for Push Notifications" is enabled in the Expo dashboard. |
 | `PUSH_DAILY_LIMIT` | no | `4` | Most pushes one account may receive per day. |
+| `SENTRY_DSN` | no | — | Sentry DSN for crash reporting. Only unexpected 5xx errors are sent, never request bodies. Off when unset. |
 | `TEST_DATABASE_URL` | tests | `…/ascensis_test` | A database on the same server the integration tests can create throwaway databases from. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | — | If set, `pnpm db:seed` creates a staff account for the content-management endpoints. |
 
@@ -105,6 +106,8 @@ The API refuses to start if a required variable is missing or invalid, and says 
 | --- | --- |
 | `EXPO_PUBLIC_API_URL` | Base URL of the API, including `/api/v1`. |
 | `EXPO_PUBLIC_EAS_PROJECT_ID` | EAS project id, needed only to obtain an Expo push token on a physical device. Without it notifications stay in the in-app inbox. |
+| `EXPO_PUBLIC_SENTRY_DSN` | Sentry DSN for crash reports (release builds only). Off when unset. |
+| `EXPO_PUBLIC_POSTHOG_KEY`, `EXPO_PUBLIC_POSTHOG_HOST` | PostHog analytics, opt-in per user. Off when unset. See [`apps/mobile/README.md`](apps/mobile/README.md). |
 
 ## Checks
 

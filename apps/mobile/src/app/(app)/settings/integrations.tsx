@@ -5,6 +5,7 @@ import { useApiMutation, useHealthStatus } from '@/api/hooks';
 import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { relativeTime, sourceLabel } from '@/lib/format';
 import { healthProvider } from '@/services/health/provider';
+import { track } from '@/services/monitoring';
 import { cancelBackgroundHealthSync, scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { syncHealth, type SyncSummary } from '@/services/health/sync';
 import type { HealthAvailability } from '@/services/health/types';
@@ -58,6 +59,7 @@ export default function Integrations() {
         setError(`Ascensis was not given access. You can allow it in ${healthProvider.name} and try again.`);
       } else {
         await markConnected.mutateAsync(scopes);
+        if (healthProvider.key) track('health_connected', { provider: healthProvider.key });
         void scheduleBackgroundHealthSync();
         setBusy('sync');
         setSummary(await syncHealth(connection?.lastSyncAt ?? null));

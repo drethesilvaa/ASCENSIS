@@ -321,8 +321,10 @@ if (opts.checkOnly) {
 }
 for (const edition of opts.editions) for (const platform of opts.platforms) jobs.push({ edition, platform, status: 'STARTING', submit: opts.submit && !skipSubmit.has(`${edition}:${platform}`) ? 'waiting' : 'skipped' });
 render(true);
-// Start the editions in parallel; each eas call starts that edition's platforms together.
-await Promise.all(opts.editions.map((e) => startBuilds(e, opts.platforms)));
+// Start the editions one after another: two `eas build` processes starting in the same
+// repository at once clash on .git/config. Starting takes about a minute each; the builds
+// themselves then run in parallel on EAS, and each call starts that edition's platforms together.
+for (const edition of opts.editions) await startBuilds(edition, opts.platforms);
 await watch(opts, skipSubmit);
 process.exitCode = summary();
 logStream.end();

@@ -1,5 +1,7 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { SentryExceptionCaptured } from '@sentry/nestjs';
 import type { Request, Response } from 'express';
+import { reportServerError } from './monitoring.js';
 
 interface ErrorBody {
   statusCode: number;
@@ -19,6 +21,8 @@ interface ErrorBody {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('Exception');
 
+  // Reports unexpected (non-HTTP) errors to Sentry; 5xx HttpExceptions are reported below.
+  @SentryExceptionCaptured()
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -31,7 +35,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const extra = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
       const message = typeof payload === 'string' ? payload : Array.isArray(extra.message) ? extra.message.join('; ') : String(extra.message ?? exception.message);
       body = { ...extra, statusCode: status, error: HttpStatus[status] ?? 'ERROR', message };
-      if (status >= 500) this.logger.error(`${request.method} ${request.url} → ${status} ${message}`, exception.stack);
+      if (status >= 500) {
+        this.logger.error(`${request.method} ${request.url} → ${status} ${message}`, exception.stack);
+        reportServerError(exception, { method: request.method, path: request.path, userId: (request as Request & { user?: { id?: string } }).user?.id });
+      }
     } else {
       const err = exception as { code?: string; message?: string; stack?: string };
       // Prisma: unique constraint → 409, missing record → 404.

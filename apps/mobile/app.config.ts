@@ -28,5 +28,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: { ...config.ios, bundleIdentifier: v.id },
     android: { ...config.android, package: v.id },
     extra: { ...config.extra, edition, apiUrl: v.apiUrl },
+    // Sentry's build step uploads source maps so crash reports show the real code. It only
+    // runs when SENTRY_AUTH_TOKEN is set (an EAS secret); without it the build would fail on
+    // Android, and crash reporting still works, just with minified stack traces.
+    plugins: [
+      ...(config.plugins ?? []),
+      ...(process.env.SENTRY_AUTH_TOKEN
+        ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT, url: process.env.SENTRY_URL }] as [string, Record<string, string | undefined>]]
+        : []),
+    ],
   };
 };

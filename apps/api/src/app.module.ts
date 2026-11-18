@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { SentryModule } from '@sentry/nestjs/setup';
 import { JwtAuthGuard } from './common/auth.js';
 import { PrismaModule } from './common/prisma.module.js';
 import { validateEnv } from './config/env.js';
@@ -20,6 +21,8 @@ import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   imports: [
+    // Sentry request isolation and tracing; inert when SENTRY_DSN is unset.
+    SentryModule.forRoot(),
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     // Global ceiling per client; credential endpoints set a much lower one.
     ThrottlerModule.forRoot({

@@ -1,5 +1,6 @@
 import { api } from '@/api/client';
 import type { HealthStatus } from '@/api/types';
+import { track } from '@/services/monitoring';
 import { healthProvider } from './provider';
 import { syncHealth } from './sync';
 
@@ -16,6 +17,7 @@ export async function connectHealth(): Promise<boolean> {
   const { granted, scopes } = await healthProvider.requestPermissions();
   if (!granted) return false;
   await api(`/integrations/health/${healthProvider.key}`, { method: 'PUT', body: { status: 'connected', scopes } });
+  track('health_connected', { provider: healthProvider.key });
   await syncHealth(null);
   return true;
 }

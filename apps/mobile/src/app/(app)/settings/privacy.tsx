@@ -1,9 +1,15 @@
+import { useEffect, useState } from 'react';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Async, Card, Screen, Section, T, Toggle } from '@/components/ui';
+import { analyticsAvailable, analyticsConsent, setAnalyticsConsent } from '@/services/monitoring';
 
 export default function PrivacySettings() {
   const me = useMe();
   const saveProfile = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/profile', method: 'PATCH', body }));
+  const [analytics, setAnalytics] = useState(false);
+  useEffect(() => {
+    void analyticsConsent().then((allowed) => setAnalytics(allowed === true));
+  }, []);
 
   return (
     <Screen title="Privacy" back>
@@ -48,6 +54,23 @@ export default function PrivacySettings() {
           <T variant="tiny">These controls affect accepted friends. Your body measurements, sleep, nutrition, locations and health data are never shown on a public profile.</T>
         </Card>
       </Section>
+
+      {analyticsAvailable ? (
+        <Section title="Analytics">
+          <Card>
+            <Toggle
+              label="Share usage analytics"
+              description="Which screens you open and actions like logging an activity or claiming a quest. Never your health data, measurements, notes, photos, name or email."
+              value={analytics}
+              onChange={(v) => {
+                setAnalytics(v);
+                void setAnalyticsConsent(v);
+              }}
+            />
+            <T variant="tiny">Crash reports are always sent so we can fix problems. They contain the technical error and your account id only.</T>
+          </Card>
+        </Section>
+      ) : null}
     </Screen>
   );
 }

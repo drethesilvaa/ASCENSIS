@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, saveTokens, setSessionLostHandler } from '@/api/client';
 import type { AuthResult, SessionUser } from '@/api/types';
 import { queryClient } from '@/api/query';
+import { identify, track } from '@/services/monitoring';
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'offline';
 
@@ -43,6 +44,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
     try {
       const user = await api<SessionUser>('/auth/session');
+      identify(user.id);
       set({ status: 'signedIn', user });
     } catch (error) {
       // Offline at launch: keep the tokens, show a retry screen instead of signing out.
@@ -55,6 +57,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     const result = await api<AuthResult>('/auth/login', { method: 'POST', body: { email, password }, anonymous: true });
     await saveTokens(result);
     queryClient.clear();
+    identify(result.user.id);
+    track('signed_in');
     set({ status: 'signedIn', user: result.user });
   },
 
@@ -62,6 +66,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     const result = await api<AuthResult>('/auth/register', { method: 'POST', body: { ...input, ...deviceTimezone() }, anonymous: true });
     await saveTokens(result);
     queryClient.clear();
+    identify(result.user.id);
+    track('signed_up');
     set({ status: 'signedIn', user: result.user });
   },
 
@@ -73,6 +79,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
     await clearTokens();
     queryClient.clear();
+    track('signed_out');
+    identify(null);
     set({ status: 'signedOut', user: null });
   },
 

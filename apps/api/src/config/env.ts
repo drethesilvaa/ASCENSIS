@@ -23,6 +23,8 @@ export const envSchema = z
     PUSH_ENABLED: bool(false),
     EXPO_ACCESS_TOKEN: optional,
     PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),
+    /** Sentry project DSN. Crash reporting is off when unset. */
+    SENTRY_DSN: optional,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

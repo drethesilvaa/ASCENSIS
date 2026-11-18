@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { trackWrite } from '@/services/monitoring';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { api, ApiError } from '@/api/client';
@@ -85,6 +86,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
       for (const item of get().items.filter((i) => !i.rejection)) {
         try {
           await api('/activities', { method: 'POST', body: item.body });
+          trackWrite('POST', '/activities', item.body);
           sent++;
           await get().remove(item.localId);
         } catch (error) {

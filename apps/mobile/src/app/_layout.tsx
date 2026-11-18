@@ -1,11 +1,13 @@
 // Must stay first: settles the edition before any name is read.
 import '@/edition';
+// Crash reporting starts before anything else can throw.
+import { analyticsConsent, posthog, trackScreen, withMonitoring } from '@/services/monitoring';
 // Defines the background health sync task; must load on every launch, including background ones.
 import '@/services/health/backgroundSync';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -33,7 +35,7 @@ if (themePreference === 'system') {
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
@@ -41,6 +43,17 @@ export default function RootLayout() {
   const loadOutbox = useOutbox((s) => s.load);
   const loadCustomExercises = useCustomExercises((s) => s.load);
   const flushOutbox = useOutbox((s) => s.flush);
+
+  // Analytics only run with consent; re-apply the stored choice (PostHog's own state does not survive a reinstall).
+  useEffect(() => {
+    if (!posthog) return;
+    void analyticsConsent().then((allowed) => (allowed ? posthog?.optIn() : posthog?.optOut()));
+  }, []);
+
+  const pathname = usePathname();
+  useEffect(() => {
+    trackScreen(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     void bootstrap();
@@ -98,3 +111,5 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+export default withMonitoring(RootLayout);

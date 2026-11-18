@@ -170,6 +170,52 @@ Use `--id <build id>` instead of `--latest` to upload a specific build. The id i
 
 ---
 
+## Crash reports and analytics (Sentry and PostHog)
+
+Both are built in and **switched off until their keys are set**. Without keys, nothing is sent and nothing breaks.
+
+| Tool | What it does in Ascensis | Who it applies to |
+|---|---|---|
+| **Sentry** | Crash and error reports from the app and the API | Everyone, in release builds. Reports contain the error, device and OS, and the internal account id; never email, name, IP, request bodies or health data. |
+| **PostHog** | Screen views and a few actions: `signed_up`, `signed_in`, `signed_out`, `permissions_prompt_answered`, `health_connected`, `activity_logged` (category only), `event_photo_added`, `quest_claimed` | **Opt-in only.** It starts off, and the athlete turns it on in the first-run prompt or **Settings → Privacy → Share usage analytics**. Session replay is off. |
+
+The code is in `src/services/monitoring.ts` (app) and `apps/api/src/common/monitoring.ts` (API). Add new events to the `AnalyticsEvent` type there. **Never put health values, notes or free text in an event.**
+
+### Setup
+
+**1. Sentry** (free Developer plan: it never bills you; events over the monthly allowance are dropped, not charged). Already done:
+- Organization `silky-rosacea` (EU region) with projects **`ascensis-mobile`** (React Native) and **`ascensis-server`** (NestJS).
+- The mobile DSN and `SENTRY_ORG` / `SENTRY_PROJECT` are set in the EAS `production` and `preview` environments.
+- The API reads `SENTRY_DSN` from `apps/api/.env` locally. A test error from the local API was confirmed in Sentry.
+
+Still to do:
+1. **API on Render.** Open the Render dashboard → `ascensis-api` (and `ascensis-reality-api`) → **Environment**, and add `SENTRY_DSN` with the DSN of `ascensis-server` (`sentry dsn list silky-rosacea/ascensis-server`). Then redeploy.
+2. **Readable app stack traces.** In Sentry → Settings → **Auth Tokens**, create an organization token (free), then add it to EAS. Don't paste it in chat.
+   ```bash
+   cd apps/mobile
+   npx eas-cli env:create --environment production --name SENTRY_AUTH_TOKEN --value "<token>" --visibility sensitive
+   npx eas-cli env:create --environment preview    --name SENTRY_AUTH_TOKEN --value "<token>" --visibility sensitive
+   ```
+   With the token set, each EAS build uploads its source maps. Without it, builds still succeed (`app.config.ts` only loads Sentry's build step when the token exists), but app stack traces are minified.
+3. **Confirm the app.** The app only reports from release builds. After the next build, force a crash once, or check that a real one shows up under **Issues → ascensis-mobile**.
+
+How it's configured:
+- **API:** `apps/api/src/instrument.ts`, loaded first with `node --import` (needed for tracing in this ESM app) and `--enable-source-maps`, so stack traces point at the `.ts` lines. `dataCollection` turns off user info, IP, headers, cookies, bodies, query parameters, database query data and local variables. 10% of requests are traced in production. `SentryModule` and `@SentryExceptionCaptured()` capture unexpected errors, and 5xx HttpExceptions are reported too.
+- **App:** `src/services/monitoring.ts`. Errors, logs, and Expo Router navigation tracing at 10% (templated route names only). Session Replay and profiling are off.
+
+**2. PostHog.** Create an account at <https://eu.posthog.com> (EU cloud) and a project. Copy its **Project API key** (`phc_…`):
+```bash
+npx eas-cli env:create --environment production --name EXPO_PUBLIC_POSTHOG_KEY --value "phc_…" --visibility plaintext
+npx eas-cli env:create --environment preview    --name EXPO_PUBLIC_POSTHOG_KEY --value "phc_…" --visibility plaintext
+```
+If you use PostHog's US cloud instead, also set `EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com`.
+
+**3. Rebuild.** The keys are read when the app is built, so run `pnpm release:mobile`. Over-the-air updates can also deliver new `EXPO_PUBLIC_*` values (publish with `eas update --environment production`), but only to builds that already contain the Sentry and PostHog packages, meaning builds made after this change.
+
+**4. Store privacy forms.** Declare the data before releasing:
+- **App Store Connect → App Privacy:** Crash Data and Performance Data (Sentry); Product Interaction (PostHog). Both "linked to the user" (account id), "not used for tracking".
+- **Play Console → Data safety:** "Crash logs" and "Diagnostics"; "App interactions" (optional, user consent).
+
 ## Troubleshooting
 
 | Message | Cause | Fix |

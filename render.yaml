@@ -48,6 +48,9 @@ services:
         value: "4"
       - key: EXPO_ACCESS_TOKEN
         sync: false
+      # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
+      - key: SENTRY_DSN
+        sync: false
 
   # Reality edition: same code, EDITION=reality, its own database. Seeds its content on every start (idempotent).
   - type: web
@@ -85,4 +88,7 @@ services:
       - key: PUSH_DAILY_LIMIT
         value: "4"
       - key: EXPO_ACCESS_TOKEN
+        sync: false
+      # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
+      - key: SENTRY_DSN
         sync: false

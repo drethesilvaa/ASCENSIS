@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { trackWrite } from '@/services/monitoring';
 import { api, type RequestOptions } from './client';
 import type {
   Achievement,
@@ -95,7 +96,10 @@ export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: 
   return useMutation<TOutput, Error, TInput>({
     mutationFn: (input) => {
       const { path, ...options } = build(input);
-      return api<TOutput>(path, options);
+      return api<TOutput>(path, options).then((result) => {
+        trackWrite(options.method, path, options.body);
+        return result;
+      });
     },
     onSuccess: (data) => {
       void client.invalidateQueries();
