@@ -26,6 +26,8 @@ const profileSchema = z.object({
   publicRecognition: z.boolean().optional(),
   publicRecords: z.boolean().optional(),
   publicActivityPhotos: z.boolean().optional(),
+  discoverable: z.boolean().optional(),
+  hideFromMinors: z.boolean().optional(),
 });
 
 const disciplinesSchema = z.object({

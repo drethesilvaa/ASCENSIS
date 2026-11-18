@@ -24,6 +24,7 @@ export interface SessionUser {
   displayName: string;
   onboarded: boolean;
   hasCharacter: boolean;
+  emailVerified: boolean;
 }
 
 export interface AuthResult {
@@ -31,6 +32,16 @@ export interface AuthResult {
   refreshToken: string;
   expiresIn: number;
   user: SessionUser;
+}
+
+export interface ReviewQueueItem {
+  id: string;
+  userId: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  proofs: { id: string; kind: string; uri: string; note: string | null }[];
+  user: { id: string; email: string };
 }
 
 export interface Profile {
@@ -47,6 +58,8 @@ export interface Profile {
   publicRecognition: boolean;
   publicRecords: boolean;
   publicActivityPhotos: boolean;
+  discoverable: boolean;
+  hideFromMinors: boolean;
 }
 
 export interface Me extends SessionUser {

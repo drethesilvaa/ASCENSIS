@@ -13,6 +13,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CharactersModule } from './modules/characters/characters.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { IntegrationsModule } from './modules/integrations/integrations.module.js';
+import { ModerationModule } from './modules/moderation/moderation.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
@@ -43,6 +44,7 @@ import { UsersModule } from './modules/users/users.module.js';
     SocialModule,
     ContentModule,
     IntegrationsModule,
+    ModerationModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -33,12 +33,13 @@ enum Sex {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
-  passwordHash String
-  role         Role     @default(USER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  role            Role      @default(USER)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   profile               Profile?
   photo                 ProfilePhoto?
@@ -84,6 +85,211 @@ model User {
   pausedAt    DateTime?
   pauseReason String?
   pauseUntil  DateTime?
+
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  blocksGiven             Block[]                  @relation("Blocker")
+  blocksReceived          Block[]                  @relation("Blocked")
+  mutesGiven              Mute[]                   @relation("Muter")
+  mutesReceived           Mute[]                   @relation("Muted")
+  reportsFiled            Report[]                 @relation("Reporter")
+  reportsReceived         Report[]                 @relation("Reported")
+  reviewItems             ReviewItem[]
+  attestationsGiven       CoachAttestation[]       @relation("AttestationCoach")
+  attestationsReceived    CoachAttestation[]       @relation("AttestationAthlete")
+  externalConnections     ExternalConnection[]
+  importJobs              ImportJob[]
+  coachConsentsGiven      CoachConsent[]           @relation("CoachConsents")
+  coachConsentsReceived   CoachConsent[]           @relation("ClientConsents")
+  organisationMemberships OrganisationMember[]
+  organisationsLed        Organisation[]           @relation("OrganisationOwner")
+}
+
+model EmailVerificationToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Block {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model Mute {
+  muterId   String   @db.Uuid
+  mutedId   String   @db.Uuid
+  createdAt DateTime @default(now())
+  muter     User     @relation("Muter", fields: [muterId], references: [id], onDelete: Cascade)
+  muted     User     @relation("Muted", fields: [mutedId], references: [id], onDelete: Cascade)
+
+  @@id([muterId, mutedId])
+  @@index([mutedId])
+}
+
+enum ReportStatus {
+  open
+  triaged
+  resolved
+  dismissed
+}
+
+model Report {
+  id         String       @id @default(uuid()) @db.Uuid
+  reporterId String       @db.Uuid
+  reportedId String       @db.Uuid
+  category   String
+  details    String?
+  status     ReportStatus @default(open)
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+  reporter   User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported   User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([reportedId, createdAt])
+}
+
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+model ReviewItem {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  assessmentId String?       @db.Uuid
+  activityId   String?       @db.Uuid
+  reason       String
+  status       ReviewStatus  @default(pending)
+  decisionNote String?
+  createdAt    DateTime      @default(now())
+  decidedAt    DateTime?
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proofs       ReviewProof[]
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+}
+
+model ReviewProof {
+  id           String     @id @default(uuid()) @db.Uuid
+  reviewItemId String     @db.Uuid
+  kind         String
+  uri          String
+  note         String?
+  createdAt    DateTime   @default(now())
+  reviewItem   ReviewItem @relation(fields: [reviewItemId], references: [id], onDelete: Cascade)
+
+  @@index([reviewItemId])
+}
+
+model CoachAttestation {
+  id              String    @id @default(uuid()) @db.Uuid
+  coachId         String    @db.Uuid
+  athleteId       String    @db.Uuid
+  disciplineKey   String
+  note            String?
+  status          String    @default("pending")
+  inviteTokenHash String?   @unique
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
+  coach           User      @relation("AttestationCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete         User      @relation("AttestationAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+
+  @@index([athleteId, status])
+}
+
+model ExternalConnection {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @db.Uuid
+  provider              String
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  scopes                Json?
+  status                String    @default("connected")
+  lastSyncAt            DateTime?
+  lastError             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+model ImportJob {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  source      String
+  status      String    @default("queued")
+  received    Int       @default(0)
+  imported    Int       @default(0)
+  rejected    Int       @default(0)
+  error       String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CoachConsent {
+  coachId   String    @db.Uuid
+  clientId  String    @db.Uuid
+  grantedAt DateTime  @default(now())
+  revokedAt DateTime?
+  coach     User      @relation("CoachConsents", fields: [coachId], references: [id], onDelete: Cascade)
+  client    User      @relation("ClientConsents", fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([coachId, clientId])
+}
+
+model Organisation {
+  id        String               @id @default(uuid()) @db.Uuid
+  ownerId   String               @db.Uuid
+  name      String
+  kind      String               @default("club")
+  createdAt DateTime             @default(now())
+  owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   OrganisationMember[]
+
+  @@index([ownerId])
+}
+
+model OrganisationMember {
+  organisationId String       @db.Uuid
+  userId         String       @db.Uuid
+  role           String       @default("member")
+  joinedAt       DateTime     @default(now())
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organisationId, userId])
 }
 
 model RefreshToken {
@@ -141,6 +347,9 @@ model Profile {
   /// Adaptive athletes: attribute keys marked "not applicable"; excluded from power.
   notApplicableAttributes String[]  @default([])
   adaptiveAthlete         Boolean   @default(false)
+  /// Whether this profile may appear in people search. Minors are never discoverable by default.
+  discoverable            Boolean   @default(true)
+  hideFromMinors          Boolean   @default(true)
   onboardedAt             DateTime?
   updatedAt               DateTime  @updatedAt
 
