@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useT } from '@/lib/i18n';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { useQueuedMutation } from '@/api/training';
 import { useState } from 'react';
@@ -15,6 +16,7 @@ import { colors, space } from '@/theme';
 type Tab = 'daily' | 'weekly' | 'monthly' | 'milestones';
 
 export default function Quests() {
+  const { t } = useT();
   const quests = useQuests();
   const challenges = useChallenges();
   const achievements = useAchievements();
@@ -49,7 +51,7 @@ export default function Quests() {
               />
               <View style={{ marginTop: space.lg }}>
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
-                {claim.queued ? <Notice tone="warning">You are offline. The claim is saved on this device and will go through when you reconnect.</Notice> : null}
+                {claim.queued ? <Notice tone="warning">{t('a.offline.claimQueued')}</Notice> : null}
                 {list.length === 0 ? (
                   <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : 'New quests arrive with the next day, week or month.'} />
                 ) : (

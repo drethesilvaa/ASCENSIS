@@ -6,6 +6,7 @@ import { useAddBodyweight, useBodyweight, useRemoveBodyweight } from '@/api/trai
 import { Async, Button, Card, Chip, DateField, EmptyState, IconButton, Notice, NumberField, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { formatWeight, parseWeight, useUnits, weightIn } from '@/lib/units';
+import { useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -28,6 +29,7 @@ export default function Bodyweight() {
   const [when, setWhen] = useState<'today' | 'other'>('today');
   const [date, setDate] = useState(today());
   const [note, setNote] = useState<string | null>(null);
+  const { t } = useT();
 
   const save = () => {
     if (value === null) return;
@@ -37,41 +39,41 @@ export default function Bodyweight() {
       {
         onSuccess: (r) => {
           setValue(null);
-          setNote(r.rescored > 0 ? `${r.rescored} earlier result${r.rescored === 1 ? ' was' : 's were'} re-scored against the weight on their day.` : null);
+          setNote(r.rescored > 0 ? t('a.bw.rescored', { count: r.rescored }) : null);
         },
       },
     );
   };
 
   return (
-    <Screen title="Bodyweight" back>
+    <Screen title={t('a.bw.title')} back>
       <Async query={history}>
         {(h) =>
           h.hidden ? (
-            <EmptyState icon="eye" title="Bodyweight views are hidden" body="You chose to hide your bodyweight. Lifts are still scored fairly in the background." action="Training preferences" onAction={() => router.push('/training-preferences')} />
+            <EmptyState icon="eye" title={t('a.bw.hiddenTitle')} body={t('a.bw.hiddenBody')} action={t('a.prefs.title')} onAction={() => router.push('/training-preferences')} />
           ) : (
             <>
               {add.error ? <Notice tone="danger">{errorMessage(add.error)}</Notice> : null}
               {note ? <Notice tone="success">{note}</Notice> : null}
               <Card>
-                <T variant="label">Current</T>
-                <T variant="title" style={{ marginTop: space.xs }}>{h.current ? formatWeight(h.current, units.weight) : 'Not set'}</T>
-                <T variant="tiny" style={{ marginTop: space.xs }}>Results relative to bodyweight use the weight logged on or before their day. Your newest entry is your current weight. Never shown to anyone else.</T>
+                <T variant="label">{t('a.bw.current')}</T>
+                <T variant="title" style={{ marginTop: space.xs }}>{h.current ? formatWeight(h.current, units.weight) : t('a.bw.notSet')}</T>
+                <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.bw.currentNote')}</T>
               </Card>
 
-              <Section title="Log a weigh-in">
+              <Section title={t('a.bw.logTitle')}>
                 <Row gap={space.sm} style={{ marginBottom: space.md }}>
-                  <Chip label="Today" selected={when === 'today'} onPress={() => setWhen('today')} />
-                  <Chip label="Another day" selected={when === 'other'} onPress={() => setWhen('other')} />
+                  <Chip label={t('a.bw.today')} selected={when === 'today'} onPress={() => setWhen('today')} />
+                  <Chip label={t('a.bw.otherDay')} selected={when === 'other'} onPress={() => setWhen('other')} />
                 </Row>
-                {when === 'other' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
-                <NumberField label="Bodyweight" unit={units.weight} value={value} onChange={setValue} />
-                <Button label="Save" onPress={save} loading={add.isPending} disabled={value === null} />
+                {when === 'other' ? <DateField label={t('a.bw.date')} value={date} onChange={setDate} /> : null}
+                <NumberField label={t('a.bw.title')} unit={units.weight} value={value} onChange={setValue} />
+                <Button label={t('a.common.save')} onPress={save} loading={add.isPending} disabled={value === null} />
               </Section>
 
-              <Section title="History">
+              <Section title={t('a.bw.history')}>
                 {h.entries.length === 0 ? (
-                  <T variant="small">No weigh-ins yet. Adding one keeps your current weight as the starting point.</T>
+                  <T variant="small">{t('a.bw.empty')}</T>
                 ) : (
                   <Card>
                     {h.entries.map((e, i) => {
@@ -81,9 +83,9 @@ export default function Bodyweight() {
                         <Row key={e.id} style={{ paddingVertical: space.xs, justifyContent: 'space-between' }}>
                           <View style={{ flex: 1 }}>
                             <T variant="bodyStrong">{formatWeight(e.kg, units.weight)}</T>
-                            <T variant="tiny">{formatDate(e.localDate)}{e.source === 'profile' ? ' · from your profile' : ''}{delta ? ` · ${delta > 0 ? '+' : ''}${Math.round(delta * 10) / 10} ${units.weight}` : ''}</T>
+                            <T variant="tiny">{formatDate(e.localDate)}{e.source === 'profile' ? t('a.bw.fromProfile') : ''}{delta ? ` · ${delta > 0 ? '+' : ''}${Math.round(delta * 10) / 10} ${units.weight}` : ''}</T>
                           </View>
-                          <IconButton name="trash" label={`Remove ${formatWeight(e.kg, units.weight)} on ${formatDate(e.localDate)}`} color={colors.textFaint} onPress={() => remove.mutate(e.id)} />
+                          <IconButton name="trash" label={t('a.bw.remove', { weight: formatWeight(e.kg, units.weight), date: formatDate(e.localDate) })} color={colors.textFaint} onPress={() => remove.mutate(e.id)} />
                         </Row>
                       );
                     })}

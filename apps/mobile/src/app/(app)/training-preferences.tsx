@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 import { Async, Button, Card, Chip, ListItem, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { errorMessage } from '@/api/client';
+import { useT } from '@/lib/i18n';
 import { space } from '@/theme';
 
 type Choice<V extends string> = { value: V | 'auto'; label: string }[];
@@ -13,70 +14,71 @@ export default function TrainingPreferencesScreen() {
   const prefs = useTrainingPreferences();
   const save = useUpdateTrainingPreferences();
   const wellbeing = useWellbeing();
+  const { t } = useT();
 
   return (
-    <Screen title="Training preferences" back>
+    <Screen title={t('a.prefs.title')} back>
       {save.error ? <Notice tone="danger">{errorMessage(save.error)}</Notice> : null}
       <Async query={prefs}>
         {(p) => (
           <>
-            <Section title="Units" style={{ marginTop: 0 }}>
+            <Section title={t('a.prefs.units')} style={{ marginTop: 0 }}>
               <Card>
-                <T variant="label" style={{ marginBottom: space.sm }}>System</T>
+                <T variant="label" style={{ marginBottom: space.sm }}>{t('a.prefs.system')}</T>
                 <Segmented
-                  options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]}
+                  options={[{ value: 'metric', label: t('a.prefs.metric') }, { value: 'imperial', label: t('a.prefs.imperial') }]}
                   value={p.units}
                   onChange={(units) => save.mutate({ units })}
                 />
-                <UnitRow<'kg' | 'lb'> label="Weights" value={p.weightUnit} options={[{ value: 'auto', label: `Auto (${p.units === 'imperial' ? 'lb' : 'kg'})` }, { value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} onChange={(v) => save.mutate({ weightUnit: v })} />
-                <UnitRow<'km' | 'mi'> label="Distances" value={p.distanceUnit} options={[{ value: 'auto', label: `Auto (${p.units === 'imperial' ? 'mi' : 'km'})` }, { value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} onChange={(v) => save.mutate({ distanceUnit: v })} />
-                <UnitRow<'m' | 'yd'> label="Pool lengths" value={p.swimUnit} options={[{ value: 'auto', label: `Auto (${p.units === 'imperial' ? 'yd' : 'm'})` }, { value: 'm', label: 'metres' }, { value: 'yd', label: 'yards' }]} onChange={(v) => save.mutate({ swimUnit: v })} />
+                <UnitRow<'kg' | 'lb'> label={t('a.prefs.weights')} value={p.weightUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'lb' : 'kg' }) }, { value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} onChange={(v) => save.mutate({ weightUnit: v })} />
+                <UnitRow<'km' | 'mi'> label={t('a.prefs.distances')} value={p.distanceUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'mi' : 'km' }) }, { value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} onChange={(v) => save.mutate({ distanceUnit: v })} />
+                <UnitRow<'m' | 'yd'> label={t('a.prefs.poolLengths')} value={p.swimUnit} options={[{ value: 'auto', label: t('a.prefs.auto', { unit: p.units === 'imperial' ? 'yd' : 'm' }) }, { value: 'm', label: t('a.prefs.metres') }, { value: 'yd', label: t('a.prefs.yards') }]} onChange={(v) => save.mutate({ swimUnit: v })} />
                 <T variant="tiny" style={{ marginTop: space.md }}>
-                  Now showing {p.resolved.weight} · {p.resolved.distance} · {p.resolved.swim}, pace per {p.resolved.distance}. Results are always stored precisely, so switching units never changes a score.
+                  {t('a.prefs.unitsNow', { weight: p.resolved.weight, distance: p.resolved.distance, swim: p.resolved.swim })}
                 </T>
               </Card>
             </Section>
 
-            <Section title="Sleep">
+            <Section title={t('a.prefs.sleep')}>
               <Card>
-                <T variant="label" style={{ marginBottom: space.sm }}>Your sleep target</T>
+                <T variant="label" style={{ marginBottom: space.sm }}>{t('a.prefs.sleepTarget')}</T>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-                  <Chip label="Standard (7–9 h)" selected={p.sleepTargetHours === null} onPress={() => save.mutate({ sleepTargetHours: null })} />
+                  <Chip label={t('a.prefs.sleepStandard')} selected={p.sleepTargetHours === null} onPress={() => save.mutate({ sleepTargetHours: null })} />
                   {[6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => <Chip key={h} label={`${h} h`} selected={p.sleepTargetHours === h} onPress={() => save.mutate({ sleepTargetHours: h })} />)}
                 </View>
                 <T variant="tiny" style={{ marginTop: space.sm }}>
-                  {p.sleepTargetHours ? `A full night is ${p.sleepTargetHours - 0.5}–${p.sleepTargetHours + 1.5} h for you.` : 'A full night is 7–9 h.'} For shift work, new parents or a schedule that is simply yours. Applies from today; nights already logged keep their XP. The lowest target is 6 h.
+                  {p.sleepTargetHours ? t('a.prefs.sleepBand', { low: p.sleepTargetHours - 0.5, high: p.sleepTargetHours + 1.5 }) : t('a.prefs.sleepBandStandard')} {t('a.prefs.sleepNote')}
                 </T>
               </Card>
             </Section>
 
-            <Section title="Bodyweight">
+            <Section title={t('a.prefs.bodyweight')}>
               <Card>
-                {!p.hideBodyweightViews ? <ListItem icon="ruler" title="Bodyweight history" detail="Weigh-ins, and scores against the weight at the time" onPress={() => router.push('/bodyweight')} /> : null}
+                {!p.hideBodyweightViews ? <ListItem icon="ruler" title={t('a.prefs.bodyweightHistory')} detail={t('a.prefs.bodyweightHistoryDetail')} onPress={() => router.push('/bodyweight')} /> : null}
                 <Toggle
-                  label="Hide bodyweight views"
-                  description="Hides your bodyweight history and bodyweight numbers on your own screens. Lifts are still scored fairly in the background; nothing about your weight is ever shown to others."
+                  label={t('a.prefs.hideBodyweight')}
+                  description={t('a.prefs.hideBodyweightDetail')}
                   value={p.hideBodyweightViews}
                   onChange={(v) => save.mutate({ hideBodyweightViews: v })}
                 />
               </Card>
             </Section>
 
-            <Section title="Time out">
+            <Section title={t('a.prefs.timeOut')}>
               <Card>
-                <ListItem icon="anchor" title="Pause" detail="Injury, illness, pregnancy or postpartum — hold your progress" onPress={() => router.push('/pause')} />
+                <ListItem icon="anchor" title={t('a.prefs.pause')} detail={t('a.prefs.pauseDetail')} onPress={() => router.push('/pause')} />
               </Card>
             </Section>
 
-            <Section title="Adaptive athlete">
+            <Section title={t('a.prefs.adaptive')}>
               <Card>
                 <Toggle
-                  label="I train adaptively"
-                  description="Shows seated and adaptive tests first (6-minute push, arm crank, seated throw…) and adaptive sports such as wheelchair racing, handcycling and boccia."
+                  label={t('a.prefs.adaptiveToggle')}
+                  description={t('a.prefs.adaptiveDetail')}
                   value={p.adaptiveAthlete}
                   onChange={(v) => save.mutate({ adaptiveAthlete: v })}
                 />
-                <T variant="label" style={{ marginTop: space.md, marginBottom: space.sm }}>Attributes that do not apply to you</T>
+                <T variant="label" style={{ marginTop: space.md, marginBottom: space.sm }}>{t('a.prefs.notApplicable')}</T>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
                   {CORE_ATTRIBUTES.map((a) => {
                     const off = p.notApplicableAttributes.includes(a.key);
@@ -84,7 +86,7 @@ export default function TrainingPreferencesScreen() {
                     return (
                       <Chip
                         key={a.key}
-                        label={off ? `${a.name} · n/a` : a.name}
+                        label={off ? t('a.prefs.notApplicableChip', { name: a.name }) : a.name}
                         selected={off}
                         onPress={atLimit ? undefined : () => save.mutate({ notApplicableAttributes: off ? p.notApplicableAttributes.filter((k) => k !== a.key) : [...p.notApplicableAttributes, a.key] })}
                       />
@@ -92,27 +94,27 @@ export default function TrainingPreferencesScreen() {
                   })}
                 </View>
                 <T variant="tiny" style={{ marginTop: space.sm }}>
-                  Marked attributes are left out of your power, rank and evolution requirements — they neither count against you nor at a neutral default — and you are never asked to retest them. At least {MIN_APPLICABLE_CORE} stay counted. Private to you.
+                  {t('a.prefs.notApplicableNote', { min: MIN_APPLICABLE_CORE })}
                 </T>
               </Card>
             </Section>
 
-            <Section title="Age grading">
+            <Section title={t('a.prefs.ageGrading')}>
               <Card>
                 <Toggle
-                  label="Show age-graded scores"
-                  description={p.birthYear ? 'Beside each result, what it would be worth for an athlete in their prime. Your power and rank always use the raw score.' : 'Add your birth year to your profile to see age-graded scores.'}
+                  label={t('a.prefs.ageGradingToggle')}
+                  description={p.birthYear ? t('a.prefs.ageGradingDetail') : t('a.prefs.ageGradingNeedsBirthYear')}
                   value={p.ageGrading}
                   onChange={(v) => save.mutate({ ageGrading: v })}
                 />
-                <T variant="tiny" style={{ marginTop: space.sm }}>Factors are provisional and under review by coaches.</T>
+                <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.prefs.ageGradingNote')}</T>
               </Card>
             </Section>
 
-            <Section title="Wellbeing">
+            <Section title={t('a.prefs.wellbeing')}>
               <Card>
                 <T variant="tiny">
-                  Ascensis suggests a rest day after long streaks or very heavy weeks, and checks in after unusually big days. These notes are private, never change your scores, and can be dismissed.
+                  {t('a.prefs.wellbeingNote')}
                 </T>
                 {wellbeing.data ? (
                   <Button label={wellbeing.data.resource.label} icon="link" variant="ghost" small onPress={() => void Linking.openURL(wellbeing.data!.resource.url)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />

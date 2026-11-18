@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 import { useDismissWellbeing, usePause, useWellbeing } from '@/api/training';
 import { Button, Card, Icon, Row, T } from '@/components/ui';
+import { useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 /**
@@ -12,15 +13,16 @@ export function WellbeingCard() {
   const wellbeing = useWellbeing();
   const dismiss = useDismissWellbeing();
   const pause = usePause();
+  const { t } = useT();
   if (pause.data?.paused) {
     // While paused, the pause itself is the message; training nudges would be noise.
     return (
-      <Card accent={colors.lume} style={{ marginTop: space.md }} label="Paused" onPress={() => router.push('/pause')}>
+      <Card accent={colors.lume} style={{ marginTop: space.md }} label={t('a.pause.card.title')} onPress={() => router.push('/pause')}>
         <Row align="flex-start">
           <Icon name="anchor" color={colors.lume} />
           <View style={{ flex: 1 }}>
-            <T variant="heading">Paused — your progress is held</T>
-            <T variant="small" style={{ marginTop: space.xs }}>Nothing loses confidence while you are away. Quests are gentle for now. Tap to end the pause when you are ready.</T>
+            <T variant="heading">{t('a.pause.card.title')}</T>
+            <T variant="small" style={{ marginTop: space.xs }}>{t('a.pause.card.body')}</T>
           </View>
         </Row>
       </Card>
@@ -40,7 +42,7 @@ export function WellbeingCard() {
             {signal.showResource ? (
               <Button label={resource.label} variant="secondary" small icon="link" onPress={() => void Linking.openURL(resource.url)} />
             ) : null}
-            <Button label="Thanks, I'm fine" variant="ghost" small onPress={() => dismiss.mutate()} loading={dismiss.isPending} />
+            <Button label={t('a.wellbeing.fine')} variant="ghost" small onPress={() => dismiss.mutate()} loading={dismiss.isPending} />
           </Row>
         </View>
       </Row>
