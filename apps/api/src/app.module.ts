@@ -16,6 +16,7 @@ import { IntegrationsModule } from './modules/integrations/integrations.module.j
 import { ModerationModule } from './modules/moderation/moderation.module.js';
 import { CoachModule } from './modules/coach/coach.module.js';
 import { SchedulerModule } from './modules/scheduler/scheduler.module.js';
+import { ImportsModule } from './modules/imports/imports.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
@@ -49,6 +50,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ModerationModule,
     CoachModule,
     SchedulerModule,
+    ImportsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

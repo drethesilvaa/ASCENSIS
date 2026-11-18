@@ -34,3 +34,10 @@
 - Added persistent `lastError` to health connections; failed syncs now leave a concise, user-visible error while successful syncs clear it through the normal connected update.
 - Mobile Health Data screen shows the last sync error and existing last-sync timestamp.
 - Not verified: real Apple Health/Health Connect device execution or provider-specific error wording.
+
+## 2026-11-18 — B9 CSV history import
+
+- Added FitNotes/Hevy/Strong CSV import jobs with quoted-CSV parsing, common header aliases, strength-set grouping, source attribution, row-level errors, and idempotency by source/line.
+- Imported rows go through the shared activity validation/derivation pipeline and never become verified evidence.
+- Added e2e coverage for a supported import and a repeated import.
+- Not verified: exact export dialects from every app version, non-English headers, or imports with unsupported custom exercises.
