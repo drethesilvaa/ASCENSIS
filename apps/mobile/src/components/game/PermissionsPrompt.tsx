@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
 import { useActivities } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
@@ -24,6 +25,7 @@ const ASKED_KEY = 'ascensis.permissions-asked.v1';
  *   sure the background sync (backgroundSync.ts) is scheduled.
  */
 export function PermissionsPrompt() {
+  const { t } = useT();
   const [notAskedYet, setNotAskedYet] = useState(false);
   const activities = useActivities();
   const hasLogged = (activities.data?.items.length ?? 0) > 0;
@@ -78,14 +80,14 @@ export function PermissionsPrompt() {
     <Modal transparent animationType="fade" visible onRequestClose={() => void finish('later')} statusBarTranslucent>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
-          <T variant="title">First one logged — nice</T>
-          <T variant="small" style={{ marginTop: space.xs }}>Two optional permissions can make the next ones easier. Nothing is asked unless you tap Allow, and you can change either later in Settings.</T>
+          <T variant="title">{t('a.perm.title')}</T>
+          <T variant="small" style={{ marginTop: space.xs }}>{t('a.perm.intro')}</T>
 
           <Row align="flex-start" style={{ marginTop: space.lg }}>
             <Icon name="bell" color={colors.gold} />
             <View style={{ flex: 1 }}>
-              <T variant="bodyStrong">Notifications</T>
-              <T variant="small">Know when a quest is ready to claim, a friend challenges you, or you unlock something.</T>
+              <T variant="bodyStrong">{t('a.perm.notifications')}</T>
+              <T variant="small">{t('a.perm.notificationsBody')}</T>
             </View>
           </Row>
 
@@ -93,20 +95,20 @@ export function PermissionsPrompt() {
             <Row align="flex-start" style={{ marginTop: space.md }}>
               <Icon name="heart" color={colors.gold} />
               <View style={{ flex: 1 }}>
-                <T variant="bodyStrong">{healthProvider.name}, synced daily</T>
-                <T variant="small">Your workouts, sleep, steps and water are imported automatically, so you do not have to log them. Ascensis only reads; it never writes.</T>
+                <T variant="bodyStrong">{t('a.perm.health', { provider: healthProvider.name })}</T>
+                <T variant="small">{t('a.perm.healthBody')}</T>
               </View>
             </Row>
           ) : null}
 
           {analyticsAvailable ? (
             <View style={{ marginTop: space.md }}>
-              <Toggle label="Share usage analytics" description="Which screens you open and what you do, linked to your account. Never your health data. Helps us improve Ascensis." value={analytics} onChange={setAnalytics} />
+              <Toggle label={t('a.perm.analytics')} description={t('a.perm.analyticsBody')} value={analytics} onChange={setAnalytics} />
             </View>
           ) : null}
 
-          <Button label="Allow" loading={busy} onPress={() => void allow()} style={{ marginTop: space.xl }} />
-          <Button label="Not now" variant="ghost" disabled={busy} onPress={() => void finish('later')} style={{ marginTop: space.sm }} />
+          <Button label={t('a.perm.allow')} loading={busy} onPress={() => void allow()} style={{ marginTop: space.xl }} />
+          <Button label={t('a.perm.later')} variant="ghost" disabled={busy} onPress={() => void finish('later')} style={{ marginTop: space.sm }} />
         </View>
       </View>
     </Modal>

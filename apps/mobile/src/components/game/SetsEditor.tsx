@@ -1,14 +1,16 @@
 import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
+import { useT } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { fetchLastSets } from '@/api/training';
+import type { TrackAKey } from '@/locales/track-a';
 import { useCustomExercises } from '@/stores/exercises';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 
-const GROUP_LABEL: Record<string, string> = { legs: 'Legs', push: 'Push', pull: 'Pull', core: 'Core', olympic: 'Olympic', full_body: 'Full body' };
+const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
 
 function Cell({ label, value, onChange, decimal }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean }) {
   // Keep what is being typed ("102." must stay "102.") and follow outside changes (copied sets, unit switch).
@@ -44,6 +46,7 @@ const restEnd = (sec: number) => Date.now() + sec * 1000;
 
 /** Rest countdown shown after a set is added (A12). Time is wall-clock, so it survives re-renders and backgrounding. */
 function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: number; onDone: () => void; onAdjust: (deltaSec: number) => void }) {
+  const { t } = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -55,12 +58,12 @@ function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: n
     <View accessibilityLiveRegion="polite" style={[styles.rest, done ? { borderColor: colors.success } : null]}>
       <Icon name="clock" size={18} color={done ? colors.success : colors.gold} />
       <View style={{ flex: 1 }}>
-        <T variant="bodyStrong" color={done ? colors.success : colors.text}>{done ? 'Rest done — next set' : `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T>
+        <T variant="bodyStrong" color={done ? colors.success : colors.text}>{done ? t('a.sets.restDone') : t('a.sets.rest', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</T>
         <View style={[styles.restTrack]}><View style={[styles.restFill, { width: `${Math.round((1 - left / Math.max(1, total)) * 100)}%` }]} /></View>
       </View>
       {!done ? <Button label="−15s" variant="ghost" small onPress={() => onAdjust(-15)} /> : null}
       {!done ? <Button label="+15s" variant="ghost" small onPress={() => onAdjust(15)} /> : null}
-      <IconButton name="close" label={done ? 'Dismiss rest timer' : 'Skip rest'} onPress={onDone} color={colors.textFaint} />
+      <IconButton name="close" label={done ? t('a.sets.dismissRest') : t('a.sets.skipRest')} onPress={onDone} color={colors.textFaint} />
     </View>
   );
 }
@@ -72,6 +75,7 @@ function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: n
  * rest timer starts each time a set is added.
  */
 export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false, restSec }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean; restSec?: number }) {
+  const { t } = useT();
   const [picking, setPicking] = useState(false);
   const units = useUnits();
   const insets = useSafeAreaInsets();
@@ -117,73 +121,73 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
 
   return (
     <View style={{ marginBottom: space.lg }}>
-      <T variant="label" style={{ marginBottom: space.sm }}>Exercises and sets</T>
+      <T variant="label" style={{ marginBottom: space.sm }}>{t('a.sets.title')}</T>
       {exerciseKeys.map((key) => {
         const exercise = getExercise(key) ?? customExercises.find((e) => e.key === key);
         return (
           <View key={key} style={styles.exercise}>
             <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
               <T variant="heading" style={{ flex: 1 }}>{exercise?.name ?? key}</T>
-              <IconButton name="trash" label={`Remove ${exercise?.name}`} onPress={() => onChange(sets.filter((s) => s.exerciseKey !== key))} color={colors.textFaint} />
+              <IconButton name="trash" label={t('a.sets.removeExercise', { name: exercise?.name ?? key })} onPress={() => onChange(sets.filter((s) => s.exerciseKey !== key))} color={colors.textFaint} />
             </Row>
             {sets.map((set, index) =>
               set.exerciseKey !== key ? null : (
                 <Row key={index} gap={space.sm} align="flex-start" style={{ marginBottom: space.sm }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={set.isWarmup ? 'Warm-up set. Tap to mark as a working set.' : 'Working set. Tap to mark as warm-up.'}
+                    accessibilityLabel={set.isWarmup ? t('a.sets.warmupSet') : t('a.sets.workingSet')}
                     onPress={() => update(index, { isWarmup: !set.isWarmup })}
                     style={[styles.setIndex, set.isWarmup ? { borderColor: colors.textFaint } : null]}>
                     <T variant="tiny" color={set.isWarmup ? colors.textFaint : colors.gold}>{set.isWarmup ? 'W' : sets.slice(0, index + 1).filter((s) => s.exerciseKey === key && !s.isWarmup).length}</T>
                   </Pressable>
                   {exercise?.mode === 'hold' ? (
-                    <Cell label="seconds held" value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} />
+                    <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} />
                   ) : (
                     <>
-                      <Cell label="reps" value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} />
+                      <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} />
                       <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
                     </>
                   )}
-                  <IconButton name="close" label="Remove set" onPress={() => onChange(sets.filter((_, i) => i !== index))} color={colors.textFaint} />
+                  <IconButton name="close" label={t('a.sets.removeSet')} onPress={() => onChange(sets.filter((_, i) => i !== index))} color={colors.textFaint} />
                 </Row>
               ),
             )}
-            {lastTime[key] ? <T variant="tiny" style={{ marginBottom: space.xs }}>Pre-filled from {lastTime[key]} — change anything.</T> : null}
-            <Button label="Add set" icon="plus" variant="ghost" small onPress={() => addSet(key)} style={{ alignSelf: 'flex-start' }} />
+            {lastTime[key] ? <T variant="tiny" style={{ marginBottom: space.xs }}>{t('a.sets.prefilled', { date: lastTime[key] })}</T> : null}
+            <Button label={t('a.sets.addSet')} icon="plus" variant="ghost" small onPress={() => addSet(key)} style={{ alignSelf: 'flex-start' }} />
           </View>
         );
       })}
       {rest ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest((r) => (r ? { until: Math.max(Date.now(), r.until + d * 1000), total: Math.max(15, r.total + d) } : r))} /> : null}
-      <Button label={exerciseKeys.length ? 'Add another exercise' : 'Add an exercise'} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
-      {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>Tap a set number to mark it as a warm-up. Warm-ups are kept but never used to estimate your max.</T> : null}
+      <Button label={exerciseKeys.length ? t('a.sets.addAnother') : t('a.sets.addFirst')} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
+      {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.warmupNote')}</T> : null}
 
       <Modal visible={picking} transparent animationType="slide" onRequestClose={() => setPicking(false)} statusBarTranslucent>
         <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close exercise browser" style={StyleSheet.absoluteFill} onPress={() => setPicking(false)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('a.sets.closeBrowser')} style={StyleSheet.absoluteFill} onPress={() => setPicking(false)} />
         <View style={[styles.sheet, { marginTop: insets.top + space.xl }]}>
           <View style={styles.handle} />
           <View style={styles.pickerHeader}>
-            <IconButton name="close" label="Close exercise browser" onPress={() => setPicking(false)} />
-            <T variant="title" style={{ flex: 1, textAlign: 'center' }}>Exercises</T>
-            <IconButton name={creating ? 'chevronLeft' : 'plus'} label={creating ? 'Back to exercises' : 'Create a custom exercise'} onPress={() => setCreating(!creating)} />
+            <IconButton name="close" label={t('a.sets.closeBrowser')} onPress={() => setPicking(false)} />
+            <T variant="title" style={{ flex: 1, textAlign: 'center' }}>{t('a.sets.exercises')}</T>
+            <IconButton name={creating ? 'chevronLeft' : 'plus'} label={creating ? t('a.sets.back') : t('a.sets.createCustom')} onPress={() => setCreating(!creating)} />
           </View>
 
           {creating ? (
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl + insets.bottom }}>
-              <T variant="heading">Create a custom exercise</T>
-              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>Add it once and it is there on every device, offline too. It counts for volume, mastery and personal records; only catalogue benchmark lifts feed your attribute scores.</T>
+              <T variant="heading">{t('a.sets.createCustom')}</T>
+              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>{t('a.sets.customNote')}</T>
               <View style={styles.createBox}>
-                <Field label="Name" value={customName} onChangeText={setCustomName} placeholder="Cable lateral raise" autoCorrect={false} />
-                <T variant="label" style={{ marginBottom: space.sm }}>Category</T>
+                <Field label={t('a.sets.name')} value={customName} onChangeText={setCustomName} placeholder={t('a.sets.namePlaceholder')} autoCorrect={false} />
+                <T variant="label" style={{ marginBottom: space.sm }}>{t('a.sets.category')}</T>
                 <View style={styles.chips}>
-                  {(['legs', 'push', 'pull', 'core', 'olympic', 'full_body'] as const).map((group) => <Chip key={group} label={GROUP_LABEL[group] ?? group} selected={customGroup === group} onPress={() => setCustomGroup(group)} />)}
+                  {(['legs', 'push', 'pull', 'core', 'olympic', 'full_body'] as const).map((group) => <Chip key={group} label={GROUP_LABEL[group] ? t(GROUP_LABEL[group]) : group} selected={customGroup === group} onPress={() => setCustomGroup(group)} />)}
                 </View>
-                <T variant="label" style={{ marginBottom: space.sm, marginTop: space.md }}>Track as</T>
+                <T variant="label" style={{ marginBottom: space.sm, marginTop: space.md }}>{t('a.sets.trackAs')}</T>
                 <View style={styles.chips}>
-                  {([['load', 'Weight + reps'], ['bodyweight', 'Reps only'], ['hold', 'Time held']] as const).map(([mode, label]) => <Chip key={mode} label={label} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
+                  {(['load', 'bodyweight', 'hold'] as const).map((mode) => <Chip key={mode} label={t(`a.sets.mode.${mode}`)} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
                 </View>
                 <Button
-                  label="Save and add exercise"
+                  label={t('a.sets.saveAdd')}
                   disabled={!customName.trim()}
                   onPress={() => {
                     void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode }).then((created) => {
@@ -209,7 +213,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                         <Pressable
                           key={e.key}
                           accessibilityRole="button"
-                          accessibilityLabel={`Add ${e.name}`}
+                          accessibilityLabel={t('a.sets.addExercise', { name: e.name })}
                           onPress={() => {
                             if (!exerciseKeys.includes(e.key)) addExercise(e.key);
                             setPicking(false);
@@ -218,8 +222,8 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                           style={({ pressed }) => [styles.exerciseOption, pressed ? { backgroundColor: colors.surfaceRaised } : null]}>
                           <View style={{ flex: 1 }}>
                             <T variant="heading">{e.name}</T>
-                            <T variant="small">Focus: {e.mode === 'hold' ? 'Time held' : e.mode === 'bodyweight' ? 'Reps' : 'Reps, weight'}</T>
-                            <T variant="tiny">{e.benchmark ? 'Benchmark exercise · contributes to assessments' : 'Strength log'}</T>
+                            <T variant="small">{t(`a.sets.focus.${e.mode}`)}</T>
+                            <T variant="tiny">{e.benchmark ? t('a.sets.benchmark') : t('a.sets.strengthLog')}</T>
                           </View>
                           {exerciseKeys.includes(e.key) ? <Icon name="check" color={colors.success} /> : <Icon name="chevronRight" color={colors.textFaint} />}
                         </Pressable>
@@ -227,11 +231,11 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                     </View>
                   </View>
                 ))}
-                {options.length === 0 ? <T variant="small" center style={{ paddingVertical: space.xl }}>No exercise matches “{search}”.</T> : null}
-                <Row gap={space.xs}><Icon name="ruler" size={14} color={colors.textMuted} /><T variant="tiny">Benchmark exercises also count as evidence for your attributes.</T></Row>
+                {options.length === 0 ? <T variant="small" center style={{ paddingVertical: space.xl }}>{t('a.sets.noMatch', { search })}</T> : null}
+                <Row gap={space.xs}><Icon name="ruler" size={14} color={colors.textMuted} /><T variant="tiny">{t('a.sets.benchmarkNote')}</T></Row>
               </ScrollView>
               <View style={[styles.searchDock, { paddingBottom: space.lg + insets.bottom }]}>
-                <Field label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} placeholder="Squat, pull-up, plank…" returnKeyType="search" />
+                <Field label={t('a.sets.search')} value={search} onChangeText={setSearch} autoCorrect={false} placeholder={t('a.sets.searchPlaceholder')} returnKeyType="search" />
               </View>
             </>
           )}

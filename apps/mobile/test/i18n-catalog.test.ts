@@ -17,6 +17,6 @@ describe('Track A catalog (A15)', () => {
   });
 
   it('keys follow a.<screen>.<name>', () => {
-    for (const key of Object.keys(aEn)) expect(key).toMatch(/^a\.[a-z]+\.[A-Za-z0-9.]+$/);
+    for (const key of Object.keys(aEn)) expect(key).toMatch(/^a\.[a-z]+\.[A-Za-z0-9._]+$/);
   });
 });
