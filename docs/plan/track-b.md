@@ -54,3 +54,9 @@
 - Import is idempotency-protected by source edition and original record ids; same-edition imports are rejected.
 - Added e2e coverage for bundle generation and the same-edition guard.
 - Not verified: cross-deployment transfer between two live databases, mobile import/export UX, and native file/share handling.
+
+## 2026-11-18 — B12 masters leaderboard brackets
+
+- Added age-bracket filters to realm leaderboards using A9's `ageBracket()`/`AGE_BRACKETS`, with server-side birth-year filtering and no birth-year disclosure.
+- Added mobile age-bracket chips; raw stored scores remain unchanged.
+- Not verified: coach review of age-grading tables, native layout with all bracket chips, or a separate adaptive leaderboard policy.

@@ -75,7 +75,7 @@ export const useRivalries = () => get<RivalryBoard>(['rivalries'], '/rivalries')
 export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry', id], `/rivalries/${id}`, undefined, { enabled: !!id });
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
 export const useChallenge = (id: string | undefined) => get<ChallengeDetail>(['challenge', id], `/challenges/${id}`, undefined, { enabled: !!id });
-export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; guildId?: string }) =>
+export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string }) =>
   get<Leaderboard>(['leaderboard', params], '/leaderboards', params);
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');

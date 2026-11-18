@@ -7,6 +7,8 @@ import {
   LEADERBOARD_METRICS,
   percentile,
   RANK_BRACKETS,
+  AGE_BRACKETS,
+  ageBracket,
   weekStart,
   type ProgressionResult,
 } from '@ascensis/engine';
@@ -28,6 +30,7 @@ const query = z.object({
   universe: z.string().max(40).optional(),
   discipline: z.enum(DISCIPLINES.map((d) => d.key) as [string, ...string[]]).optional(),
   bracket: z.enum(RANK_BRACKETS.map((b) => b.key) as [string, ...string[]]).optional(),
+  ageBracket: z.enum(AGE_BRACKETS.map((b) => b.key) as [string, ...string[]]).optional(),
   scope: z.enum(['realm', 'friends', 'guild']).default('realm'),
   /** For the guild scope: which of your guilds. Defaults to the one you joined first. */
   guildId: z.uuid().optional(),
@@ -61,6 +64,9 @@ export class LeaderboardsController {
     if (!me) throw new NotFoundException('Create your character first.');
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     const metric = LEADERBOARD_METRICS.find((m) => m.key === q.metric)!;
+    const selectedAgeBracket = q.ageBracket ? AGE_BRACKETS.find((b) => b.key === q.ageBracket) : null;
+    const currentYear = new Date().getUTCFullYear();
+    const ageBirthYear = selectedAgeBracket ? { gte: selectedAgeBracket.maxAge === null ? undefined : currentYear - selectedAgeBracket.maxAge, lte: currentYear - selectedAgeBracket.minAge } : undefined;
 
     const universe = q.universe ? await this.prisma.universe.findFirst({ where: { key: q.universe, active: true } }) : await this.prisma.universe.findFirst({ where: { isDefault: true } });
     if (!universe) throw new NotFoundException('Unknown realm.');
@@ -77,8 +83,9 @@ export class LeaderboardsController {
     // Brackets apply to realm-wide capability boards; among friends or guild mates everyone is shown.
     const bracket = q.scope === 'realm' && (q.metric === 'overall_power' || q.metric === 'physical_power' || q.metric === 'specialization_power' || q.metric === 'weekly_xp') ? (q.bracket ?? me.bracketKey) : null;
 
+    const profileWhere = { leaderboardVisible: true, ...(ageBirthYear ? { birthYear: ageBirthYear } : {}) };
     const characterWhere: Prisma.CharacterWhereInput = {
-      user: { profile: { leaderboardVisible: true }, ...(universeDisciplines ? { specializationRatings: { some: { disciplineKey: { in: universeDisciplines } } } } : {}) },
+      user: { profile: profileWhere, ...(universeDisciplines ? { specializationRatings: { some: { disciplineKey: { in: universeDisciplines } } } } : {}) },
       ...(scopeIds ? { userId: { in: scopeIds } } : {}),
       ...(bracket ? { bracketKey: bracket } : {}),
     };
@@ -101,7 +108,7 @@ export class LeaderboardsController {
         where: {
           disciplineKey,
           ...(legacy ? { masteryHours: { gt: 0 } } : { confidenceLevel: { in: RANKABLE } }),
-          user: { profile: { leaderboardVisible: true }, character: legacy ? { isNot: null } : bracket ? { bracketKey: bracket } : { isNot: null } },
+          user: { profile: profileWhere, character: legacy ? { isNot: null } : bracket ? { bracketKey: bracket } : { isNot: null } },
           ...(scopeIds ? { userId: { in: scopeIds } } : {}),
         },
         orderBy: legacy ? { masteryHours: 'desc' } : { power: 'desc' },
@@ -129,6 +136,8 @@ export class LeaderboardsController {
       scope: q.scope,
       bracket: bracket ? RANK_BRACKETS.find((b) => b.key === bracket) : null,
       brackets: RANK_BRACKETS,
+      ageBracket: selectedAgeBracket,
+      ageBrackets: AGE_BRACKETS,
       discipline: disciplineKey ? { key: disciplineKey, name: getDiscipline(disciplineKey)?.name } : null,
       total: rows.length,
       entries: rows.slice(0, PAGE).map((r, i) => ({ position: i + 1, value: r.value, isMe: r.userId === user.id, player: cards.get(r.userId) })).filter((e) => e.player),
@@ -137,6 +146,7 @@ export class LeaderboardsController {
         value: myIndex >= 0 ? rows[myIndex]!.value : null,
         percentile: myIndex >= 0 ? percentile(rows[myIndex]!.value, population) : null,
         bracket: bracketForRank(me.rankKey),
+        ageBracket: ageBracket(profile.birthYear),
         note,
         player: cards.get(user.id),
       },

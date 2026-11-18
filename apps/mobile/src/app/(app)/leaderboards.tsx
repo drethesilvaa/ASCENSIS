@@ -16,12 +16,13 @@ export default function Leaderboards() {
   const [scope, setScope] = useState<Scope>('realm');
   const [universe, setUniverse] = useState<string | undefined>(undefined);
   const [bracket, setBracket] = useState<string | undefined>(undefined);
+  const [ageBracket, setAgeBracket] = useState<string | undefined>(undefined);
   const [discipline, setDiscipline] = useState<string | undefined>(undefined);
   const myGuilds = useMyGuilds();
   const guilds = myGuilds.data?.guilds ?? [];
   const [pickedGuild, setPickedGuild] = useState<string | undefined>(undefined);
   const guildId = scope === 'guild' ? (pickedGuild ?? guilds[0]?.id) : undefined;
-  const board = useLeaderboard({ metric, scope, universe, bracket, discipline, guildId });
+  const board = useLeaderboard({ metric, scope, universe, bracket, ageBracket, discipline, guildId });
 
   const realm = universes.data?.universes.find((u) => (universe ? u.key === universe : u.isDefault));
   const usesDiscipline = metric === 'specialization_power' || metric === 'legacy_mastery';
@@ -65,6 +66,16 @@ export default function Leaderboards() {
                   {b.brackets.map((x) => <Chip key={x.key} label={x.key === b.me.bracket ? `${x.name} · yours` : x.name} selected={b.bracket?.key === x.key} onPress={() => setBracket(x.key)} />)}
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.sm }}>You are ranked against climbers of similar standing, never against the whole world at once.</T>
+              </View>
+            ) : null}
+            {scope === 'realm' && b.ageBrackets.length > 0 ? (
+              <View style={{ marginTop: space.md }}>
+                <T variant="label" style={{ marginBottom: space.sm }}>Age bracket</T>
+                <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+                  <Chip label="All ages" selected={!ageBracket} onPress={() => setAgeBracket(undefined)} />
+                  {b.ageBrackets.map((x) => <Chip key={x.key} label={x.key === b.me.ageBracket?.key ? `${x.label} · yours` : x.label} selected={b.ageBracket?.key === x.key} onPress={() => setAgeBracket(x.key)} />)}
+                </Row>
+                <T variant="tiny" style={{ marginTop: space.sm }}>Age brackets change who you compete against; they never change your stored score.</T>
               </View>
             ) : null}
 

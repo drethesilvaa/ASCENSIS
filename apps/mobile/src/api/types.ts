@@ -397,10 +397,12 @@ export interface Leaderboard {
   scope: string;
   bracket: { key: string; name: string } | null;
   brackets: { key: string; name: string }[];
+  ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null;
+  ageBrackets: { key: string; label: string; minAge: number; maxAge: number | null }[];
   discipline: { key: string; name: string } | null;
   total: number;
   entries: { position: number; value: number; isMe: boolean; player: PlayerCard }[];
-  me: { position: number | null; value: number | null; percentile: number | null; bracket: string; note: string | null };
+  me: { position: number | null; value: number | null; percentile: number | null; bracket: string; ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null; note: string | null };
 }
 
 export interface Hero {
