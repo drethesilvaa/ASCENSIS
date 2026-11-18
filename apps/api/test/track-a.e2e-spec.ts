@@ -1,4 +1,4 @@
-import { createAthlete, createTestApp, log, overview, resetData, run, type Athlete, type TestApp } from './helpers.js';
+import { ago, createAthlete, createTestApp, lift, log, overview, resetData, run, type Athlete, type TestApp } from './helpers.js';
 
 /** Track A (core loop): training preferences, wellbeing, pause mode, bodyweight history… */
 describe('track A — core loop', () => {
@@ -105,6 +105,61 @@ describe('track A — core loop', () => {
       expect(o.xpDay.activity.earned).toBeGreaterThan(0);
       expect(o.xpDay.trainingSessions).toBe(3);
       expect(o.xpDay.lifestyle.earned).toBe(10);
+    });
+  });
+
+  describe('batch logging, brick sessions and flags (A6)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Batcher');
+    });
+
+    it('logs the week in one request', async () => {
+      const items = [1, 2, 3, 4].map((d) => run(d, 5, 30));
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ items }).expect(201);
+      expect(res.body.activities).toHaveLength(4);
+      expect(res.body.sessionGroupId).toBeNull();
+      expect(res.body.progress.xp.gained).toBeGreaterThan(0);
+    });
+
+    it('rejects the whole batch and names the bad entry', async () => {
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ items: [run(5, 5, 30), run(6, 500, 30)] }).expect(422);
+      expect(res.body.itemIndex).toBe(1);
+      const list = await t.api().get('/api/v1/activities').query({ from: ago(6).slice(0, 10) }).set(a.auth).expect(200);
+      expect(list.body.items.filter((x: { localDate: string }) => x.localDate <= ago(5).slice(0, 10))).toHaveLength(0);
+    });
+
+    it('pays a swim-bike-run brick as one session', async () => {
+      const start = Date.now() - 5 * 3600_000;
+      const leg = (typeKey: string, offsetMin: number, minutes: number, distanceKm: number) => ({ typeKey, startedAt: new Date(start + offsetMin * 60_000).toISOString(), durationSec: minutes * 60, metrics: { distanceKm } });
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: [leg('swimming', 0, 30, 1.5), leg('cycling', 35, 60, 30), leg('running', 100, 30, 6)] }).expect(201);
+      expect(res.body.sessionGroupId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(res.body.xpDay.trainingSessions).toBe(3);
+      const ledger = await t.prisma.xpEntry.findMany({ where: { userId: a.id, sourceId: { in: res.body.activities.map((x: { id: string }) => x.id) } } });
+      expect(ledger).toHaveLength(3);
+      expect(ledger.every((e) => e.amount > 0)).toBe(true);
+    });
+
+    it('refuses a brick with a non-training leg', async () => {
+      const meal = { typeKey: 'nutrition', startedAt: ago(0, 1), durationSec: 0, metrics: { meals: [{ name: 'Lunch' }] } };
+      await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: [run(0, 5, 30, {}, 3), meal] }).expect(422);
+    });
+
+    it('records an assisted ride without evidence or records', async () => {
+      const b = await createAthlete(t, 'Ebike');
+      const res = await log(t, b, { typeKey: 'cycling', startedAt: ago(0, 3), durationSec: 3600, metrics: { distanceKm: 38 }, assisted: true });
+      expect(res.activity).toMatchObject({ assisted: true, status: 'accepted' });
+      expect(await t.prisma.assessment.count({ where: { activityId: res.activity.id } })).toBe(0);
+      expect(await t.prisma.recordEntry.count({ where: { activityId: res.activity.id } })).toBe(0);
+      expect(res.xpExplanation.amount).toBeGreaterThan(0);
+    });
+
+    it('returns the last session of a type with its sets', async () => {
+      await log(t, a, lift(1, 'back_squat', 100, 5));
+      const res = await t.api().get('/api/v1/activities/last').query({ typeKey: 'strength_training' }).set(a.auth).expect(200);
+      expect(res.body.activity.sets[0]).toMatchObject({ exerciseKey: 'back_squat', weightKg: 100, reps: 5 });
+      const none = await t.api().get('/api/v1/activities/last').query({ typeKey: 'rowing' }).set(a.auth).expect(200);
+      expect(none.body.activity).toBeNull();
     });
   });
 });

@@ -28,6 +28,9 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
  *                weighted down as evidence until reviewed.
  *  - `accepted`: everything else.
  */
+/** Ceiling for motor-assisted sessions (fast e-bikes are limited to 45 km/h). */
+export const ASSISTED_MAX_SPEED_KMH = 60;
+
 export function validateActivity(input: ActivityInput, ctx: ValidationContext): ActivityValidationResult {
   const issues: ValidationIssue[] = [];
   const error = (code: string, message: string, field?: string) => issues.push({ code, severity: 'error', message, field });
@@ -88,7 +91,10 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
       }
       if (isFiniteNumber(duration) && duration > 0) {
         const speed = m.distanceKm / (duration / 3600);
-        if (type.limits.maxSpeedKmh && speed > type.limits.maxSpeedKmh) {
+        if (input.assisted) {
+          // Motor assistance: no elite flag (it is never evidence), only a road-legal ceiling.
+          if (speed > ASSISTED_MAX_SPEED_KMH) error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is beyond an assisted ${type.name.toLowerCase()} session. Check the distance and time.`, 'distanceKm');
+        } else if (type.limits.maxSpeedKmh && speed > type.limits.maxSpeedKmh) {
           error('speed_impossible', `An average of ${speed.toFixed(1)} km/h is faster than is humanly possible for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
         } else if (type.limits.flagSpeedKmh && speed > type.limits.flagSpeedKmh) {
           warn('speed_elite', `An average of ${speed.toFixed(1)} km/h is elite-level for ${type.name.toLowerCase()}. It is held for review.`, 'distanceKm');

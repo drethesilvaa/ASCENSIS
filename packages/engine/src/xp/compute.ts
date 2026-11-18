@@ -51,6 +51,7 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
   let activityTotal = 0;
   let trainingIndex = 0;
   let lightIndex = 0;
+  const groupSlots = new Map<string, number>();
   for (const a of eligible) {
     const type = getActivityType(a.typeKey);
     if (!type || type.xpPerMinute <= 0) continue;
@@ -65,7 +66,14 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
     if (minutes <= 0 && a.metrics.sets?.length) minutes = a.metrics.sets.filter((s) => !s.isWarmup).length * 2.5;
     const credited = Math.min(minutes, type.xpCapMinutes);
 
-    const slot = type.isTraining ? trainingIndex++ : lightIndex++;
+    // Legs of one brick / multi-sport session share a slot: a swim-bike-run is one session, not three (D08).
+    let slot: number;
+    if (!type.isTraining) slot = lightIndex++;
+    else if (a.sessionGroupId && groupSlots.has(a.sessionGroupId)) slot = groupSlots.get(a.sessionGroupId)!;
+    else {
+      slot = trainingIndex++;
+      if (a.sessionGroupId) groupSlots.set(a.sessionGroupId, slot);
+    }
     const sessionMultiplier = R.sessionMultipliers[Math.min(slot, R.sessionMultipliers.length - 1)]!;
     const rpe = rpeMultiplier(a.metrics.rpe);
     const rediscovery = type.disciplineKey

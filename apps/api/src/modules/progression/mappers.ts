@@ -22,6 +22,9 @@ export function toEngineActivity(row: Activity & { sets?: ActivitySet[] }): Acti
     localDate: row.localDate,
     loggedAt: row.createdAt.toISOString(),
     validationStatus: row.status,
+    indoor: row.indoor,
+    assisted: row.assisted,
+    sessionGroupId: row.sessionGroupId,
   };
 }
 

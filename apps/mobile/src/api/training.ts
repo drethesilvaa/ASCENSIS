@@ -59,3 +59,44 @@ export interface XpReport {
   xpExplanation?: XpExplanation;
   xpDay?: XpDayMeter;
 }
+
+/** A6: most recent session of a type (with sets), for "repeat last session". */
+export const useLastActivity = (typeKey: string | undefined) =>
+  useQuery<{ activity: ActivityDetailLite | null }, Error>({
+    queryKey: ['activity-last', typeKey],
+    queryFn: () => api<{ activity: ActivityDetailLite | null }>('/activities/last', { query: { typeKey } }),
+    enabled: !!typeKey,
+  });
+
+export interface ActivityDetailLite {
+  id: string;
+  typeKey: string;
+  startedAt: string;
+  durationSec: number;
+  localDate: string;
+  metrics: Record<string, unknown> & { distanceKm?: number | null; rpe?: number | null };
+  indoor?: boolean;
+  assisted?: boolean;
+  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; isWarmup: boolean }[];
+}
+
+export interface BatchItem {
+  typeKey: string;
+  startedAt: string;
+  durationSec: number;
+  utcOffsetMinutes?: number;
+  metrics: Record<string, unknown>;
+  notes?: string | null;
+  indoor?: boolean;
+  assisted?: boolean;
+}
+
+export interface BatchResponse {
+  activities: { id: string; typeKey: string; localDate: string; status: string }[];
+  sessionGroupId: string | null;
+  progress: { xp: { gained: number }; events: unknown[] };
+  xpDay: XpDayMeter;
+}
+
+/** A6: "log the week" or a brick session in one request. */
+export const useLogBatch = () => useApiMutation<{ items: BatchItem[]; brick?: boolean }, BatchResponse>((body) => ({ path: '/activities/batch', method: 'POST', body }));

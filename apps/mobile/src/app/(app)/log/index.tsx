@@ -3,8 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useActivities } from '@/api/hooks';
-import { activityIcon, Button, Card, Field, Icon, Screen, Section, T } from '@/components/ui';
-import { HeroAction } from '@/components/art/HeroAction';
+import { activityIcon, Button, Card, Field, Icon, Row, Screen, Section, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
 
@@ -48,6 +47,10 @@ export default function LogPicker() {
         <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>Track the time live, then add the details when you finish.</T>
         <Button label="Start activity" icon="run" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
       </Card>
+      <Row gap={space.sm} style={{ marginBottom: space.md }}>
+        <Button label="Log the week" icon="scroll" variant="secondary" small onPress={() => router.push('/log/week')} style={{ flex: 1 }} />
+        <Button label="Brick / multi-sport" icon="bolt" variant="secondary" small onPress={() => router.push('/log/brick')} style={{ flex: 1 }} />
+      </Row>
       <Field label="Search activities" value={query} onChangeText={setQuery} placeholder="Run, lifting, sleep…" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       {recentKeys.length > 0 ? (
         <Section title="Recent" style={{ marginTop: 0 }}>

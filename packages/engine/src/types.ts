@@ -74,6 +74,12 @@ export interface ActivityInput {
   durationSec: number;
   source: ActivitySource;
   metrics: ActivityMetrics;
+  /** Indoor: treadmill, trainer, pool. Indoor rides have no real distance, so they make no distance evidence. */
+  indoor?: boolean;
+  /** Motor- or machine-assisted (e-bike, assisted machine): recorded and paid XP, but never evidence or records. */
+  assisted?: boolean;
+  /** Legs of one brick / multi-sport session share an id and count as a single session for XP. */
+  sessionGroupId?: string | null;
 }
 
 /** An activity as stored and fed back into the engine. */

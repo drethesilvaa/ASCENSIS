@@ -5,9 +5,9 @@ import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
-import type { XpReport } from '@/api/training';
+import { useLastActivity, type XpReport } from '@/api/training';
 import { SetsEditor } from '@/components/game/SetsEditor';
-import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField } from '@/components/ui';
+import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
@@ -39,6 +39,11 @@ const parseSplits = (text: string): number[] | null => {
 };
 
 const MEAL_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+/** Types that can be indoors (treadmill, trainer, pool) or motor-assisted (e-bike). */
+const INDOOR_TYPES = new Set(['running', 'walking', 'cycling', 'swimming', 'rowing']);
+const ASSISTED_TYPES = new Set(['cycling']);
+/** Manual entries logged more than this many days late earn no XP (engine ACTIVITY_LIMITS.xpBackdateDays). */
+const XP_WINDOW_DAYS = 7;
 const WATER_STEPS = [250, 330, 500, 750];
 const RECOVERY_KINDS = ['Rest and breathing', 'Sauna', 'Massage', 'Cold exposure', 'Meditation', 'Nap'];
 
@@ -102,6 +107,21 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   });
   const [meals, setMeals] = useState<Meal[]>(m0.meals ?? []);
   const [more, setMore] = useState(!!existing);
+  const [indoor, setIndoor] = useState<boolean>((existing as { indoor?: boolean } | undefined)?.indoor ?? false);
+  const [assisted, setAssisted] = useState<boolean>((existing as { assisted?: boolean } | undefined)?.assisted ?? false);
+  const last = useLastActivity(!existing && !startedDuration && !instant && !isSleep ? typeKey : undefined);
+  const lastSession = last.data?.activity ?? null;
+  /** "Repeat last session": copy its duration, distance, effort, flags and sets — times stay as chosen. */
+  const repeatLast = () => {
+    if (!lastSession) return;
+    setDurationSec(lastSession.durationSec || null);
+    const km = lastSession.metrics.distanceKm;
+    if (km) setDistance(isSwim ? swimIn(km * 1000, units.swim) : distanceIn(km, units.distance));
+    if (lastSession.metrics.rpe) setRpe(lastSession.metrics.rpe);
+    setIndoor(!!lastSession.indoor);
+    setAssisted(!!lastSession.assisted);
+    if (lastSession.sets.length) setSets(lastSession.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup })));
+  };
   const [localError, setLocalError] = useState<string | null>(null);
   const [force, setForce] = useState(false);
   const [result, setResult] = useState<(ActivityWriteResponse & XpReport) | null>(null);
@@ -171,7 +191,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
       ? imported
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
-      : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced };
+      : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
+    if (existing && !imported) Object.assign(body, { indoor, assisted });
 
     try {
       setResult(await mutation.mutateAsync(body));
@@ -279,6 +300,10 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
             {whenOptions.map((o) => <Chip key={o.value} label={o.label} selected={when === o.value} onPress={() => setWhen(o.value)} />)}
           </View>
           {when === 'custom' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
+          {!existing && when === 'custom' ? <XpWindowNote date={date} /> : null}
+          {lastSession ? (
+            <Button label={`Repeat last session (${lastSession.localDate})`} icon="refresh" variant="secondary" small onPress={repeatLast} style={{ alignSelf: 'flex-start', marginBottom: space.lg }} />
+          ) : null}
 
           {isSleep ? (
             <Row align="flex-start">
@@ -322,6 +347,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
                 </>
               ) : null}
               {has('rounds') ? <NumberField label="Rounds (optional)" value={rounds} onChange={setRounds} decimals={false} /> : null}
+              {INDOOR_TYPES.has(typeKey) ? (
+                <Toggle label={typeKey === 'swimming' ? 'Pool' : typeKey === 'cycling' ? 'Indoor (trainer)' : 'Indoor (treadmill or machine)'} description={typeKey === 'cycling' ? 'Trainer distance is an estimate, so it does not count toward distance records.' : undefined} value={indoor} onChange={setIndoor} />
+              ) : null}
+              {ASSISTED_TYPES.has(typeKey) ? (
+                <Toggle label="E-bike or motor assisted" description="Still earns XP. Not used as evidence for endurance or speed, and never flagged for speed." value={assisted} onChange={setAssisted} />
+              ) : null}
             </>
           )}
 
@@ -396,5 +427,19 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         </>
       )}
     </Screen>
+  );
+}
+
+/** D09: say up front whether a backdated entry still earns XP. */
+function XpWindowNote({ date }: { date: string }) {
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  const daysAgo = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (daysAgo < 0) return null;
+  const left = XP_WINDOW_DAYS - daysAgo;
+  return (
+    <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.md }}>
+      {left > 0 ? `Earns XP if logged within ${left} more day${left === 1 ? '' : 's'}.` : 'More than a week ago: kept in your history and attributes, without XP.'}
+    </T>
   );
 }

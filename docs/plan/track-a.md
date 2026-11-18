@@ -56,3 +56,11 @@ Not verified: permission flow on a device (the sheet is native-only). The API's 
 - Mobile: the result screen shows "+N XP — <reason>" or "Recorded, without XP — <reason>" plus today's totals; dashboard "This week" card shows a training-XP meter and what the next session would pay; activity detail explains a missing ledger entry.
 
 Not verified: no browser/device walk of the new result notice and meter.
+
+## A6 — Log the week, repeat last, brick sessions, indoor/assisted (F18, H02, F19, D20; eases D08, D09)
+
+- Engine: `ActivityInput.indoor / assisted / sessionGroupId`. Legs sharing a `sessionGroupId` take one XP session slot (a swim-bike-run is one session, not three). Assisted sessions produce no evidence or records and are never speed-flagged (ceiling 60 km/h). Indoor rides make no distance evidence. Unit-tested.
+- API: `POST /activities/batch` (`items[]` up to 21, optional `brick: true` with 2–6 training legs → shared session group). One transaction, one recalculation; a bad entry aborts the batch and the error names `itemIndex`. `GET /activities/last?typeKey=` returns the latest session with sets. Create/update accept `indoor`/`assisted`. E2E-tested (week, abort with index, brick paid as one session, non-training leg refused, e-bike without evidence, last session).
+- Mobile: log form gets Indoor/Pool and E-bike toggles, **Repeat last session**, and a countdown under a custom date ("Earns XP if logged within N more days"). New sheets **Log the week** (`/log/week`: day chips, type chips, duration, distance, "Same again, the day before") and **Brick / multi-sport** (`/log/brick`), linked from the log picker.
+
+Not verified: no device/browser walk of the new sheets. Brick legs are timed back to back from "finished N minutes ago"; exact leg start times are not editable yet.
