@@ -88,7 +88,7 @@ export class ImportsController {
         let imported = 0, duplicates = 0, rejected = errors.length, received = parsed.length;
         const dates = new Set<string>(), recordKeys: string[] = [];
         for (const group of groups.values()) {
-          const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { typeKey: group.typeKey, startedAt: group.startedAt.toISOString(), durationSec: group.durationSec, metrics: group.metrics, source: 'wearable', sourceApp: body.source, externalId: group.sourceId });
+          const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { typeKey: group.typeKey, startedAt: group.startedAt.toISOString(), durationSec: group.durationSec, metrics: group.metrics, source: 'import', sourceApp: body.source, externalId: group.sourceId });
           if (result.outcome === 'stored') { imported++; dates.add(result.activity.localDate); recordKeys.push(...result.recordKeys); }
           else if (result.outcome === 'duplicate' || result.outcome === 'already_imported') duplicates++;
           else { rejected++; }

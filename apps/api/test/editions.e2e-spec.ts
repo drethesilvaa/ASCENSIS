@@ -10,6 +10,8 @@ describe('edition transfer', () => {
     const exported = await t.api().get('/api/v1/edition-transfer/export').set(a.auth).expect(200);
     expect(exported.body.bundle).toEqual(expect.any(String));
     expect(exported.body).not.toHaveProperty('passwordHash');
+    const tampered = `${exported.body.bundle.slice(0, -1)}${exported.body.bundle.endsWith('a') ? 'b' : 'a'}`;
+    await t.api().post('/api/v1/edition-transfer/import').set(a.auth).send({ bundle: tampered }).expect(400);
     await t.api().post('/api/v1/edition-transfer/import').set(a.auth).send({ bundle: exported.body.bundle }).expect(400);
   });
 });

@@ -84,6 +84,7 @@ export class ChallengesController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     const today = todayFor(profile.utcOffsetMinutes);
     const guildIds = (await this.prisma.guildMember.findMany({ where: { userId: user.id }, select: { guildId: true } })).map((m) => m.guildId);
+    const organisationIds = (await this.prisma.organisationMember.findMany({ where: { userId: user.id }, select: { organisationId: true } })).map((m) => m.organisationId);
 
     const [mine, open] = await Promise.all([
       this.prisma.challengeParticipant.findMany({ where: { userId: user.id }, include: { challenge: { include: { _count: { select: { participants: true } } } } }, orderBy: { joinedAt: 'desc' }, take: 60 }),
@@ -91,7 +92,7 @@ export class ChallengesController {
         where: {
           endsOn: { gte: today },
           participants: { none: { userId: user.id } },
-          OR: [{ scope: 'community' }, ...(guildIds.length ? [{ scope: 'guild' as const, guildId: { in: guildIds } }] : [])],
+          OR: [{ scope: 'community' }, ...(guildIds.length ? [{ scope: 'guild' as const, guildId: { in: guildIds } }] : []), ...(organisationIds.length ? [{ scope: 'organisation' as const, organisationId: { in: organisationIds } }] : [])],
         },
         include: { _count: { select: { participants: true } } },
         orderBy: { endsOn: 'asc' },
@@ -228,6 +229,10 @@ export class ChallengesController {
     if (challenge.scope === 'community') return challenge;
     const entry = await this.prisma.challengeParticipant.findUnique({ where: { challengeId_userId: { challengeId: id, userId } } });
     if (entry) return challenge;
+    if (challenge.scope === 'organisation' && challenge.organisationId) {
+      const membership = await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId: challenge.organisationId, userId } } });
+      if (membership) return challenge;
+    }
     if (challenge.scope === 'guild' && challenge.guildId) {
       const membership = await this.prisma.guildMember.findUnique({ where: { userId_guildId: { userId, guildId: challenge.guildId } } });
       if (membership) return challenge;

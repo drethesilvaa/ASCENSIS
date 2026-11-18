@@ -63,9 +63,11 @@ export class LeaderboardsController {
     const me = await this.prisma.character.findUnique({ where: { userId: user.id } });
     if (!me) throw new NotFoundException('Create your character first.');
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
+    const currentYear = new Date().getUTCFullYear();
+    const viewerAge = profile.birthYear === null ? null : currentYear - profile.birthYear;
+    if (q.ageBracket === 'u18' && (viewerAge === null || viewerAge >= 18)) throw new BadRequestException('The under-18 leaderboard is only available to minors.');
     const metric = LEADERBOARD_METRICS.find((m) => m.key === q.metric)!;
     const selectedAgeBracket = q.ageBracket ? AGE_BRACKETS.find((b) => b.key === q.ageBracket) : null;
-    const currentYear = new Date().getUTCFullYear();
     const ageBirthYear = selectedAgeBracket ? { gte: selectedAgeBracket.maxAge === null ? undefined : currentYear - selectedAgeBracket.maxAge, lte: currentYear - selectedAgeBracket.minAge } : undefined;
 
     const universe = q.universe ? await this.prisma.universe.findFirst({ where: { key: q.universe, active: true } }) : await this.prisma.universe.findFirst({ where: { isDefault: true } });
@@ -83,7 +85,7 @@ export class LeaderboardsController {
     // Brackets apply to realm-wide capability boards; among friends or guild mates everyone is shown.
     const bracket = q.scope === 'realm' && (q.metric === 'overall_power' || q.metric === 'physical_power' || q.metric === 'specialization_power' || q.metric === 'weekly_xp') ? (q.bracket ?? me.bracketKey) : null;
 
-    const profileWhere = { leaderboardVisible: true, ...(ageBirthYear ? { birthYear: ageBirthYear } : {}) };
+    const profileWhere = { leaderboardVisible: true, ...(ageBirthYear ? { birthYear: ageBirthYear, ageBracketVisible: true } : {}), ...(viewerAge !== null && viewerAge < 18 ? { hideFromMinors: false } : {}) };
     const characterWhere: Prisma.CharacterWhereInput = {
       user: { profile: profileWhere, ...(universeDisciplines ? { specializationRatings: { some: { disciplineKey: { in: universeDisciplines } } } } : {}) },
       ...(scopeIds ? { userId: { in: scopeIds } } : {}),

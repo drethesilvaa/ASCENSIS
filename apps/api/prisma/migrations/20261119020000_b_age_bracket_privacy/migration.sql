@@ -1,0 +1,1 @@
+ALTER TABLE "Profile" ADD COLUMN "ageBracketVisible" BOOLEAN NOT NULL DEFAULT false;

@@ -14,10 +14,12 @@ describe('organisations', () => {
 
   it('creates an organisation, launches a template, and exposes anonymous totals to members', async () => {
     const organisation = (await t.api().post('/api/v1/organisations').set(owner.auth).send({ name: 'North Star Club' }).expect(201)).body.organisation;
-    await t.api().post(`/api/v1/organisations/${organisation.id}/members`).set(owner.auth).send({ userId: member.id }).expect(201);
+    const invitation = (await t.api().post(`/api/v1/organisations/${organisation.id}/members`).set(owner.auth).send({ userId: member.id }).expect(201)).body;
+    await t.api().post(`/api/v1/organisations/invitations/${invitation.id}/accept`).set(member.auth).expect(201);
     const template = (await t.api().post(`/api/v1/organisations/${organisation.id}/templates`).set(owner.auth).send({ title: 'Three active days', objective: { kind: 'active_days', target: 3 }, rewardXp: 30 }).expect(201)).body;
-    const challenge = (await t.api().post(`/api/v1/organisations/${organisation.id}/templates/${template.id}/launch`).set(owner.auth).send({ startsOn: '2026-11-01', durationDays: 30 }).expect(201)).body;
-    expect(challenge).toMatchObject({ organisationId: organisation.id, scope: 'community', title: 'Three active days', endsOn: '2026-11-30' });
+    const startsOn = new Date().toISOString().slice(0, 10);
+    const challenge = (await t.api().post(`/api/v1/organisations/${organisation.id}/templates/${template.id}/launch`).set(owner.auth).send({ startsOn, durationDays: 30 }).expect(201)).body;
+    expect(challenge).toMatchObject({ organisationId: organisation.id, scope: 'organisation', title: 'Three active days' });
     const totals = (await t.api().get(`/api/v1/organisations/${organisation.id}/totals`).set(member.auth).expect(200)).body;
     expect(totals).toMatchObject({ members: 2, challenges: 1, participants: 0, totalProgress: 0, anonymous: true });
   });
@@ -27,7 +29,7 @@ describe('organisations', () => {
     await t.api().get(`/api/v1/organisations/${organisation.id}/roster.csv`).set(member.auth).expect(403);
     const roster = await t.api().get(`/api/v1/organisations/${organisation.id}/roster.csv`).set(owner.auth).expect(200);
     expect(roster.headers['content-type']).toContain('text/csv');
-    expect(roster.text).toContain('user_id,email,display_name,role,joined_at');
-    expect(roster.text).toContain(owner.email);
+    expect(roster.text).toContain('user_id,display_name,role,joined_at');
+    expect(roster.text).not.toContain(owner.email);
   });
 });

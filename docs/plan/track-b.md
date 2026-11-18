@@ -80,3 +80,11 @@
 - Completed locale catalog shape for English, Portuguese, Spanish, French, German and Arabic; auth copy is translated in every locale and all remaining core-loop keys fall back safely to English until native-speaker copy is supplied.
 - Added explicit RTL metadata and an app-root direction pass for Arabic, with catalog/direction tests.
 - Not verified: full native-speaker translations of the 524 core-loop strings, device rendering in every locale, and Arabic typography/accessibility review.
+
+## 2026-11-19 — Security follow-up after B6–B15 review
+
+- Switched CSV and edition-transfer activities to the engine's `import` source so imported history follows the seven-day XP rule and workout-record evidence weighting.
+- Signed edition-transfer bundles with the server access secret, re-scored transferred assessments from raw values, and deduplicated assessments and milestones.
+- Added organisation-only challenge scope, a 50 XP reward cap, today-or-later starts, explicit member invitations, email-free rosters, and anonymous totals.
+- Added opt-in age-bracket visibility, blocked adult access to the under-18 board, and applied `hideFromMinors` for minor viewers.
+- Added e2e coverage for bundle tampering and invitation acceptance. Remaining review items: coach log/privacy hardening, CSV locale/unit parsing, health-error redaction, OAuth state, and scheduler scaling.

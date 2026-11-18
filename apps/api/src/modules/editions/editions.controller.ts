@@ -1,8 +1,11 @@
-import { getEdition } from '@ascensis/engine';
+import { getEdition, scoreAssessment } from '@ascensis/engine';
 import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import type { Env } from '../../config/env.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { ActivitiesService } from '../activities/activities.service.js';
@@ -14,15 +17,25 @@ const bundleSchema = z.object({ formatVersion: z.literal(1), sourceEdition: z.en
 const importSchema = z.object({ bundle: z.string().min(20).max(12_000_000) });
 type Bundle = z.infer<typeof bundleSchema>;
 
-function encode(bundle: Bundle): string { return gzipSync(Buffer.from(JSON.stringify(bundle))).toString('base64url'); }
-function decode(raw: string): Bundle {
-  try { return bundleSchema.parse(JSON.parse(gunzipSync(Buffer.from(raw, 'base64url')).toString('utf8'))); }
+function sign(payload: string, secret: string): string { return createHmac('sha256', secret).update(payload).digest('base64url'); }
+function encode(bundle: Bundle, secret: string): string {
+  const payload = gzipSync(Buffer.from(JSON.stringify(bundle))).toString('base64url');
+  return `${payload}.${sign(payload, secret)}`;
+}
+function decode(raw: string, secret: string): Bundle {
+  try {
+    const [payload, signature] = raw.split('.', 2);
+    if (!payload || !signature) throw new Error('missing signature');
+    const expected = sign(payload, secret);
+    if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Error('invalid signature');
+    return bundleSchema.parse(JSON.parse(gunzipSync(Buffer.from(payload, 'base64url')).toString('utf8')));
+  }
   catch { throw new BadRequestException('This edition-transfer bundle is invalid or corrupted.'); }
 }
 
 @Controller('edition-transfer')
 export class EditionsController {
-  constructor(private readonly prisma: PrismaService, private readonly activities: ActivitiesService, private readonly progression: ProgressionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly activities: ActivitiesService, private readonly progression: ProgressionService, private readonly config: ConfigService<Env, true>) {}
 
   @Get('export')
   async export(@CurrentUser() user: AuthUser) {
@@ -34,29 +47,42 @@ export class EditionsController {
       this.prisma.milestone.findMany({ where: { userId: user.id, deletedAt: null } }),
     ]);
     const bundle: Bundle = { formatVersion: 1, sourceEdition: getEdition(), exportedAt: new Date().toISOString(), profile: profile ?? undefined, disciplines, activities: activities.map((a) => ({ id: a.id, typeKey: a.typeKey, startedAt: a.startedAt.toISOString(), durationSec: a.durationSec, utcOffsetMinutes: a.utcOffsetMinutes, metrics: a.metrics, notes: a.notes, sets: a.sets.map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, rpe: s.rpe, restSec: s.restSec, isWarmup: s.isWarmup })) })), assessments: assessments.map((a) => ({ id: a.id, typeKey: a.typeKey, disciplineKey: a.disciplineKey, rawValue: a.rawValue, unit: a.unit, normalizedValue: a.normalizedValue, score: a.score, measuredAt: a.measuredAt.toISOString(), localDate: a.localDate, bodyweightKg: a.bodyweightKg, note: a.note })), milestones: milestones.map((m) => ({ id: m.id, disciplineKey: m.disciplineKey, kind: m.kind, key: m.key, label: m.label, data: m.data, achievedAt: m.achievedAt.toISOString() })) };
-    return { sourceEdition: bundle.sourceEdition, formatVersion: bundle.formatVersion, records: { activities: bundle.activities.length, assessments: bundle.assessments.length, milestones: bundle.milestones.length }, bundle: encode(bundle) };
+    return { sourceEdition: bundle.sourceEdition, formatVersion: bundle.formatVersion, records: { activities: bundle.activities.length, assessments: bundle.assessments.length, milestones: bundle.milestones.length }, bundle: encode(bundle, this.config.get('JWT_ACCESS_SECRET', { infer: true })) };
   }
 
   @Post('import')
   async import(@CurrentUser() user: AuthUser, @Body(new ZodPipe(importSchema)) body: z.infer<typeof importSchema>) {
-    const bundle = decode(body.bundle);
+    const bundle = decode(body.bundle, this.config.get('JWT_ACCESS_SECRET', { infer: true }));
     const target = getEdition();
     if (bundle.sourceEdition === target) throw new BadRequestException('Choose the other edition when transferring data.');
-    const existing = await this.prisma.activity.count({ where: { userId: user.id, externalId: { startsWith: `edition-transfer:${bundle.sourceEdition}:` } } });
-    if (existing > 0) throw new BadRequestException('This edition-transfer bundle has already been imported.');
+    const transferPrefix = `edition-transfer:${bundle.sourceEdition}:`;
     const { value } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const athlete = toAthleteProfile(profile);
-      let importedActivities = 0, duplicates = 0;
+      let importedActivities = 0, importedAssessments = 0, importedMilestones = 0, duplicates = 0;
       const dates = new Set<string>(), recordKeys: string[] = [];
       for (const source of bundle.activities) {
-        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { typeKey: source.typeKey, startedAt: source.startedAt, durationSec: source.durationSec, utcOffsetMinutes: source.utcOffsetMinutes, metrics: { ...(source.metrics as Record<string, unknown>), sets: source.sets }, notes: source.notes, source: 'wearable', sourceApp: `edition:${bundle.sourceEdition}`, externalId: `edition-transfer:${bundle.sourceEdition}:${source.id}` });
+        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { typeKey: source.typeKey, startedAt: source.startedAt, durationSec: source.durationSec, utcOffsetMinutes: source.utcOffsetMinutes, metrics: { ...(source.metrics as Record<string, unknown>), sets: source.sets }, notes: source.notes, source: 'import', sourceApp: `edition:${bundle.sourceEdition}`, externalId: `edition-transfer:${bundle.sourceEdition}:${source.id}` });
         if (result.outcome === 'stored') { importedActivities++; dates.add(result.activity.localDate); recordKeys.push(...result.recordKeys); } else if (result.outcome === 'duplicate' || result.outcome === 'already_imported') duplicates++;
       }
-      for (const source of bundle.assessments) await tx.assessment.create({ data: { userId: user.id, typeKey: source.typeKey, disciplineKey: source.disciplineKey, rawValue: source.rawValue, unit: source.unit, normalizedValue: source.normalizedValue, score: source.score, measuredAt: new Date(source.measuredAt), localDate: source.localDate, source: 'wearable_import', status: 'accepted', bodyweightKg: source.bodyweightKg, note: `Transferred from ${bundle.sourceEdition}${source.note ? ` · ${source.note}` : ''}`, externalId: `edition-transfer:${bundle.sourceEdition}:${source.id}`, engineVersion: 'transfer' } });
-      for (const source of bundle.milestones) await tx.milestone.create({ data: { userId: user.id, disciplineKey: source.disciplineKey, kind: source.kind, key: source.key, label: source.label, data: source.data as object, achievedAt: new Date(source.achievedAt), verification: 'self_reported' } });
+      for (const source of bundle.assessments) {
+        const externalId = `${transferPrefix}${source.id}`;
+        const existingAssessment = await tx.assessment.findFirst({ where: { userId: user.id, externalId } });
+        if (existingAssessment) { duplicates++; continue; }
+        const scored = scoreAssessment(source.typeKey, source.rawValue, { profile: athlete, source: 'wearable_import', bodyweightKg: source.bodyweightKg });
+        if (!scored.ok || scored.score === undefined) { duplicates++; continue; }
+        await tx.assessment.create({ data: { userId: user.id, typeKey: source.typeKey, disciplineKey: source.disciplineKey, rawValue: source.rawValue, unit: source.unit, normalizedValue: scored.normalizedValue ?? null, score: scored.score, measuredAt: new Date(source.measuredAt), localDate: source.localDate, source: 'wearable_import', status: scored.status, bodyweightKg: source.bodyweightKg, note: `Transferred from ${bundle.sourceEdition}${source.note ? ` · ${source.note}` : ''}`, externalId, engineVersion: 'transfer' } });
+        importedAssessments++;
+      }
+      for (const source of bundle.milestones) {
+        const achievedAt = new Date(source.achievedAt);
+        const existingMilestone = await tx.milestone.findFirst({ where: { userId: user.id, disciplineKey: source.disciplineKey, kind: source.kind, key: source.key, achievedAt } });
+        if (existingMilestone) { duplicates++; continue; }
+        await tx.milestone.create({ data: { userId: user.id, disciplineKey: source.disciplineKey, kind: source.kind, key: source.key, label: source.label, data: source.data as object, achievedAt, verification: 'self_reported' } });
+        importedMilestones++;
+      }
       const changed = await recomputeRecords({ tx, userId: user.id }, recordKeys);
-      return { value: { sourceEdition: bundle.sourceEdition, targetEdition: target, importedActivities, importedAssessments: bundle.assessments.length, importedMilestones: bundle.milestones.length, duplicates }, trigger: { type: 'edition_transfer', ref: bundle.sourceEdition, dates: [...dates, ...changed] } };
+      return { value: { sourceEdition: bundle.sourceEdition, targetEdition: target, importedActivities, importedAssessments, importedMilestones, duplicates }, trigger: { type: 'edition_transfer', ref: bundle.sourceEdition, dates: [...dates, ...changed] } };
     });
     return value;
   }

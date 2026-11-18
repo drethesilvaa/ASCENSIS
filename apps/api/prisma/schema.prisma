@@ -103,6 +103,8 @@ model User {
   coachConsentsReceived   CoachConsent[]           @relation("ClientConsents")
   organisationMemberships OrganisationMember[]
   organisationsLed        Organisation[]           @relation("OrganisationOwner")
+  organisationInvitesSent OrganisationInvitation[] @relation("OrganisationInviteSender")
+  organisationInvitesReceived OrganisationInvitation[] @relation("OrganisationInviteRecipient")
 }
 
 model EmailVerificationToken {
@@ -277,6 +279,7 @@ model Organisation {
   createdAt DateTime             @default(now())
   owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members   OrganisationMember[]
+  invitations OrganisationInvitation[]
   challengeTemplates OrganisationChallengeTemplate[]
   challenges Challenge[]
 
@@ -305,6 +308,21 @@ model OrganisationMember {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([organisationId, userId])
+}
+
+model OrganisationInvitation {
+  id             String       @id @default(uuid()) @db.Uuid
+  organisationId String       @db.Uuid
+  userId         String       @db.Uuid
+  invitedById    String       @db.Uuid
+  role           String       @default("member")
+  createdAt      DateTime     @default(now())
+  acceptedAt     DateTime?
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user           User         @relation("OrganisationInviteRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy      User         @relation("OrganisationInviteSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  @@index([userId, acceptedAt])
+  @@unique([organisationId, userId, acceptedAt])
 }
 
 model RefreshToken {
@@ -365,6 +383,7 @@ model Profile {
   /// Whether this profile may appear in people search. Minors are never discoverable by default.
   discoverable            Boolean   @default(true)
   hideFromMinors          Boolean   @default(true)
+  ageBracketVisible       Boolean   @default(false)
   onboardedAt             DateTime?
   updatedAt               DateTime  @updatedAt
 
@@ -1068,6 +1087,7 @@ enum ChallengeScope {
   friends
   guild
   community
+  organisation
 }
 
 model Challenge {
