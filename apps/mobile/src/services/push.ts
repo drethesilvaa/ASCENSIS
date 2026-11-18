@@ -57,3 +57,14 @@ export async function registerForPush(): Promise<PushState> {
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'Push registration failed.' };
   }
 }
+
+/** True when notifications are already allowed, without showing a prompt. */
+export async function pushAlreadyAllowed(): Promise<boolean> {
+  if (Platform.OS === 'web' || IS_EXPO_GO || !Device.isDevice) return false;
+  try {
+    const Notifications = await loadNotifications();
+    return (await Notifications.getPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}

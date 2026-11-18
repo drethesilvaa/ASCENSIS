@@ -34,7 +34,8 @@
         "android.permission.health.READ_RESTING_HEART_RATE",
         "android.permission.health.READ_HEART_RATE_VARIABILITY",
         "android.permission.health.READ_DISTANCE",
-        "android.permission.health.READ_HEART_RATE"
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
       ]
     },
     "web": {
@@ -106,6 +107,7 @@
         }
       ],
       "expo-asset",
+      "expo-background-task",
       "@react-native-community/datetimepicker"
     ],
     "extra": {

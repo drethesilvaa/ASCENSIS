@@ -39,7 +39,11 @@ export const healthProvider: HealthProvider = {
     const hc = load();
     if (!hc) return { granted: false, scopes: [] };
     await hc.initialize();
-    const granted = await hc.requestPermission(RECORDS.map((recordType) => ({ accessType: 'read' as const, recordType })));
+    // Background access lets the daily sync read while the app is closed (Android 14+; ignored on older versions).
+    const granted = await hc.requestPermission([
+      ...RECORDS.map((recordType) => ({ accessType: 'read' as const, recordType })),
+      { accessType: 'read' as const, recordType: 'BackgroundAccessPermission' as const },
+    ]);
     const scopes = granted.map((p) => p.recordType);
     // Exercise sessions are the minimum that makes a sync worthwhile.
     return { granted: scopes.includes('ExerciseSession'), scopes };

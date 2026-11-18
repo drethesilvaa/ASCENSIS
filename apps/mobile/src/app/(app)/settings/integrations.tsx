@@ -5,6 +5,7 @@ import { useApiMutation, useHealthStatus } from '@/api/hooks';
 import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { relativeTime, sourceLabel } from '@/lib/format';
 import { healthProvider } from '@/services/health/provider';
+import { cancelBackgroundHealthSync, scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { syncHealth, type SyncSummary } from '@/services/health/sync';
 import type { HealthAvailability } from '@/services/health/types';
 import { colors, space } from '@/theme';
@@ -57,6 +58,7 @@ export default function Integrations() {
         setError(`Ascensis was not given access. You can allow it in ${healthProvider.name} and try again.`);
       } else {
         await markConnected.mutateAsync(scopes);
+        void scheduleBackgroundHealthSync();
         setBusy('sync');
         setSummary(await syncHealth(connection?.lastSyncAt ?? null));
       }
@@ -159,14 +161,14 @@ export default function Integrations() {
                       <T variant="small">Remove every activity and measurement imported from {healthProvider.name}? Your XP, attributes and quests are recalculated without them. Anything you logged by hand stays.</T>
                       <Row style={{ marginTop: space.md }}>
                         <Button label="Cancel" variant="ghost" onPress={() => setConfirmPurge(false)} style={{ flex: 1 }} />
-                        <Button label="Remove imported data" variant="danger" loading={disconnect.isPending} onPress={() => disconnect.mutate(true, { onSuccess: () => { setConfirmPurge(false); setSummary(null); } })} style={{ flex: 1 }} />
+                        <Button label="Remove imported data" variant="danger" loading={disconnect.isPending} onPress={() => disconnect.mutate(true, { onSuccess: () => { setConfirmPurge(false); setSummary(null); void cancelBackgroundHealthSync(); } })} style={{ flex: 1 }} />
                       </Row>
                     </>
                   ) : (
                     <>
                       <T variant="small">Stop syncing. You can keep what was imported, or remove it.</T>
                       <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
-                        {connected ? <Button label="Stop syncing" variant="secondary" small loading={disconnect.isPending} onPress={() => disconnect.mutate(false)} /> : null}
+                        {connected ? <Button label="Stop syncing" variant="secondary" small loading={disconnect.isPending} onPress={() => disconnect.mutate(false, { onSuccess: () => void cancelBackgroundHealthSync() })} /> : null}
                         <Button label="Remove imported data…" variant="ghost" small onPress={() => setConfirmPurge(true)} />
                       </Row>
                     </>

@@ -1,0 +1,49 @@
+import { api } from '@/api/client';
+import type { HealthStatus } from '@/api/types';
+import { healthProvider } from './provider';
+import { syncHealth } from './sync';
+
+/** Sync again once the last sync is older than this, so data lands at least once a day. */
+const SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
+
+let running: Promise<boolean> | null = null;
+
+/** Ask for health access and mark the connection on the server. Resolves true when access was granted. */
+export async function connectHealth(): Promise<boolean> {
+  if (!healthProvider.key) return false;
+  const availability = await healthProvider.availability();
+  if (!availability.available) return false;
+  const { granted, scopes } = await healthProvider.requestPermissions();
+  if (!granted) return false;
+  await api(`/integrations/health/${healthProvider.key}`, { method: 'PUT', body: { status: 'connected', scopes } });
+  await syncHealth(null);
+  return true;
+}
+
+/**
+ * Called on launch and whenever the app returns to the foreground. If health
+ * data is connected and the last sync is stale, sync quietly. Each sync reads
+ * from the last sync time, so days the app was not opened are still imported.
+ * Resolves true when health data is connected.
+ */
+export function autoSyncHealth(): Promise<boolean> {
+  if (!healthProvider.key) return Promise.resolve(false);
+  running ??= (async () => {
+    try {
+      const status = await api<HealthStatus>('/integrations/health');
+      const connection = status.connections.find((c) => c.provider === healthProvider.key);
+      if (connection?.status !== 'connected') return false;
+      const last = connection.lastSyncAt ? Date.parse(connection.lastSyncAt) : 0;
+      if (Date.now() - last >= SYNC_EVERY_MS && (await healthProvider.availability()).available) {
+        await syncHealth(connection.lastSyncAt).catch(() => undefined);
+      }
+      return true;
+    } catch {
+      // A background sync never interrupts the athlete; "Sync now" in settings shows errors.
+      return false;
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}

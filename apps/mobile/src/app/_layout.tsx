@@ -1,5 +1,7 @@
 // Must stay first: settles the edition before any name is read.
 import '@/edition';
+// Defines the background health sync task; must load on every launch, including background ones.
+import '@/services/health/backgroundSync';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
