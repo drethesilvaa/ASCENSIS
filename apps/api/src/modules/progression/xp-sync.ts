@@ -1,4 +1,4 @@
-import { ACTIVITY_LIMITS, computeDayXp, XP_RULES, XP_RULES_VERSION } from '@ascensis/engine';
+import { ACTIVITY_LIMITS, computeDayXp, isBackdatedForXp, XP_RULES, XP_RULES_VERSION } from '@ascensis/engine';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { SyncContext } from './types.js';
 
@@ -79,7 +79,7 @@ export async function syncRecordXp(ctx: SyncContext, dates: readonly string[]): 
     });
     // Same anti-backdating rule as activity XP.
     const payable = records.filter(
-      (r) => r.activity.source !== 'manual' || (r.activity.createdAt.getTime() - r.activity.startedAt.getTime()) / 86_400_000 <= ACTIVITY_LIMITS.xpBackdateDays,
+      (r) => !isBackdatedForXp(r.activity.source, (r.activity.createdAt.getTime() - r.activity.startedAt.getTime()) / 86_400_000, ACTIVITY_LIMITS.xpBackdateDays),
     );
     const paid = payable.slice(0, XP_RULES.personalRecord.maxPerDay);
     if (paid.length === 0) continue;

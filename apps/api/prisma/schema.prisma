@@ -494,6 +494,7 @@ model ClassHistory {
 
 enum ActivitySource {
   manual
+  import
   apple_health
   health_connect
   wearable

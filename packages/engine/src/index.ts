@@ -30,6 +30,7 @@ export * from './config/pace.js';
 export * from './activities/validate.js';
 export * from './activities/duplicates.js';
 export * from './activities/derive.js';
+export * from './activities/sources.js';
 export * from './assessments/score.js';
 export * from './assessments/age.js';
 export * from './pause/pause.js';
