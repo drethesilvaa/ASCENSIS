@@ -32,6 +32,7 @@ export default function SignIn() {
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} returnKeyType="next" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" error={api?.issueFor('password')} onSubmitEditing={submit} returnKeyType="go" />
       <Button label="Sign in" onPress={submit} loading={busy} disabled={!email || !password} />
+      <Button label="Forgot password?" variant="ghost" onPress={() => router.push('/forgot-password')} style={{ marginTop: space.sm }} />
       <Button label="Create an account instead" variant="ghost" onPress={() => router.replace('/sign-up')} style={{ marginTop: space.sm }} />
     </Screen>
   );

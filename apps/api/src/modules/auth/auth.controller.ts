@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { type AuthUser, CurrentUser, Public } from '../../common/auth.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema } from './auth.schemas.js';
+import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema, requestResetSchema, resetPasswordSchema, tokenSchema } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
 import type { z } from 'zod';
 
@@ -52,5 +52,35 @@ export class AuthController {
   @Get('session')
   session(@CurrentUser() user: AuthUser) {
     return this.auth.sessionUser(user.id);
+  }
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(204)
+  @Post('request-password-reset')
+  requestPasswordReset(@Body(new ZodPipe(requestResetSchema)) body: z.infer<typeof requestResetSchema>): Promise<void> {
+    return this.auth.requestPasswordReset(body.email);
+  }
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(204)
+  @Post('reset-password')
+  resetPassword(@Body(new ZodPipe(resetPasswordSchema)) body: z.infer<typeof resetPasswordSchema>): Promise<void> {
+    return this.auth.resetPassword(body.token, body.password);
+  }
+
+  @Public()
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(204)
+  @Post('verify-email')
+  verifyEmail(@Body(new ZodPipe(tokenSchema)) body: z.infer<typeof tokenSchema>): Promise<void> {
+    return this.auth.verifyEmail(body.token);
+  }
+
+  @HttpCode(204)
+  @Post('resend-verification')
+  resendVerification(@CurrentUser() user: AuthUser): Promise<void> {
+    return this.auth.resendVerification(user.id);
   }
 }

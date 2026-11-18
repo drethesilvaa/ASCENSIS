@@ -24,6 +24,7 @@ export interface SessionUser {
   displayName: string;
   onboarded: boolean;
   hasCharacter: boolean;
+  emailVerified: boolean;
 }
 
 export interface AuthResult {
@@ -47,6 +48,8 @@ export interface Profile {
   publicRecognition: boolean;
   publicRecords: boolean;
   publicActivityPhotos: boolean;
+  discoverable: boolean;
+  hideFromMinors: boolean;
 }
 
 export interface Me extends SessionUser {

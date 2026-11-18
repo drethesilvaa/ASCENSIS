@@ -1,0 +1,10 @@
+# Track B log
+
+## 2026-11-18 — Wave 0 / B1–B4 foundation
+
+- Added additive Prisma contracts and migration for email verification, password reset tokens, blocks, mutes, reports, review items/proof, and privacy discovery defaults.
+- Added auth endpoints for requesting/resetting a password, verifying/resending email verification, with a console/logging email transport until a provider is configured.
+- Added moderation API for block, mute, report, flagged-result review submission/proof, and staff review decisions. Player search excludes hidden profiles and either side of a block.
+- Added the mobile i18n skeleton (`t`, `useT`, locale detection and catalogs for EN/PT/ES/FR/DE/AR), plus forgot-password and email-verification screens.
+- Closes I01, I02, I03, F01, F05, F06 (API half), F08a.
+- Not verified: real email delivery, production staff-role policy, device deep links, native screen-reader/RTL rendering, and a real PostgreSQL migration run (the local database was not available during validation).

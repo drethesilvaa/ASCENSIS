@@ -1,5 +1,6 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
@@ -18,6 +19,7 @@ export interface SessionUser {
   displayName: string;
   onboarded: boolean;
   hasCharacter: boolean;
+  emailVerified: boolean;
 }
 
 export interface AuthResult extends TokenPair {
@@ -26,6 +28,7 @@ export interface AuthResult extends TokenPair {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
@@ -42,6 +45,7 @@ export class AuthService {
         profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone } },
       },
     });
+    await this.issueVerificationEmail(user.id, user.email);
     const pair = await this.tokens.issue(user, { userAgent });
     return { ...pair, user: await this.sessionUser(user.id) };
   }
@@ -76,10 +80,45 @@ export class AuthService {
     await this.tokens.revokeAll(userId);
   }
 
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    // Keep this endpoint indistinguishable for unknown addresses.
+    if (!user) return;
+    const raw = await this.issueToken('passwordResetToken', user.id, 60 * 60 * 1000);
+    this.logger.log(`Password reset requested for ${email}; console transport token=${raw}`);
+  }
+
+  async resetPassword(rawToken: string, newPassword: string): Promise<void> {
+    const tokenHash = this.hashToken(rawToken);
+    const row = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+    if (!row || row.consumedAt || row.expiresAt <= new Date()) throw new UnauthorizedException('That reset link is invalid or has expired.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: row.userId }, data: { passwordHash: await hash(newPassword, ARGON2) } });
+      await tx.passwordResetToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+      await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+  }
+
+  async verifyEmail(rawToken: string): Promise<void> {
+    const tokenHash = this.hashToken(rawToken);
+    const row = await this.prisma.emailVerificationToken.findUnique({ where: { tokenHash } });
+    if (!row || row.consumedAt || row.expiresAt <= new Date()) throw new UnauthorizedException('That verification link is invalid or has expired.');
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } }),
+      this.prisma.emailVerificationToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } }),
+    ]);
+  }
+
+  async resendVerification(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
+    if (user.emailVerifiedAt) return;
+    await this.issueVerificationEmail(userId, user.email);
+  }
+
   async sessionUser(userId: string): Promise<SessionUser> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, role: true, profile: { select: { displayName: true, onboardedAt: true } }, character: { select: { id: true } } },
+      select: { id: true, email: true, emailVerifiedAt: true, role: true, profile: { select: { displayName: true, onboardedAt: true } }, character: { select: { id: true } } },
     });
     return {
       id: user.id,
@@ -88,6 +127,22 @@ export class AuthService {
       displayName: user.profile?.displayName ?? '',
       onboarded: !!user.profile?.onboardedAt,
       hasCharacter: !!user.character,
+      emailVerified: !!user.emailVerifiedAt,
     };
+  }
+
+  private hashToken(token: string): string { return createHash('sha256').update(token).digest('hex'); }
+
+  private async issueToken(model: 'emailVerificationToken' | 'passwordResetToken', userId: string, ttlMs: number): Promise<string> {
+    const raw = randomBytes(32).toString('base64url');
+    const data = { userId, tokenHash: this.hashToken(raw), expiresAt: new Date(Date.now() + ttlMs) };
+    if (model === 'emailVerificationToken') await this.prisma.emailVerificationToken.create({ data });
+    else await this.prisma.passwordResetToken.create({ data });
+    return raw;
+  }
+
+  private async issueVerificationEmail(userId: string, email: string): Promise<void> {
+    const raw = await this.issueToken('emailVerificationToken', userId, 24 * 60 * 60 * 1000);
+    this.logger.log(`Email verification requested for ${email}; console transport token=${raw}`);
   }
 }

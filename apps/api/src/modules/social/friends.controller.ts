@@ -61,7 +61,15 @@ export class FriendsController {
   @Get('players/search')
   async search(@CurrentUser() user: AuthUser, @Query(new ZodPipe(searchQuery)) query: z.infer<typeof searchQuery>) {
     const rows = await this.prisma.character.findMany({
-      where: { name: { contains: query.q, mode: 'insensitive' }, userId: { not: user.id }, user: { profile: { leaderboardVisible: true } } },
+      where: {
+        name: { contains: query.q, mode: 'insensitive' },
+        userId: { not: user.id },
+        user: {
+          profile: { leaderboardVisible: true, discoverable: true },
+          blocksReceived: { none: { blockerId: user.id } },
+          blocksGiven: { none: { blockedId: user.id } },
+        },
+      },
       select: cardSelect,
       orderBy: { name: 'asc' },
       take: 20,

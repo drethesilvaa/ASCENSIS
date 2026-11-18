@@ -10,11 +10,28 @@ describe('authentication', () => {
 
   it('registers, normalises the email and never returns the password hash', async () => {
     const res = await t.api().post('/api/v1/auth/register').send({ email: '  Mixed.Case@Example.TEST ', password: 'a-long-enough-password', displayName: 'Ysolde' }).expect(201);
-    expect(res.body.user).toMatchObject({ email: 'mixed.case@example.test', role: 'USER', onboarded: false, hasCharacter: false });
+    expect(res.body.user).toMatchObject({ email: 'mixed.case@example.test', role: 'USER', onboarded: false, hasCharacter: false, emailVerified: false });
     expect(res.body.accessToken).toEqual(expect.any(String));
     expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
     const stored = await t.prisma.user.findUniqueOrThrow({ where: { email: 'mixed.case@example.test' } });
     expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
+    expect(await t.prisma.emailVerificationToken.count({ where: { userId: stored.id, consumedAt: null } })).toBe(1);
+  });
+
+  it('creates reset requests without revealing whether an email exists', async () => {
+    const a = await registerAthlete(t, 'Reset');
+    await t.api().post('/api/v1/auth/request-password-reset').send({ email: a.email }).expect(204);
+    await t.api().post('/api/v1/auth/request-password-reset').send({ email: 'unknown@example.test' }).expect(204);
+    expect(await t.prisma.passwordResetToken.count({ where: { userId: a.id, consumedAt: null } })).toBe(1);
+    await t.api().post('/api/v1/auth/reset-password').send({ token: 'invalid-reset-token-that-is-long-enough', password: 'another-long-password' }).expect(401);
+  });
+
+  it('rejects invalid verification tokens and supports a resend', async () => {
+    const a = await registerAthlete(t, 'Verify');
+    await t.api().post('/api/v1/auth/verify-email').send({ token: 'invalid-verification-token-that-is-long-enough' }).expect(401);
+    const before = await t.prisma.emailVerificationToken.count({ where: { userId: a.id } });
+    await t.api().post('/api/v1/auth/resend-verification').set(a.auth).expect(204);
+    expect(await t.prisma.emailVerificationToken.count({ where: { userId: a.id } })).toBe(before + 1);
   });
 
   it('rejects weak passwords, bad emails and duplicate accounts', async () => {
