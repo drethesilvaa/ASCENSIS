@@ -148,6 +148,8 @@ export interface Assessment {
   milestoneId: string | null;
   derived?: boolean;
   usedForCurrent?: boolean;
+  /** A9: age-graded equivalent, display only. */
+  ageGraded?: { gradedScore: number; bracket: { key: string; label: string } } | null;
 }
 
 export interface ActivityDetail extends Activity {

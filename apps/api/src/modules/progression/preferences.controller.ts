@@ -22,6 +22,8 @@ const preferencesSchema = z
     hideBodyweightViews: z.boolean().optional(),
     /** Personal sleep target in hours (A8). Applies from today; past nights keep their XP. */
     sleepTargetHours: z.number().min(6).max(10).nullish(),
+    /** Show age-graded scores beside raw scores (A9). */
+    ageGrading: z.boolean().optional(),
   })
   .strict();
 
@@ -34,6 +36,8 @@ const SELECT = {
   swimUnit: true,
   hideBodyweightViews: true,
   sleepTargetHours: true,
+  ageGrading: true,
+  birthYear: true,
 } as const;
 
 @Controller('progression/preferences')

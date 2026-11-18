@@ -61,6 +61,18 @@ export default function TrainingPreferencesScreen() {
               </Card>
             </Section>
 
+            <Section title="Age grading">
+              <Card>
+                <Toggle
+                  label="Show age-graded scores"
+                  description={p.birthYear ? 'Beside each result, what it would be worth for an athlete in their prime. Your power and rank always use the raw score.' : 'Add your birth year to your profile to see age-graded scores.'}
+                  value={p.ageGrading}
+                  onChange={(v) => save.mutate({ ageGrading: v })}
+                />
+                <T variant="tiny" style={{ marginTop: space.sm }}>Factors are provisional and under review by coaches.</T>
+              </Card>
+            </Section>
+
             <Section title="Wellbeing">
               <Card>
                 <T variant="tiny">

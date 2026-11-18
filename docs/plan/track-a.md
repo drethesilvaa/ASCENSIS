@@ -81,3 +81,12 @@ Not verified: the timezone refresh on a device crossing a zone. Curves use open 
 - Engine unit tests for band, step tiers and quest safety.
 
 Not verified: no device/browser walk. "Light activity relative to the person's baseline" is implemented as fixed tiers, not a personal baseline. Touched `content/content.controller.ts` (unowned) with one additive line for the new objective kind. Sleep quest copy updated in seed content; existing databases pick it up on the next seed.
+
+## A9 — Age grading (F07, I05, D03)
+
+- Engine `assessments/age.ts`: `ageFactor`, `ageGrade` (graded value re-scored on the open tables), `ageBracket` / `AGE_BRACKETS` (H3). Families: endurance, sprint, strength (juniors graded up on strength only), general; ratings/levels never graded.
+- API: `ageGraded` returned beside `score` on `POST /assessments` and on attribute evidence; never stored, never used for attributes/power/rank. Off via `ageGrading` preference; self-reported results are not graded.
+- Mobile: age-graded score on the result card and evidence rows ("AG"), toggle in Training preferences, onboarding copy saying scores use open tables and power never drops by age alone.
+
+**Flag for André:** factors are PLACEHOLDERS (`AGE_GRADING_VERSION = '0.1-unreviewed'`), shaped on WMA and McCulloch/Foster curves; need coach/sports-science review. Default chosen: grading on, shown beside (not replacing) the raw score.
+Not verified: no device walk; age is by birth year only (profile has no birth date), so it can be up to a year off.

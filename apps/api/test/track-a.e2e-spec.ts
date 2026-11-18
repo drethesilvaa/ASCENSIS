@@ -220,4 +220,28 @@ describe('track A — core loop', () => {
       expect(def).not.toBeNull();
     });
   });
+
+  describe('age grading (A9)', () => {
+    let a: Athlete;
+    beforeAll(async () => {
+      a = await createAthlete(t, 'Masters');
+      await t.api().patch('/api/v1/me/profile').set(a.auth).send({ birthYear: new Date().getUTCFullYear() - 60 }).expect(200);
+    });
+
+    it('returns an age-graded score beside the raw one, and leaves power on the raw score', async () => {
+      const res = await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'run_5k', rawValue: 25 * 60, source: 'standardized_test' }).expect(201);
+      expect(res.body.ageGraded).toMatchObject({ age: 60, bracket: { key: 'm60' } });
+      expect(res.body.ageGraded.gradedScore).toBeGreaterThan(res.body.score);
+      const stored = await t.prisma.assessment.findUniqueOrThrow({ where: { id: res.body.assessment.id } });
+      expect(stored.score).toBe(res.body.score);
+      const detail = await t.api().get('/api/v1/progression/attributes/endurance').set(a.auth).expect(200);
+      expect(detail.body.evidence.find((e: { id: string }) => e.id === stored.id).ageGraded.bracket.key).toBe('m60');
+    });
+
+    it('can be turned off', async () => {
+      await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ ageGrading: false }).expect(200);
+      const res = await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'sit_and_reach', rawValue: 20, source: 'standardized_test' }).expect(201);
+      expect(res.body.ageGraded).toBeNull();
+    });
+  });
 });

@@ -116,7 +116,10 @@ export default function AttributeDetail() {
                           <T variant="body">{e.typeName} · {formatAssessmentValue(e.rawValue, e.unit, units)}</T>
                           <T variant="tiny">{formatDate(e.measuredAt, false)} · {sourceLabel[e.source] ?? e.source}{e.status === 'flagged' ? ' · held for review' : e.status === 'verified' ? ' · verified' : ''}</T>
                         </View>
-                        <T variant="bodyStrong" color={e.usedForCurrent ? colors.gold : colors.textMuted}>{Math.round(e.score)}</T>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <T variant="bodyStrong" color={e.usedForCurrent ? colors.gold : colors.textMuted}>{Math.round(e.score)}</T>
+                          {e.ageGraded ? <T variant="tiny" accessibilityLabel={`Age-graded ${Math.round(e.ageGraded.gradedScore)}`}>AG {Math.round(e.ageGraded.gradedScore)}</T> : null}
+                        </View>
                       </Row>
                     ))}
                     <T variant="tiny" style={{ marginTop: space.xs }}>A tick marks the results your current value is built from.</T>

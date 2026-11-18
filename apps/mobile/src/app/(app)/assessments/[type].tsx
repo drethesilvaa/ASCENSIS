@@ -1,4 +1,5 @@
 import { getAssessmentType, XP_RULES } from '@ascensis/engine';
+import type { AgeGraded } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -13,6 +14,7 @@ import { colors, space } from '@/theme';
 interface Result {
   assessment: Assessment;
   score: number;
+  ageGraded?: AgeGraded | null;
   capped: boolean;
   issues: { code?: string; message: string }[];
   xpAwarded: number;
@@ -50,6 +52,11 @@ export default function RecordAssessment() {
           <T variant="title" style={{ marginTop: space.xs }}>{formatAssessmentValue(result.assessment.rawValue, result.assessment.unit, units)}</T>
           <T variant="number" color={colors.gold} style={{ marginTop: space.sm, fontSize: 48, lineHeight: 56 }}>{Math.round(result.score)}</T>
           <T variant="label">Score</T>
+          {result.ageGraded ? (
+            <T variant="small" style={{ marginTop: space.sm }} accessibilityLabel={`Age-graded score ${Math.round(result.ageGraded.gradedScore)} for ages ${result.ageGraded.bracket.label}`}>
+              Age-graded ({result.ageGraded.bracket.label}): <T variant="bodyStrong" color={colors.gold}>{Math.round(result.ageGraded.gradedScore)}</T>
+            </T>
+          ) : null}
           {result.xpAwarded > 0 ? <T variant="small" color={colors.gold} style={{ marginTop: space.sm }}>+{result.xpAwarded} XP</T> : <T variant="tiny" style={{ marginTop: space.sm }}>XP for this test is paid once every {XP_RULES.assessment.cooldownDays} days.</T>}
         </Card>
         {result.capped ? <Notice tone="warning" title="Capped as self-reported">A self-reported result counts up to a ceiling. Take it as a standardized test, or have it verified, to lift the cap.</Notice> : null}

@@ -14,6 +14,8 @@ export interface TrainingPreferences {
   swimUnit: 'm' | 'yd' | null;
   hideBodyweightViews: boolean;
   sleepTargetHours: number | null;
+  ageGrading: boolean;
+  birthYear: number | null;
   resolved: UnitPrefs;
 }
 
@@ -114,3 +116,13 @@ export const useBodyweight = () =>
   useQuery<{ current: number | null; hidden: boolean; entries: BodyweightEntry[] }, Error>({ queryKey: ['bodyweight'], queryFn: () => api('/progression/bodyweight') });
 export const useAddBodyweight = () => useApiMutation<{ kg: number; measuredAt?: string }, { rescored: number }>((body) => ({ path: '/progression/bodyweight', method: 'POST', body }));
 export const useRemoveBodyweight = () => useApiMutation<string, { rescored: number }>((id) => ({ path: `/progression/bodyweight/${id}`, method: 'DELETE' }));
+
+/** A9: age-graded equivalent shown beside a raw score (never instead of it). */
+export interface AgeGraded {
+  age: number;
+  factor: number;
+  gradedValue: number;
+  gradedScore: number;
+  bracket: { key: string; label: string };
+  version: string;
+}

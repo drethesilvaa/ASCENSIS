@@ -15,3 +15,6 @@ Append-only. Each entry: date, from → to, what, where.
 - 2026-11-18 · A · Settings menu gained one line: "Training preferences" → `/training-preferences` (A-owned screen; units now, wellbeing/sleep/pause later).
 - 2026-11-18 · A → B · `useHideBodyweight()` in `apps/mobile/src/api/training.ts`. When true, B screens should not display the athlete's bodyweight (e.g. profile edit could collapse the field behind "Show"). Never show bodyweight to other athletes regardless.
 - 2026-11-18 · A → B · Engine exports `PROFILE_LIMITS`, `MIN_AGE`, `checkProfileBasics()` (onboarding step 2 uses them). Optional: make `users.controller.ts` profileSchema read the same constants so they cannot drift.
+
+### H3 — `ageBracket()` (A9 → B12) — published
+`import { ageBracket, AGE_BRACKETS } from '@ascensis/engine'`. `ageBracket(birthYear, asOf?)` → `{ key: 'u18'|'open'|'m35'…'m75'|'m80', label, minAge, maxAge }` or null without a birth year. For masters leaderboards, rank by `ageGrade(...).gradedScore`; the stored `score` is always open-table.

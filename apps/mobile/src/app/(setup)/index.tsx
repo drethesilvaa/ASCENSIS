@@ -130,6 +130,7 @@ function Onboarding() {
           <View style={{ flex: 1 }}><NumberField label="Height" unit={imperial ? 'in' : 'cm'} value={heightCm} onChange={setHeightCm} error={stepIssues.heightCm ?? issues?.issueFor('heightCm')} /></View>
           <View style={{ flex: 1 }}><NumberField label="Birth year" value={birthYear} onChange={setBirthYear} decimals={false} error={stepIssues.birthYear ?? issues?.issueFor('birthYear')} placeholder="e.g. 1994" /></View>
         </Row>
+        <T variant="tiny" style={{ marginBottom: space.md }}>Scores use open (all-ages) tables. With your birth year, each result also shows an age-graded score beside it — your power and rank never drop because of age alone.</T>
         <Notice>This stays private. It is never shown to other athletes.</Notice>
       </Screen>
     );

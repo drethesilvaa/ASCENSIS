@@ -31,6 +31,7 @@ export * from './activities/validate.js';
 export * from './activities/duplicates.js';
 export * from './activities/derive.js';
 export * from './assessments/score.js';
+export * from './assessments/age.js';
 export * from './attributes/compute.js';
 export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';

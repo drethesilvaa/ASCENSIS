@@ -14,6 +14,7 @@ import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { ProgressionService } from './progression.service.js';
+import { ageGradedFor } from './age-grade.js';
 import { xpDayFor } from './xp-day.js';
 
 const ALL_ATTRIBUTES = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];
@@ -85,11 +86,12 @@ export class ProgressionController {
       this.prisma.attributeSnapshot.findMany({ where: { userId: user.id, attributeKey: key }, orderBy: { createdAt: 'asc' }, take: 200 }),
     ]);
     const used = new Set(attribute.indicators.flatMap((i) => i.evidenceIds));
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     return {
       attribute,
       definition: ALL_ATTRIBUTES.find((a) => a.key === key) ?? LIFESTYLE_ATTRIBUTES.find((a) => a.key === key),
       assessmentTypes: typeKeys.map((k) => getAssessmentType(k)).filter(Boolean),
-      evidence: evidence.map((e) => ({ ...e, usedForCurrent: used.has(e.id), typeName: getAssessmentType(e.typeKey)?.name ?? e.typeKey })),
+      evidence: evidence.map((e) => ({ ...e, usedForCurrent: used.has(e.id), typeName: getAssessmentType(e.typeKey)?.name ?? e.typeKey, ageGraded: ageGradedFor(profile, e) })),
       history,
       reassessment: result.reassessments.find((r) => r.attributeKey === key) ?? null,
     };

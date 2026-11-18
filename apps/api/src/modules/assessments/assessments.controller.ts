@@ -17,6 +17,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile } from '../progression/mappers.js';
+import { ageGradedFor } from '../progression/age-grade.js';
 import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
@@ -97,11 +98,13 @@ export class AssessmentsController {
         },
       });
       const xp = await this.awardXp(tx, user.id, assessment.id, def.key, def.name, localDateFor(now, profile.utcOffsetMinutes), now, scored.status === 'flagged');
-      return { value: { assessment, scored, xp }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
+      return { value: { assessment, scored, xp, profile }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
     });
     return {
       assessment: { ...value.assessment, typeName: def.name },
       score: value.scored.score,
+      /** Beside the score, never instead of it (A9). */
+      ageGraded: ageGradedFor(value.profile, value.assessment),
       capped: value.scored.capped ?? false,
       issues: value.scored.issues,
       xpAwarded: value.xp,
