@@ -103,7 +103,8 @@ export class HealthController {
   async sync(@CurrentUser() user: AuthUser, @Body(new ZodPipe(syncSchema)) body: z.infer<typeof syncSchema>) {
     if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character before syncing health data.');
 
-    const { value } = await this.progression.mutate(user.id, async (tx) => {
+    try {
+      const { value } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const athlete = toAthleteProfile(profile);
       const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0 };
@@ -163,14 +164,23 @@ export class HealthController {
 
       await tx.healthConnection.upsert({
         where: { userId_provider: { userId: user.id, provider: body.provider } },
-        create: { userId: user.id, provider: body.provider, status: 'connected', scopes: body.grantedScopes ? json(body.grantedScopes) : undefined, lastSyncAt: new Date(), lastSummary: json(summary) },
-        update: { status: 'connected', lastSyncAt: new Date(), lastSummary: json(summary), ...(body.grantedScopes ? { scopes: json(body.grantedScopes) } : {}) },
+        create: { userId: user.id, provider: body.provider, status: 'connected', scopes: body.grantedScopes ? json(body.grantedScopes) : undefined, lastSyncAt: new Date(), lastSummary: json(summary), lastError: null },
+        update: { status: 'connected', lastSyncAt: new Date(), lastSummary: json(summary), lastError: null, ...(body.grantedScopes ? { scopes: json(body.grantedScopes) } : {}) },
       });
       await tx.syncBatch.create({ data: { userId: user.id, provider: body.provider, received: summary.received, imported: summary.imported + summary.samplesImported, duplicates: summary.duplicates + summary.alreadyImported, flagged: summary.flagged, rejected: summary.rejected } });
 
       const changed = await recomputeRecords({ tx, userId: user.id }, recordKeys);
       return { value: { summary, rejectedDetails }, trigger: { type: 'health_sync', ref: body.provider, dates: [...dates, ...changed] } };
-    });
-    return value;
+      });
+      return value;
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 500) : 'Health sync failed.';
+      await this.prisma.healthConnection.upsert({
+        where: { userId_provider: { userId: user.id, provider: body.provider } },
+        create: { userId: user.id, provider: body.provider, status: 'error', lastError: message },
+        update: { status: 'error', lastError: message },
+      });
+      throw error;
+    }
   }
 }

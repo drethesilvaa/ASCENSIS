@@ -1201,6 +1201,7 @@ model HealthConnection {
   scopes      Json?
   lastSyncAt  DateTime?
   lastSummary Json?
+  lastError   String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

@@ -482,7 +482,7 @@ export interface CalculationRun {
 }
 
 export interface HealthStatus {
-  connections: { provider: string; status: string; lastSyncAt: string | null; lastSummary: Record<string, number> | null }[];
+  connections: { provider: string; status: string; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null }[];
   recentSyncs: { id: string; provider: string; received: number; imported: number; duplicates: number; flagged: number; rejected: number; createdAt: string }[];
   importedCounts: { source: string; count: number }[];
 }

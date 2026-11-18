@@ -100,6 +100,7 @@ export default function Integrations() {
                 </View>
               ) : null}
               {connection?.lastSyncAt ? <T variant="tiny" style={{ marginTop: space.sm }}>Last synced {relativeTime(connection.lastSyncAt)}</T> : null}
+              {connection?.lastError ? <Notice tone="danger" title="Last sync failed">{connection.lastError}</Notice> : null}
               <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
                 {connected ? (
                   <>
