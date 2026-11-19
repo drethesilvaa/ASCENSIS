@@ -49,7 +49,7 @@ export const envSchema = z
         ctx.addIssue({ code: 'custom', path: ['JWT_REFRESH_SECRET'], message: 'Access and refresh secrets must differ' });
       }
       if (!env.EDITION_TRANSFER_SECRET || env.EDITION_TRANSFER_SECRET.length < 32) ctx.addIssue({ code: 'custom', path: ['EDITION_TRANSFER_SECRET'], message: 'Set a dedicated shared edition-transfer secret in production' });
-      if (!env.RESEND_API_KEY) ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Set RESEND_API_KEY in production' });
+      if (!env.RESEND_API_KEY || env.RESEND_API_KEY === 're_replace-with-resend-api-key') ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Set a real RESEND_API_KEY in production' });
     }
   });
 

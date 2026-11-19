@@ -29,7 +29,7 @@ export class CoachController {
     const raw = randomBytes(32).toString('base64url');
     const attestation = await this.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, note: body.note, inviteTokenHash: hashToken(raw), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, select: { id: true, disciplineKey: true, status: true, expiresAt: true } });
     this.logger.log(`Coach invitation created id=${attestation.id} for athlete=${athlete.id}`);
-    await this.mail.send({ to: athlete.email, subject: 'Ascensis coach invitation', text: `You have a coach invitation. Use this token in Ascensis: ${raw}`, html: '<p>You have a coach invitation in Ascensis.</p><p>Use the invitation token in the app.</p>' });
+    await this.mail.send({ to: athlete.email, subject: 'Ascensis coach invitation', text: `You have a coach invitation. Use this token in Ascensis: ${raw}`, html: `<p>You have a coach invitation in Ascensis.</p><p>Use this invitation token in the app:</p><p><code>${raw}</code></p>` });
     return { attestation, inviteToken: raw, next: 'Send this one-time link to the athlete. They must accept it before you can attest results.' };
   }
 
