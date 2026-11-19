@@ -283,6 +283,8 @@ export interface PlayerCard {
   rankColor: string;
   classKey: string | null;
   className: string | null;
+  /** Which badge the athlete shows on their photo. */
+  featuredBadge?: 'profile' | 'class';
   level: number;
   overallPower: number | null;
   powerConfidence: string;
@@ -299,8 +301,8 @@ export interface PublicJourneySummary {
   memberSince: string;
   friendSince: string | null;
   windowDays: number;
-  /** The four strongest physical attributes (current 0–100, null when not assessed). */
-  topAttributes?: { key: string; name: string; layer: 'core'; current: number | null }[];
+  /** Every trait, physical then lifestyle, each strongest first (current 0–100, null when not assessed). */
+  topAttributes?: { key: string; name: string; layer: 'core' | 'lifestyle'; current: number | null }[];
   activity: { activeDays: number; sessions: number; trainingMinutes: number; disciplines: { key: string; name: string; sessions: number; primary: boolean }[] } | null;
   recognition: { kind: 'achievement' | 'evolution'; title: string; detail: string; icon: string; at: string }[] | null;
   records: { label: string; value: number; unit: string; achievedAt: string }[] | null;

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CORE_ATTRIBUTES, getDiscipline, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { CORE_ATTRIBUTES, getDiscipline, LIFESTYLE_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -134,7 +134,7 @@ export class FriendsController {
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
-      this.prisma.attributeState.findMany({ where: { userId, layer: 'core' }, select: { attributeKey: true, current: true } }),
+      this.prisma.attributeState.findMany({ where: { userId, layer: { in: ['core', 'lifestyle'] } }, select: { attributeKey: true, current: true } }),
     ]);
 
     const countByKey = new Map(disciplineCounts.map((item) => [item.disciplineKey ?? '', item._count._all]));
@@ -168,13 +168,13 @@ export class FriendsController {
       disciplines: publicDisciplines.slice(0, 5),
     } : null;
 
-    // Strongest four physical attributes; unassessed ones fill the gaps in catalog order.
+    // Every trait: physical first, then lifestyle; each group strongest first, unassessed ones after in catalog order.
     const currentByKey = new Map(attributeStates.map((item) => [item.attributeKey, item.current]));
-    const topAttributes = CORE_ATTRIBUTES
-      .map((def, order) => ({ key: def.key, name: def.name, layer: 'core' as const, current: currentByKey.get(def.key) ?? null, order }))
+    const ranked = <L extends 'core' | 'lifestyle'>(defs: readonly { key: string; name: string }[], layer: L) => defs
+      .map((def, order) => ({ key: def.key, name: def.name, layer, current: currentByKey.get(def.key) ?? null, order }))
       .sort((a, b) => (b.current ?? -1) - (a.current ?? -1) || a.order - b.order)
-      .slice(0, 4)
       .map(({ order: _order, ...item }) => item);
+    const topAttributes = [...ranked(CORE_ATTRIBUTES, 'core'), ...ranked(LIFESTYLE_ATTRIBUTES, 'lifestyle')];
 
     return {
       memberSince,

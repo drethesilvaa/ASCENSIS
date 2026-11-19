@@ -1,10 +1,13 @@
-import { getActivityType, getRace } from '@ascensis/engine';
+import { getActivityType } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSetFeaturedBadge } from '@/api/hooks';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
 import { ProfilePhoto } from '@/components/art/Avatar';
+import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
@@ -28,12 +31,24 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
 }) {
   const [tab, setTab] = useState<Tab>('photos');
   const [open, setOpen] = useState<ActivityPhoto | null>(null);
+  const [badgeOpen, setBadgeOpen] = useState(false);
+  const badges = badgeOptions(p);
+  const featured = badges.find((b) => b.kind === p.featuredBadge) ?? badges[0]!;
 
   return (
     <>
       <Row align="center" gap={space.lg}>
-        <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 3, borderColor: p.rankColor ?? colors.gold }}>
-          <ProfilePhoto photoUrl={p.photoUrl} width={92} height={92} label={isMe ? 'Your profile photo' : `${p.name}'s profile photo`} />
+        <View style={{ width: 92, height: 92 }}>
+          <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 3, borderColor: p.rankColor ?? colors.gold }}>
+            <ProfilePhoto photoUrl={p.photoUrl} width={92} height={92} label={isMe ? 'Your profile photo' : `${p.name}'s profile photo`} />
+          </View>
+          {/* One badge, chosen by the athlete, pinned to the avatar's bottom-right edge. */}
+          <BadgeButton
+            badge={featured}
+            size={44}
+            style={{ position: 'absolute', bottom: -6, right: -8 }}
+            onPress={() => setBadgeOpen(true)}
+          />
         </View>
         <Row style={{ flex: 1, justifyContent: 'space-around' }}>
           <Count value={summary?.photoCount ?? null} label="Photos" />
@@ -47,8 +62,6 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
         {p.title ? <T variant="lore">{p.title}</T> : null}
         <Row gap={space.xs} style={{ marginTop: space.xs, flexWrap: 'wrap' }}>
           <Pill label={`${p.rankName} · Lv ${p.level}`} color={p.rankColor} icon="crest" />
-          <Pill label={p.raceName} color={getRace(p.raceKey)?.palette.primary} icon="flame" />
-          {p.className ? <Pill label={p.className} color={colors.textMuted} icon="sword" /> : null}
           {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
         </Row>
         <T variant="tiny" style={{ marginTop: space.xs }}>
@@ -64,10 +77,11 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
       <View style={{ marginTop: space.md }}>{actions}</View>
 
       {summary?.topAttributes && summary.topAttributes.length > 0 ? (
-        <Card style={{ marginTop: space.md, paddingVertical: space.lg }} label={isMe ? 'Your top attributes' : `${p.name}'s top attributes`}>
-          <Row style={{ justifyContent: 'space-between' }}>
+        <Card style={{ marginTop: space.md, paddingVertical: space.lg, paddingHorizontal: 0 }} label={isMe ? 'Your attributes' : `${p.name}'s attributes`}>
+          {/* Every attribute, strongest first; swipe sideways for the rest. */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>
             {summary.topAttributes.map((a) => <AttributeRing key={a.key} attribute={a} onPress={isMe ? () => router.push(`/attributes/${a.key}`) : undefined} />)}
-          </Row>
+          </ScrollView>
         </Card>
       ) : null}
 
@@ -89,7 +103,95 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
       {footer}
 
       <PhotoViewer photo={open} onClose={() => setOpen(null)} />
+      <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
     </>
+  );
+}
+
+type BadgeKind = 'profile' | 'class';
+type BadgeOption = { kind: BadgeKind; key: string; name: string };
+
+function badgeOptions(p: PlayerCard): BadgeOption[] {
+  const options: BadgeOption[] = [{ kind: 'profile', key: p.raceKey, name: p.raceName }];
+  if (p.classKey && p.className) options.push({ kind: 'class', key: p.classKey, name: p.className });
+  return options;
+}
+
+function BadgeButton({ badge, size, style, onPress }: { badge: BadgeOption; size: number; style?: object; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View ${badge.name} badge`}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [{ alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 }, style]}
+    >
+      <ProgressionBadge kind={badge.kind} badgeKey={badge.key} size={size} label={badge.name} />
+    </Pressable>
+  );
+}
+
+/**
+ * Full-size badge artwork. On your own profile it doubles as the picker for
+ * which badge sits on your photo.
+ */
+function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: boolean; badges: BadgeOption[]; featured: BadgeKind; canChoose: boolean; onClose: () => void }) {
+  const [selected, setSelected] = useState<BadgeKind>(featured);
+  const save = useSetFeaturedBadge();
+  const insets = useSafeAreaInsets();
+  if (!open) return null;
+  const current = badges.find((b) => b.kind === selected) ?? badges[0]!;
+  const choosing = canChoose && badges.length > 1;
+  const close = () => { setSelected(featured); save.reset(); onClose(); };
+  const confirm = () => save.mutate(current.kind, { onSuccess: onClose });
+
+  return (
+    <Modal visible animationType="fade" onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close badge preview" onPress={close} hitSlop={12} style={{ position: 'absolute', top: insets.top + space.sm, right: space.lg, padding: space.sm, zIndex: 1 }}>
+          <Icon name="close" size={24} color={colors.text} />
+        </Pressable>
+        <ProgressionBadge kind={current.kind} badgeKey={current.key} size={240} label={current.name} />
+        <T variant="tiny" color={colors.gold} style={{ marginTop: space.lg }}>{current.kind === 'profile' ? 'ATHLETE PROFILE' : 'CLASS'}</T>
+        <T variant="display" center style={{ marginTop: space.xs }}>{current.name}</T>
+
+        {choosing ? (
+          <>
+            <T variant="small" color={colors.textMuted} center style={{ marginTop: space.lg }}>Choose the badge shown on your photo.</T>
+            <Row gap={space.md} style={{ marginTop: space.md }}>
+              {badges.map((b) => {
+                const active = b.kind === selected;
+                return (
+                  <Pressable
+                    key={b.kind}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${b.name} badge`}
+                    onPress={() => setSelected(b.kind)}
+                    style={{ alignItems: 'center', padding: space.sm, borderRadius: radius.lg, borderWidth: 2, borderColor: active ? colors.gold : colors.line, backgroundColor: active ? colors.surfaceRaised : colors.surface, width: 112 }}
+                  >
+                    <ProgressionBadge kind={b.kind} badgeKey={b.key} size={56} label={b.name} />
+                    <T variant="tiny" color={active ? colors.gold : colors.textMuted} center style={{ marginTop: space.xs }} numberOfLines={1}>{b.name}</T>
+                  </Pressable>
+                );
+              })}
+            </Row>
+            {save.error ? <T variant="small" color={colors.danger} center style={{ marginTop: space.sm }}>{save.error.message}</T> : null}
+            <Button
+              label={selected === featured ? 'Shown on your photo' : 'Show on my photo'}
+              disabled={selected === featured || save.isPending}
+              loading={save.isPending}
+              onPress={confirm}
+              style={{ marginTop: space.lg, alignSelf: 'stretch' }}
+            />
+          </>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={close} style={{ marginTop: space.xl, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: 999, backgroundColor: colors.surfaceRaised }}>
+            <T variant="bodyStrong">Close</T>
+          </Pressable>
+        )}
+      </View>
+    </Modal>
   );
 }
 

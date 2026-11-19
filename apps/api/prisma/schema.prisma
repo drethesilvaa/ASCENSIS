@@ -433,6 +433,8 @@ model Character {
   raceKey         String    @default("human")
   classKey        String?
   title           String?
+  /// Which badge sits on the profile photo: "profile" (athlete profile) or "class".
+  featuredBadge   String    @default("profile")
   /// Appearance customisation (see docs/ART_PIPELINE.md for the schema).
   appearance      Json
   universeKey     String    @default("common_realm")

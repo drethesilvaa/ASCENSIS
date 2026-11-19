@@ -31,7 +31,7 @@ const appearance = z.object({
 });
 
 const createSchema = z.object({ name, appearance: appearance.partial().default({}), universeKey: z.string().max(40).optional() });
-const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), universeKey: z.string().max(40).optional() });
+const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), featuredBadge: z.enum(['profile', 'class']).optional(), universeKey: z.string().max(40).optional() });
 const classSchema = z.object({ classKey: z.string().max(40) });
 const evolveSchema = z.object({ raceKey: z.string().max(40) });
 
@@ -97,6 +97,10 @@ export class CharactersController {
     if (body.universeKey) {
       if (!(await this.prisma.universe.findFirst({ where: { key: body.universeKey, active: true } }))) throw new BadRequestException('Unknown realm.');
       data.universeKey = body.universeKey;
+    }
+    if (body.featuredBadge) {
+      if (body.featuredBadge === 'class' && !character.classKey) throw new BadRequestException('Choose a class before showing its badge.');
+      data.featuredBadge = body.featuredBadge;
     }
     if (body.title !== undefined) {
       // A title must have been earned: a rank held, or an achievement unlocked.

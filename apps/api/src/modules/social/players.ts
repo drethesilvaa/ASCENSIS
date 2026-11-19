@@ -13,6 +13,8 @@ export interface PlayerCard {
   rankColor: string;
   classKey: string | null;
   className: string | null;
+  /** The badge the athlete chose to show on their photo; falls back to the profile badge without a class. */
+  featuredBadge: 'profile' | 'class';
   level: number;
   /** null while the rating is provisional — a number that rests on too little evidence is not shown to others. */
   overallPower: number | null;
@@ -31,6 +33,7 @@ export const cardSelect = {
   raceKey: true,
   rankKey: true,
   classKey: true,
+  featuredBadge: true,
   level: true,
   overallPower: true,
   powerConfidence: true,
@@ -45,6 +48,7 @@ type CardRow = {
   raceKey: string;
   rankKey: string;
   classKey: string | null;
+  featuredBadge: string;
   level: number;
   overallPower: number;
   powerConfidence: string;
@@ -66,6 +70,7 @@ export function toCard(row: CardRow): PlayerCard {
     rankColor: rank?.color ?? '#7B8794',
     classKey: row.classKey,
     className: row.classKey ? (getClass(row.classKey)?.name ?? null) : null,
+    featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class' : 'profile',
     level: row.level,
     overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,
     powerConfidence: row.powerConfidence,
