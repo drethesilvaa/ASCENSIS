@@ -1,7 +1,10 @@
-import { ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
+import { MailService } from '../../common/mail.service.js';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
 
@@ -28,10 +31,11 @@ export interface AuthResult extends TokenPair {
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async register(dto: RegisterDto, userAgent?: string): Promise<AuthResult> {
@@ -85,7 +89,8 @@ export class AuthService {
     // Keep this endpoint indistinguishable for unknown addresses.
     if (!user) return;
     const raw = await this.issueToken('passwordResetToken', user.id, 60 * 60 * 1000);
-    this.logger.log(`Password reset requested for ${email}; console transport token=${raw}`);
+    const link = `${this.config.get('APP_BASE_URL', { infer: true })}/reset-password?token=${encodeURIComponent(raw)}`;
+    await this.mail.send({ to: email, subject: 'Reset your Ascensis password', text: `Reset your password: ${link}`, html: `<p>Reset your Ascensis password:</p><p><a href="${link}">Reset password</a></p>` });
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {
@@ -143,6 +148,7 @@ export class AuthService {
 
   private async issueVerificationEmail(userId: string, email: string): Promise<void> {
     const raw = await this.issueToken('emailVerificationToken', userId, 24 * 60 * 60 * 1000);
-    this.logger.log(`Email verification requested for ${email}; console transport token=${raw}`);
+    const link = `${this.config.get('APP_BASE_URL', { infer: true })}/verify-email?token=${encodeURIComponent(raw)}`;
+    await this.mail.send({ to: email, subject: 'Verify your Ascensis email', text: `Verify your email: ${link}`, html: `<p>Verify your Ascensis email:</p><p><a href="${link}">Verify email</a></p>` });
   }
 }

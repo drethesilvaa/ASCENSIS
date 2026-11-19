@@ -6,6 +6,7 @@ import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { MailService } from '../../common/mail.service.js';
 
 const inviteSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), note: z.string().trim().max(500).optional() });
 const acceptSchema = z.object({ token: z.string().min(20).max(256) });
@@ -17,7 +18,7 @@ const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringif
 @Controller('coach')
 export class CoachController {
   private readonly logger = new Logger(CoachController.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
 
   @Post('attestations/invite')
   async invite(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
@@ -28,6 +29,7 @@ export class CoachController {
     const raw = randomBytes(32).toString('base64url');
     const attestation = await this.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, note: body.note, inviteTokenHash: hashToken(raw), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, select: { id: true, disciplineKey: true, status: true, expiresAt: true } });
     this.logger.log(`Coach invitation created id=${attestation.id} for athlete=${athlete.id}`);
+    await this.mail.send({ to: athlete.email, subject: 'Ascensis coach invitation', text: `You have a coach invitation. Use this token in Ascensis: ${raw}`, html: '<p>You have a coach invitation in Ascensis.</p><p>Use the invitation token in the app.</p>' });
     return { attestation, inviteToken: raw, next: 'Send this one-time link to the athlete. They must accept it before you can attest results.' };
   }
 

@@ -5,6 +5,7 @@ const base = {
   JWT_ACCESS_SECRET: 'a'.repeat(40),
   JWT_REFRESH_SECRET: 'b'.repeat(40),
   EDITION_TRANSFER_SECRET: 'c'.repeat(40),
+  RESEND_API_KEY: 're_test-key',
 };
 
 describe('environment validation', () => {
@@ -24,6 +25,7 @@ describe('environment validation', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example', JWT_REFRESH_SECRET: base.JWT_ACCESS_SECRET })).toThrow(/must differ/);
     expect(validateEnv({ ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' }).NODE_ENV).toBe('production');
     expect(() => validateEnv({ ...base, EDITION_TRANSFER_SECRET: undefined, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' })).toThrow(/EDITION_TRANSFER_SECRET/);
+    expect(() => validateEnv({ ...base, RESEND_API_KEY: undefined, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' })).toThrow(/RESEND_API_KEY/);
   });
 
   it('parses TTLs', () => {
