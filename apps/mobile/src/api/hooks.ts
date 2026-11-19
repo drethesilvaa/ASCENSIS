@@ -121,6 +121,8 @@ export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>
 export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
 export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/photo', method: 'DELETE' }));
 export const useUploadActivityPhoto = () => useApiMutation<{ id: string; data: string; caption?: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photos`, method: 'POST', body: { mimeType: 'image/jpeg', data: input.data, caption: input.caption } }));
+export const useReplaceActivityPhoto = () => useApiMutation<{ id: string; data: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data: input.data } }));
+export const useRemoveActivityPhoto = () => useApiMutation<{ id: string; photoId: string }>((input) => ({ path: `/activities/${input.id}/photos/${input.photoId}`, method: 'DELETE' }));
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));
 export const useAcceptOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/accept`, method: 'POST' }));
 export const useDeclineOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/decline`, method: 'POST' }));

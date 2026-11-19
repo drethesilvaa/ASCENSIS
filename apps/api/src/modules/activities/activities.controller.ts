@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -63,16 +63,33 @@ export class ActivitiesController {
 
   @Post(':id/photos')
   async addPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activityPhotoSchema)) body: z.infer<typeof activityPhotoSchema>) {
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new BadRequestException('The photo data is not valid base64.');
-    const activity = await this.prisma.activity.findFirst({ where: { id, userId: user.id, deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } }, select: { id: true } });
-    if (!activity) throw new NotFoundException('Activity not found.');
-    const raw = Buffer.from(body.data, 'base64');
-    if (raw.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large. Choose a smaller one.');
+    const bytes = await this.preparePhoto(user.id, id, body.data);
     const existing = await this.prisma.activityPhoto.findUnique({ where: { activityId: id }, select: { id: true } });
     if (existing) throw new BadRequestException('This activity already has an event photo.');
-    const { bytes, width, height } = cleanJpeg(raw);
-    const photo = await this.prisma.activityPhoto.create({ data: { userId: user.id, activityId: id, data: new Uint8Array(bytes), mimeType: 'image/jpeg', byteSize: bytes.length, caption: body.caption ?? null }, select: { id: true, caption: true, createdAt: true } });
-    return { photo: { ...photo, photoId: photo.id, width, height } };
+    const photo = await this.prisma.activityPhoto.create({ data: { userId: user.id, activityId: id, data: new Uint8Array(bytes.bytes), mimeType: 'image/jpeg', byteSize: bytes.bytes.length, caption: body.caption ?? null }, select: { id: true, caption: true, createdAt: true } });
+    return { photo: { ...photo, photoId: photo.id, width: bytes.width, height: bytes.height } };
+  }
+
+  /** Swap the event photo for a new one in one step, so a failed upload never leaves the event without its photo. */
+  @Put(':id/photo')
+  async replacePhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activityPhotoSchema)) body: z.infer<typeof activityPhotoSchema>) {
+    const bytes = await this.preparePhoto(user.id, id, body.data);
+    const photo = await this.prisma.$transaction(async (tx) => {
+      const previous = await tx.activityPhoto.findUnique({ where: { activityId: id }, select: { caption: true } });
+      await tx.activityPhoto.deleteMany({ where: { activityId: id, userId: user.id } });
+      // A new id per photo, so clients that cache photo bytes by id never show the old image.
+      return tx.activityPhoto.create({ data: { userId: user.id, activityId: id, data: new Uint8Array(bytes.bytes), mimeType: 'image/jpeg', byteSize: bytes.bytes.length, caption: body.caption ?? previous?.caption ?? null }, select: { id: true, caption: true, createdAt: true } });
+    });
+    return { photo: { ...photo, photoId: photo.id, width: bytes.width, height: bytes.height } };
+  }
+
+  private async preparePhoto(userId: string, activityId: string, data: string) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new BadRequestException('The photo data is not valid base64.');
+    const activity = await this.prisma.activity.findFirst({ where: { id: activityId, userId, deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } }, select: { id: true } });
+    if (!activity) throw new NotFoundException('Activity not found.');
+    const raw = Buffer.from(data, 'base64');
+    if (raw.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large. Choose a smaller one.');
+    return cleanJpeg(raw);
   }
 
   /** Authenticated photo bytes. Only the owner or an accepted friend may read them. */

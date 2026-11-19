@@ -3,9 +3,9 @@ import { useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivity, useDeleteActivity, useUploadActivityPhoto } from '@/api/hooks';
+import { useActivity, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatPace, formatTime, sourceLabel } from '@/lib/format';
@@ -33,14 +33,28 @@ export default function ActivityDetail() {
   const [confirming, setConfirming] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
 
-  const addPhoto = async () => {
+  const replacePhoto = useReplaceActivityPhoto();
+  const removePhoto = useRemoveActivityPhoto();
+
+  /** Pick a photo and attach it, replacing the current one when there is one. */
+  const choosePhoto = async (replace: boolean) => {
     setPhotoProblem(null);
     try {
       const picked = await pickEventPhoto();
-      if (picked && id) await uploadPhoto.mutateAsync({ id, data: picked.base64 });
+      if (!picked || !id) return;
+      if (replace) await replacePhoto.mutateAsync({ id, data: picked.base64 });
+      else await uploadPhoto.mutateAsync({ id, data: picked.base64 });
     } catch (error) {
       setPhotoProblem(errorMessage(error));
     }
+  };
+
+  const confirmRemovePhoto = (photoId: string) => {
+    if (!id) return;
+    Alert.alert(t('a.act.removePhotoTitle'), t('a.act.removePhotoBody'), [
+      { text: t('a.common.cancel'), style: 'cancel' },
+      { text: t('a.act.removePhoto'), style: 'destructive', onPress: () => { setPhotoProblem(null); removePhoto.mutate({ id, photoId }, { onError: (error) => setPhotoProblem(errorMessage(error)) }); } },
+    ]);
   };
 
   return (
@@ -106,7 +120,14 @@ export default function ActivityDetail() {
                       </ScrollView>
                     ) : null}
                     {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
-                    {(a.photos ?? []).length === 0 ? <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void addPhoto()} /> : <T variant="tiny">{t('a.act.onePhoto')}</T>}
+                    {(a.photos ?? []).length === 0 ? (
+                      <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void choosePhoto(false)} />
+                    ) : (
+                      <Row gap={space.sm}>
+                        <Button label={t('a.act.changePhoto')} icon="edit" variant="secondary" small loading={replacePhoto.isPending} disabled={removePhoto.isPending} onPress={() => void choosePhoto(true)} style={{ flex: 1 }} />
+                        <Button label={t('a.act.removePhoto')} icon="trash" variant="secondary" small loading={removePhoto.isPending} disabled={replacePhoto.isPending} onPress={() => confirmRemovePhoto(a.photos![0]!.id)} style={{ flex: 1 }} />
+                      </Row>
+                    )}
                   </Card>
                 </Section>
               ) : null}
