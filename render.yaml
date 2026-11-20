@@ -3,13 +3,6 @@ databases:
     databaseName: ascensis
     user: ascensis
     plan: free
-  # The Reality edition keeps its own users, guilds and leaderboards.
-  # Render's free plan allows one free database per workspace: use a paid plan here, or point
-  # REALITY's DATABASE_URL at another Postgres.
-  - name: ascensis-reality-db
-    databaseName: ascensis_reality
-    user: ascensis
-    plan: basic-256mb
 
 services:
   - type: web
@@ -84,9 +77,10 @@ services:
         value: 22.14.0
       - key: PORT
         value: "10000"
+      # Reality uses the main database. It is the only edition that seeds content, so the content text is Reality's.
       - key: DATABASE_URL
         fromDatabase:
-          name: ascensis-reality-db
+          name: ascensis-db
           property: connectionString
       - key: JWT_ACCESS_SECRET
         generateValue: true
