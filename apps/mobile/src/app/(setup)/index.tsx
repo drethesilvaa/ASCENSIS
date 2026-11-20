@@ -1,4 +1,5 @@
 import { checkProfileBasics, DEFAULT_APPEARANCE, DISCIPLINES, kgFrom, kgTo } from '@ascensis/engine';
+import { track } from '@/services/monitoring';
 import { useT } from '@/lib/i18n';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -212,6 +213,7 @@ function CreateCharacter() {
     setError(null);
     try {
       await api('/character', { method: 'POST', body: { name: name.trim(), appearance: DEFAULT_APPEARANCE } });
+      track('character_created');
       await refreshSession();
     } catch (e) {
       setError(e);

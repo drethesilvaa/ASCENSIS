@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { track } from '@/services/monitoring';
 import { requireOptionalNativeModule } from 'expo';
 import type { DocumentPickerAsset } from 'expo-document-picker';
 import { File } from 'expo-file-system';
@@ -93,6 +94,7 @@ export default function ImportHistory() {
         summary = { ...summary, failedParts: [...summary.failedParts, { part: index + 1, message: errorMessage(e) }] };
       }
     }
+    track('import_completed', { source, parts: file.prepared.parts.length, failedParts: summary.failedParts.length });
     setPhase({ kind: 'done', file, summary });
     // New activities change almost every screen (XP, records, attributes, history).
     void client.invalidateQueries();

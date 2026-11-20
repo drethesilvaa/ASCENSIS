@@ -1,7 +1,7 @@
 // Must stay first: settles the edition before any name is read.
 import '@/edition';
 // Crash reporting starts before anything else can throw.
-import { analyticsConsent, posthog, trackScreen, withMonitoring } from '@/services/monitoring';
+import { restoreAnalyticsConsent, trackScreen, withMonitoring } from '@/services/monitoring';
 // Defines the background health sync task; must load on every launch, including background ones.
 import '@/services/health/backgroundSync';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
@@ -52,8 +52,7 @@ function RootLayout() {
 
   // Analytics only run with consent; re-apply the stored choice (PostHog's own state does not survive a reinstall).
   useEffect(() => {
-    if (!posthog) return;
-    void analyticsConsent().then((allowed) => (allowed ? posthog?.optIn() : posthog?.optOut()));
+    void restoreAnalyticsConsent();
   }, []);
 
   const pathname = usePathname();
