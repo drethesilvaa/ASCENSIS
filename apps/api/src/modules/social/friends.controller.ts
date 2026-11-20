@@ -202,14 +202,37 @@ export class FriendsController {
       if (!friendship) throw new NotFoundException('Character not found.');
       if (profile && !profile.publicRecognition) return { visible: false as const };
     }
-    const [definitions, unlocked, challenges] = await Promise.all([
+    const [definitions, unlocked, challenges, character] = await Promise.all([
       this.prisma.achievementDefinition.findMany({ where: { active: true }, orderBy: [{ category: 'asc' }, { xp: 'asc' }] }),
       this.prisma.userAchievement.findMany({ where: { userId }, select: { key: true, unlockedAt: true } }),
       this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, select: { challengeId: true, completedAt: true, challenge: { select: { title: true, description: true, objective: true, scope: true, startsOn: true, endsOn: true } } } }),
+      this.prisma.character.findUnique({
+        where: { userId },
+        select: {
+          raceKey: true, classKey: true, createdAt: true,
+          evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } },
+          classes: { orderBy: { selectedAt: 'asc' }, select: { classKey: true, selectedAt: true } },
+        },
+      }),
     ]);
     const byKey = new Map(unlocked.map((u) => [u.key, u.unlockedAt]));
+    // Progression badges: the first time each athlete profile and class was reached. Everyone starts on the first profile.
+    const firstReached = (rows: { key: string; at: Date }[]) => {
+      const seen = new Map<string, Date>();
+      for (const row of rows) if (!seen.has(row.key)) seen.set(row.key, row.at);
+      return [...seen].map(([key, at]) => ({ key, at }));
+    };
+    const badges = character
+      ? {
+        currentProfile: character.raceKey,
+        currentClass: character.classKey,
+        profiles: firstReached([{ key: 'human', at: character.createdAt }, ...character.evolutions.map((e) => ({ key: e.toRaceKey, at: e.createdAt })), { key: character.raceKey, at: character.createdAt }]),
+        classes: firstReached([...character.classes.map((c) => ({ key: c.classKey, at: c.selectedAt })), ...(character.classKey ? [{ key: character.classKey, at: character.createdAt }] : [])]),
+      }
+      : null;
     return {
       visible: true as const,
+      badges,
       achievements: definitions.map((d) => ({ key: d.key, title: d.title, description: d.description, category: d.category, icon: d.icon, xp: d.xp, unlockedAt: byKey.get(d.key) ?? null })),
       challenges: challenges.map((c) => ({ id: c.challengeId, title: c.challenge.title, description: c.challenge.description, kind: challengeKind(c.challenge.objective), scope: c.challenge.scope, startsOn: c.challenge.startsOn, endsOn: c.challenge.endsOn, completedAt: c.completedAt! })),
     };

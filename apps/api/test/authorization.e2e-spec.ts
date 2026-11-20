@@ -86,6 +86,8 @@ describe('authorization', () => {
     const own = (await t.api().get(`/api/v1/players/${alice.id}/trophies`).set(alice.auth).expect(200)).body;
     expect(own.visible).toBe(true);
     expect(own.achievements.length).toBeGreaterThan(0);
+    // Everyone holds the first athlete profile badge from the start.
+    expect(own.badges.profiles.map((b: { key: string }) => b.key)).toContain(own.badges.currentProfile);
     await t.api().get(`/api/v1/players/${alice.id}/trophies`).set(mallory.auth).expect(404);
   });
 

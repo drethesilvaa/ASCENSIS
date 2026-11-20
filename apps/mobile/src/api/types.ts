@@ -349,7 +349,14 @@ export interface TrophyShelfItem { kind: 'achievement' | 'challenge'; id: string
 
 export interface TrophyAchievement { key: string; title: string; description: string; category: string; icon: string; xp: number; unlockedAt: string | null }
 export interface TrophyChallenge { id: string; title: string; description: string; kind: string; scope: string; startsOn: string; endsOn: string; completedAt: string }
-export type TrophyRoom = { visible: false } | { visible: true; achievements: TrophyAchievement[]; challenges: TrophyChallenge[] };
+/** Progression badges in the trophy room: when each athlete profile (race) and class was first reached. Names come from the engine. */
+export interface TrophyBadges {
+  currentProfile: string;
+  currentClass: string | null;
+  profiles: { key: string; at: string }[];
+  classes: { key: string; at: string }[];
+}
+export type TrophyRoom = { visible: false } | { visible: true; badges: TrophyBadges | null; achievements: TrophyAchievement[]; challenges: TrophyChallenge[] };
 
 export interface GuildSummary {
   id: string;

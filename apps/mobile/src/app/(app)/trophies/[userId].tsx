@@ -1,8 +1,10 @@
+import { CLASSES, CORE_ATTRIBUTES, getRace, getRank, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, RACES, type ClassDef, type RaceDef } from '@ascensis/engine';
 import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { usePlayer, useTrophyRoom } from '@/api/hooks';
-import type { TrophyAchievement, TrophyChallenge } from '@/api/types';
+import type { TrophyAchievement, TrophyBadges, TrophyChallenge } from '@/api/types';
+import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatMonth } from '@/lib/format';
@@ -11,10 +13,56 @@ import { colors, radius, space } from '@/theme';
 const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
 const COLUMNS = 3;
 
-type Tab = 'all' | 'challenges' | 'achievements';
+type Tab = 'all' | 'badges' | 'challenges' | 'achievements';
+
+/** One progression badge: an athlete profile (race) or a class, earned or still locked. */
+type BadgeItem = { kind: 'profile' | 'class'; key: string; name: string; tagline: string; earnedAt: string | null; current: boolean; unlock: string };
+
 type Selected =
   | { kind: 'achievement'; item: TrophyAchievement }
-  | { kind: 'challenge'; item: TrophyChallenge };
+  | { kind: 'challenge'; item: TrophyChallenge }
+  | { kind: 'badge'; item: BadgeItem };
+
+const ATTRIBUTE_NAMES = new Map([...CORE_ATTRIBUTES, ...LIFESTYLE_ATTRIBUTES, ...MIND_ATTRIBUTES].map((a) => [a.key, a.name]));
+const attributeName = (key: string) => ATTRIBUTE_NAMES.get(key) ?? key;
+
+/** What reaching an athlete profile takes, in a line. */
+function profileUnlock(race: RaceDef): string {
+  const r = race.requirements;
+  const parts = [
+    r.minLevel ? `level ${r.minLevel}` : null,
+    r.minRankKey ? `${getRank(r.minRankKey)?.name ?? r.minRankKey} rank` : null,
+    ...(r.attributes ?? []).map((a) => `${attributeName(a.key)} ${a.minScore}+`),
+    r.anyCoreAttributes ? `${r.anyCoreAttributes.count} attributes at ${r.anyCoreAttributes.minScore}+` : null,
+    r.minDisciplineMasteryHours ? `${r.minDisciplineMasteryHours} h in one discipline` : null,
+    r.minSpecializationPower ? `specialization power ${r.minSpecializationPower}` : null,
+    r.minLifestyleIndex ? `lifestyle ${r.minLifestyleIndex}+` : null,
+  ].filter(Boolean);
+  const from = race.from.map((k) => getRace(k)?.name ?? k);
+  if (race.from.length === 0) return 'Where everyone starts.';
+  return `From ${from.join(' or ')}${parts.length ? `: ${parts.join(', ')}` : ''}.`;
+}
+
+/** What leads to a class, in a line: its strongest drivers. */
+function classUnlock(c: ClassDef): string {
+  const drivers = Object.entries(c.drivers).sort((a, b) => b[1] - a[1]).map(([k]) => attributeName(k));
+  return `Comes when ${drivers.slice(0, 3).join(', ')} lead your attributes.`;
+}
+
+function badgeItems(badges: TrophyBadges): { profiles: BadgeItem[]; classes: BadgeItem[] } {
+  const profileAt = new Map(badges.profiles.map((b) => [b.key, b.at]));
+  const classAt = new Map(badges.classes.map((b) => [b.key, b.at]));
+  // Earned first, newest first; locked ones after, in catalogue order (profiles by stage).
+  const order = (a: BadgeItem, b: BadgeItem) => (b.earnedAt ? Date.parse(b.earnedAt) : 0) - (a.earnedAt ? Date.parse(a.earnedAt) : 0);
+  return {
+    profiles: [...RACES].sort((a, b) => a.stage - b.stage)
+      .map((r) => ({ kind: 'profile' as const, key: r.key, name: r.name, tagline: r.tagline, earnedAt: profileAt.get(r.key) ?? null, current: r.key === badges.currentProfile, unlock: profileUnlock(r) }))
+      .sort(order),
+    classes: CLASSES
+      .map((c) => ({ kind: 'class' as const, key: c.key, name: c.name, tagline: c.tagline, earnedAt: classAt.get(c.key) ?? null, current: c.key === badges.currentClass, unlock: classUnlock(c) }))
+      .sort(order),
+  };
+}
 
 /**
  * A climber's trophy room: every challenge medal they finished and every
@@ -37,13 +85,17 @@ export default function TrophyRoom() {
             return <EmptyState icon="lock" title="Trophies are private" body={`${name ?? 'This climber'} keeps their recognition to themselves.`} />;
           }
           const earned = data.achievements.filter((a) => a.unlockedAt);
-          const showChallenges = tab !== 'achievements';
-          const showAchievements = tab !== 'challenges';
+          const badges = data.badges ? badgeItems(data.badges) : null;
+          const badgesEarned = badges ? [...badges.profiles, ...badges.classes].filter((b) => b.earnedAt).length : 0;
+          const showBadges = (tab === 'all' || tab === 'badges') && !!badges;
+          const showChallenges = tab === 'all' || tab === 'challenges';
+          const showAchievements = tab === 'all' || tab === 'achievements';
           return (
             <>
               <Card style={{ marginTop: space.md }}>
                 <Row style={{ justifyContent: 'space-around' }}>
-                  <Total value={earned.length + data.challenges.length} label="Medals" />
+                  <Total value={earned.length + data.challenges.length + badgesEarned} label="Medals" />
+                  <Total value={badgesEarned} label="Badges" />
                   <Total value={data.challenges.length} label="Challenges" />
                   <Total value={earned.length} label="Achievements" />
                 </Row>
@@ -54,8 +106,15 @@ export default function TrophyRoom() {
               </Card>
 
               <View style={{ marginTop: space.lg }}>
-                <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'challenges', label: 'Challenges' }, { value: 'achievements', label: 'Achievements' }]} />
+                <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'badges', label: 'Badges' }, { value: 'challenges', label: 'Challenges' }, { value: 'achievements', label: 'Achievements' }]} />
               </View>
+
+              {showBadges && badges ? (
+                <>
+                  <BadgeSection title="Athlete profiles" items={badges.profiles} onOpen={(item) => setSelected({ kind: 'badge', item })} />
+                  <BadgeSection title="Classes" items={badges.classes} onOpen={(item) => setSelected({ kind: 'badge', item })} />
+                </>
+              ) : null}
 
               {showChallenges ? (
                 <Section title="Challenge medals">
@@ -101,6 +160,37 @@ export default function TrophyRoom() {
   );
 }
 
+function BadgeSection({ title, items, onOpen }: { title: string; items: BadgeItem[]; onOpen: (item: BadgeItem) => void }) {
+  const got = items.filter((b) => b.earnedAt).length;
+  return (
+    <Section title={`${title} · ${got}/${items.length}`}>
+      <Grid>
+        {items.map((b) => (
+          <Tile key={b.key} title={b.name} caption={b.current ? 'Current' : b.earnedAt ? formatMonth(b.earnedAt) : 'Locked'} dim={!b.earnedAt} onPress={() => onOpen(b)}>
+            <BadgeArt item={b} size={84} />
+          </Tile>
+        ))}
+      </Grid>
+    </Section>
+  );
+}
+
+/** The badge artwork; a locked one is faded with a lock on it. */
+function BadgeArt({ item, size }: { item: BadgeItem; size: number }) {
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={{ opacity: item.earnedAt ? 1 : 0.3 }}>
+        <ProgressionBadge kind={item.kind} badgeKey={item.key} size={size} label={item.name} />
+      </View>
+      {item.earnedAt ? null : (
+        <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.32, height: size * 0.32, borderRadius: size * 0.16, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="lock" size={size * 0.17} color={colors.textMuted} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Total({ value, label }: { value: number; label: string }) {
   return (
     <View style={{ alignItems: 'center' }} accessible accessibilityLabel={`${label}: ${value}`}>
@@ -131,7 +221,23 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
       <Pressable accessibilityRole="button" accessibilityLabel="Close trophy" onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
         {selected ? (
           <Pressable onPress={() => undefined} style={{ width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.xl, alignItems: 'center' }}>
-            {selected.kind === 'challenge' ? (
+            {selected.kind === 'badge' ? (
+              <>
+                <BadgeArt item={selected.item} size={160} />
+                <T variant="heading" center style={{ marginTop: space.lg }}>{selected.item.name}</T>
+                <T variant="small" center style={{ marginTop: space.xs }}>{selected.item.tagline}</T>
+                <Row gap={space.xs} style={{ marginTop: space.md }}>
+                  <Pill label={selected.item.kind === 'profile' ? 'Athlete profile' : 'Class'} color={colors.textMuted} />
+                  {selected.item.current ? <Pill label="Current" color={colors.gold} /> : null}
+                </Row>
+                <T variant="small" color={selected.item.earnedAt ? colors.success : colors.textMuted} center style={{ marginTop: space.md }}>
+                  {selected.item.earnedAt
+                    ? `Reached ${formatDate(selected.item.earnedAt, false)}`
+                    : isMe ? 'Not reached yet' : `${name ?? 'They'} ${name ? 'has' : 'have'} not reached this yet`}
+                </T>
+                {selected.item.earnedAt ? null : <T variant="tiny" center style={{ marginTop: space.xs }}>{selected.item.unlock}</T>}
+              </>
+            ) : selected.kind === 'challenge' ? (
               <>
                 <TrophyMedal kind="challenge" category={selected.item.kind} icon="flag" size={160} label={selected.item.title} />
                 <T variant="heading" center style={{ marginTop: space.lg }}>{selected.item.title}</T>
