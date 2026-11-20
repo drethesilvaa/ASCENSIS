@@ -1,0 +1,112 @@
+import { getActivityType } from '@ascensis/engine';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import type { ActivityPhoto, PlayerCard, ReactionSummary } from '@/api/types';
+import { Avatar } from '@/components/art/Avatar';
+import { activityIcon, Card, Icon, Row, T } from '@/components/ui';
+import { formatDate, formatDuration, formatNumber, formatPace, formatTime, relativeTime, sourceLabel } from '@/lib/format';
+import { colors, radius, space } from '@/theme';
+import { EventPhoto } from './EventPhoto';
+import { KudosBar } from './Kudos';
+
+/** One shared session, as a profile or the friends feed shows it. */
+export interface PostItem {
+  id: string;
+  activity: ActivityPhoto['activity'];
+  photo: Omit<ActivityPhoto, 'activity'> | null;
+  reactions?: ReactionSummary;
+}
+
+/** Never shown to anyone else: these describe the athlete's body, not the session. */
+const PRIVATE_STATS = new Set(['Avg heart rate', 'Max heart rate', 'Effort']);
+
+/**
+ * A session card, Strava-style: what, when, the headline numbers, the photo
+ * if there is one, and kudos. In the feed it carries the athlete's name on top
+ * and shows the photo large; on a profile it keeps the photo as a thumbnail.
+ */
+export function ActivityPost({ item, player, canReact, onPress, largePhoto = false }: {
+  item: PostItem;
+  /** The athlete, shown as a header (the feed). Omit on their own profile. */
+  player?: PlayerCard;
+  canReact: boolean;
+  onPress?: () => void;
+  largePhoto?: boolean;
+}) {
+  const [width, setWidth] = useState(0);
+  const a = item.activity;
+  const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
+  const stats = photoStats(a).filter((s) => !PRIVATE_STATS.has(s.label)).slice(0, 3);
+  const recordedWith = a.source && a.source !== 'manual' ? a.sourceApp ?? sourceLabel[a.source] : null;
+  const photo = item.photo;
+  const when = player ? `${relativeTime(a.startedAt)}` : `${formatDate(a.startedAt)} at ${formatTime(a.startedAt)}`;
+
+  return (
+    <Card style={{ marginBottom: space.sm }} onPress={onPress}>
+      {player ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${player.name}`} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
+          <Row>
+            <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
+            <View style={{ flex: 1 }}>
+              <T variant="bodyStrong" numberOfLines={1}>{player.name}</T>
+              <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+            </View>
+          </Row>
+        </Pressable>
+      ) : null}
+      <Row align="flex-start">
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T variant="heading" numberOfLines={1}>{title}</T>
+          {!player ? <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T> : null}
+          {stats.length > 0 ? (
+            <Row style={{ marginTop: space.sm }} gap={space.lg}>
+              {stats.map((s) => (
+                <View key={s.label}>
+                  <T variant="label">{s.label}</T>
+                  <T variant="bodyStrong" style={{ marginTop: 2 }}>{s.value}</T>
+                </View>
+              ))}
+            </Row>
+          ) : null}
+        </View>
+        {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
+      </Row>
+      {photo && largePhoto ? (
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ marginTop: space.md, borderRadius: radius.md, overflow: 'hidden' }}>
+          {width > 0 ? <EventPhoto photoId={photo.photoId} width={width} height={Math.round(width * 0.75)} label={`Photo from ${title}`} /> : <View style={{ aspectRatio: 4 / 3 }} />}
+          {photo.caption ? <T variant="small" style={{ marginTop: space.sm }}>{photo.caption}</T> : null}
+        </View>
+      ) : null}
+      <KudosBar activityId={item.id} reactions={item.reactions} canReact={canReact} />
+    </Card>
+  );
+}
+
+/** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
+export function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
+  const st = a.stats;
+  if (!st) return [];
+  const out: { label: string; value: string }[] = [];
+  const duration = a.durationSec ?? 0;
+  if (st.distanceKm) out.push({ label: 'Distance', value: `${(Math.round(st.distanceKm * 100) / 100).toFixed(2)} km` });
+  if (st.distanceKm && duration) {
+    out.push(a.typeKey === 'cycling'
+      ? { label: 'Avg speed', value: `${(st.distanceKm / (duration / 3600)).toFixed(1)} km/h` }
+      : { label: 'Pace', value: formatPace(st.distanceKm, duration)! });
+  }
+  if (duration) out.push({ label: 'Time', value: formatDuration(duration) });
+  if (st.elevationGainM) out.push({ label: 'Elevation', value: `${formatNumber(Math.round(st.elevationGainM))} m` });
+  if (st.avgHeartRate) out.push({ label: 'Avg heart rate', value: `${Math.round(st.avgHeartRate)} bpm` });
+  if (st.maxHeartRate) out.push({ label: 'Max heart rate', value: `${Math.round(st.maxHeartRate)} bpm` });
+  if (st.avgPowerW) out.push({ label: 'Avg power', value: `${Math.round(st.avgPowerW)} W` });
+  if (st.sets) out.push({ label: 'Sets', value: String(st.sets) });
+  if (st.volumeKg) out.push({ label: 'Volume', value: `${formatNumber(Math.round(st.volumeKg))} kg` });
+  if (st.rounds) out.push({ label: 'Rounds', value: String(st.rounds) });
+  if (st.steps) out.push({ label: 'Steps', value: formatNumber(Math.round(st.steps)) });
+  if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });
+  return out;
+}

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useFriends, useReact } from '@/api/hooks';
 import type { ReactionSummary } from '@/api/types';
@@ -12,6 +12,18 @@ import { colors, radius, space } from '@/theme';
 export const REACTION_EMOJI = ['👏', '🔥', '💪', '❤️', '🙌', '😮'] as const;
 const KUDOS = REACTION_EMOJI[0];
 
+/**
+ * Emoji need their own line box: the body text style's fixed line height is
+ * shorter than the glyph and clips its top on iOS.
+ */
+function Emoji({ children, size = 17 }: { children: string; size?: number }) {
+  return (
+    <Text allowFontScaling={false} style={{ fontSize: size, lineHeight: Math.round(size * 1.35), textAlign: 'center', includeFontPadding: false }}>
+      {children}
+    </Text>
+  );
+}
+
 const EMPTY: ReactionSummary = { total: 0, counts: [], mine: null };
 
 /** "🔥👏 3" — the most used emoji and how many friends reacted. */
@@ -21,7 +33,7 @@ export function ReactionCount({ reactions, onPress }: { reactions: ReactionSumma
   return (
     <Pressable accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={label} disabled={!onPress} onPress={onPress} hitSlop={8}>
       <Row gap={space.xs}>
-        <T variant="body">{reactions.counts.slice(0, 3).map((c) => c.emoji).join('')}</T>
+        <Emoji>{reactions.counts.slice(0, 3).map((c) => c.emoji).join('')}</Emoji>
         <T variant="small" color={colors.textMuted}>{reactions.total}</T>
       </Row>
     </Pressable>
@@ -61,7 +73,7 @@ export function KudosBar({ activityId, reactions, canReact, onShowWho }: { activ
           onPress={() => send(mine ? null : KUDOS)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: mine ? colors.goldSoft : colors.surfaceRaised, opacity: pressed ? 0.7 : 1 })}
         >
-          <T variant="body">{mine ?? KUDOS}</T>
+          <Emoji>{mine ?? KUDOS}</Emoji>
           <T variant="small" color={mine ? colors.gold : colors.text}>{mine ? 'Sent' : 'Kudos'}</T>
         </Pressable>
         <Pressable
@@ -86,9 +98,9 @@ export function KudosBar({ activityId, reactions, canReact, onShowWho }: { activ
               accessibilityLabel={`React ${emoji}`}
               accessibilityState={{ selected: mine === emoji }}
               onPress={() => send(mine === emoji ? null : emoji)}
-              style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === emoji ? colors.goldSoft : 'transparent', transform: [{ scale: pressed ? 1.2 : 1 }] })}
+              style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === emoji ? colors.goldSoft : 'transparent', transform: [{ scale: pressed ? 1.2 : 1 }] })}
             >
-              <T style={{ fontSize: 22 }}>{emoji}</T>
+              <Emoji size={22}>{emoji}</Emoji>
             </Pressable>
           ))}
         </Row>

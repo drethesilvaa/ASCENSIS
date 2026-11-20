@@ -329,6 +329,10 @@ export interface PublicJourneySummary {
 /** One event on a profile's activity list, with its latest photo when photos are shared. */
 export interface RecentActivity { id: string; activity: ActivityPhoto['activity']; photo: Omit<ActivityPhoto, 'activity'> | null; reactions?: ReactionSummary }
 
+/** One session in the friends feed. */
+export interface FeedItem extends RecentActivity { player: PlayerCard }
+export interface FeedPage { items: FeedItem[]; nextCursor: string | null; friends: number }
+
 /** Friends' kudos on a session: one emoji each. */
 export interface ReactionSummary { total: number; counts: { emoji: string; count: number }[]; mine: string | null }
 

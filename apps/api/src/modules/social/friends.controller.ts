@@ -56,6 +56,12 @@ function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate
 }
 
 const requestSchema = z.object({ userId: z.uuid() });
+const feedQuery = z.object({
+  /** `<startedAt ISO>_<activity id>` of the last item already shown. */
+  cursor: z.string().max(80).regex(/^[0-9T:.\-Z]+_[0-9a-f-]{36}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+const FEED_DAYS = 30;
 const searchQuery = z.object({ q: z.string().trim().min(2).max(24) });
 
 @Controller()
@@ -83,6 +89,68 @@ export class FriendsController {
       take: 20,
     });
     return { players: rows.map(toCard) };
+  }
+
+  /**
+   * Friends' recent workouts and sports, newest first, with kudos. Only friends
+   * who share recent activities appear; muted and blocked athletes never do.
+   * Notes, heart rate and locations are never included.
+   */
+  @Get('feed')
+  async feed(@CurrentUser() user: AuthUser, @Query(new ZodPipe(feedQuery)) query: z.infer<typeof feedQuery>) {
+    const friends = await friendIds(this.prisma, user.id);
+    if (friends.length === 0) return { items: [], nextCursor: null, friends: 0 };
+    const [profiles, mutes, blocks] = await Promise.all([
+      this.prisma.profile.findMany({ where: { userId: { in: friends }, publicRecentActivities: true }, select: { userId: true, publicActivityPhotos: true } }),
+      this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
+      this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: friends } }, { blockedId: user.id, blockerId: { in: friends } }] }, select: { blockerId: true, blockedId: true } }),
+    ]);
+    const hidden = new Set([...mutes.map((m) => m.mutedId), ...blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId))]);
+    const sharing = profiles.filter((p) => !hidden.has(p.userId));
+    if (sharing.length === 0) return { items: [], nextCursor: null, friends: friends.length };
+    const photosShared = new Set(sharing.filter((p) => p.publicActivityPhotos).map((p) => p.userId));
+
+    const [cursorAt, cursorId] = query.cursor ? query.cursor.split('_') as [string, string] : [null, null];
+    const after = cursorAt ? new Date(cursorAt) : null;
+    const rows = await this.prisma.activity.findMany({
+      where: {
+        userId: { in: sharing.map((p) => p.userId) },
+        status: 'accepted',
+        deletedAt: null,
+        category: { in: ['fitness', 'sport'] },
+        startedAt: { gte: new Date(Date.now() - FEED_DAYS * 86_400_000) },
+        ...(after && !Number.isNaN(after.getTime()) ? { OR: [{ startedAt: { lt: after } }, { startedAt: after, id: { lt: cursorId! } }] } : {}),
+      },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      select: {
+        id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
+        sets: { select: { reps: true, weightKg: true, isWarmup: true } },
+        photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
+      },
+    });
+    const page = rows.slice(0, query.limit);
+    const ids = page.map((row) => row.id);
+    const [cards, reactionRows] = await Promise.all([
+      cardsFor(this.prisma, [...new Set(page.map((row) => row.userId))]),
+      ids.length ? this.prisma.activityReaction.findMany({ where: { activityId: { in: ids } }, select: { activityId: true, userId: true, emoji: true } }) : Promise.resolve([]),
+    ]);
+    const reactions = summariseReactions(reactionRows, user.id);
+    const last = page[page.length - 1];
+    return {
+      friends: friends.length,
+      items: page.filter((row) => cards.has(row.userId)).map((row) => {
+        const photo = photosShared.has(row.userId) ? row.photos[0] : undefined;
+        return {
+          id: row.id,
+          player: cards.get(row.userId)!,
+          activity: photoActivity(row, { details: true, heartRate: false }),
+          photo: photo ? { id: photo.id, photoId: photo.id, caption: photo.caption, createdAt: photo.createdAt } : null,
+          reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
+        };
+      }),
+      nextCursor: rows.length > query.limit && last ? `${last.startedAt.toISOString()}_${last.id}` : null,
+    };
   }
 
   @Get('players/:userId')

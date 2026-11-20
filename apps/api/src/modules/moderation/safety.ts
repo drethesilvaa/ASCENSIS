@@ -11,7 +11,8 @@ import type { Tx } from '../../common/prisma.service.js';
  * never told; to them it looks like the other account does not exist.
  *
  * Mute (one direction): the muter stops getting notifications caused by the
- * muted athlete. Nothing else changes, and the muted athlete is not told.
+ * muted athlete, and the muted athlete's workouts leave the muter's friends
+ * feed. Nothing else changes, and the muted athlete is not told.
  */
 
 /** True when either athlete has blocked the other. */

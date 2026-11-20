@@ -10,8 +10,9 @@ import { ProfilePhoto } from '@/components/art/Avatar';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
-import { formatDate, formatDuration, formatMonth, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
+import { ActivityPost, photoStats } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
@@ -326,65 +327,16 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
   }
   return (
     <>
-      {items.map((item) => {
-        const a = item.activity;
-        const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
-        const stats = photoStats(a).filter((s) => s.label !== 'Avg heart rate' && s.label !== 'Max heart rate' && s.label !== 'Effort').slice(0, 3);
-        const recordedWith = a.source && a.source !== 'manual' ? a.sourceApp ?? sourceLabel[a.source] : null;
-        const photo = item.photo;
-        return (
-          <Card key={item.id} style={{ marginBottom: space.sm }} onPress={isMe ? () => router.push(`/activities/${item.id}`) : photo ? () => onOpenPhoto({ ...photo, activityId: item.id, reactions: item.reactions, activity: a }) : undefined}>
-            <Row align="flex-start">
-              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <T variant="heading" numberOfLines={1}>{title}</T>
-                <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
-                {stats.length > 0 ? (
-                  <Row style={{ marginTop: space.sm }} gap={space.lg}>
-                    {stats.map((s) => (
-                      <View key={s.label}>
-                        <T variant="label">{s.label}</T>
-                        <T variant="bodyStrong" style={{ marginTop: 2 }}>{s.value}</T>
-                      </View>
-                    ))}
-                  </Row>
-                ) : null}
-              </View>
-              {photo ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
-            </Row>
-            <KudosBar activityId={item.id} reactions={item.reactions} canReact={!isMe} />
-          </Card>
-        );
-      })}
+      {items.map((item) => (
+        <ActivityPost
+          key={item.id}
+          item={item}
+          canReact={!isMe}
+          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : undefined}
+        />
+      ))}
     </>
   );
-}
-
-/** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
-function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
-  const st = a.stats;
-  if (!st) return [];
-  const out: { label: string; value: string }[] = [];
-  const duration = a.durationSec ?? 0;
-  if (st.distanceKm) out.push({ label: 'Distance', value: `${(Math.round(st.distanceKm * 100) / 100).toFixed(2)} km` });
-  if (st.distanceKm && duration) {
-    out.push(a.typeKey === 'cycling'
-      ? { label: 'Avg speed', value: `${(st.distanceKm / (duration / 3600)).toFixed(1)} km/h` }
-      : { label: 'Pace', value: formatPace(st.distanceKm, duration)! });
-  }
-  if (duration) out.push({ label: 'Time', value: formatDuration(duration) });
-  if (st.elevationGainM) out.push({ label: 'Elevation', value: `${formatNumber(Math.round(st.elevationGainM))} m` });
-  if (st.avgHeartRate) out.push({ label: 'Avg heart rate', value: `${Math.round(st.avgHeartRate)} bpm` });
-  if (st.maxHeartRate) out.push({ label: 'Max heart rate', value: `${Math.round(st.maxHeartRate)} bpm` });
-  if (st.avgPowerW) out.push({ label: 'Avg power', value: `${Math.round(st.avgPowerW)} W` });
-  if (st.sets) out.push({ label: 'Sets', value: String(st.sets) });
-  if (st.volumeKg) out.push({ label: 'Volume', value: `${formatNumber(Math.round(st.volumeKg))} kg` });
-  if (st.rounds) out.push({ label: 'Rounds', value: String(st.rounds) });
-  if (st.steps) out.push({ label: 'Steps', value: formatNumber(Math.round(st.steps)) });
-  if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });
-  return out;
 }
 
 function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null; canReact: boolean; onClose: () => void }) {

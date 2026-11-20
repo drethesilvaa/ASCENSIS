@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { trackProgressEvents, trackWrite } from '@/services/monitoring';
 import { api, ApiError, type RequestOptions } from './client';
 import type {
   Achievement,
   TrophyRoom,
   ActivityTagInvite,
+  FeedPage,
   ReactionSummary,
   ActivityDetail,
   ActivityPhoto,
@@ -81,6 +82,14 @@ export const useFriends = () =>
 export const usePlayerSearch = (q: string) => get<{ players: PlayerCard[] }>(['players', q], '/players/search', { q }, { enabled: q.trim().length >= 2 });
 export const usePlayer = (id: string | undefined) =>
   get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
+/** Friends' recent sessions, newest first; `limit` per page, loading more on demand. */
+export const useFeed = (limit = 20) =>
+  useInfiniteQuery<FeedPage, Error>({
+    queryKey: ['feed', limit],
+    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, ...(pageParam ? { cursor: pageParam as string } : {}) } }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
 export const useActivityTags = () => get<{ items: ActivityTagInvite[] }>(['activity-tags'], '/activity-tags');
 export const useAcceptActivityTag = () => useApiMutation<string, ActivityWriteResponse & { tagId: string }>((id) => ({ path: `/activity-tags/${id}/accept`, method: 'POST' }));
 export const useDeclineActivityTag = () => useApiMutation<string>((id) => ({ path: `/activity-tags/${id}/decline`, method: 'POST' }));

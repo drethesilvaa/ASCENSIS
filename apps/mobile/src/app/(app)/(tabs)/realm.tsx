@@ -1,97 +1,241 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
-import { useChallenges, useFriends, useMyGuilds, useRivalries } from '@/api/hooks';
+import { Pressable, ScrollView, View } from 'react-native';
+import { errorMessage } from '@/api/client';
+import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, useMyGuilds, useRivalries } from '@/api/hooks';
+import type { ChallengeSummary, FeedItem, PlayerCard, RivalryView } from '@/api/types';
+import { Avatar } from '@/components/art/Avatar';
 import { Emblem } from '@/components/art/Crest';
-import { HeroAction } from '@/components/art/HeroAction';
+import { ActivityPost } from '@/components/game/ActivityPost';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { Button, Card, Icon, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { Button, Card, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
 
-function Tile({ icon, title, detail, onPress, badge }: { icon: IconName; title: string; detail: string; onPress: () => void; badge?: string }) {
-  return (
-    <Card onPress={onPress} style={{ marginBottom: space.md, minHeight: 124, justifyContent: 'space-between' }} label={title}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <Icon name={icon} color={colors.gold} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          {badge ? <Pill label={badge} color={colors.gold} /> : null}
-          <Icon name="chevronRight" size={16} color={colors.textFaint} />
-        </View>
-      </Row>
-      <View style={{ marginTop: space.lg }}>
-        <T variant="heading">{title}</T>
-        <T variant="small">{detail}</T>
-      </View>
-    </Card>
-  );
-}
-
+/**
+ * The Social tab, most personal first: what is waiting on you, the contests
+ * you are in, your friends, your guild, then everything else to explore.
+ * Sections with nothing to show stay out of the way.
+ */
 export default function Realm() {
   const guild = useMyGuilds();
   const rivalries = useRivalries();
   const challenges = useChallenges();
   const friends = useFriends();
+  const tags = useActivityTags();
+  const feed = useFeed(3);
 
   return (
     <Screen
       title={copy.realmTitle}
       subtitle={copy.realmSubtitle}
       bottomInset={space.md}
-      refreshing={guild.isRefetching}
-      onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); }}>
+      refreshing={guild.isRefetching || friends.isRefetching}
+      onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); void tags.refetch(); void feed.refetch(); }}>
       <WorldBanner screen="realm" />
-      <Section title={(guild.data?.guilds.length ?? 0) > 1 ? 'Guilds' : 'Guild'} style={{ marginTop: space.sm }}>
-        {guild.data?.guilds.length ? guild.data.guilds.map((g) => (
-          <Card key={g.id} onPress={() => router.push(`/guilds/${g.id}`)} label={`Guild ${g.name}`} style={{ marginBottom: space.sm }}>
+
+      <WaitingForYou
+        friendRequests={friends.data?.incoming ?? []}
+        rivalries={rivalries.data?.incoming ?? []}
+        invitations={challenges.data?.invitations ?? []}
+        taggedWorkouts={tags.data?.items.length ?? 0}
+      />
+
+      <ActiveContests rivalries={rivalries.data?.active ?? []} challenges={(challenges.data?.active ?? []).filter((c) => c.state !== 'ended')} loaded={!!rivalries.data && !!challenges.data} />
+
+      <Section title="Friends" action={friends.data?.friends.length ? 'See all' : undefined} onAction={() => router.push('/friends')}>
+        {friends.data?.friends.length ? (
+          <Card style={{ paddingHorizontal: 0 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.lg }}>
+              {friends.data.friends.slice(0, 12).map(({ player }) => <FriendBubble key={player.userId} player={player} />)}
+              <Pressable accessibilityRole="button" accessibilityLabel="Find friends" onPress={() => router.push('/friends')} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised }}>
+                  <Icon name="plus" color={colors.textMuted} />
+                </View>
+                <T variant="tiny" center style={{ marginTop: space.xs }}>Add</T>
+              </Pressable>
+            </ScrollView>
+          </Card>
+        ) : friends.data ? (
+          <Card onPress={() => router.push('/friends')} label="Find friends">
             <Row>
-              <Emblem sigil={g.emblem.sigil} color={g.emblem.color} />
+              <Icon name="users" color={colors.gold} />
               <View style={{ flex: 1 }}>
-                <T variant="heading">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
-                <T variant="small">Level {g.level} · {g.members} members · #{g.position} {copy.inTheRealm}</T>
+                <T variant="heading">Find your friends</T>
+                <T variant="small">Tag them in workouts, give kudos and compare daily puzzles.</T>
               </View>
               <Icon name="chevronRight" size={16} color={colors.textFaint} />
             </Row>
-            <View style={{ marginTop: space.md }}>
-              <ProgressBar value={g.xp} max={g.nextLevelXp} color={colors.lume} />
-              <T variant="tiny" style={{ marginTop: space.xs }}>{formatNumber(g.xp)} / {formatNumber(g.nextLevelXp)} guild XP</T>
-            </View>
           </Card>
-        )) : (
-          <Tile icon="banner" title="Find a guild" detail="Climb together, take on weekly guild quests, and answer for each other." onPress={() => router.push('/guilds')} />
-        )}
-        {guild.data?.guilds.length ? <Button label="Browse guilds" variant="ghost" small onPress={() => router.push('/guilds')} style={{ alignSelf: 'flex-start' }} /> : null}
+        ) : null}
       </Section>
 
-      <Section title="Compete">
-        <Tile
-          icon="swords"
-          title="Rivalries"
-          detail={rivalries.data ? `${rivalries.data.active.length} active · ${rivalries.data.record.won}W ${rivalries.data.record.lost}L ${rivalries.data.record.drawn}D` : 'One athlete, one measure, a fixed number of days.'}
-          badge={rivalries.data?.incoming.length ? `${rivalries.data.incoming.length} new` : undefined}
-          onPress={() => router.push('/rivalries')}
-        />
-        <Tile
-          icon="flag"
-          title="Challenges"
-          detail={challenges.data ? `${challenges.data.active.length} active · ${challenges.data.discover.length} open to join` : 'Personal, friends, guild and open to all.'}
-          badge={challenges.data?.invitations.length ? `${challenges.data.invitations.length} invite${challenges.data.invitations.length === 1 ? '' : 's'}` : undefined}
-          onPress={() => router.push('/challenges')}
-        />
-        <Tile icon="trophy" title="Leaderboards" detail="Ranked within your bracket, on current capability — and on progress against yourself." onPress={() => router.push('/leaderboards')} />
-      </Section>
+      <FriendsActivity items={feed.data?.pages[0]?.items} hasMore={!!feed.data?.pages[0]?.nextCursor} hasFriends={!!friends.data?.friends.length} />
 
-      <Section title="Mind">
-        <Tile icon="eye" title="Games" detail="Sudoku, Math Sprint and daily puzzles with friends. Builds Logic, Speed and Focus." onPress={() => router.push('/games')} />
-      </Section>
+      {guild.data?.guilds.length ? (
+        <Section title={guild.data.guilds.length > 1 ? 'Guilds' : 'Guild'}>
+          <Card style={{ paddingVertical: space.xs }}>
+            {guild.data.guilds.map((g, i) => (
+              <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`Guild ${g.name}`} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
+                <Row>
+                  <Emblem sigil={g.emblem.sigil} color={g.emblem.color} size={36} />
+                  <View style={{ flex: 1 }}>
+                    <T variant="bodyStrong">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
+                    <T variant="tiny">Level {g.level} · {g.members} members · #{g.position} {copy.inTheRealm}</T>
+                  </View>
+                  <Icon name="chevronRight" size={16} color={colors.textFaint} />
+                </Row>
+              </Pressable>
+            ))}
+          </Card>
+        </Section>
+      ) : null}
 
-      <Section title="The world">
-        <Tile icon="flag" title="Organisations" detail="Clubs, teams, schools and companies: shared challenges and group totals." onPress={() => router.push('/organisations')} />
-        <Tile icon="ruler" title="Coaching" detail="Coaches who verify your competition results, and athletes you coach." onPress={() => router.push('/coaching')} />
-        <Tile icon="users" title="Friends" detail={friends.data ? `${friends.data.friends.length} friend${friends.data.friends.length === 1 ? '' : 's'}` : 'Find other climbers by name.'} badge={friends.data?.incoming.length ? `${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}` : undefined} onPress={() => router.push('/friends')} />
-        <Tile icon="star" title={copy.heroesTitle} detail={copy.heroesTile} onPress={() => router.push('/heroes')} />
-        <Tile icon="book" title={copy.codexTile} detail={copy.codexDetail} onPress={() => router.push('/lore')} />
+      <Section title="Explore">
+        <Card style={{ paddingVertical: space.xs }}>
+          <Explore icon="flag" title="Challenges" detail={challenges.data?.discover.length ? `${challenges.data.discover.length} open to join` : 'Set a goal alone or with others'} onPress={() => router.push('/challenges')} />
+          <Explore icon="swords" title="Rivalries" detail={rivalries.data ? `Record ${rivalries.data.record.won}W ${rivalries.data.record.lost}L ${rivalries.data.record.drawn}D` : 'One athlete, one measure'} onPress={() => router.push('/rivalries')} />
+          <Explore icon="trophy" title="Leaderboards" detail="Your bracket, and progress against yourself" onPress={() => router.push('/leaderboards')} />
+          {guild.data && guild.data.guilds.length === 0 ? <Explore icon="banner" title="Guilds" detail="Train with a group and take on guild quests" onPress={() => router.push('/guilds')} /> : null}
+          <Explore icon="eye" title="Games" detail="Daily puzzles with friends" onPress={() => router.push('/games')} />
+          <Explore icon="flag" title="Organisations" detail="Clubs, teams, schools and companies" onPress={() => router.push('/organisations')} />
+          <Explore icon="ruler" title="Coaching" detail="Coaches and the athletes you coach" onPress={() => router.push('/coaching')} />
+          <Explore icon="star" title={copy.heroesTitle} detail="Compare your attributes with elite archetypes" onPress={() => router.push('/heroes')} />
+          <Explore icon="book" title={copy.codexTile} detail={copy.codexDetail} onPress={() => router.push('/lore')} />
+        </Card>
       </Section>
     </Screen>
+  );
+}
+
+/** The latest few sessions from friends, with kudos; the full feed is one tap away. */
+function FriendsActivity({ items, hasMore, hasFriends }: { items: FeedItem[] | undefined; hasMore: boolean; hasFriends: boolean }) {
+  // No friends yet: the Friends section above already invites them to find some.
+  if (!items || !hasFriends) return null;
+  return (
+    <Section title="Friends’ activity" action={items.length ? 'See all' : undefined} onAction={() => router.push('/feed')}>
+      {items.length === 0 ? (
+        <Card><T variant="small">Quiet for now. When your friends log a workout, it shows up here for kudos.</T></Card>
+      ) : (
+        <>
+          {items.map((item) => <ActivityPost key={item.id} item={item} player={item.player} canReact />)}
+          {hasMore ? <Button label="See more" variant="ghost" small onPress={() => router.push('/feed')} style={{ alignSelf: 'center' }} /> : null}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function Explore({ icon, title, detail, onPress }: { icon: IconName; title: string; detail: string; onPress: () => void }) {
+  return <ListItem icon={icon} title={title} detail={detail} onPress={onPress} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />;
+}
+
+function FriendBubble({ player }: { player: PlayerCard }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${player.name}`} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
+      <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
+      <T variant="tiny" center numberOfLines={1} style={{ marginTop: space.xs, width: 60 }}>{player.name}</T>
+    </Pressable>
+  );
+}
+
+/**
+ * Everything another person is waiting on you for. Friend requests can be
+ * answered right here; the rest open where they can be read first. Hidden
+ * when there is nothing.
+ */
+function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts }: {
+  friendRequests: { id: string; player: PlayerCard }[];
+  rivalries: RivalryView[];
+  invitations: ChallengeSummary[];
+  taggedWorkouts: number;
+}) {
+  const respond = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/friends/requests/${id}/${decision}`, method: 'POST' }));
+  const total = friendRequests.length + rivalries.length + invitations.length + taggedWorkouts;
+  if (total === 0) return null;
+
+  return (
+    <Section title="Waiting for you" style={{ marginTop: space.sm }}>
+      <Card style={{ paddingVertical: space.xs }}>
+        {respond.error ? <View style={{ paddingTop: space.sm }}><Notice tone="danger">{errorMessage(respond.error)}</Notice></View> : null}
+        {friendRequests.map((r) => (
+          <Row key={r.id} style={{ paddingVertical: space.sm }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Open ${r.player.name}`} onPress={() => router.push(`/players/${r.player.userId}`)}>
+              <Avatar photoUrl={r.player.photoUrl} size={36} label={`${r.player.name}'s profile photo`} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <T variant="bodyStrong" numberOfLines={1}>{r.player.name}</T>
+              <T variant="tiny">Wants to be friends</T>
+            </View>
+            <Button label="Decline" variant="ghost" small disabled={respond.isPending} onPress={() => respond.mutate({ id: r.id, decision: 'decline' })} />
+            <Button label="Accept" small disabled={respond.isPending} onPress={() => respond.mutate({ id: r.id, decision: 'accept' })} />
+          </Row>
+        ))}
+        {taggedWorkouts > 0 ? (
+          <ListItem icon="users" color={colors.gold} title={taggedWorkouts === 1 ? 'A friend tagged you in a workout' : `${taggedWorkouts} tagged workouts`} detail="Add it to your log?" onPress={() => router.push('/activity-tags')} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
+        ) : null}
+        {rivalries.map((r) => (
+          <ListItem key={r.id} icon="swords" color={colors.gold} title={`${r.rival?.name ?? 'Someone'} challenged you`} detail={`${r.metricName} · ${r.durationDays} days`} onPress={() => router.push(`/rivalries/${r.id}`)} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
+        ))}
+        {invitations.map((c) => (
+          <ListItem key={c.id} icon="flag" color={colors.gold} title={c.title} detail={`Challenge invite · ${c.participants} taking part`} onPress={() => router.push(`/challenges/${c.id}`)} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
+        ))}
+      </Card>
+    </Section>
+  );
+}
+
+/** The rivalries and challenges you are in right now, with where you stand. */
+function ActiveContests({ rivalries, challenges, loaded }: { rivalries: RivalryView[]; challenges: ChallengeSummary[]; loaded: boolean }) {
+  if (!loaded) return null;
+  if (rivalries.length === 0 && challenges.length === 0) {
+    return (
+      <Section title="Active">
+        <Card>
+          <T variant="small">You’re not in a rivalry or challenge right now.</T>
+          <Row gap={space.sm} style={{ marginTop: space.md }}>
+            <Button label="Find a challenge" icon="flag" variant="secondary" small onPress={() => router.push('/challenges')} style={{ flex: 1 }} />
+            <Button label="Start a rivalry" icon="swords" variant="secondary" small onPress={() => router.push('/rivalries')} style={{ flex: 1 }} />
+          </Row>
+        </Card>
+      </Section>
+    );
+  }
+  return (
+    <Section title="Active">
+      {rivalries.map((r) => {
+        const leading = r.myScore > r.rivalScore ? 'You lead' : r.myScore < r.rivalScore ? `${r.rival?.name ?? 'Rival'} leads` : 'Level';
+        return (
+          <Card key={r.id} onPress={() => router.push(`/rivalries/${r.id}`)} label={`Rivalry with ${r.rival?.name ?? 'rival'}`} style={{ marginBottom: space.sm }}>
+            <Row>
+              <Icon name="swords" color={colors.gold} />
+              <View style={{ flex: 1 }}>
+                <T variant="heading" numberOfLines={1}>vs {r.rival?.name ?? 'Rival'}</T>
+                <T variant="tiny">{r.metricName}{r.notStarted ? ' · starts soon' : r.daysLeft !== null ? ` · ${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'} left` : ''}</T>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <T variant="numberSmall" style={{ fontVariant: ['tabular-nums'] }}>{formatNumber(r.myScore)}–{formatNumber(r.rivalScore)}</T>
+                <T variant="tiny" color={r.myScore > r.rivalScore ? colors.success : colors.textMuted}>{leading}</T>
+              </View>
+            </Row>
+          </Card>
+        );
+      })}
+      {challenges.map((c) => (
+        <Card key={c.id} onPress={() => router.push(`/challenges/${c.id}`)} label={c.title} style={{ marginBottom: space.sm }}>
+          <Row>
+            <Icon name="flag" color={c.myStatus === 'completed' ? colors.success : colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading" numberOfLines={1}>{c.title}</T>
+              <T variant="tiny">{c.myStatus === 'completed' ? 'Completed' : c.state === 'upcoming' ? `Starts ${c.startsOn}` : `Ends ${c.endsOn}`} · {c.participants} taking part</T>
+            </View>
+            <T variant="small" color={colors.text}>{Math.min(100, Math.round((c.myProgress / Math.max(1, c.target)) * 100))}%</T>
+          </Row>
+          <View style={{ marginTop: space.sm }}>
+            <ProgressBar value={Math.min(c.myProgress, c.target)} max={Math.max(1, c.target)} color={c.myStatus === 'completed' ? colors.success : colors.gold} />
+          </View>
+        </Card>
+      ))}
+    </Section>
   );
 }
