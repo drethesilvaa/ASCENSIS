@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -36,6 +36,8 @@ export interface RegisterResult extends AuthResult {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
@@ -91,10 +93,18 @@ export class AuthService {
 
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, profile: { select: { displayName: true } } } });
-    // Keep this endpoint indistinguishable for unknown addresses, and for failed deliveries.
+    // Keep this endpoint indistinguishable for unknown addresses, and for failed deliveries: both answer
+    // right after the one lookup, and the token and email are produced off the response path, so the
+    // response time does not reveal whether the address has an account.
     if (!user) return;
-    const raw = await this.issueToken('passwordResetToken', user.id, 60 * 60 * 1000);
-    const message = resetPasswordMessage({ product: this.links.product, name: user.profile?.displayName, url: this.links.emailLink('reset-password', raw) });
+    void this.sendPasswordReset(user.id, email, user.profile?.displayName).catch((error: unknown) => {
+      this.logger.error(`Password reset email could not be prepared: ${error instanceof Error ? error.name : 'unknown error'}`);
+    });
+  }
+
+  private async sendPasswordReset(userId: string, email: string, name: string | undefined): Promise<void> {
+    const raw = await this.issueToken('passwordResetToken', userId, 60 * 60 * 1000);
+    const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw) });
     await this.mail.send({ to: email, ...message });
   }
 

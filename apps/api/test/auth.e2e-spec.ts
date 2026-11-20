@@ -24,7 +24,8 @@ describe('authentication', () => {
     const a = await registerAthlete(t, 'Reset');
     await t.api().post('/api/v1/auth/request-password-reset').send({ email: a.email }).expect(204);
     await t.api().post('/api/v1/auth/request-password-reset').send({ email: 'unknown@example.test' }).expect(204);
-    expect(await t.prisma.passwordResetToken.count({ where: { userId: a.id, consumedAt: null } })).toBe(1);
+    // The token is issued off the response path, so wait for it.
+    await vi.waitFor(async () => expect(await t.prisma.passwordResetToken.count({ where: { userId: a.id, consumedAt: null } })).toBe(1));
     await t.api().post('/api/v1/auth/reset-password').send({ token: 'invalid-reset-token-that-is-long-enough', password: 'another-long-password' }).expect(401);
   });
 

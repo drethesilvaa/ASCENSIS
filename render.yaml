@@ -36,6 +36,9 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # Signs edition-transfer bundles. Paste the SAME 32+ character value on both APIs; production will not start without it.
+      - key: EDITION_TRANSFER_SECRET
+        sync: false
       - key: JWT_ACCESS_TTL
         value: 15m
       - key: JWT_REFRESH_TTL
@@ -86,6 +89,9 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # Signs edition-transfer bundles. Paste the SAME 32+ character value on both APIs; production will not start without it.
+      - key: EDITION_TRANSFER_SECRET
+        sync: false
       - key: JWT_ACCESS_TTL
         value: 15m
       - key: JWT_REFRESH_TTL

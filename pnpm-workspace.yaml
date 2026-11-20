@@ -22,3 +22,9 @@ minimumReleaseAgeExclude:
   - '@sentry/opentelemetry@11.14.0'
   - '@sentry/server-runtime-injection@11.14.0'
   - '@sentry/server-utils@11.14.0'
+
+# Security: lift vulnerable transitive build-tool versions (effect via Prisma; glob/minimatch via Expo and Sentry).
+overrides:
+  "effect@<3.22.1": "^3.22.1"
+  "glob@>=9.0.0 <14.0.2": "^14.0.2"
+  "minimatch@>=7.0.0 <11.0.1": "^11.0.1"

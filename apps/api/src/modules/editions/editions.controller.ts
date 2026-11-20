@@ -1,5 +1,5 @@
 import { getEdition, scoreAssessment } from '@ascensis/engine';
-import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Logger, Post, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { ConfigService } from '@nestjs/config';
@@ -36,9 +36,18 @@ function decode(raw: string, secret: string): Bundle {
 
 @Controller('edition-transfer')
 export class EditionsController {
+  private readonly logger = new Logger(EditionsController.name);
   constructor(private readonly prisma: PrismaService, private readonly activities: ActivitiesService, private readonly progression: ProgressionService, private readonly config: ConfigService<Env, true>) {}
 
-  private transferSecret(): string { return this.config.get('EDITION_TRANSFER_SECRET', { infer: true }) ?? this.config.get('JWT_ACCESS_SECRET', { infer: true }); }
+  /** Shared by both editions. No fallback: a missing secret fails visibly instead of producing bundles the other edition rejects. */
+  private transferSecret(): string {
+    const secret = this.config.get('EDITION_TRANSFER_SECRET', { infer: true });
+    if (!secret) {
+      this.logger.error('EDITION_TRANSFER_SECRET is not set; edition transfer is unavailable.');
+      throw new ServiceUnavailableException('Moving data between editions is not available right now.');
+    }
+    return secret;
+  }
 
   @Get('export')
   async export(@CurrentUser() user: AuthUser) {
