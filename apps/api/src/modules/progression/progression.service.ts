@@ -165,6 +165,7 @@ export class ProgressionService {
     const assessmentRows = await tx.assessment.findMany({ where: { userId, deletedAt: null } });
     const milestoneRows = await tx.milestone.findMany({ where: { userId, deletedAt: null } });
     const requests = await tx.reassessmentRequest.findMany({ where: { userId } });
+    const gameRows = await tx.gameResult.findMany({ where: { userId }, select: { gameKey: true, level: true, localDate: true, createdAt: true } });
     const history = await tx.powerSnapshot.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 60, select: { createdAt: true, overall: true, overallIndex: true, physical: true, rankPower: true } });
     const previousStates = new Map((await tx.attributeState.findMany({ where: { userId } })).map((s) => [s.attributeKey, s]));
     const xpBefore = await totalXp(ctx);
@@ -222,6 +223,7 @@ export class ProgressionService {
         currentRaceKey: character.raceKey,
         powerHistory: [...history].reverse().map((h) => ({ at: h.createdAt.toISOString(), overall: h.overall })),
         requestedReassessments: requests.map((r) => r.attributeKey),
+        gameResults: gameRows.map((g) => ({ gameKey: g.gameKey, level: g.level, localDate: g.localDate, solvedAt: g.createdAt.toISOString() })),
       });
 
     let xpAfter = await totalXp(ctx);
@@ -244,9 +246,10 @@ export class ProgressionService {
       const isEmpty = a.current === null && a.masteryHours === 0;
       if (!prev && isEmpty) continue;
 
-      // Lifestyle peaks are a running maximum kept by the store (the engine reports the current value).
-      const peak = a.layer === 'lifestyle' ? (a.current === null ? (prev?.peak ?? null) : Math.max(prev?.peak ?? 0, a.current)) : a.peak;
-      const peakAt = a.layer === 'lifestyle' ? (peak !== null && peak !== (prev?.peak ?? null) ? now : (prev?.peakAt ?? null)) : a.peakAt ? new Date(a.peakAt) : null;
+      // Lifestyle and mind peaks are a running maximum kept by the store (the engine reports the current value).
+      const rolling = a.layer === 'lifestyle' || a.layer === 'mind';
+      const peak = rolling ? (a.current === null ? (prev?.peak ?? null) : Math.max(prev?.peak ?? 0, a.current)) : a.peak;
+      const peakAt = rolling ? (peak !== null && peak !== (prev?.peak ?? null) ? now : (prev?.peakAt ?? null)) : a.peakAt ? new Date(a.peakAt) : null;
       // Historical mastery never decreases through time or a change of sport; it can only drop if the underlying records are removed.
       const data = {
         layer: a.layer,
@@ -423,7 +426,7 @@ export class ProgressionService {
       distinct: ['typeKey'],
     });
     const rivalries = await tx.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: userId }, { opponentId: userId }] }, select: { winnerId: true } });
-    const measurable = (a: AttributeResult) => a.layer !== 'lifestyle';
+    const measurable = (a: AttributeResult) => a.layer === 'core' || a.layer === 'specialization';
 
     const facts: AchievementFacts = {
       activitiesLogged: ctx.activities.filter((a) => a.validationStatus === 'accepted').length,

@@ -78,6 +78,7 @@ model User {
   bodyweightEntries     BodyweightEntry[]
   workoutTemplates      WorkoutTemplate[]
   customExercises       CustomExercise[]
+  gameResults           GameResult[]
 
   /// Pause / modified mode (injury, illness, pregnancy, postpartum, other).
   /// While pausedAt is set and pauseUntil is null or in the future: decay is
@@ -845,6 +846,7 @@ enum XpSource {
   achievement
   challenge
   rivalry
+  game
 }
 
 /// XP ledger. Total XP is always SUM(amount); nothing else stores XP as truth.
@@ -1329,4 +1331,25 @@ model CustomExercise {
 
   @@unique([userId, key])
   @@unique([userId, name])
+}
+
+// ───────────────────────── Mind games ─────────────────────────
+
+/// A puzzle solved in the app. Feeds the Mind layer (Focus) and game XP.
+model GameResult {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  gameKey         String
+  level           String
+  /// The board as played (81 characters, "0" for empty): one credit per puzzle.
+  puzzle          String
+  durationSeconds Int
+  points          Int
+  localDate       String
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameKey, puzzle])
+  @@index([userId, localDate])
 }

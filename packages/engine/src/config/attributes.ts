@@ -6,7 +6,8 @@ import type { AttributeLayer } from '../types.js';
  * Three layers:
  *  - core:           general physical capacities, assessable across disciplines;
  *  - specialization: discipline-specific qualities (declared in config/disciplines.ts);
- *  - lifestyle:      consistency of habits — never presented as athletic performance.
+ *  - lifestyle:      consistency of habits — never presented as athletic performance;
+ *  - mind:           games solved in the app (config/games.ts) — never feeds power.
  *
  * Adding, removing or re-weighting an attribute is a configuration change:
  * the calculation code iterates over these definitions and has no attribute
@@ -143,6 +144,18 @@ export const LIFESTYLE_ATTRIBUTES: readonly LifestyleAttributeDef[] = [
   { key: 'sleep_consistency', name: 'Sleep Consistency', layer: 'lifestyle', weight: 1, description: 'Regular bedtimes and nights inside a healthy 7–9 hour band.' },
   { key: 'recovery_habits', name: 'Recovery Habits', layer: 'lifestyle', weight: 0.9, description: 'Rest days, mobility work and deliberate recovery sessions.' },
   { key: 'nutrition_consistency', name: 'Nutrition Consistency', layer: 'lifestyle', weight: 0.9, description: 'Logging meals and staying hydrated regularly. Never scored on eating less.' },
+];
+
+export interface MindAttributeDef {
+  key: string;
+  name: string;
+  layer: 'mind';
+  description: string;
+}
+
+/** Scored from games played in the app (see config/games.ts and games/mind.ts). */
+export const MIND_ATTRIBUTES: readonly MindAttributeDef[] = [
+  { key: 'focus', name: 'Focus', layer: 'mind', description: 'Puzzles solved in the app over the last four weeks. Harder puzzles count for more. Not part of your power.' },
 ];
 
 export const LIFESTYLE_CONFIG = {

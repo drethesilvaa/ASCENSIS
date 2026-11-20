@@ -14,7 +14,7 @@ export interface ClassDef {
   tagline: string;
   lore: string;
   color: string;
-  /** Attribute key → weight. Core or lifestyle attribute keys. */
+  /** Attribute key → weight. Core, lifestyle or mind attribute keys. */
   drivers: Record<string, number>;
   unlockAffinity: number;
   minAssessed: number;
@@ -62,6 +62,14 @@ export const CLASSES: readonly ClassDef[] = [
     lore: 'A Stillhand has range in every joint and balance on any footing. Their strength is that nothing in them resists itself.',
     drivers: { mobility: 0.45, coordination: 0.3, recovery: 0.25 },
     unlockAffinity: 40, minAssessed: 2,
+  },
+  {
+    key: 'seer', name: 'Seer', archetype: 'Sage', color: '#C77DBA',
+    tagline: 'The move is made before the hand moves.',
+    lore: 'Seers keep the mind as trained as the body. They read the board, the pattern and the week ahead, and show up for all three.',
+    // A mind class: Focus, held to a steady training rhythm. It is a badge, never a source of power.
+    drivers: { focus: 0.7, discipline: 0.3 },
+    unlockAffinity: 50, minAssessed: 2,
   },
 ];
 

@@ -6,6 +6,7 @@ import { CORE_ATTRIBUTES } from './config/attributes.js';
 import { DISCIPLINES, getDiscipline } from './config/disciplines.js';
 import { masteryTier } from './config/attributes.js';
 import { classAffinities, evolutionOptions } from './evolution/eligibility.js';
+import { computeMind } from './games/mind.js';
 import { computeLifestyle } from './lifestyle/compute.js';
 import { estimatePotential } from './potential/estimate.js';
 import { computePower } from './power/compute.js';
@@ -40,7 +41,9 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
     d.attributes.map((def) => real(computeAttribute(def, frozen.evidence, input.now, mastery.byDiscipline[d.key]?.hours ?? 0))),
   );
   const lifestyle = computeLifestyle(input.activities, input.today, input.profile, input.now);
-  const attributes = [...core, ...specialization, ...lifestyle.attributes];
+  // Mind is reported beside the others. It can unlock a mind class, but never reaches power, rank or evolution.
+  const mind = computeMind(input.gameResults ?? [], input.today, input.now);
+  const attributes = [...core, ...specialization, ...lifestyle.attributes, ...mind];
 
   // ── power: current (competitive) and peak (rank) ──
   const notApplicable = validNotApplicable(input.notApplicable);
@@ -108,7 +111,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
 
   // ── reassessment ── (never for attributes that do not apply)
   const allPrompts = reassessmentPrompts({
-    attributes,
+    attributes: [...core, ...specialization, ...lifestyle.attributes],
     activities: input.activities,
     rediscovery,
     enrolledDisciplines: enrolled,

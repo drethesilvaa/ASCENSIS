@@ -26,6 +26,7 @@ export * from './config/classes.js';
 export * from './config/appearance.js';
 export * from './config/profile.js';
 export * from './config/pace.js';
+export * from './config/games.js';
 
 export * from './activities/validate.js';
 export * from './activities/duplicates.js';
@@ -38,6 +39,8 @@ export * from './config/adaptive.js';
 export * from './attributes/compute.js';
 export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';
+export * from './games/mind.js';
+export * from './games/sudoku.js';
 export * from './power/compute.js';
 export * from './xp/compute.js';
 export * from './xp/explain.js';

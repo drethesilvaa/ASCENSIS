@@ -1,11 +1,11 @@
-import { CLASSES, CORE_ATTRIBUTES, LIFESTYLE_ATTRIBUTES } from '@ascensis/engine';
+import { CLASSES, CORE_ATTRIBUTES, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES } from '@ascensis/engine';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useOverview } from '@/api/hooks';
 import { Async, Button, Card, Icon, Notice, Pill, ProgressBar, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
-const ATTRIBUTE_NAME = new Map([...CORE_ATTRIBUTES, ...LIFESTYLE_ATTRIBUTES].map((a) => [a.key, a.name]));
+const ATTRIBUTE_NAME = new Map([...CORE_ATTRIBUTES, ...LIFESTYLE_ATTRIBUTES, ...MIND_ATTRIBUTES].map((a) => [a.key, a.name]));
 
 export default function Classes() {
   const overview = useOverview();

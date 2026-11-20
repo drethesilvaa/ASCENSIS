@@ -47,6 +47,7 @@ export const REALITY_TEXT: EditionText = {
     pathfinder: { name: 'Distance Specialist', archetype: 'Endurance', tagline: 'The longer the better.', lore: 'Distance specialists have a big aerobic engine and the pacing to use it: the profile of marathoners, cyclists and triathletes.' },
     lumenweaver: { name: 'Habit Builder', archetype: 'Consistency', tagline: 'Performance is a daily habit.', lore: 'Habit builders win off the field: consistent sleep, nutrition, hydration and routine, the foundation every other quality is built on.' },
     stillhand: { name: 'Mover', archetype: 'Mobility and control', tagline: 'Nothing wasted, nothing forced.', lore: 'Movers have range in every joint and control at the end of it: the profile of gymnasts, climbers and martial artists.' },
+    seer: { name: 'Strategist', archetype: 'Focus', tagline: 'Sharp in body and mind.', lore: 'Strategists train the mind alongside the body: regular puzzles in the app and a steady weekly training rhythm.' },
   },
   quests: {
     daily_move: { title: 'Move today', lore: 'A little every day beats a lot once a week.' },

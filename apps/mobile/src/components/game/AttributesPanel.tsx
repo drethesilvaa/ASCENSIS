@@ -6,7 +6,7 @@ import { Card, EmptyState, Row, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { AttributeBar } from './index';
 
-type Layer = 'core' | 'specialization' | 'lifestyle';
+type Layer = 'core' | 'specialization' | 'lifestyle' | 'mind';
 
 /** Attribute bars by layer (physical, discipline, lifestyle). Each bar opens its attribute page. */
 export function AttributesPanel({ overview: o }: { overview: Overview }) {
@@ -15,9 +15,9 @@ export function AttributesPanel({ overview: o }: { overview: Overview }) {
   const groups = layer === 'specialization' ? o.power.specializations.map((s) => ({ key: s.disciplineKey, name: s.name, power: s.power, items: attributes.filter((a) => a.disciplineKey === s.disciplineKey) })) : null;
   return (
     <>
-    <Segmented<Layer> value={layer} onChange={setLayer} options={[{ value: 'core', label: 'Physical' }, { value: 'specialization', label: 'Discipline' }, { value: 'lifestyle', label: 'Lifestyle' }]} />
+    <Segmented<Layer> value={layer} onChange={setLayer} options={[{ value: 'core', label: 'Physical' }, { value: 'specialization', label: 'Discipline' }, { value: 'lifestyle', label: 'Lifestyle' }, { value: 'mind', label: 'Mind' }]} />
     <T variant="tiny" style={{ marginTop: space.sm, marginBottom: space.sm }}>
-      {layer === 'core' ? 'General capacities, measured the same way whatever your sport. The bar is where you are now; the tick is your peak.' : layer === 'specialization' ? 'Qualities of the disciplines you practise. Each discipline has its own power.' : 'Consistency of habits. These are not athletic measurements, and rest counts in your favour.'}
+      {layer === 'core' ? 'General capacities, measured the same way whatever your sport. The bar is where you are now; the tick is your peak.' : layer === 'specialization' ? 'Qualities of the disciplines you practise. Each discipline has its own power.' : layer === 'lifestyle' ? 'Consistency of habits. These are not athletic measurements, and rest counts in your favour.' : 'Puzzles solved in the app. Harder puzzles count for more. Not part of your power.'}
     </T>
     {groups ? (
       groups.length === 0 ? (
@@ -37,7 +37,7 @@ export function AttributesPanel({ overview: o }: { overview: Overview }) {
       <Card style={{ paddingVertical: space.xs }}>
         {attributes.map((a, i) => (
           <View key={a.key} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line } : null}>
-            <AttributeBar attribute={a} color={layer === 'lifestyle' ? colors.success : colors.gold} onPress={() => router.push(`/attributes/${a.key}`)} />
+            <AttributeBar attribute={a} color={layer === 'lifestyle' ? colors.success : layer === 'mind' ? colors.lume : colors.gold} onPress={() => router.push(`/attributes/${a.key}`)} />
           </View>
         ))}
       </Card>

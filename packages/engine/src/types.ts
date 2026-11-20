@@ -147,7 +147,17 @@ export type Freshness = 'none' | 'fresh' | 'aging' | 'stale' | 'expired';
 
 // ───────────────────────── Attributes ─────────────────────────
 
-export type AttributeLayer = 'core' | 'specialization' | 'lifestyle';
+export type AttributeLayer = 'core' | 'specialization' | 'lifestyle' | 'mind';
+
+/** A puzzle solved in the app (config/games.ts). */
+export interface GameResultRecord {
+  gameKey: string;
+  level: string;
+  /** The athlete's calendar day of the solve (YYYY-MM-DD). */
+  localDate: string;
+  /** ISO instant of the solve. */
+  solvedAt: string;
+}
 
 export interface IndicatorResult {
   key: string;
@@ -183,7 +193,7 @@ export interface AttributeResult {
   peakAt: string | null;
   /** Accumulated practice. Never decreases with time. */
   masteryHours: number;
-  /** Unit of `masteryHours`: credited hours (core/specialization) or logged days (lifestyle). */
+  /** Unit of `masteryHours`: credited hours (core/specialization) or logged days (lifestyle, mind). */
   masteryUnit: 'hours' | 'days';
   masteryTier: string;
   /** 0–1. Separate from the score itself. */
@@ -376,6 +386,8 @@ export interface ProgressionInput {
    * being counted at the neutral prior, and never prompted for retests.
    */
   notApplicable?: string[];
+  /** Puzzles solved in the app; they feed the Mind layer only. */
+  gameResults?: GameResultRecord[];
 }
 
 export interface LevelInfo {

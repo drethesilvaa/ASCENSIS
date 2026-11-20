@@ -3,6 +3,7 @@ import {
   CORE_ATTRIBUTES,
   getAssessmentType,
   LIFESTYLE_ATTRIBUTES,
+  MIND_ATTRIBUTES,
   RANKS,
   SPECIALIZATION_ATTRIBUTES,
   type ProgressionResult,
@@ -18,7 +19,7 @@ import { ageGradedFor } from './age-grade.js';
 import { xpDayFor } from './xp-day.js';
 
 const ALL_ATTRIBUTES = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];
-const attributeKeys = new Set<string>([...ALL_ATTRIBUTES.map((a) => a.key), ...LIFESTYLE_ATTRIBUTES.map((a) => a.key)]);
+const attributeKeys = new Set<string>([...ALL_ATTRIBUTES.map((a) => a.key), ...LIFESTYLE_ATTRIBUTES.map((a) => a.key), ...MIND_ATTRIBUTES.map((a) => a.key)]);
 
 const limitQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) });
 const xpQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(14) });
@@ -89,7 +90,7 @@ export class ProgressionController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     return {
       attribute,
-      definition: ALL_ATTRIBUTES.find((a) => a.key === key) ?? LIFESTYLE_ATTRIBUTES.find((a) => a.key === key),
+      definition: ALL_ATTRIBUTES.find((a) => a.key === key) ?? LIFESTYLE_ATTRIBUTES.find((a) => a.key === key) ?? MIND_ATTRIBUTES.find((a) => a.key === key),
       assessmentTypes: typeKeys.map((k) => getAssessmentType(k)).filter(Boolean),
       evidence: evidence.map((e) => ({ ...e, usedForCurrent: used.has(e.id), typeName: getAssessmentType(e.typeKey)?.name ?? e.typeKey, ageGraded: ageGradedFor(profile, e) })),
       history,
