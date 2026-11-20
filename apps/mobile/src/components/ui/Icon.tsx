@@ -96,7 +96,7 @@ export function attributeIcon(key: string): IconName {
   const map: Record<string, IconName> = {
     strength: 'dumbbell', endurance: 'mountain', speed: 'bolt', agility: 'compass', mobility: 'leaf', explosiveness: 'flame', coordination: 'star', recovery: 'heart',
     discipline: 'shield', sleep_consistency: 'moon', recovery_habits: 'heart', nutrition_consistency: 'utensils',
-    focus: 'eye',
+    focus: 'eye', quickness: 'bolt',
   };
   return map[key] ?? 'sparkle';
 }

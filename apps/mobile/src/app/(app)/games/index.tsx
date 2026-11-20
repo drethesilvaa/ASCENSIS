@@ -10,7 +10,7 @@ import { deviceToday, mmss, offlineOverview } from '@/lib/games';
 import { saveSlot, useGameSaves } from '@/stores/gameSaves';
 import { colors, space } from '@/theme';
 
-const TRAIT_COLOR: Record<string, string> = { logic: colors.lume, speed: colors.gold, focus: colors.success };
+const TRAIT_COLOR: Record<string, string> = { logic: colors.lume, quickness: colors.gold, focus: colors.success };
 
 /** The games hub: Mind traits, today's daily puzzles and streak, then each game with its levels. */
 export default function Games() {
@@ -22,7 +22,7 @@ export default function Games() {
   const query = useMemo(() => (offline ? { data: offlineOverview(), error: null, isLoading: false, refetch: games.refetch } : games), [offline, games]);
 
   return (
-    <Screen title="Games" subtitle="Train your mind. Games build Logic, Speed and Focus, and earn a little XP." back refreshing={games.isRefetching} onRefresh={() => void games.refetch()}>
+    <Screen title="Games" subtitle="Train your mind. Games build Logic, Quickness and Focus, and earn a little XP." back refreshing={games.isRefetching} onRefresh={() => void games.refetch()}>
       <Async query={query}>
         {(data) => (
           <>
@@ -98,7 +98,7 @@ function Traits({ data }: { data: GamesOverview }) {
         </Card>
       ))}
       <T variant="tiny" style={{ marginTop: space.sm }}>
-        Logic and Speed: points from the last {window.days} days ({window.pointsForFull} for full). Focus: {window.daysPlayed} of {window.daysForFull} days played. {xp.today}/{xp.dailyCap} game XP today.
+        Logic and Quickness: points from the last {window.days} days ({window.pointsForFull} for full). Focus: {window.daysPlayed} of {window.daysForFull} days played. {xp.today}/{xp.dailyCap} game XP today.
       </T>
     </Card>
   );

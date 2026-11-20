@@ -70,7 +70,7 @@ export const CLASSES: readonly ClassDef[] = [
     tagline: 'The move is made before the hand moves.',
     lore: 'Seers keep the mind as trained as the body. They read the board, the pattern and the week ahead, and show up for all three.',
     // A mind class: the Mind traits, held to a steady training rhythm. It is a badge, never a source of power.
-    drivers: { focus: 0.4, logic: 0.15, speed: 0.15, discipline: 0.3 },
+    drivers: { focus: 0.4, logic: 0.15, quickness: 0.15, discipline: 0.3 },
     // Games alone never unlock it: Discipline must rest on real training.
     unlockAffinity: 50, minAssessed: 2, requires: ['discipline'],
   },

@@ -580,7 +580,7 @@ export interface GameSummary {
   kind: 'puzzle' | 'sprint';
   name: string;
   description: string;
-  trait: 'logic' | 'speed';
+  trait: 'logic' | 'quickness';
   seconds: number | null;
   levels: GameLevelSummary[];
   totalPoints: number;
@@ -590,7 +590,7 @@ export interface GameSummary {
 
 export interface GamesOverview {
   games: GameSummary[];
-  traits: { key: 'logic' | 'speed' | 'focus'; name: string; description: string; current: number | null; peak: number | null }[];
+  traits: { key: 'logic' | 'quickness' | 'focus'; name: string; description: string; current: number | null; peak: number | null }[];
   window: { days: number; pointsForFull: number; daysForFull: number; daysPlayed: number };
   streak: { current: number; best: number; doneToday: boolean };
   xp: { today: number; dailyCap: number };

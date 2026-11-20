@@ -156,17 +156,17 @@ describe('mind traits', () => {
   const value = (results: ReturnType<typeof play>[], key: string) => computeMind(results, today, now).find((a) => a.key === key)!.current;
 
   it('is unassessed before any game', () => {
-    expect(computeMind([], today, now).map((a) => [a.key, a.current])).toEqual([['logic', null], ['speed', null], ['focus', null]]);
+    expect(computeMind([], today, now).map((a) => [a.key, a.current])).toEqual([['logic', null], ['quickness', null], ['focus', null]]);
   });
 
   it('gives each game its own trait, scaled by points', () => {
     const results = [play('sudoku', 'hard', today), play('sudoku', 'medium', today), play('sudoku', 'easy', today)];
     expect(value(results, 'logic')).toBe(15);
-    expect(value(results, 'speed')).toBeNull();
+    expect(value(results, 'quickness')).toBeNull();
     expect(value(Array.from({ length: 20 }, () => play('sudoku', 'hard', today)), 'logic')).toBe(100);
     // A sprint below the pass mark is played, but earns no Speed.
-    expect(value([play('math', 'hard', today, 0)], 'speed')).toBe(0);
-    expect(value([play('math', 'hard', today, 5)], 'speed')).toBeCloseTo((5 / 60) * 100, 1);
+    expect(value([play('math', 'hard', today, 0)], 'quickness')).toBe(0);
+    expect(value([play('math', 'hard', today, 5)], 'quickness')).toBeCloseTo((5 / 60) * 100, 1);
   });
 
   it('scores Focus on days played across games, not volume', () => {
@@ -200,7 +200,7 @@ describe('mind class', () => {
     expect(seer(computeProgression(base({ activities: training }))).unlocked).toBe(false);
     const both = seer(computeProgression(base({ activities: training, gameResults: games })));
     expect(both.unlocked).toBe(true);
-    expect(both.drivers.map((d) => d.attributeKey)).toEqual(['focus', 'logic', 'speed', 'discipline']);
+    expect(both.drivers.map((d) => d.attributeKey)).toEqual(['focus', 'logic', 'quickness', 'discipline']);
   });
 
   it('never changes power or rank', () => {

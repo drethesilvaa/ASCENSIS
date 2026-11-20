@@ -37,7 +37,7 @@ export function offlineOverview(today = deviceToday()): GamesOverview {
       windowPoints: 0,
       daily: { date: today, level: g.dailyLevel, seed: dailySeed(g.key, today), done: null },
     })),
-    traits: MIND_ATTRIBUTES.map((a) => ({ key: a.key as 'logic' | 'speed' | 'focus', name: a.name, description: a.description, current: null, peak: null })),
+    traits: MIND_ATTRIBUTES.map((a) => ({ key: a.key as 'logic' | 'quickness' | 'focus', name: a.name, description: a.description, current: null, peak: null })),
     window: { days: GAMES_CONFIG.windowDays, pointsForFull: GAMES_CONFIG.pointsForFull, daysForFull: GAMES_CONFIG.daysForFull, daysPlayed: 0 },
     streak: { current: 0, best: 0, doneToday: false },
     xp: { today: 0, dailyCap: GAMES_CONFIG.dailyXpCap },

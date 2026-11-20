@@ -12,7 +12,7 @@ const traitOf = (gameKey: string): string | undefined => MIND_TRAIT_FOR[gameKey 
 
 /**
  * Mind attributes from games played in the app, over the last `windowDays`:
- *  - each game's trait (Logic, Speed) is the points its games earned, scaled
+ *  - each game's trait (Logic, Quickness) is the points its games earned, scaled
  *    so `pointsForFull` reaches 100;
  *  - Focus is consistency across all games: days with a game played, scaled
  *    so `daysForFull` reaches 100.

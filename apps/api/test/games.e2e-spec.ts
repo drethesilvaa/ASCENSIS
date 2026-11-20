@@ -30,7 +30,7 @@ describe('mind games', () => {
   it('credits a Sudoku with points, Logic, Focus and capped XP, timed from its moves', async () => {
     const before = await overview(ana);
     expect(before.games.map((g: { key: string }) => g.key)).toEqual(['sudoku', 'math']);
-    expect(before.traits.map((a: { key: string; current: null }) => [a.key, a.current])).toEqual([['logic', null], ['speed', null], ['focus', null]]);
+    expect(before.traits.map((a: { key: string; current: null }) => [a.key, a.current])).toEqual([['logic', null], ['quickness', null], ['focus', null]]);
 
     const hard = generateSudokuForLevel('hard', 11);
     const moves = movesFor(hard.puzzle, hard.solution, 5000);
@@ -89,7 +89,7 @@ describe('mind games', () => {
     expect(miss).toMatchObject({ pointsAwarded: 0, xpAwarded: 0, result: { score: 5 } });
 
     const o = await overview(ben);
-    expect(o.traits.find((a: { key: string }) => a.key === 'speed').current).toBeCloseTo((3 / 60) * 100, 1);
+    expect(o.traits.find((a: { key: string }) => a.key === 'quickness').current).toBeCloseTo((3 / 60) * 100, 1);
     expect(o.games.find((g: { key: string }) => g.key === 'math').levels.find((l: { key: string }) => l.key === 'medium').bestScore).toBe(20);
 
     await math(ben, { level: 'medium', seed: 501, answers: sprint('medium', 501, 20) }, 409);

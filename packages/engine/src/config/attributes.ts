@@ -156,7 +156,7 @@ export interface MindAttributeDef {
 /** Scored from games played in the app (see config/games.ts and games/mind.ts). */
 export const MIND_ATTRIBUTES: readonly MindAttributeDef[] = [
   { key: 'logic', name: 'Logic', layer: 'mind', description: 'Sudoku solved in the app over the last four weeks. Harder puzzles count for more. Not part of your power.' },
-  { key: 'speed', name: 'Speed', layer: 'mind', description: 'Math sprints passed in the app over the last four weeks. Harder levels count for more. Not part of your power.' },
+  { key: 'quickness', name: 'Quickness', layer: 'mind', description: 'Math sprints passed in the app over the last four weeks. Harder levels count for more. Not part of your power.' },
   { key: 'focus', name: 'Focus', layer: 'mind', description: 'How regularly you play: days with any game in the last four weeks, three a week for full marks. Not part of your power.' },
 ];
 

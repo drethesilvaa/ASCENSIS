@@ -2,7 +2,7 @@
  * Mind games.
  *
  * Games played inside the app feed the Mind layer (see MIND_ATTRIBUTES):
- *  - each game trains one trait (Logic for Sudoku, Speed for the math sprint),
+ *  - each game trains one trait (Logic for Sudoku, Quickness for the math sprint),
  *    scored from the points earned in the window;
  *  - Focus is the consistency of play across all games: days played.
  * Mind never feeds power or rank: a puzzle must never make anyone look
@@ -13,7 +13,7 @@
  */
 
 export type GameLevelKey = 'easy' | 'medium' | 'hard';
-export type MindTraitKey = 'logic' | 'speed';
+export type MindTraitKey = 'logic' | 'quickness';
 
 /** Sudoku difficulty, from the hardest solving technique a puzzle needs (games/sudoku-grade.ts). */
 export type SudokuGrade = 'easy' | 'medium' | 'hard' | 'expert';
@@ -83,7 +83,7 @@ export const MATH_SPRINT: MathGameDef = {
   kind: 'sprint',
   name: 'Math Sprint',
   description: 'Answer as many sums as you can in 60 seconds.',
-  trait: 'speed',
+  trait: 'quickness',
   dailyLevel: 'medium',
   seconds: 60,
   minAccuracy: 0.8,
@@ -131,7 +131,7 @@ export const MOVE_RULES = {
   sprintGraceMs: 2000,
 } as const;
 
-export const MIND_TRAIT_FOR: Record<GameKey, MindTraitKey> = { sudoku: 'logic', math: 'speed' };
+export const MIND_TRAIT_FOR: Record<GameKey, MindTraitKey> = { sudoku: 'logic', math: 'quickness' };
 
 export function getGame(key: string): GameDef | undefined {
   return GAMES.find((g) => g.key === key);
