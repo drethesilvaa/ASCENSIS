@@ -47,6 +47,9 @@ services:
         value: https://ascensis.app
       - key: PUSH_ENABLED
         value: "true"
+      # Paid features (challenges, coach) are free for everyone until this is "true".
+      - key: BILLING_ENFORCED
+        value: "false"
       - key: PUSH_DAILY_LIMIT
         value: "4"
       - key: EXPO_ACCESS_TOKEN
@@ -100,6 +103,9 @@ services:
         value: https://ascensis.app
       - key: PUSH_ENABLED
         value: "true"
+      # Paid features (challenges, coach) are free for everyone until this is "true".
+      - key: BILLING_ENFORCED
+        value: "false"
       - key: PUSH_DAILY_LIMIT
         value: "4"
       - key: EXPO_ACCESS_TOKEN

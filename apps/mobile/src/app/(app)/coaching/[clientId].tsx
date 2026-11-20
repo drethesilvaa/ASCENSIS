@@ -5,9 +5,10 @@ import { useCoachClientActivities } from '@/api/community';
 import { activityIcon, Async, Card, EmptyState, Icon, Pill, Row, Screen, T } from '@/components/ui';
 import { formatDate, formatDuration } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { PaidGate } from '@/components/billing/PaidGate';
 
 /** A coach reads the sessions an athlete shared with them. Read only. */
-export default function ClientSessions() {
+function ClientSessionsScreen() {
   const { clientId, name } = useLocalSearchParams<{ clientId: string; name?: string }>();
   const sessions = useCoachClientActivities(clientId);
   return (
@@ -38,4 +39,8 @@ export default function ClientSessions() {
       </Async>
     </Screen>
   );
+}
+
+export default function ClientSessions() {
+  return <PaidGate feature="coach"><ClientSessionsScreen /></PaidGate>;
 }

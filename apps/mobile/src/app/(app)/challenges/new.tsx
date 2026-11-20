@@ -8,11 +8,12 @@ import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, NumberField, Screen, Section, Segmented, T } from '@/components/ui';
 import { OBJECTIVE_TEMPLATES } from '@/lib/objectives';
 import { colors, space } from '@/theme';
+import { PaidGate } from '@/components/billing/PaidGate';
 
 type Scope = 'individual' | 'friends' | 'guild';
 const DURATIONS = [7, 14, 21, 28];
 
-export default function NewChallenge() {
+function NewChallengeScreen() {
   const friends = useFriends();
   const myGuilds = useMyGuilds();
   const guilds = myGuilds.data?.guilds ?? [];
@@ -87,4 +88,8 @@ export default function NewChallenge() {
       <Notice>Completing a challenge you created pays a flat 50 XP. Progress is counted by the server from your logged activities.</Notice>
     </Screen>
   );
+}
+
+export default function NewChallenge() {
+  return <PaidGate feature="challenges"><NewChallengeScreen /></PaidGate>;
 }

@@ -9,9 +9,10 @@ import type { PlayerCard } from '@/api/types';
 import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { PaidGate } from '@/components/billing/PaidGate';
 
 /** A coach invites an athlete they coach, for one discipline. */
-export default function InviteAthlete() {
+function InviteAthleteScreen() {
   const [query, setQuery] = useState('');
   const search = usePlayerSearch(query);
   const [athlete, setAthlete] = useState<PlayerCard | null>(null);
@@ -75,4 +76,8 @@ export default function InviteAthlete() {
       </Section>
     </Screen>
   );
+}
+
+export default function InviteAthlete() {
+  return <PaidGate feature="coach"><InviteAthleteScreen /></PaidGate>;
 }

@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
+import { RequiresFeature } from '../billing/requires-feature.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { MailService } from '../../common/mail.service.js';
@@ -25,6 +26,7 @@ export class CoachController {
   private readonly logger = new Logger(CoachController.name);
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly links: AppLinks) {}
 
+  @RequiresFeature('coach')
   @Post('attestations/invite')
   async invite(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
     if (coach.id === body.athleteId) throw new ConflictException('A coach invitation must target another athlete.');
@@ -110,11 +112,13 @@ export class CoachController {
     return { revoked: true };
   }
 
+  @RequiresFeature('coach')
   @Get('clients')
   async clients(@CurrentUser() coach: AuthUser) {
     return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
   }
 
+  @RequiresFeature('coach')
   @Get('clients/:clientId/activities')
   async clientActivities(@CurrentUser() coach: AuthUser, @Param('clientId', ParseUUIDPipe) clientId: string) {
     const consent = await this.prisma.coachConsent.findUnique({ where: { coachId_clientId: { coachId: coach.id, clientId } } });
@@ -123,6 +127,7 @@ export class CoachController {
     return { clientId, items };
   }
 
+  @RequiresFeature('coach')
   @Post('competition-results')
   async competitionResult(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(competitionSchema)) body: z.infer<typeof competitionSchema>) {
     if (!getDiscipline(body.disciplineKey)) throw new BadRequestException('Unknown discipline.');

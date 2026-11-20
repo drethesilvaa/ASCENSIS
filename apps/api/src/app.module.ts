@@ -14,6 +14,7 @@ import { CharactersModule } from './modules/characters/characters.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { IntegrationsModule } from './modules/integrations/integrations.module.js';
 import { ModerationModule } from './modules/moderation/moderation.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
 import { CoachModule } from './modules/coach/coach.module.js';
 import { SchedulerModule } from './modules/scheduler/scheduler.module.js';
 import { ImportsModule } from './modules/imports/imports.module.js';
@@ -38,6 +39,7 @@ import { UsersModule } from './modules/users/users.module.js';
       skipIf: () => process.env.NODE_ENV === 'test',
     }),
     PrismaModule,
+    BillingModule,
     AuthModule,
     NotificationsModule,
     OrgsModule,

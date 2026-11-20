@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useCoaching, useGrantCoachAccess, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
+import { useFeatureAccess } from '@/components/billing/PaidGate';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { formatDate } from '@/lib/format';
@@ -23,6 +24,7 @@ const discipline = (key: string) => getDiscipline(key)?.name ?? key;
  */
 export default function Coaching() {
   const coaching = useCoaching();
+  const canCoach = useFeatureAccess('coach');
   return (
     <Screen
       title="Coaching"
@@ -30,7 +32,7 @@ export default function Coaching() {
       back
       refreshing={coaching.isRefetching}
       onRefresh={() => void coaching.refetch()}
-      footer={<Button label="Invite an athlete I coach" icon="plus" variant="secondary" onPress={() => router.push('/coaching/invite')} />}>
+      footer={<Button label="Invite an athlete I coach" icon={canCoach ? 'plus' : 'lock'} variant="secondary" onPress={() => router.push('/coaching/invite')} />}>
       <Async query={coaching}>
         {(rows) => {
           const myCoaches = rows.filter((r) => r.role === 'athlete' && r.status !== 'declined');

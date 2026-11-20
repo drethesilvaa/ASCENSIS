@@ -1,0 +1,47 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import { EntitlementsService } from './entitlements.service.js';
+
+const feature = z.enum(['challenges', 'coach']);
+const compSchema = z.object({
+  userId: z.uuid(),
+  features: z.array(feature).min(1),
+  /** Omit for no end date. */
+  expiresAt: z.iso.datetime({ offset: true }).optional(),
+  note: z.string().trim().max(200).optional(),
+});
+
+@Controller()
+export class BillingController {
+  constructor(private readonly entitlements: EntitlementsService, private readonly prisma: PrismaService) {}
+
+  /** Which paid features this user can use. The app shows a paywall for inactive ones. */
+  @Get('me/entitlements')
+  mine(@CurrentUser() user: AuthUser) {
+    return this.entitlements.summary(user);
+  }
+
+  /** Staff: give a user free access (testers, partners, coaches you onboard by hand). */
+  @Roles('ADMIN')
+  @Post('admin/entitlements/comp')
+  async comp(@CurrentUser() admin: AuthUser, @Body(new ZodPipe(compSchema)) body: z.infer<typeof compSchema>) {
+    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
+    await this.prisma.$transaction(body.features.map((f) => this.prisma.entitlement.upsert({
+      where: { userId_feature_source: { userId: body.userId, feature: f, source: 'comp' } },
+      create: { userId: body.userId, feature: f, source: 'comp', expiresAt, reference: body.note, grantedBy: admin.id },
+      update: { expiresAt, reference: body.note, grantedBy: admin.id },
+    })));
+    return this.entitlements.summary({ id: body.userId, role: 'USER' });
+  }
+
+  /** Staff: take free access away again. */
+  @Roles('ADMIN')
+  @Delete('admin/entitlements/comp/:userId/:feature')
+  async revokeComp(@Param('userId', ParseUUIDPipe) userId: string, @Param('feature', new ZodPipe(feature)) f: z.infer<typeof feature>) {
+    await this.prisma.entitlement.deleteMany({ where: { userId, feature: f, source: 'comp' } });
+    return this.entitlements.summary({ id: userId, role: 'USER' });
+  }
+}

@@ -577,3 +577,20 @@ export interface DailyBoard {
   friends: number;
   entries: { rank: number; player: PlayerCard; durationSeconds: number; score: number | null; wrong: number | null; me: boolean }[];
 }
+
+// ── Billing ──
+
+export type PaidFeature = 'challenges' | 'coach';
+
+export interface FeatureAccess {
+  feature: PaidFeature;
+  active: boolean;
+  /** 'beta' while billing is not enforced (internal testing); 'comp' for free grants. */
+  source: 'store' | 'comp' | 'beta' | 'staff' | null;
+  expiresAt: string | null;
+}
+
+export interface Entitlements {
+  enforced: boolean;
+  features: Record<PaidFeature, FeatureAccess>;
+}

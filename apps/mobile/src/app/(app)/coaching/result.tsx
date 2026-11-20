@@ -5,11 +5,12 @@ import { errorMessage } from '@/api/client';
 import { useSubmitCompetitionResult } from '@/api/community';
 import { Button, Card, DateField, Field, Icon, Notice, NumberField, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { PaidGate } from '@/components/billing/PaidGate';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** A verified coach records a competition result for an athlete. Staff confirm it before it counts as verified. */
-export default function CompetitionResult() {
+function CompetitionResultScreen() {
   const { athleteId, disciplineKey, name } = useLocalSearchParams<{ athleteId: string; disciplineKey: string; name?: string }>();
   const submit = useSubmitCompetitionResult();
   const [eventName, setEventName] = useState('');
@@ -68,4 +69,8 @@ export default function CompetitionResult() {
       <Notice>Only record results you saw or that are published officially. Staff check every result before it counts as verified.</Notice>
     </Screen>
   );
+}
+
+export default function CompetitionResult() {
+  return <PaidGate feature="coach"><CompetitionResultScreen /></PaidGate>;
 }

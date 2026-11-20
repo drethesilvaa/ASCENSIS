@@ -43,6 +43,11 @@ export const envSchema = z
     GARMIN_CLIENT_ID: optional,
     GARMIN_CLIENT_SECRET: optional,
     GARMIN_REDIRECT_URI: optional,
+    /**
+     * When off (the default), paid features (challenges, coach) are open to everyone, for
+     * internal testing. Turn on at launch: access then needs an active Entitlement.
+     */
+    BILLING_ENFORCED: bool(false),
     /** Sentry project DSN. Crash reporting is off when unset. */
     SENTRY_DSN: optional,
   })

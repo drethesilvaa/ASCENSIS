@@ -79,6 +79,7 @@ model User {
   workoutTemplates      WorkoutTemplate[]
   customExercises       CustomExercise[]
   gameResults           GameResult[]
+  entitlements          Entitlement[]
 
   /// Pause / modified mode (injury, illness, pregnancy, postpartum, other).
   /// While pausedAt is set and pauseUntil is null or in the future: decay is
@@ -1367,4 +1368,38 @@ model GameResult {
   @@unique([userId, gameKey, puzzle])
   @@index([userId, localDate])
   @@index([gameKey, dailyDate])
+}
+
+// ───────────────────────── Billing ─────────────────────────
+
+/// Paid features. Each one is a monthly subscription.
+enum PaidFeature {
+  challenges
+  coach
+}
+
+/// Where an entitlement came from: a store purchase, or granted free by staff.
+enum EntitlementSource {
+  store
+  comp
+}
+
+/// Access to one paid feature. Active while expiresAt is null or in the future.
+/// Only enforced when BILLING_ENFORCED is on; until then everyone has access.
+model Entitlement {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  feature   PaidFeature
+  source    EntitlementSource
+  /// Store transaction / RevenueCat id, or a note on why it was granted.
+  reference String?
+  expiresAt DateTime?
+  grantedBy String?           @db.Uuid
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, feature, source])
+  @@index([userId])
 }
