@@ -1,10 +1,11 @@
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useApiMutation, useNotifications } from '@/api/hooks';
+import { useApiMutation, useNotifications, useOverview } from '@/api/hooks';
 import type { NotificationItem } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, Row, Screen, T, type IconName } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
+import { useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const ICON: Record<string, IconName> = { quest: 'scroll', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
@@ -26,6 +27,34 @@ function target(n: NotificationItem): Href | null {
   }
 }
 
+/**
+ * Ongoing states rather than events: a rekindling XP bonus and a suggested reassessment.
+ * They stay pinned above the inbox for as long as they apply.
+ */
+function RightNow() {
+  const { t } = useT();
+  const overview = useOverview();
+  const o = overview.data;
+  if (!o) return null;
+  const rekindle = o.rediscovery[0];
+  const prompt = o.reassessments.find((r) => r.priority <= 2);
+  if (!rekindle && !prompt) return null;
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      {rekindle ? (
+        <Card accent={colors.warning} style={{ marginBottom: space.md }}>
+          <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>{t('a.dash.rekindling')}</T><T variant="small">{t('a.dash.rekindlingBody', { pct: Math.round((rekindle.xpMultiplier - 1) * 100), until: rekindle.endsAt ?? '' })}</T></View></Row>
+        </Card>
+      ) : null}
+      {prompt ? (
+        <Card onPress={() => router.push(`/attributes/${prompt.attributeKey}`)}>
+          <Row><Icon name="refresh" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.dash.reassess')}</T><T variant="small">{prompt.message}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
+        </Card>
+      ) : null}
+    </View>
+  );
+}
+
 export default function NotificationsInbox() {
   const notifications = useNotifications();
   const readAll = useApiMutation<void>(() => ({ path: '/notifications/read-all', method: 'POST' }));
@@ -42,6 +71,7 @@ export default function NotificationsInbox() {
 
   return (
     <Screen title="Notifications" back refreshing={notifications.isRefetching} onRefresh={() => void notifications.refetch()} right={<Button label="Settings" variant="ghost" small onPress={() => router.push('/settings/notifications')} />}>
+      <RightNow />
       <Async query={notifications}>
         {({ items }) =>
           items.length === 0 ? (

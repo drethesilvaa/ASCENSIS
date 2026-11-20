@@ -6,11 +6,11 @@ import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotificat
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { ActivityRow, AttributeRing, EvolutionCard, QuestCard, Stat } from '@/components/game';
+import { ActivityRow, EvolutionCard, QuestCard, Stat } from '@/components/game';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
-import { Async, Card, EmptyState, Icon, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import { Async, Card, EmptyState, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
@@ -48,12 +48,10 @@ export default function Dashboard() {
           const rank = getRank(o.character.rankKey);
           const cls = o.character.classKey ? getClass(o.character.classKey) : null;
           const top = o.power.specializations[0];
-          const core = o.attributes.filter((a) => a.layer === 'core');
           const openQuests = [...(quests.data?.daily ?? []), ...(quests.data?.weekly ?? [])]
             .filter((q) => q.status !== 'claimed')
             .sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || b.progress / b.target - a.progress / a.target)
             .slice(0, 3);
-          const prompt = o.reassessments.find((r) => r.priority <= 2);
           const maxXp = Math.max(1, ...(daily.data?.days.map((d) => d.xp) ?? [1]));
 
           return (
@@ -114,16 +112,6 @@ export default function Dashboard() {
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <WellbeingCard />
-              {o.rediscovery[0] ? (
-                <Card accent={colors.warning} style={{ marginTop: space.md }}>
-                  <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>{t('a.dash.rekindling')}</T><T variant="small">{t('a.dash.rekindlingBody', { pct: Math.round((o.rediscovery[0].xpMultiplier - 1) * 100), until: o.rediscovery[0].endsAt ?? '' })}</T></View></Row>
-                </Card>
-              ) : null}
-              {prompt ? (
-                <Card onPress={() => router.push(`/attributes/${prompt.attributeKey}`)} style={{ marginTop: space.md }}>
-                  <Row><Icon name="refresh" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.dash.reassess')}</T><T variant="small">{prompt.message}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
-                </Card>
-              ) : null}
 
               {/* Daily progression */}
               <Section title={t('a.dash.week')} action={t('a.dash.history')} onAction={() => router.push('/activities')}>
@@ -145,6 +133,24 @@ export default function Dashboard() {
                   <T variant="tiny" center style={{ marginTop: space.sm }}>{t('a.dash.restNote')}</T>
                   </Card>
                 </View>
+              </Section>
+
+              {/* Friends */}
+              <Section title={t('a.dash.friends')} action={t('a.dash.seeAll')} onAction={() => router.push('/friends')}>
+                {friends.data?.friends.length ? (
+                  <Card style={styles.friendsCard}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.lg }}>
+                      {friends.data.friends.slice(0, 8).map(({ player }) => (
+                        <Pressable key={player.userId} accessibilityRole="button" accessibilityLabel={t('a.dash.openPlayer', { name: player.name })} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => [styles.friendItem, pressed ? { opacity: 0.7 } : null]}>
+                          <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
+                          <T variant="tiny" center numberOfLines={1} style={{ width: 66, marginTop: space.xs }}>{player.name}</T>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </Card>
+                ) : (
+                  <Card><T variant="small" center>{t('a.dash.noFriends')}</T></Card>
+                )}
               </Section>
 
               {/* Quests */}
@@ -177,15 +183,6 @@ export default function Dashboard() {
                 )}
               </Section>
 
-              {/* Attributes */}
-              <Section title={t('a.dash.attributes')} action={t('a.dash.character')} onAction={() => router.push('/character')}>
-                <Card style={styles.attributeCard}>
-                  <View style={styles.attributeGrid}>
-                    {core.map((a) => <AttributeRing key={a.key} attribute={a} onPress={() => router.push(`/attributes/${a.key}`)} />)}
-                  </View>
-                </Card>
-              </Section>
-
               {/* Recent activity */}
               <Section title={t('a.dash.recent')} action={t('a.dash.seeAll')} onAction={() => router.push('/activities')}>
                 {recent.data && recent.data.items.length === 0 ? (
@@ -198,23 +195,6 @@ export default function Dashboard() {
                       </View>
                     ))}
                   </Card>
-                )}
-              </Section>
-
-              <Section title={t('a.dash.friends')} action={t('a.dash.seeAll')} onAction={() => router.push('/friends')}>
-                {friends.data?.friends.length ? (
-                  <Card style={styles.friendsCard}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.lg }}>
-                      {friends.data.friends.slice(0, 8).map(({ player }) => (
-                        <Pressable key={player.userId} accessibilityRole="button" accessibilityLabel={t('a.dash.openPlayer', { name: player.name })} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => [styles.friendItem, pressed ? { opacity: 0.7 } : null]}>
-                          <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
-                          <T variant="tiny" center numberOfLines={1} style={{ width: 66, marginTop: space.xs }}>{player.name}</T>
-                        </Pressable>
-                      ))}
-                    </ScrollView>
-                  </Card>
-                ) : (
-                  <Card><T variant="small" center>{t('a.dash.noFriends')}</T></Card>
                 )}
               </Section>
 
@@ -237,8 +217,6 @@ const styles = StyleSheet.create({
   heroCopy: { padding: space.lg },
   statRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.lg },
   statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-  attributeCard: { paddingVertical: space.lg },
-  attributeGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg, justifyContent: 'space-between' },
   friendsCard: { paddingVertical: space.lg, paddingHorizontal: space.lg },
   friendItem: { alignItems: 'center', width: 66 },
 });

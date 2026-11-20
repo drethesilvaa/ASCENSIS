@@ -111,6 +111,7 @@ const STEPS: Step[] = [
     points: [
       'Your weekly chart on Home shows the XP you earned each day.',
       'Rest days are part of training. You lose nothing by taking one.',
+      `Mind games, such as Sudoku (${copy.realmTab} tab), build Focus and earn a little XP.`,
     ],
   },
 
@@ -157,9 +158,9 @@ const STEPS: Step[] = [
     title: copy.realmTab,
     body: isReality ? 'Train with others, or compete with them.' : 'Climb with others, or test yourself against them.',
     points: [
-      'Friends and guilds: train together and share weekly guild quests.',
-      'Rivalries: one person, one measure, a fixed number of days.',
-      'Leaderboards only compare you with people in your own bracket.',
+      'Friends and guilds train together. Rivalries and leaderboards let you compete, only within your own bracket.',
+      'Organisations: shared challenges for your club, team or school. Members see only group totals.',
+      'Coaching: a coach, once verified by staff, confirms your competition results. They see your training only if you share it.',
     ],
   },
 
