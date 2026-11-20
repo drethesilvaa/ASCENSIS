@@ -1,6 +1,7 @@
 import { getRace } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useMe, usePlayer } from '@/api/hooks';
+import { EmailVerificationNotice } from '@/components/game/EmailVerificationNotice';
 import { ProfileView } from '@/components/game/ProfileView';
 import { Async, Button, ErrorState, Loading, Row, Screen } from '@/components/ui';
 import { space } from '@/theme';
@@ -15,6 +16,7 @@ export default function MyProfile() {
 
   return (
     <Screen title="Profile" back refreshing={player.isRefetching} onRefresh={() => void player.refetch()} glow={getRace(player.data?.player.raceKey ?? 'human')?.palette.glow}>
+      <EmailVerificationNotice />
       <Async query={player}>
         {({ player: p, publicSummary }) => (
           <ProfileView

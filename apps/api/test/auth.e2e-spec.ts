@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createTestApp, registerAthlete, resetData, type TestApp } from './helpers.js';
 
 describe('authentication', () => {
@@ -10,6 +11,7 @@ describe('authentication', () => {
 
   it('registers, normalises the email and never returns the password hash', async () => {
     const res = await t.api().post('/api/v1/auth/register').send({ email: '  Mixed.Case@Example.TEST ', password: 'a-long-enough-password', displayName: 'Ysolde' }).expect(201);
+    expect(res.body.verificationEmailSent).toBe(false);
     expect(res.body.user).toMatchObject({ email: 'mixed.case@example.test', role: 'USER', onboarded: false, hasCharacter: false, emailVerified: false });
     expect(res.body.accessToken).toEqual(expect.any(String));
     expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
@@ -30,8 +32,33 @@ describe('authentication', () => {
     const a = await registerAthlete(t, 'Verify');
     await t.api().post('/api/v1/auth/verify-email').send({ token: 'invalid-verification-token-that-is-long-enough' }).expect(401);
     const before = await t.prisma.emailVerificationToken.count({ where: { userId: a.id } });
-    await t.api().post('/api/v1/auth/resend-verification').set(a.auth).expect(204);
+    // Email delivery is off in tests, so the app is told the email did not go out.
+    const resent = await t.api().post('/api/v1/auth/resend-verification').set(a.auth).expect(200);
+    expect(resent.body).toEqual({ sent: false, alreadyVerified: false });
     expect(await t.prisma.emailVerificationToken.count({ where: { userId: a.id } })).toBe(before + 1);
+  });
+
+  it('serves https link pages that open the app, and can verify an email in the browser', async () => {
+    const a = await registerAthlete(t, 'Links');
+    const token = 'link-page-token-that-is-long-enough_123';
+    await t.prisma.emailVerificationToken.create({ data: { userId: a.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } });
+
+    // Opening the page never uses the token up (mail scanners prefetch links).
+    const page = await t.api().get(`/api/v1/links/verify-email?token=${token}`).expect(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.text).toContain(`ascensis://verify-email?token=${token}`);
+    expect((await t.prisma.user.findUniqueOrThrow({ where: { id: a.id } })).emailVerifiedAt).toBeNull();
+
+    const done = await t.api().post('/api/v1/links/verify-email').type('form').send({ token }).expect(200);
+    expect(done.text).toContain('Your email is verified');
+    expect((await t.prisma.user.findUniqueOrThrow({ where: { id: a.id } })).emailVerifiedAt).not.toBeNull();
+    await t.api().post('/api/v1/links/verify-email').type('form').send({ token }).expect(400);
+
+    const reset = await t.api().get(`/api/v1/links/reset-password?token=${token}`).expect(200);
+    expect(reset.text).toContain(`ascensis://reset-password?token=${token}`);
+    await t.api().get('/api/v1/links/somewhere-else?token=' + token).expect(404);
+    await t.api().get('/api/v1/links/reset-password?token=%3Cscript%3E').expect(404);
   });
 
   it('rejects weak passwords, bad emails and duplicate accounts', async () => {

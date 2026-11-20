@@ -4,12 +4,14 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { TokensService } from './tokens.service.js';
 import { MailService } from '../../common/mail.service.js';
+import { AppLinks } from '../../common/app-links.js';
+import { LinksController } from './links.controller.js';
 
 @Global()
 @Module({
   imports: [JwtModule.register({})],
-  controllers: [AuthController],
-  providers: [AuthService, TokensService, MailService],
-  exports: [AuthService, TokensService, MailService, JwtModule],
+  controllers: [AuthController, LinksController],
+  providers: [AuthService, TokensService, MailService, AppLinks],
+  exports: [AuthService, TokensService, MailService, AppLinks, JwtModule],
 })
 export class AuthModule {}

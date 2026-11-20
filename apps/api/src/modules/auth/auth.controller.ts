@@ -78,9 +78,10 @@ export class AuthController {
     return this.auth.verifyEmail(body.token);
   }
 
-  @HttpCode(204)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @HttpCode(200)
   @Post('resend-verification')
-  resendVerification(@CurrentUser() user: AuthUser): Promise<void> {
+  resendVerification(@CurrentUser() user: AuthUser): Promise<{ sent: boolean; alreadyVerified: boolean }> {
     return this.auth.resendVerification(user.id);
   }
 }

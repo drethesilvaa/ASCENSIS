@@ -8,3 +8,6 @@ process.env.DATABASE_URL = inject('databaseUrl');
 process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-test-access-secret-0123456789';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-test-refresh-secret-0123456789';
 process.env.PUSH_ENABLED = 'false';
+// Never deliver real email from tests, even if .env holds a real Resend key.
+process.env.RESEND_API_KEY = '';
+process.env.PUBLIC_API_URL = 'https://api.example.test';

@@ -3,8 +3,8 @@ import { hash, verify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import { MailService } from '../../common/mail.service.js';
-import { ConfigService } from '@nestjs/config';
-import type { Env } from '../../config/env.js';
+import { AppLinks } from '../../common/app-links.js';
+import { resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
 
@@ -29,16 +29,21 @@ export interface AuthResult extends TokenPair {
   user: SessionUser;
 }
 
+export interface RegisterResult extends AuthResult {
+  /** False when the verification email could not be sent; the app offers to resend it. */
+  verificationEmailSent: boolean;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
     private readonly mail: MailService,
-    private readonly config: ConfigService<Env, true>,
+    private readonly links: AppLinks,
   ) {}
 
-  async register(dto: RegisterDto, userAgent?: string): Promise<AuthResult> {
+  async register(dto: RegisterDto, userAgent?: string): Promise<RegisterResult> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
     if (existing) throw new ConflictException('An account with this email already exists.');
 
@@ -49,9 +54,9 @@ export class AuthService {
         profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone } },
       },
     });
-    await this.issueVerificationEmail(user.id, user.email);
+    const verificationEmailSent = await this.issueVerificationEmail(user.id, user.email);
     const pair = await this.tokens.issue(user, { userAgent });
-    return { ...pair, user: await this.sessionUser(user.id) };
+    return { ...pair, user: await this.sessionUser(user.id), verificationEmailSent };
   }
 
   async login(dto: LoginDto, userAgent?: string): Promise<AuthResult> {
@@ -85,12 +90,12 @@ export class AuthService {
   }
 
   async requestPasswordReset(email: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    // Keep this endpoint indistinguishable for unknown addresses.
+    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, profile: { select: { displayName: true } } } });
+    // Keep this endpoint indistinguishable for unknown addresses, and for failed deliveries.
     if (!user) return;
     const raw = await this.issueToken('passwordResetToken', user.id, 60 * 60 * 1000);
-    const link = `${this.config.get('APP_BASE_URL', { infer: true })}/reset-password?token=${encodeURIComponent(raw)}`;
-    await this.mail.send({ to: email, subject: 'Reset your Ascensis password', text: `Reset your password: ${link}`, html: `<p>Reset your Ascensis password:</p><p><a href="${link}">Reset password</a></p>` });
+    const message = resetPasswordMessage({ product: this.links.product, name: user.profile?.displayName, url: this.links.emailLink('reset-password', raw) });
+    await this.mail.send({ to: email, ...message });
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {
@@ -114,10 +119,11 @@ export class AuthService {
     ]);
   }
 
-  async resendVerification(userId: string): Promise<void> {
+  /** Send a new verification email. `sent` is false when delivery failed, so the app can say so. */
+  async resendVerification(userId: string): Promise<{ sent: boolean; alreadyVerified: boolean }> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
-    if (user.emailVerifiedAt) return;
-    await this.issueVerificationEmail(userId, user.email);
+    if (user.emailVerifiedAt) return { sent: false, alreadyVerified: true };
+    return { sent: await this.issueVerificationEmail(userId, user.email), alreadyVerified: false };
   }
 
   async sessionUser(userId: string): Promise<SessionUser> {
@@ -146,9 +152,10 @@ export class AuthService {
     return raw;
   }
 
-  private async issueVerificationEmail(userId: string, email: string): Promise<void> {
+  private async issueVerificationEmail(userId: string, email: string): Promise<boolean> {
     const raw = await this.issueToken('emailVerificationToken', userId, 24 * 60 * 60 * 1000);
-    const link = `${this.config.get('APP_BASE_URL', { infer: true })}/verify-email?token=${encodeURIComponent(raw)}`;
-    await this.mail.send({ to: email, subject: 'Verify your Ascensis email', text: `Verify your email: ${link}`, html: `<p>Verify your Ascensis email:</p><p><a href="${link}">Verify email</a></p>` });
+    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { displayName: true } });
+    const message = verifyEmailMessage({ product: this.links.product, name: profile?.displayName, url: this.links.emailLink('verify-email', raw) });
+    return this.mail.send({ to: email, ...message });
   }
 }

@@ -69,6 +69,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   async register(input) {
+    // If the verification email could not be sent, the profile shows a notice with a resend button.
     const result = await api<AuthResult>('/auth/register', { method: 'POST', body: { ...input, ...deviceTimezone() }, anonymous: true });
     await saveTokens(result);
     queryClient.clear();

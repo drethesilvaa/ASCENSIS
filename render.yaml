@@ -48,6 +48,15 @@ services:
         value: "4"
       - key: EXPO_ACCESS_TOKEN
         sync: false
+      # Email (Resend). Paste the API key in the Render dashboard; the API will not start in production without it.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: Ascensis <no-reply@ascensis-mail.svidadev.com>
+      # Email links point to this API's https address. Leave empty to use Render's own address (RENDER_EXTERNAL_URL);
+      # set it if the API sits behind a custom domain.
+      - key: PUBLIC_API_URL
+        sync: false
       # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
       - key: SENTRY_DSN
         sync: false
@@ -88,6 +97,15 @@ services:
       - key: PUSH_DAILY_LIMIT
         value: "4"
       - key: EXPO_ACCESS_TOKEN
+        sync: false
+      # Email (Resend). Paste the API key in the Render dashboard; the API will not start in production without it.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: Ascensis Reality <no-reply@ascensis-mail.svidadev.com>
+      # Email links point to this API's https address. Leave empty to use Render's own address (RENDER_EXTERNAL_URL);
+      # set it if the API sits behind a custom domain.
+      - key: PUBLIC_API_URL
         sync: false
       # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
       - key: SENTRY_DSN

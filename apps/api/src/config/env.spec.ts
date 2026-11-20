@@ -6,6 +6,7 @@ const base = {
   JWT_REFRESH_SECRET: 'b'.repeat(40),
   EDITION_TRANSFER_SECRET: 'c'.repeat(40),
   RESEND_API_KEY: 're_test-key',
+  PUBLIC_API_URL: 'https://api.example',
 };
 
 describe('environment validation', () => {
@@ -17,6 +18,15 @@ describe('environment validation', () => {
   it('refuses to start without a database or with short secrets', () => {
     expect(() => validateEnv({ ...base, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it('takes the public API address from Render, and requires https in production', () => {
+    expect(validateEnv({ ...base, PUBLIC_API_URL: undefined, RENDER_EXTERNAL_URL: 'https://ascensis-api.onrender.com' }).PUBLIC_API_URL).toBe('https://ascensis-api.onrender.com');
+    expect(validateEnv({ ...base, PUBLIC_API_URL: 'https://api.example', RENDER_EXTERNAL_URL: 'https://other.example' }).PUBLIC_API_URL).toBe('https://api.example');
+    const prod = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' };
+    expect(() => validateEnv({ ...prod, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
+    expect(() => validateEnv({ ...prod, PUBLIC_API_URL: 'http://api.example' })).toThrow(/PUBLIC_API_URL/);
+    expect(() => validateEnv({ ...base, APP_SCHEME: 'ascensis://' })).toThrow(/APP_SCHEME/);
   });
 
   it('is stricter in production', () => {

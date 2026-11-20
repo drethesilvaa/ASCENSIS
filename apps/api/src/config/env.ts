@@ -24,7 +24,14 @@ export const envSchema = z
     JWT_REFRESH_TTL: z.string().default('30d'),
     RESEND_API_KEY: optional,
     MAIL_FROM: z.string().default('Ascensis <no-reply@ascensis-mail.svidadev.com>'),
-    APP_BASE_URL: z.string().url().default('http://localhost:8081'),
+    /**
+     * Public https address of this API (without /api/v1). Email links point here: every
+     * mail client keeps https links, while app-scheme links (ascensis://) are stripped.
+     * Falls back to Render's RENDER_EXTERNAL_URL.
+     */
+    PUBLIC_API_URL: z.string().url().default('http://localhost:3333'),
+    /** App URL scheme the link pages open. Defaults to the edition's: ascensis / ascensisreality. */
+    APP_SCHEME: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^[a-z][a-z0-9+.-]*$/, 'APP_SCHEME must be a bare scheme such as "ascensis"').optional()),
     PUSH_ENABLED: bool(false),
     EXPO_ACCESS_TOKEN: optional,
     PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),
@@ -50,13 +57,16 @@ export const envSchema = z
       }
       if (!env.EDITION_TRANSFER_SECRET || env.EDITION_TRANSFER_SECRET.length < 32) ctx.addIssue({ code: 'custom', path: ['EDITION_TRANSFER_SECRET'], message: 'Set a dedicated shared edition-transfer secret in production' });
       if (!env.RESEND_API_KEY || env.RESEND_API_KEY === 're_replace-with-resend-api-key') ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Set a real RESEND_API_KEY in production' });
+      if (!/^https:\/\//.test(env.PUBLIC_API_URL) || /localhost|127\.0\.0\.1/.test(env.PUBLIC_API_URL)) ctx.addIssue({ code: 'custom', path: ['PUBLIC_API_URL'], message: 'Set PUBLIC_API_URL to the public https address of this API in production (email links point to it)' });
     }
   });
 
 export type Env = z.infer<typeof envSchema>;
 
 export function validateEnv(config: Record<string, unknown>): Env {
-  const result = envSchema.safeParse(config);
+  // On Render the service's public address is provided; use it unless set explicitly.
+  const withDefaults = config.PUBLIC_API_URL || !config.RENDER_EXTERNAL_URL ? config : { ...config, PUBLIC_API_URL: config.RENDER_EXTERNAL_URL };
+  const result = envSchema.safeParse(withDefaults);
   if (!result.success) {
     const lines = result.error.issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`);
     throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
