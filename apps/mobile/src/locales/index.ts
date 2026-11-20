@@ -1,4 +1,4 @@
-import { aEn, aPt } from './track-a';
+import { aEn, aPt, aRealityEn, aRealityPt } from './track-a';
 
 export type Locale = 'en' | 'pt' | 'es' | 'fr' | 'de' | 'ar';
 const auth = {
@@ -20,6 +20,9 @@ export const catalogs = {
   ar: { ...aEn, ...auth.ar },
 } as const;
 export type TranslationKey = keyof typeof catalogs.en;
+
+/** Reality edition wording, checked before the catalogs above. Locales without their own fall back to the English Reality text. */
+export const realityCatalogs: Partial<Record<Locale, Partial<Record<TranslationKey, string>>>> = { en: aRealityEn, pt: aRealityPt };
 
 export const rtlLocales: Locale[] = ['ar'];
 export const isRtlLocale = (locale: Locale): boolean => rtlLocales.includes(locale);

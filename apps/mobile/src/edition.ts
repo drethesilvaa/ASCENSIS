@@ -53,6 +53,10 @@ type Copy = {
   levelUpBody: string;
   milestoneNotice: string;
   historyEvolved: string;
+  questsTab: string;
+  questsSubtitle: string;
+  questsEmpty: string;
+  characterTab: string;
 };
 
 const FANTASY: Copy = {
@@ -102,6 +106,10 @@ const FANTASY: Copy = {
   levelUpBody: 'The climb continues.',
   milestoneNotice: 'Rank earned, evolution available.',
   historyEvolved: 'Evolution',
+  questsTab: 'Quests',
+  questsSubtitle: 'Small, honest errands. Do what suits today.',
+  questsEmpty: 'New quests arrive with the next day, week or month.',
+  characterTab: 'Character',
 };
 
 const REALITY: Copy = {
@@ -151,6 +159,10 @@ const REALITY: Copy = {
   levelUpBody: 'Keep going.',
   milestoneNotice: 'Rank earned, new athlete profile available.',
   historyEvolved: 'Profile change',
+  questsTab: 'Goals',
+  questsSubtitle: 'Small goals for the day and the week. Do what suits today.',
+  questsEmpty: 'New goals arrive with the next day, week or month.',
+  characterTab: 'Profile',
 };
 
 export const copy: Copy = isReality ? REALITY : FANTASY;

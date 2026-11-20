@@ -10,9 +10,9 @@ import { copy } from '@/edition';
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
-  quests: { label: 'Quests', icon: 'scroll' },
+  quests: { label: copy.questsTab, icon: 'scroll' },
   realm: { label: copy.realmTab, icon: 'banner' },
-  character: { label: 'Character', icon: 'helm' },
+  character: { label: copy.characterTab, icon: 'helm' },
 };
 
 export const TAB_BAR_HEIGHT = 64;

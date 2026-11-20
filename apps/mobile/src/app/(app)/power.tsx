@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import type { PowerTerm } from '@ascensis/engine';
+import { getRank, type PowerTerm } from '@ascensis/engine';
 import { usePower } from '@/api/hooks';
 import { RankBadge } from '@/components/art/Crest';
 import { RequirementList } from '@/components/game';
@@ -127,7 +127,7 @@ export default function Power() {
                   <Card style={{ marginTop: space.md }}>
                     <Row style={{ marginBottom: space.md }}>
                       <RankBadge rankKey={rank.next.rankKey} size={52} dim />
-                      <View style={{ flex: 1 }}><T variant="label">Next rank</T><T variant="heading">{rank.next.name}</T></View>
+                      <View style={{ flex: 1 }}><T variant="label">Next rank</T><T variant="heading">{getRank(rank.next.rankKey)?.name ?? rank.next.name}</T></View>
                       <T variant="numberSmall" color={colors.gold}>{Math.round(rank.next.progress * 100)}%</T>
                     </Row>
                     <RequirementList requirements={rank.next.requirements} />

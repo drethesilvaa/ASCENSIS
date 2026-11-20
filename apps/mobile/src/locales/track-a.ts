@@ -531,6 +531,21 @@ export const aEn = {
   'a.dash.quests': 'Active quests',
   'a.dash.allQuests': 'All quests',
   'a.dash.questsDone': 'Every quest for now is done. New ones arrive tomorrow.',
+  'a.dash.swipe': 'Swipe to explore · {count} quests',
+  'a.dash.todayTitle': 'Today',
+  'a.dash.trainedOne': 'Trained today · 1 session',
+  'a.dash.trainedMany': 'Trained today · {count} sessions',
+  'a.dash.notTrained': 'Nothing logged yet today',
+  'a.dash.logWorkout': 'Log a workout',
+  'a.dash.startSession': 'Start',
+  'a.dash.nextGoal': 'Next goal',
+  'a.dash.claim': 'Claim reward',
+  'a.dash.rank': 'Rank',
+  'a.dash.powerValue': 'Power {value}',
+  'a.dash.profileReady': 'Ready: {name}',
+  'a.dash.mindRow': 'Mind games',
+  'a.dash.mindStreak': '{count}-day streak',
+  'a.dash.mindScore': 'Mind {score}',
   'a.dash.attributes': 'Attributes',
   'a.dash.character': 'Character',
   'a.dash.recent': 'Recent activity',
@@ -552,6 +567,37 @@ export const aEn = {
 } as const;
 
 export type TrackAKey = keyof typeof aEn;
+
+/**
+ * Reality edition wording, layered over the strings above: only keys whose
+ * Fantasy text (the climb, the ledger, quests, the summit) does not fit
+ * real-world sport. Anything not listed here reads the same in both editions.
+ */
+export const aRealityEn: Partial<Record<TrackAKey, string>> = {
+  'a.dash.claimQueued': 'Claim a goal reward',
+  'a.dash.summit': 'Top rank reached',
+  'a.dash.restNote': 'Rest days are part of training. Nothing is lost by taking one.',
+  'a.dash.quests': 'Active goals',
+  'a.dash.allQuests': 'All goals',
+  'a.dash.questsDone': 'Every goal for now is done. New ones arrive tomorrow.',
+  'a.dash.swipe': 'Swipe to see more · {count} goals',
+  'a.dash.emptyTitle': 'Your training log is empty',
+  'a.dash.emptyBody': 'Log your first activity — a run, a lift, last night\'s sleep — and your profile starts to move.',
+  'a.dash.noFriends': 'No friends yet. Find people to train with.',
+};
+
+export const aRealityPt: Partial<Record<TrackAKey, string>> = {
+  'a.dash.claimQueued': 'Resgatar recompensa de objetivo',
+  'a.dash.summit': 'Rank máximo alcançado',
+  'a.dash.restNote': 'Os dias de descanso fazem parte do treino. Não se perde nada por tirar um.',
+  'a.dash.quests': 'Objetivos ativos',
+  'a.dash.allQuests': 'Todos os objetivos',
+  'a.dash.questsDone': 'Todos os objetivos estão feitos por agora. Chegam novos amanhã.',
+  'a.dash.swipe': 'Desliza para ver mais · {count} objetivos',
+  'a.dash.emptyTitle': 'O teu registo de treino está vazio',
+  'a.dash.emptyBody': 'Regista a tua primeira atividade — uma corrida, uma carga, o sono de ontem — e o teu perfil começa a mexer-se.',
+  'a.dash.noFriends': 'Ainda sem amigos. Encontra pessoas para treinar contigo.',
+};
 
 export const aPt: Partial<Record<TrackAKey, string>> = {
   'a.prefs.title': 'Preferências de treino',
@@ -1066,6 +1112,21 @@ export const aPt: Partial<Record<TrackAKey, string>> = {
   'a.dash.quests': 'Missões ativas',
   'a.dash.allQuests': 'Todas as missões',
   'a.dash.questsDone': 'Todas as missões estão feitas por agora. Chegam novas amanhã.',
+  'a.dash.swipe': 'Desliza para explorar · {count} missões',
+  'a.dash.todayTitle': 'Hoje',
+  'a.dash.trainedOne': 'Treinaste hoje · 1 sessão',
+  'a.dash.trainedMany': 'Treinaste hoje · {count} sessões',
+  'a.dash.notTrained': 'Ainda nada registado hoje',
+  'a.dash.logWorkout': 'Registar treino',
+  'a.dash.startSession': 'Começar',
+  'a.dash.nextGoal': 'Próximo objetivo',
+  'a.dash.claim': 'Resgatar recompensa',
+  'a.dash.rank': 'Rank',
+  'a.dash.powerValue': 'Poder {value}',
+  'a.dash.profileReady': 'Pronto: {name}',
+  'a.dash.mindRow': 'Jogos mentais',
+  'a.dash.mindStreak': 'Série de {count} dias',
+  'a.dash.mindScore': 'Mente {score}',
   'a.dash.attributes': 'Atributos',
   'a.dash.character': 'Personagem',
   'a.dash.recent': 'Atividade recente',

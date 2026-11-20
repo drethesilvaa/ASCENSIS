@@ -12,6 +12,7 @@ import { HeroAction } from '@/components/art/HeroAction';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { Async, Card, EmptyState, Icon, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { copy } from '@/edition';
 
 type Tab = 'daily' | 'weekly' | 'monthly' | 'milestones';
 
@@ -31,7 +32,7 @@ export default function Quests() {
 
   const count = (list: Quest[] | undefined) => list?.filter((q) => q.status === 'completed').length ?? 0;
   return (
-    <Screen title="Quests" subtitle="Small, honest errands. Do what suits today." bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
+    <Screen title={copy.questsTab} subtitle={copy.questsSubtitle} bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
       <WorldBanner screen="quests" />
       <OfflineBanner />
       <Async query={quests}>
@@ -53,7 +54,7 @@ export default function Quests() {
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
                 {claim.queued ? <Notice tone="warning">{t('a.offline.claimQueued')}</Notice> : null}
                 {list.length === 0 ? (
-                  <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : 'New quests arrive with the next day, week or month.'} />
+                  <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : copy.questsEmpty} />
                 ) : (
                   <>
                     <ScrollView
