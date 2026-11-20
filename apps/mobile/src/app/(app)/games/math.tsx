@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useSubmitGame } from '@/api/hooks';
-import { Button, Card, Loading, Notice, ProgressBar, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Icon, Loading, Notice, ProgressBar, Row, Screen, T } from '@/components/ui';
 import { saveSlot, useGameSaves, type MathSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 const SPRINT_MS = MATH_SPRINT.seconds * 1000;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'] as const;
+/** Phone-style keypad: three keys a row, the full width of the question card. */
+const KEY_ROWS = [KEYS.slice(0, 3), KEYS.slice(3, 6), KEYS.slice(6, 9), KEYS.slice(9, 12)] as const;
 
 /**
  * A math sprint: as many answers as possible in 60 seconds. Questions come
@@ -22,14 +24,25 @@ export default function MathSprint() {
   const daily = params.daily && /^\d{4}-\d{2}-\d{2}$/.test(params.daily) ? params.daily : undefined;
   const levelKey: GameLevelKey = daily ? MATH_SPRINT.dailyLevel : LEVELS.includes(params.level as GameLevelKey) ? (params.level as GameLevelKey) : 'easy';
   const slot = saveSlot('math', levelKey, daily);
-  const { loaded, load, saves, remove } = useGameSaves();
-  // Free play deals a random board; a saved game or the daily puzzle decides the seed instead.
-  const [randomSeed, setRandomSeed] = useState(newSeed);
+  const { loaded, load } = useGameSaves();
   useEffect(() => void load(), [load]);
-  const saved = saves[slot];
-  const seed = !loaded ? null : saved?.game === 'math' ? saved.seed : daily ? dailySeed('math', daily) : randomSeed;
+  if (!loaded) return <Screen title={MATH_SPRINT.name} back><Loading /></Screen>;
+  return <SprintHost levelKey={levelKey} daily={daily} slot={slot} />;
+}
 
-  if (seed === null) return <Screen title={MATH_SPRINT.name} back><Loading /></Screen>;
+/**
+ * Picks the sprint once, when the saves are loaded: a saved game or the daily
+ * puzzle decides the seed, else a random one. It is held from then on, so
+ * clearing the save after the result is credited never swaps the sprint (and
+ * its recap) away.
+ */
+function SprintHost({ levelKey, daily, slot }: { levelKey: GameLevelKey; daily?: string; slot: string }) {
+  const remove = useGameSaves((s) => s.remove);
+  const [resume] = useState(() => {
+    const s = useGameSaves.getState().saves[slot];
+    return s?.game === 'math' ? s : undefined;
+  });
+  const [seed, setSeed] = useState(() => resume?.seed ?? (daily ? dailySeed('math', daily) : newSeed()));
   return (
     <Sprint
       key={`${slot}-${seed}`}
@@ -37,10 +50,10 @@ export default function MathSprint() {
       seed={seed}
       daily={daily}
       slot={slot}
-      saved={saved?.game === 'math' && saved.seed === seed ? saved : undefined}
+      saved={resume?.seed === seed ? resume : undefined}
       onNext={() => {
         remove(slot);
-        setRandomSeed(newSeed());
+        setSeed(newSeed());
       }}
     />
   );
@@ -130,26 +143,64 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
   }
 
   if (finished) {
+    const wrong = answers.length - correct;
+    const accuracy = answers.length ? correct / answers.length : 0;
+    const enoughRight = correct >= level.pass;
+    const accurateEnough = accuracy >= MATH_SPRINT.minAccuracy;
+    const passed = enoughRight && accurateEnough;
+    const credited = result && !result.queued ? result.response : null;
+    const mistakes = answers.flatMap(([v], i) => (v === questions[i]!.answer ? [] : [{ i, q: questions[i]!, given: v }]));
+    const verdict = answers.length === 0
+      ? 'No answers this time.'
+      : passed
+        ? 'Passed'
+        : !enoughRight
+          ? `Not passed: ${level.pass - correct} more correct needed`
+          : `Not passed: accuracy below ${Math.round(MATH_SPRINT.minAccuracy * 100)}%`;
     return (
       <Screen title={title} back>
-        <Card>
-          <T variant="heading" center>{correct} correct</T>
-          <T variant="small" center style={{ marginTop: space.xs }}>{answers.length - correct} wrong · {level.pass} needed to pass</T>
-          {answers.length === 0 ? <T variant="small" center style={{ marginTop: space.sm }}>No answers this time.</T> : null}
-          {answers.length > 0 && (submit.isPending || submit.isIdle) ? <T variant="body" center style={{ marginTop: space.sm }}>Checking…</T> : null}
-          {result?.queued ? <T variant="small" center style={{ marginTop: space.sm }}>You’re offline. The result is saved and will be credited when you’re back online.</T> : null}
-          {result && !result.queued ? (
-            <T variant="small" center style={{ marginTop: space.sm }}>
-              {result.response.pointsAwarded > 0 ? `+${result.response.pointsAwarded} point${result.response.pointsAwarded === 1 ? '' : 's'} · ${result.response.xpAwarded > 0 ? `+${result.response.xpAwarded} XP` : 'Daily game XP reached'}` : 'Below the pass mark: recorded, but no points this time.'}
-            </T>
+        <Card accent={answers.length ? (passed ? colors.success : colors.warning) : undefined}>
+          <T variant="heading" center color={answers.length ? (passed ? colors.success : colors.warning) : colors.text}>{verdict}</T>
+          <Row style={{ marginTop: space.lg, justifyContent: 'space-around' }}>
+            <Figure label="Correct" value={`${correct}`} detail={`${level.pass} needed`} good={enoughRight} />
+            <Figure label="Wrong" value={`${wrong}`} />
+            <Figure label="Accuracy" value={`${Math.round(accuracy * 100)}%`} detail={`${Math.round(MATH_SPRINT.minAccuracy * 100)}% needed`} good={answers.length ? accurateEnough : undefined} />
+          </Row>
+
+          {answers.length > 0 ? (
+            <View style={{ marginTop: space.lg, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.line }}>
+              {submit.isPending || submit.isIdle ? <T variant="small" center>Sending your result…</T> : null}
+              {result?.queued ? <T variant="small" center>You’re offline. The result is saved and will be credited when you’re back online.</T> : null}
+              {credited ? (
+                <T variant="bodyStrong" center color={credited.pointsAwarded > 0 ? colors.gold : colors.textMuted}>
+                  {credited.pointsAwarded > 0
+                    ? `+${credited.pointsAwarded} Quickness point${credited.pointsAwarded === 1 ? '' : 's'} · ${credited.xpAwarded > 0 ? `+${credited.xpAwarded} XP` : 'daily game XP already reached'}`
+                    : 'Recorded. No points this time.'}
+                </T>
+              ) : null}
+              {submit.isError ? <Notice tone="warning" title="Not credited">{errorMessage(submit.error)}</Notice> : null}
+            </View>
           ) : null}
-          {submit.isError ? <Notice tone="warning" title="Not credited">{errorMessage(submit.error)}</Notice> : null}
+
           <Row style={{ marginTop: space.md, justifyContent: 'center', flexWrap: 'wrap' }}>
             {submit.isError ? <Button label="Try again" variant="ghost" onPress={send} /> : null}
             {daily ? <Button label="Leaderboard" icon="trophy" onPress={() => router.replace({ pathname: '/games/daily', params: { game: 'math' } })} /> : <Button label="Play again" onPress={onNext} />}
             <Button label="Games" variant="ghost" onPress={() => router.back()} />
           </Row>
         </Card>
+
+        {mistakes.length > 0 ? (
+          <Card style={{ marginTop: space.md }}>
+            <T variant="label">Mistakes</T>
+            {mistakes.slice(0, 12).map(({ i, q, given }) => (
+              <Row key={i} style={{ paddingVertical: space.xs }}>
+                <T variant="body" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{q.text} = {q.answer}</T>
+                <T variant="small" color={colors.danger} style={{ fontVariant: ['tabular-nums'] }}>you: {given}</T>
+              </Row>
+            ))}
+            {mistakes.length > 12 ? <T variant="tiny" style={{ marginTop: space.xs }}>and {mistakes.length - 12} more</T> : null}
+          </Card>
+        ) : null}
       </Screen>
     );
   }
@@ -171,22 +222,40 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
       </Card>
 
       <View style={styles.pad}>
-        {KEYS.map((k) => (
-          <Pressable
-            key={k}
-            onPress={() => key(k)}
-            accessibilityRole="button"
-            accessibilityLabel={k === 'del' ? 'Delete' : k === 'ok' ? 'Submit answer' : k}
-            style={[styles.key, k === 'ok' ? { backgroundColor: colors.goldSoft } : null]}>
-            <T style={{ fontSize: 24, fontFamily: fonts.bodySemiBold, color: colors.text }}>{k === 'del' ? '⌫' : k === 'ok' ? '↵' : k}</T>
-          </Pressable>
+        {KEY_ROWS.map((row) => (
+          <View key={row.join('')} style={styles.row}>
+            {row.map((k) => (
+              <Pressable
+                key={k}
+                onPress={() => key(k)}
+                accessibilityRole="button"
+                accessibilityLabel={k === 'del' ? 'Delete' : k === 'ok' ? 'Submit answer' : k}
+                style={({ pressed }) => [styles.key, k === 'ok' ? { backgroundColor: colors.goldSoft } : null, pressed ? { opacity: 0.6 } : null]}>
+                {k === 'del' ? <Icon name="backspace" size={26} color={colors.text} />
+                  : k === 'ok' ? <Icon name="check" size={26} color={colors.gold} strokeWidth={2.2} />
+                  : <T style={{ fontSize: 26, lineHeight: 32, fontFamily: fonts.bodySemiBold, color: colors.text, fontVariant: ['tabular-nums'] }}>{k}</T>}
+              </Pressable>
+            ))}
+          </View>
         ))}
       </View>
     </Screen>
   );
 }
 
+/** One number on the recap; `good` colours it pass (true) or fail (false). */
+function Figure({ label, value, detail, good }: { label: string; value: string; detail?: string; good?: boolean }) {
+  return (
+    <View style={{ alignItems: 'center', minWidth: 80 }}>
+      <T style={{ fontSize: 28, lineHeight: 34, fontFamily: fonts.bodyBold, fontVariant: ['tabular-nums'], color: good === undefined ? colors.text : good ? colors.success : colors.warning }}>{value}</T>
+      <T variant="label" style={{ marginTop: space.xxs }}>{label}</T>
+      {detail ? <T variant="tiny">{detail}</T> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.xs, marginTop: space.lg },
-  key: { width: '30%', height: 60, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surfaceRaised },
+  pad: { gap: space.sm, marginTop: space.lg },
+  row: { flexDirection: 'row', gap: space.sm },
+  key: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: colors.surfaceRaised },
 });

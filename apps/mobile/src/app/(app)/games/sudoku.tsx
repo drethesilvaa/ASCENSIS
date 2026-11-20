@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useSubmitGame } from '@/api/hooks';
-import { Button, Card, Loading, Notice, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Icon, Loading, Notice, Row, Screen, T } from '@/components/ui';
 import { mmss } from '@/lib/games';
 import { applyHint, enter, hintsLeft, isGiven, newSudokuState, notesOf, toggleNote, undo, type SudokuState } from '@/lib/sudokuState';
 import { saveSlot, useGameSaves, type SudokuSave } from '@/stores/gameSaves';
@@ -23,14 +23,25 @@ export default function Sudoku() {
   const daily = params.daily && /^\d{4}-\d{2}-\d{2}$/.test(params.daily) ? params.daily : undefined;
   const levelKey: GameLevelKey = daily ? SUDOKU.dailyLevel : LEVELS.includes(params.level as GameLevelKey) ? (params.level as GameLevelKey) : 'easy';
   const slot = saveSlot('sudoku', levelKey, daily);
-  const { loaded, load, saves, remove } = useGameSaves();
-  // Free play deals a random board; a saved game or the daily puzzle decides the seed instead.
-  const [randomSeed, setRandomSeed] = useState(newSeed);
+  const { loaded, load } = useGameSaves();
   useEffect(() => void load(), [load]);
-  const saved = saves[slot];
-  const seed = !loaded ? null : saved?.game === 'sudoku' ? saved.seed : daily ? dailySeed('sudoku', daily) : randomSeed;
+  if (!loaded) return <Screen title="Sudoku" back><Loading /></Screen>;
+  return <GameHost levelKey={levelKey} daily={daily} slot={slot} />;
+}
 
-  if (seed === null) return <Screen title="Sudoku" back><Loading /></Screen>;
+/**
+ * Picks the board once, when the saves are loaded: a saved game or the daily
+ * puzzle decides the seed, else a random one. It is held from then on, so
+ * clearing the save after a solve is credited never swaps the board (and the
+ * result) away.
+ */
+function GameHost({ levelKey, daily, slot }: { levelKey: GameLevelKey; daily?: string; slot: string }) {
+  const remove = useGameSaves((s) => s.remove);
+  const [resume] = useState(() => {
+    const s = useGameSaves.getState().saves[slot];
+    return s?.game === 'sudoku' ? s : undefined;
+  });
+  const [seed, setSeed] = useState(() => resume?.seed ?? (daily ? dailySeed('sudoku', daily) : newSeed()));
   return (
     <Game
       // A new seed remounts the game, so every puzzle starts from a clean board, timer and submission.
@@ -39,10 +50,10 @@ export default function Sudoku() {
       seed={seed}
       daily={daily}
       slot={slot}
-      saved={saved?.game === 'sudoku' && saved.seed === seed ? saved : undefined}
+      saved={resume?.seed === seed ? resume : undefined}
       onNext={() => {
         remove(slot);
-        setRandomSeed(newSeed());
+        setSeed(newSeed());
       }}
     />
   );
@@ -103,6 +114,13 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
   }, [paused, persist]);
   useEffect(() => persist, [persist]); // and when the screen closes
 
+  // Moving on discards this board: without this, the save-on-close above would
+  // write it straight back as the board unmounts, and the old puzzle would return.
+  const next = () => {
+    sent.current = true;
+    onNext();
+  };
+
   // ── submission: the moment the grid is full and clash-free, once ──
   const { mutate } = submit;
   const send = useCallback(() => {
@@ -133,9 +151,10 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
   const sel = selected === null ? null : { r: Math.floor(selected / 9), c: selected % 9, d: s.board[selected] };
   const placed = useMemo(() => {
     const n = Array.from({ length: 10 }, () => 0);
-    for (const ch of s.board) n[Number(ch)]!++;
+    // Only clash-free placements count: a wrongly placed digit must not mark it as finished.
+    s.board.split('').forEach((ch, i) => { if (!conflicts.has(i)) n[Number(ch)]!++; });
     return n;
-  }, [s.board]);
+  }, [s.board, conflicts]);
   const result = submit.data;
 
   return (
@@ -216,7 +235,7 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
           {submit.isError ? <Notice tone="warning" title="Not credited">{errorMessage(submit.error)}</Notice> : null}
           <Row style={{ marginTop: space.md, justifyContent: 'center', flexWrap: 'wrap' }}>
             {submit.isError ? <Button label="Try again" variant="ghost" onPress={send} /> : null}
-            {daily ? <Button label="Leaderboard" icon="trophy" onPress={() => router.replace({ pathname: '/games/daily', params: { game: 'sudoku' } })} /> : <Button label="Next puzzle" onPress={onNext} />}
+            {daily ? <Button label="Leaderboard" icon="trophy" onPress={() => router.replace({ pathname: '/games/daily', params: { game: 'sudoku' } })} /> : <Button label="Next puzzle" onPress={next} />}
             <Button label="Games" variant="ghost" onPress={() => router.back()} />
           </Row>
         </Card>
@@ -224,10 +243,12 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
         <>
           <View style={styles.pad}>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
-              const done = placed[d]! >= 9;
+              // All nine placed: marked with a check, but still clearly readable and tappable.
+              const done = placed[d]! >= 9 && !notesMode;
               return (
-                <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={notesMode ? `Note ${d}` : `Enter ${d}`} style={[styles.key, { width: cell * 0.95, height: cell * 1.15, opacity: done && !notesMode ? 0.35 : 1, borderColor: notesMode ? colors.lume : 'transparent' }]}>
-                  <T style={{ fontSize: notesMode ? 16 : 22, fontFamily: fonts.bodySemiBold, color: notesMode ? colors.lume : colors.text }}>{d}</T>
+                <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={notesMode ? `Note ${d}` : done ? `Enter ${d}, all nine placed` : `Enter ${d}`} style={[styles.key, { width: cell * 0.95, height: cell * 1.15, borderColor: notesMode ? colors.lume : 'transparent' }, done ? { backgroundColor: colors.successSoft } : null]}>
+                  <T style={{ fontSize: notesMode ? 16 : 22, fontFamily: fonts.bodySemiBold, color: notesMode ? colors.lume : done ? colors.success : colors.text }}>{d}</T>
+                  {done ? <View style={{ position: 'absolute', top: 3, right: 3 }}><Icon name="check" size={11} color={colors.success} strokeWidth={2.4} /></View> : null}
                 </Pressable>
               );
             })}
@@ -237,7 +258,7 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
             <Button label="Erase" small variant="ghost" icon="close" onPress={() => press(0)} />
             <Button label={notesMode ? 'Notes on' : 'Notes'} small variant={notesMode ? 'secondary' : 'ghost'} icon="edit" onPress={() => setNotesMode((n) => !n)} />
             <Button label={`Hint (${hintsLeft(s)})`} small variant="ghost" icon="sparkle" disabled={hintsLeft(s) <= 0} onPress={hint} />
-            {!daily ? <Button label="New puzzle" small variant="ghost" icon="refresh" onPress={onNext} /> : null}
+            {!daily ? <Button label="New puzzle" small variant="ghost" icon="refresh" onPress={next} /> : null}
           </Row>
           {conflicts.size > 0 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Numbers in red clash with a row, column or box.</T> : null}
           <T variant="tiny" center style={{ marginTop: space.sm }}>
