@@ -12,10 +12,13 @@ import type {
   ChallengeBoard,
   ChallengeDetail,
   GameEvent,
+  GameSolveResponse,
+  GamesOverview,
   GuildDetail,
   GuildSummary,
   MyGuild,
   HealthStatus,
+  ImportJob,
   Hero,
   Leaderboard,
   LoreEntry,
@@ -80,11 +83,13 @@ export const useLeaderboard = (params: { metric: string; universe?: string; disc
   get<Leaderboard>(['leaderboard', params], '/leaderboards', params);
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
+export const useGames = () => get<GamesOverview>(['games'], '/games');
 export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
 export const useNotifications = () => get<{ items: NotificationItem[]; unread: number }>(['notifications'], '/notifications');
 export const useOrganisationInvitations = () => get<OrganisationInvitation[]>(['organisation-invitations'], '/organisations/invitations');
 export const useNotificationPrefs = () => get<{ preferences: { category: string; inApp: boolean; push: boolean }[] }>(['notification-prefs'], '/notifications/preferences');
 export const useHealthStatus = () => get<HealthStatus>(['health'], '/integrations/health');
+export const useImportJobs = () => get<ImportJob[]>(['imports'], '/imports');
 export const useReviewQueue = () => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews');
 export const useReviewDecision = () => useApiMutation<{ id: string; status: 'approved' | 'rejected'; note?: string }, ReviewQueueItem>((input) => ({ path: `/staff/reviews/${input.id}/decision`, method: 'POST', body: { status: input.status, note: input.note } }));
 
@@ -123,6 +128,8 @@ export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/pho
 export const useUploadActivityPhoto = () => useApiMutation<{ id: string; data: string; caption?: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photos`, method: 'POST', body: { mimeType: 'image/jpeg', data: input.data, caption: input.caption } }));
 export const useReplaceActivityPhoto = () => useApiMutation<{ id: string; data: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data: input.data } }));
 export const useRemoveActivityPhoto = () => useApiMutation<{ id: string; photoId: string }>((input) => ({ path: `/activities/${input.id}/photos/${input.photoId}`, method: 'DELETE' }));
+export const useSolveSudoku = () =>
+  useApiMutation<{ level: string; puzzle: string; solution: string; durationSeconds: number }, GameSolveResponse>((body) => ({ path: '/games/sudoku/solves', method: 'POST', body }));
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));
 export const useAcceptOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/accept`, method: 'POST' }));
 export const useDeclineOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/decline`, method: 'POST' }));

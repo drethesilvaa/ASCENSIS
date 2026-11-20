@@ -154,7 +154,7 @@ export class ChallengesController {
     });
     if (invitees.length > 0) {
       const pending = await this.notifications.create(
-        invitees.map((id) => ({ userId: id, category: 'challenge' as const, title: 'Challenge invitation', body: `${me.name} invites you to "${body.title}".`, data: { screen: 'challenge', challengeId: challenge.id } })),
+        invitees.map((id) => ({ userId: id, category: 'challenge' as const, title: 'Challenge invitation', body: `${me.name} invites you to "${body.title}".`, data: { screen: 'challenge', challengeId: challenge.id }, actorId: user.id })),
       );
       void this.notifications.push(pending);
     }

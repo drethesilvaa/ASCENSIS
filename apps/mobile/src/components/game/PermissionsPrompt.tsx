@@ -1,25 +1,33 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
-import { useActivities } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
-import { Button, Icon, Row, T, Toggle } from '@/components/ui';
+import { Button, T, Toggle } from '@/components/ui';
 import { autoSyncHealth, connectHealth } from '@/services/health/autoSync';
 import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
 import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
 import { pushAlreadyAllowed, registerForPush } from '@/services/push';
 import { syncTimezone } from '@/services/timezone';
+import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
 
 /** Bump the suffix to ask everyone again after the prompt changes. */
 const ASKED_KEY = 'ascensis.permissions-asked.v1';
 
 /**
+ * Analytics is opt-in (GDPR: consent must be an active choice, so the switch
+ * starts off). The athlete can turn it on here or later in Settings › Privacy.
+ */
+const ANALYTICS_DEFAULT = false;
+
+/**
  * Mounted once inside the signed-in app.
- * - Value first: the sheet waits until the athlete has logged their first
- *   activity on this account, so nothing is asked before Ascensis has shown
- *   what it does (report I12). Then it explains and asks once.
+ * - First run: opens right after the tutorial closes (or straight away when
+ *   the tutorial is not needed), so a new account sees it after sign-up.
+ *   Each permission has its own switch: notifications and health start on, analytics starts off. Continue asks the
+ *   phone only for the ones left on, then the choice is saved and the sheet
+ *   never opens again on this device.
  * - Every open: keeps the push token fresh when already allowed, syncs
  *   health data when the last sync is more than a few hours old, and makes
  *   sure the background sync (backgroundSync.ts) is scheduled.
@@ -27,12 +35,13 @@ const ASKED_KEY = 'ascensis.permissions-asked.v1';
 export function PermissionsPrompt() {
   const { t } = useT();
   const [notAskedYet, setNotAskedYet] = useState(false);
-  const activities = useActivities();
-  const hasLogged = (activities.data?.items.length ?? 0) > 0;
-  const visible = notAskedYet && hasLogged;
+  // Never on top of the tutorial: wait until it has finished or was not needed.
+  const tutorialDone = useTutorial((s) => s.settled && !s.open);
+  const visible = notAskedYet && tutorialDone;
   const [busy, setBusy] = useState(false);
-  // Opt-in: off until the athlete turns it on.
-  const [analytics, setAnalytics] = useState(false);
+  const [notifications, setNotifications] = useState(true);
+  const [health, setHealth] = useState(true);
+  const [analytics, setAnalytics] = useState(ANALYTICS_DEFAULT);
 
   // Follow the device's timezone (travel, daylight saving) on launch and every foreground — web too.
   useEffect(() => {
@@ -57,58 +66,45 @@ export function PermissionsPrompt() {
     return () => sub.remove();
   }, []);
 
-  const finish = async (answer: 'allowed' | 'later') => {
+  const finish = async (answer: 'continued' | 'dismissed') => {
     await setSecret(ASKED_KEY, new Date().toISOString()).catch(() => undefined);
+    // The analytics switch is saved either way: it was on screen, and the athlete saw its state.
     if (analyticsAvailable) {
       await setAnalyticsConsent(analytics);
-      track('permissions_prompt_answered', { answer });
+      track('permissions_prompt_answered', { answer, notifications, health });
     }
     setNotAskedYet(false);
   };
 
-  const allow = async () => {
+  const proceed = async () => {
     setBusy(true);
     // One system prompt at a time: notifications first, then the health permission screen.
-    await registerForPush();
-    if (await connectHealth().catch(() => false)) await scheduleBackgroundHealthSync();
+    if (notifications) await registerForPush();
+    if (health && healthProvider.key && (await connectHealth().catch(() => false))) await scheduleBackgroundHealthSync();
     setBusy(false);
-    await finish('allowed');
+    await finish('continued');
   };
 
   if (!visible) return null;
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={() => void finish('later')} statusBarTranslucent>
+    <Modal transparent animationType="fade" visible onRequestClose={() => { if (!busy) void finish('dismissed'); }} statusBarTranslucent>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <T variant="title">{t('a.perm.title')}</T>
           <T variant="small" style={{ marginTop: space.xs }}>{t('a.perm.intro')}</T>
 
-          <Row align="flex-start" style={{ marginTop: space.lg }}>
-            <Icon name="bell" color={colors.gold} />
-            <View style={{ flex: 1 }}>
-              <T variant="bodyStrong">{t('a.perm.notifications')}</T>
-              <T variant="small">{t('a.perm.notificationsBody')}</T>
-            </View>
-          </Row>
-
-          {healthProvider.key ? (
-            <Row align="flex-start" style={{ marginTop: space.md }}>
-              <Icon name="heart" color={colors.gold} />
-              <View style={{ flex: 1 }}>
-                <T variant="bodyStrong">{t('a.perm.health', { provider: healthProvider.name })}</T>
-                <T variant="small">{t('a.perm.healthBody')}</T>
-              </View>
-            </Row>
-          ) : null}
-
-          {analyticsAvailable ? (
-            <View style={{ marginTop: space.md }}>
+          <View style={{ marginTop: space.md }}>
+            <Toggle label={t('a.perm.notifications')} description={t('a.perm.notificationsBody')} value={notifications} onChange={setNotifications} />
+            {healthProvider.key ? (
+              <Toggle label={t('a.perm.health', { provider: healthProvider.name })} description={t('a.perm.healthBody')} value={health} onChange={setHealth} />
+            ) : null}
+            {analyticsAvailable ? (
               <Toggle label={t('a.perm.analytics')} description={t('a.perm.analyticsBody')} value={analytics} onChange={setAnalytics} />
-            </View>
-          ) : null}
+            ) : null}
+          </View>
 
-          <Button label={t('a.perm.allow')} loading={busy} onPress={() => void allow()} style={{ marginTop: space.xl }} />
-          <Button label={t('a.perm.later')} variant="ghost" disabled={busy} onPress={() => void finish('later')} style={{ marginTop: space.sm }} />
+          <Button label={t('a.perm.continue')} loading={busy} onPress={() => void proceed()} style={{ marginTop: space.lg }} />
+          <T variant="tiny" center style={{ marginTop: space.sm }}>{t('a.perm.footnote')}</T>
         </View>
       </View>
     </Modal>

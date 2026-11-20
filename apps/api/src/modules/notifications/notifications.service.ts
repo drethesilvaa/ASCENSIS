@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { silencedRecipients } from '../moderation/safety.js';
 
 export const NOTIFICATION_CATEGORIES = ['quest', 'challenge', 'guild', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -28,6 +29,8 @@ export interface NewNotification {
   title: string;
   body: string;
   data?: Record<string, unknown>;
+  /** The athlete whose action caused this. Recipients who muted or blocked them are skipped. */
+  actorId?: string;
 }
 
 export interface PendingPush {
@@ -65,8 +68,15 @@ export class NotificationsService {
     const prefOf = (userId: string, category: NotificationCategory) =>
       prefs.find((p) => p.userId === userId && p.category === category) ?? DEFAULT_PREFERENCES[category];
 
+    // Muted or blocked senders reach no one who silenced them.
+    const silenced = new Map<string, Set<string>>();
+    for (const actorId of new Set(items.map((i) => i.actorId).filter((id): id is string => !!id))) {
+      silenced.set(actorId, await silencedRecipients(tx, actorId, items.filter((i) => i.actorId === actorId).map((i) => i.userId)));
+    }
+
     const pending: PendingPush[] = [];
     for (const item of items) {
+      if (item.actorId && silenced.get(item.actorId)?.has(item.userId)) continue;
       const pref = prefOf(item.userId, item.category);
       if (!pref.inApp && !pref.push) continue;
       const row = await tx.notification.create({

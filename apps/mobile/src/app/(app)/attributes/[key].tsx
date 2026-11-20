@@ -1,9 +1,10 @@
 import { isLadderAssessment } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useAttribute } from '@/api/hooks';
+import type { Assessment } from '@/api/types';
 import { Async, Button, Card, Icon, ListItem, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { LineChart } from '@/components/ui/Chart';
 import { formatAssessmentValue, formatDate, sourceLabel } from '@/lib/format';
@@ -26,12 +27,35 @@ export default function AttributeDetail() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const detail = useAttribute(key);
   const request = useApiMutation<string>((attributeKey) => ({ path: '/progression/reassessments', method: 'POST', body: { attributeKey } }));
+  const cancelRequest = useApiMutation<string>((attributeKey) => ({ path: `/progression/reassessments/${attributeKey}`, method: 'DELETE' }));
+  const removeResult = useApiMutation<string>((id) => ({ path: `/assessments/${id}`, method: 'DELETE' }));
+
+  /** Tap a result: ask for a review when it is held, delete it when it was entered on its own. */
+  const resultActions = (e: Assessment, shown: string) => {
+    const label = `${e.typeName} · ${shown}`;
+    const options: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
+    if (e.status === 'flagged') options.push({ text: 'Ask for a review', onPress: () => router.push({ pathname: '/reviews/new', params: { assessmentId: e.id, label } }) });
+    if (!e.activityId && !e.milestoneId && !e.derived) {
+      options.push({
+        text: 'Delete this result',
+        style: 'destructive',
+        onPress: () => Alert.alert('Delete this result?', `${label} will be removed and your numbers recalculated. Any XP it earned is taken back.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => removeResult.mutate(e.id) },
+        ]),
+      });
+    }
+    const from = e.activityId ? ' It comes from an activity: delete the activity to remove it.' : e.milestoneId ? ' It comes from a milestone: delete the milestone to remove it.' : '';
+    Alert.alert(label, options.length ? undefined : `Nothing to change here.${from}`, [...options, { text: options.length ? 'Cancel' : 'OK', style: 'cancel' }]);
+  };
 
   return (
     <Screen title={detail.data?.attribute.name ?? t('a.attr.title')} back refreshing={detail.isRefetching} onRefresh={() => void detail.refetch()}>
       <Async query={detail}>
         {({ attribute: a, definition, assessmentTypes, evidence, history, reassessment }) => {
-          const lifestyle = a.layer === 'lifestyle';
+          const mind = a.layer === 'mind';
+          // Lifestyle and mind are consistency measures: no freshness, coverage, tests or retests.
+          const lifestyle = a.layer === 'lifestyle' || mind;
           const assessed = a.current !== null;
           return (
             <>
@@ -53,15 +77,23 @@ export default function AttributeDetail() {
                   {!lifestyle && assessed ? <Pill label={t('a.attr.coverage', { pct: Math.round(a.coverage * 100) })} color={colors.textMuted} /> : null}
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.md }}>
-                  {lifestyle
+                  {mind
+                    ? t('a.attr.mindNote')
+                    : lifestyle
                     ? t('a.attr.lifestyleNote')
                     : t('a.attr.confidenceNote')}
                 </T>
               </Card>
 
+              {mind ? <Button label={t('a.attr.play')} icon="sparkle" onPress={() => router.push('/games')} style={{ marginTop: space.md }} /> : null}
+
               {reassessment ? (
                 <View style={{ marginTop: space.md }}>
                   <Notice tone="warning" title={t('a.attr.reassess')}>{reassessment.message}</Notice>
+                  {reassessment.reason === 'user_requested' ? (
+                    <Button label="Cancel my request" variant="ghost" small loading={cancelRequest.isPending} onPress={() => cancelRequest.mutate(a.key)} style={{ alignSelf: 'flex-start' }} />
+                  ) : null}
+                  {cancelRequest.error ? <Notice tone="danger">{errorMessage(cancelRequest.error)}</Notice> : null}
                 </View>
               ) : null}
 
@@ -112,8 +144,10 @@ export default function AttributeDetail() {
               {evidence.length > 0 ? (
                 <Section title={t('a.attr.evidence')}>
                   <Card style={{ paddingVertical: space.sm }}>
+                    {removeResult.error ? <Notice tone="danger">{errorMessage(removeResult.error)}</Notice> : null}
                     {evidence.slice(0, 20).map((e) => (
-                      <Row key={e.id} style={{ paddingVertical: space.sm }} align="flex-start">
+                      <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.typeName}, ${formatAssessmentValue(e.rawValue, e.unit, units)}. Options`} onPress={() => resultActions(e, formatDate(e.measuredAt, false))}>
+                      <Row style={{ paddingVertical: space.sm }} align="flex-start">
                         <Icon name={e.usedForCurrent ? 'check' : 'clock'} size={16} color={e.usedForCurrent ? colors.success : colors.textFaint} />
                         <View style={{ flex: 1 }}>
                           <T variant="body">{e.typeName} · {formatAssessmentValue(e.rawValue, e.unit, units)}</T>
@@ -124,8 +158,9 @@ export default function AttributeDetail() {
                           {e.ageGraded ? <T variant="tiny" accessibilityLabel={t('a.attr.agLabel', { score: Math.round(e.ageGraded.gradedScore) })}>{t('a.attr.ag', { score: Math.round(e.ageGraded.gradedScore) })}</T> : null}
                         </View>
                       </Row>
+                      </Pressable>
                     ))}
-                    <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.attr.tick')}</T>
+                    <T variant="tiny" style={{ marginTop: space.xs }}>{`${t('a.attr.tick')} Tap a result to ask for a review or delete it.`}</T>
                   </Card>
                 </Section>
               ) : !lifestyle ? (

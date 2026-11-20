@@ -1,0 +1,51 @@
+import { router } from 'expo-router';
+import { useMyOrganisations } from '@/api/community';
+import { useOrganisationInvitations } from '@/api/hooks';
+import { Async, Button, Card, EmptyState, ListItem, Screen, Section } from '@/components/ui';
+import { space } from '@/theme';
+
+const roleLabel = (role: string) => (role === 'organiser' ? 'Organiser' : 'Member');
+
+/** Clubs, schools, teams and companies you belong to. */
+export default function Organisations() {
+  const mine = useMyOrganisations();
+  const invitations = useOrganisationInvitations();
+  const pending = invitations.data?.length ?? 0;
+
+  return (
+    <Screen
+      title="Organisations"
+      subtitle="Clubs, teams, schools and companies. Organisers run shared challenges; members see only group totals, never each other’s data."
+      back
+      refreshing={mine.isRefetching}
+      onRefresh={() => { void mine.refetch(); void invitations.refetch(); }}
+      footer={<Button label="Create an organisation" icon="plus" variant="secondary" onPress={() => router.push('/organisations/new')} />}>
+      {pending > 0 ? (
+        <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
+          <ListItem icon="bell" title={`${pending} invitation${pending === 1 ? '' : 's'} waiting`} detail="Accept or decline" onPress={() => router.push('/organisation-invitations')} />
+        </Card>
+      ) : null}
+      <Async query={mine}>
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState icon="banner" title="No organisations yet" body="Join one when an organiser invites you, or create one for your club or team." />
+          ) : (
+            <Section title="Yours" style={{ marginTop: 0 }}>
+              <Card style={{ paddingVertical: space.xs }}>
+                {list.map((m) => (
+                  <ListItem
+                    key={m.organisationId}
+                    icon="banner"
+                    title={m.organisation.name}
+                    detail={`${roleLabel(m.role)} · ${m.organisation._count.members} member${m.organisation._count.members === 1 ? '' : 's'} · ${m.organisation._count.challenges} challenge${m.organisation._count.challenges === 1 ? '' : 's'}`}
+                    onPress={() => router.push(`/organisations/${m.organisationId}`)}
+                  />
+                ))}
+              </Card>
+            </Section>
+          )
+        }
+      </Async>
+    </Screen>
+  );
+}

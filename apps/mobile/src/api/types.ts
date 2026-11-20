@@ -301,8 +301,8 @@ export interface PublicJourneySummary {
   memberSince: string;
   friendSince: string | null;
   windowDays: number;
-  /** Every trait, physical then lifestyle, each strongest first (current 0–100, null when not assessed). */
-  topAttributes?: { key: string; name: string; layer: 'core' | 'lifestyle'; current: number | null }[];
+  /** Every trait, physical then lifestyle then mind, each strongest first (current 0–100, null when not assessed). */
+  topAttributes?: { key: string; name: string; layer: 'core' | 'lifestyle' | 'mind'; current: number | null }[];
   activity: { activeDays: number; sessions: number; trainingMinutes: number; disciplines: { key: string; name: string; sessions: number; primary: boolean }[] } | null;
   recognition: { kind: 'achievement' | 'evolution'; title: string; detail: string; icon: string; at: string }[] | null;
   records: { label: string; value: number; unit: string; achievedAt: string }[] | null;
@@ -493,6 +493,19 @@ export interface CalculationRun {
     | { kind: 'xp'; from: number; to: number })[];
 }
 
+/** One CSV history upload (GET /imports). `rejected` counts skipped rows and workouts. */
+export interface ImportJob {
+  id: string;
+  source: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed' | string;
+  received: number;
+  imported: number;
+  rejected: number;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
 export interface HealthStatus {
   connections: { provider: string; status: string; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null }[];
   recentSyncs: { id: string; provider: string; received: number; imported: number; duplicates: number; flagged: number; rejected: number; createdAt: string }[];
@@ -509,4 +522,24 @@ export interface Milestone {
   achievedAt: string;
   verification: string;
   data: { stripes?: number; federation?: string; details?: string } | null;
+}
+
+/** GET /games: the games catalogue with the athlete's points. */
+export interface GamesOverview {
+  games: {
+    key: string;
+    name: string;
+    description: string;
+    levels: { key: 'easy' | 'medium' | 'hard'; name: string; points: number; xp: number; clues: number; solved: number }[];
+    totalPoints: number;
+  }[];
+  focus: { current: number | null; peak: number | null; windowPoints: number; windowDays: number; pointsForFull: number };
+  xp: { today: number; dailyCap: number };
+}
+
+export interface GameSolveResponse {
+  result: { id: string; gameKey: string; level: string; durationSeconds: number; points: number };
+  pointsAwarded: number;
+  xpAwarded: number;
+  progress: Progress;
 }

@@ -7,12 +7,14 @@ import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
+import { useTutorial } from '@/stores/tutorial';
 import { colors, setThemePreference, space, themePreference, type ThemePreference } from '@/theme';
 
 export default function Settings() {
   const me = useMe();
   const signOut = useAuth((s) => s.signOut);
   const outbox = useOutbox();
+  const showTutorial = useTutorial((s) => s.show);
   const changePassword = useApiMutation<{ currentPassword: string; newPassword: string }>((body) => ({ path: '/auth/change-password', method: 'POST', body }));
 
   const [theme, setTheme] = useState<ThemePreference>(themePreference);
@@ -43,8 +45,16 @@ export default function Settings() {
           <ListItem icon="link" title="Health data" detail={Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health and Health Connect'} onPress={() => router.push('/settings/integrations')} />
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />
           <ListItem icon="lock" title="Privacy" detail="Visibility and search settings" onPress={() => router.push('/settings/privacy')} />
-          <ListItem icon="scroll" title="Your data" detail="Export your Ascensis data" onPress={() => router.push('/settings/data')} />
+          <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
+          <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
+          <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
           {me.data?.role === 'ADMIN' ? <ListItem icon="warning" title="Staff review queue" detail="Flagged results and submitted proof" onPress={() => router.push('/staff/reviews')} /> : null}
+        </Card>
+      </Section>
+
+      <Section title="Help">
+        <Card style={{ paddingVertical: space.xs }}>
+          <ListItem icon="info" title="App tutorial" detail="A quick tour of the app" onPress={showTutorial} />
         </Card>
       </Section>
 

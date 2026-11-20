@@ -88,6 +88,7 @@ export default function ActivityDetail() {
                   <Notice tone="warning" title={t('a.act.held')}>
                     <View>{(a.validationIssues ?? []).filter((i) => i.severity === 'warning').map((i) => <T key={i.code} variant="small" color={colors.text}>• {i.message}</T>)}</View>
                   </Notice>
+                  <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { activityId: a.id, label: `${getActivityType(a.typeKey)?.name ?? a.typeKey} · ${formatDate(a.startedAt, false)}` } })} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
                 </View>
               ) : null}
 

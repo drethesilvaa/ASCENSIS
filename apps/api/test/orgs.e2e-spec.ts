@@ -36,4 +36,26 @@ describe('organisations', () => {
     expect(roster.text).toContain('user_id,display_name,role,joined_at');
     expect(roster.text).not.toContain(owner.email);
   });
+
+  it('shows an organisation to its members, and lets members leave and organisers retire templates', async () => {
+    const organisation = (await t.api().get('/api/v1/organisations/mine').set(owner.auth).expect(200)).body[0].organisation;
+    const outsider = await createAthlete(t, 'Outsider');
+    await t.api().get(`/api/v1/organisations/${organisation.id}`).set(outsider.auth).expect(404);
+
+    const asOwner = (await t.api().get(`/api/v1/organisations/${organisation.id}`).set(owner.auth).expect(200)).body;
+    expect(asOwner).toMatchObject({ myRole: 'organiser', isOwner: true, canManage: true });
+    expect(asOwner.members).toHaveLength(2);
+    expect(asOwner.members[0].player.name).toBeTruthy();
+    expect(JSON.stringify(asOwner)).not.toContain(member.email);
+    expect(asOwner.challenges[0]).toMatchObject({ title: 'Three active days', participants: 0 });
+
+    const asMember = (await t.api().get(`/api/v1/organisations/${organisation.id}`).set(member.auth).expect(200)).body;
+    expect(asMember).toMatchObject({ myRole: 'member', canManage: false, invitations: [] });
+
+    await t.api().delete(`/api/v1/organisations/${organisation.id}/templates/${asOwner.templates[0].id}`).set(member.auth).expect(403);
+    await t.api().delete(`/api/v1/organisations/${organisation.id}/templates/${asOwner.templates[0].id}`).set(owner.auth).expect(204);
+    await t.api().delete(`/api/v1/organisations/${organisation.id}/members/${owner.id}`).set(owner.auth).expect(409);
+    await t.api().delete(`/api/v1/organisations/${organisation.id}/members/${member.id}`).set(member.auth).expect(204);
+    await t.api().get(`/api/v1/organisations/${organisation.id}`).set(member.auth).expect(404);
+  });
 });

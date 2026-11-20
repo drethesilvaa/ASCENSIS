@@ -5,7 +5,7 @@ import { errorMessage } from '@/api/client';
 import { useApiMutation, useGuild, useMyGuilds } from '@/api/hooks';
 import { Emblem } from '@/components/art/Crest';
 import { PlayerRow } from '@/components/game';
-import { Async, Button, Card, Field, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import { Async, Button, Card, Field, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { useAuth } from '@/stores/auth';
 import { colors, space } from '@/theme';
@@ -25,7 +25,12 @@ export default function GuildDetail() {
   const error = join.error ?? leave.error ?? setRole.error ?? kick.error;
 
   return (
-    <Screen title="Guild" back refreshing={guild.isRefetching} onRefresh={() => void guild.refetch()}>
+    <Screen
+      title="Guild"
+      back
+      right={guild.data?.myRole === 'leader' ? <IconButton name="edit" label="Edit guild" onPress={() => router.push({ pathname: '/guilds/edit', params: { id } })} /> : undefined}
+      refreshing={guild.isRefetching}
+      onRefresh={() => void guild.refetch()}>
       <Async query={guild}>
         {({ guild: g, myRole, members, quests }) => {
           if (!g) return null;

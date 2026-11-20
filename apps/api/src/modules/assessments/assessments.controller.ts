@@ -21,7 +21,7 @@ import { toAthleteProfile } from '../progression/mappers.js';
 import { ageGradedFor } from '../progression/age-grade.js';
 import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
-import { recomputeRecords } from '../progression/xp-sync.js';
+import { resolveActivity, resolveAssessment } from './review-decision.js';
 
 const instant = z.iso.datetime({ offset: true });
 
@@ -260,11 +260,7 @@ export class AssessmentsController {
   @Roles('ADMIN')
   @Post('admin/assessments/:id/review')
   async reviewAssessment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
-    const existing = await this.prisma.assessment.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundException('Result not found.');
-    await this.prisma.assessment.update({ where: { id }, data: { status: body.decision === 'accept' ? 'accepted' : 'rejected' } });
-    await this.progression.recalculate(existing.userId, { type: 'assessment_reviewed', ref: id });
-    return { status: body.decision === 'accept' ? 'accepted' : 'rejected' };
+    return resolveAssessment(this.prisma, this.progression, id, body.decision);
   }
 
   @Roles('ADMIN')
@@ -286,18 +282,6 @@ export class AssessmentsController {
   @Roles('ADMIN')
   @Post('admin/activities/:id/review')
   async reviewActivity(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
-    const existing = await this.prisma.activity.findFirst({ where: { id, deletedAt: null } });
-    if (!existing) throw new NotFoundException('Activity not found.');
-    const status = body.decision === 'accept' ? 'accepted' : 'rejected';
-    await this.prisma.$transaction([
-      this.prisma.activity.update({ where: { id }, data: { status } }),
-      this.prisma.assessment.updateMany({ where: { activityId: id, status: 'flagged' }, data: { status } }),
-    ]);
-    const keys = (await this.prisma.recordEntry.findMany({ where: { activityId: id }, select: { key: true } })).map((r) => r.key);
-    await this.progression.mutate(existing.userId, async (tx) => {
-      const changed = await recomputeRecords({ tx, userId: existing.userId }, keys);
-      return { value: null, trigger: { type: 'activity_reviewed', ref: id, dates: [existing.localDate, ...changed] } };
-    });
-    return { status };
+    return resolveActivity(this.prisma, this.progression, id, body.decision);
   }
 }

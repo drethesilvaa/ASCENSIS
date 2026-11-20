@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/client';
 import { useApiMutation, usePlayer } from '@/api/hooks';
 import { Stat } from '@/components/game';
 import { ProfileView } from '@/components/game/ProfileView';
+import { SafetyMenu } from '@/components/game/SafetyMenu';
 import { Async, Button, Card, Notice, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -16,7 +17,11 @@ export default function Player() {
   const unfriend = useApiMutation<void>(() => ({ path: `/friends/${id}`, method: 'DELETE' }));
 
   return (
-    <Screen title={player.data?.player.name ?? 'Climber'} back refreshing={player.isRefetching} onRefresh={() => void player.refetch()} glow={getRace(player.data?.player.raceKey ?? 'human')?.palette.glow}>
+    <Screen
+      title={player.data?.player.name ?? 'Climber'}
+      back
+      right={player.data && !player.data.isMe ? <SafetyMenu userId={player.data.player.userId} name={player.data.player.name} /> : undefined}
+      refreshing={player.isRefetching} onRefresh={() => void player.refetch()} glow={getRace(player.data?.player.raceKey ?? 'human')?.palette.glow}>
       <Async query={player}>
         {({ player: p, isMe, friendship, headToHead, publicSummary }) => (
           <ProfileView

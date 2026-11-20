@@ -7,30 +7,43 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { MailService } from '../../common/mail.service.js';
+import { AppLinks } from '../../common/app-links.js';
+import { coachInviteMessage } from '../../common/mail-templates.js';
+import { assertNotBlocked } from '../moderation/safety.js';
+import { cardsFor } from '../social/players.js';
 
 const inviteSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), note: z.string().trim().max(500).optional() });
 const acceptSchema = z.object({ token: z.string().min(20).max(256) });
 const competitionSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), key: z.string().trim().min(1).max(60), label: z.string().trim().min(1).max(120), achievedAt: z.iso.datetime({ offset: true }), eventName: z.string().trim().max(160), placing: z.number().int().min(1).max(10000).optional(), federation: z.string().trim().max(120).optional(), details: z.string().trim().max(500).optional() });
 const consentSchema = z.object({ coachId: z.uuid() });
+const respondSchema = z.object({ decision: z.enum(['accept', 'decline']) });
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
 @Controller('coach')
 export class CoachController {
   private readonly logger = new Logger(CoachController.name);
-  constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly links: AppLinks) {}
 
   @Post('attestations/invite')
   async invite(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
     if (coach.id === body.athleteId) throw new ConflictException('A coach invitation must target another athlete.');
     if (!getDiscipline(body.disciplineKey)) throw new BadRequestException('Unknown discipline.');
-    const athlete = await this.prisma.user.findUnique({ where: { id: body.athleteId }, select: { id: true, email: true } });
+    const athlete = await this.prisma.user.findUnique({ where: { id: body.athleteId }, select: { id: true, email: true, profile: { select: { displayName: true } } } });
     if (!athlete) throw new NotFoundException('Athlete not found.');
+    await assertNotBlocked(this.prisma, coach.id, athlete.id);
+    const open = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, status: { in: ['pending', 'accepted', 'verified'] } }, select: { status: true, expiresAt: true } });
+    if (open && !(open.status === 'pending' && open.expiresAt && open.expiresAt <= new Date())) throw new ConflictException('You already have an invitation or a relationship with this athlete for this discipline.');
     const raw = randomBytes(32).toString('base64url');
     const attestation = await this.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, note: body.note, inviteTokenHash: hashToken(raw), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, select: { id: true, disciplineKey: true, status: true, expiresAt: true } });
     this.logger.log(`Coach invitation created id=${attestation.id} for athlete=${athlete.id}`);
-    await this.mail.send({ to: athlete.email, subject: 'Ascensis coach invitation', text: `You have a coach invitation. Use this token in Ascensis: ${raw}`, html: `<p>You have a coach invitation in Ascensis.</p><p>Use this invitation token in the app:</p><p><code>${raw}</code></p>` });
-    return { attestation, inviteToken: raw, next: 'Send this one-time link to the athlete. They must accept it before you can attest results.' };
+    const coachProfile = await this.prisma.profile.findUnique({ where: { userId: coach.id }, select: { displayName: true } });
+    const url = this.links.emailLink('coach-invite', raw);
+    const emailed = await this.mail.send({
+      to: athlete.email,
+      ...coachInviteMessage({ product: this.links.product, name: athlete.profile?.displayName, coachName: coachProfile?.displayName ?? 'A coach', discipline: getDiscipline(body.disciplineKey)?.name ?? body.disciplineKey, url }),
+    });
+    return { attestation, inviteToken: raw, inviteUrl: url, emailed, next: emailed ? 'The athlete has been emailed a link. They must accept it before you can attest results.' : 'The email could not be sent. Send this one-time link to the athlete. They must accept it before you can attest results.' };
   }
 
   @Post('attestations/accept')
@@ -38,6 +51,23 @@ export class CoachController {
     const row = await this.prisma.coachAttestation.findFirst({ where: { inviteTokenHash: hashToken(body.token), athleteId: athlete.id, status: 'pending' } });
     if (!row || (row.expiresAt && row.expiresAt <= new Date())) throw new NotFoundException('This coach invitation is invalid or has expired.');
     return this.prisma.coachAttestation.update({ where: { id: row.id }, data: { status: 'accepted', inviteTokenHash: null }, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, status: true } });
+  }
+
+  /** The athlete answers an invitation from inside the app, without the emailed link. */
+  @Post('attestations/:id/respond')
+  async respond(@CurrentUser() athlete: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(respondSchema)) body: z.infer<typeof respondSchema>) {
+    const row = await this.prisma.coachAttestation.findFirst({ where: { id, athleteId: athlete.id, status: 'pending' } });
+    if (!row || (row.expiresAt && row.expiresAt <= new Date())) throw new NotFoundException('This coach invitation is invalid or has expired.');
+    return this.prisma.coachAttestation.update({ where: { id }, data: { status: body.decision === 'accept' ? 'accepted' : 'declined', inviteTokenHash: null }, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, status: true } });
+  }
+
+  /** Staff: accepted relationships waiting for verification. */
+  @Get('attestations/review')
+  @Roles('ADMIN')
+  async reviewQueue() {
+    const rows = await this.prisma.coachAttestation.findMany({ where: { status: 'accepted' }, orderBy: { createdAt: 'asc' }, take: 100, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, note: true, createdAt: true } });
+    const cards = await cardsFor(this.prisma, rows.flatMap((r) => [r.coachId, r.athleteId]));
+    return rows.map((r) => ({ ...r, coach: cards.get(r.coachId) ?? null, athlete: cards.get(r.athleteId) ?? null }));
   }
 
   @Post('attestations/:id/attest')
@@ -50,7 +80,20 @@ export class CoachController {
 
   @Get('attestations')
   async list(@CurrentUser() user: AuthUser) {
-    return this.prisma.coachAttestation.findMany({ where: { OR: [{ coachId: user.id }, { athleteId: user.id }] }, orderBy: { createdAt: 'desc' }, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, note: true, status: true, expiresAt: true, createdAt: true } });
+    const rows = await this.prisma.coachAttestation.findMany({ where: { OR: [{ coachId: user.id }, { athleteId: user.id }] }, orderBy: { createdAt: 'desc' }, select: { id: true, coachId: true, athleteId: true, disciplineKey: true, note: true, status: true, expiresAt: true, createdAt: true } });
+    const [cards, consents] = await Promise.all([
+      cardsFor(this.prisma, rows.flatMap((r) => [r.coachId, r.athleteId])),
+      this.prisma.coachConsent.findMany({ where: { OR: [{ clientId: user.id }, { coachId: user.id }], revokedAt: null }, select: { coachId: true, clientId: true } }),
+    ]);
+    // Names and roles so the app can show "your coach" and "your athletes" without another request.
+    return rows.map((r) => ({
+      ...r,
+      role: r.coachId === user.id ? ('coach' as const) : ('athlete' as const),
+      coach: cards.get(r.coachId) ?? null,
+      athlete: cards.get(r.athleteId) ?? null,
+      sessionAccess: consents.some((c) => c.coachId === r.coachId && c.clientId === r.athleteId),
+      expired: r.status === 'pending' && !!r.expiresAt && r.expiresAt <= new Date(),
+    }));
   }
 
   @Post('consent')

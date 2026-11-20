@@ -1,8 +1,9 @@
 import { DISCIPLINES, RIVALRY_LIMITS, RIVALRY_METRICS, type RivalryMetric } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { errorMessage } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import { useApiMutation, useFriends, useMe, usePlayer, usePlayerSearch } from '@/api/hooks';
 import type { PlayerCard, RivalryView } from '@/api/types';
 import { PlayerRow } from '@/components/game';
@@ -10,6 +11,12 @@ import { Button, Card, Chip, Field, Icon, Notice, Screen, Section, T } from '@/c
 import { colors, space } from '@/theme';
 
 const DURATIONS = [7, 14, 28];
+
+/** The server's list, so metrics added on the server appear without an app update. The built-in list covers loading and offline. */
+function useRivalryMetrics() {
+  const query = useQuery({ queryKey: ['rivalry-metrics'], queryFn: () => api<{ metrics: typeof RIVALRY_METRICS; limits: typeof RIVALRY_LIMITS }>('/rivalries/metrics'), staleTime: 60 * 60 * 1000 });
+  return { metrics: query.data?.metrics?.length ? query.data.metrics : RIVALRY_METRICS, limits: query.data?.limits ?? RIVALRY_LIMITS };
+}
 
 export default function NewRivalry() {
   const params = useLocalSearchParams<{ opponentId?: string }>();
@@ -23,6 +30,7 @@ export default function NewRivalry() {
   const [disciplineKey, setDisciplineKey] = useState<string | null>(null);
   const [days, setDays] = useState(14);
   const [message, setMessage] = useState('');
+  const { metrics, limits } = useRivalryMetrics();
   const create = useApiMutation<Record<string, unknown>, RivalryView>((body) => ({ path: '/rivalries', method: 'POST', body }));
 
   const opponent = picked ?? preset.data?.player ?? null;
@@ -62,7 +70,7 @@ export default function NewRivalry() {
       </Section>
 
       <Section title="Measure">
-        {RIVALRY_METRICS.map((m) => (
+        {metrics.map((m) => (
           <Card key={m.key} onPress={() => setMetric(m.key)} accent={metric === m.key ? colors.gold : undefined} style={{ marginBottom: space.sm }}>
             <T variant="heading" color={metric === m.key ? colors.gold : colors.text}>{m.name}</T>
             <T variant="small">{m.description}</T>
@@ -79,7 +87,7 @@ export default function NewRivalry() {
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           {DURATIONS.map((d) => <Chip key={d} label={`${d} days`} selected={days === d} onPress={() => setDays(d)} />)}
         </View>
-        <T variant="tiny" style={{ marginTop: space.sm }}>Between {RIVALRY_LIMITS.minDays} and {RIVALRY_LIMITS.maxDays} days. It begins the day after your rival accepts.</T>
+        <T variant="tiny" style={{ marginTop: space.sm }}>Between {limits.minDays} and {limits.maxDays} days. It begins the day after your rival accepts.</T>
       </Section>
 
       <Section title="A word (optional)">

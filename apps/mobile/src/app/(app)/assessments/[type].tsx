@@ -62,7 +62,12 @@ export default function RecordAssessment() {
           {result.xpAwarded > 0 ? <T variant="small" color={colors.gold} style={{ marginTop: space.sm }}>+{result.xpAwarded} XP</T> : <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.xpCooldown', { days: XP_RULES.assessment.cooldownDays })}</T>}
         </Card>
         {result.capped ? <Notice tone="warning" title={t('a.asm.cappedTitle')}>{t('a.asm.cappedBody')}</Notice> : null}
-        {result.assessment.status === 'flagged' ? <Notice tone="warning" title={t('a.asm.heldTitle')}>{t('a.asm.heldBody')}</Notice> : null}
+        {result.assessment.status === 'flagged' ? (
+          <>
+            <Notice tone="warning" title={t('a.asm.heldTitle')}>{t('a.asm.heldBody')}</Notice>
+            <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { assessmentId: result.assessment.id, label: `${def.name} · ${formatDate(result.assessment.measuredAt, false)}` } })} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
+          </>
+        ) : null}
         {result.progress.power.after !== result.progress.power.before ? (
           <Notice tone="success">Overall power {formatNumber(result.progress.power.before)} → {formatNumber(result.progress.power.after)}</Notice>
         ) : null}

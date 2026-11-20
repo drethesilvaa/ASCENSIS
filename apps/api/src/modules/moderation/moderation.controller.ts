@@ -4,6 +4,9 @@ import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { Role } from '../../generated/prisma/client.js';
+import { resolveActivity, resolveAssessment } from '../assessments/review-decision.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { cardsFor } from '../social/players.js';
 
 const targetSchema = z.object({ userId: z.uuid() });
 const reportSchema = z.object({ userId: z.uuid(), category: z.enum(['harassment', 'spam', 'unsafe', 'impersonation', 'other']), details: z.string().trim().max(2000).optional() });
@@ -13,13 +16,32 @@ const decisionSchema = z.object({ status: z.enum(['approved', 'rejected']), note
 
 @Controller()
 export class ModerationController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService) {}
+
+  /** The athletes you have blocked or muted, for Settings › Privacy. */
+  @Get('safety')
+  async mine(@CurrentUser() user: AuthUser) {
+    const [blocks, mutes] = await Promise.all([
+      this.prisma.block.findMany({ where: { blockerId: user.id }, orderBy: { createdAt: 'desc' }, select: { blockedId: true, createdAt: true } }),
+      this.prisma.mute.findMany({ where: { muterId: user.id }, orderBy: { createdAt: 'desc' }, select: { mutedId: true, createdAt: true } }),
+    ]);
+    const cards = await cardsFor(this.prisma, [...blocks.map((b) => b.blockedId), ...mutes.map((m) => m.mutedId)]);
+    const entry = (userId: string, since: Date) => ({ userId, since, player: cards.get(userId) ?? null });
+    return { blocked: blocks.map((b) => entry(b.blockedId, b.createdAt)), muted: mutes.map((m) => entry(m.mutedId, m.createdAt)) };
+  }
 
   @Post('safety/block')
   @HttpCode(204)
   async block(@CurrentUser() user: AuthUser, @Body(new ZodPipe(targetSchema)) body: z.infer<typeof targetSchema>) {
     await this.assertOther(user.id, body.userId);
-    await this.prisma.block.upsert({ where: { blockerId_blockedId: { blockerId: user.id, blockedId: body.userId } }, create: { blockerId: user.id, blockedId: body.userId }, update: {} });
+    const pair = [{ requesterId: user.id, addresseeId: body.userId }, { requesterId: body.userId, addresseeId: user.id }];
+    const rivals = [{ challengerId: user.id, opponentId: body.userId }, { challengerId: body.userId, opponentId: user.id }];
+    // Blocking ends the friendship and any rivalry that has not started. Active rivalries run their course.
+    await this.prisma.$transaction([
+      this.prisma.block.upsert({ where: { blockerId_blockedId: { blockerId: user.id, blockedId: body.userId } }, create: { blockerId: user.id, blockedId: body.userId }, update: {} }),
+      this.prisma.friendship.deleteMany({ where: { OR: pair } }),
+      this.prisma.rivalry.updateMany({ where: { status: 'pending', OR: rivals }, data: { status: 'cancelled' } }),
+    ]);
   }
 
   @Delete('safety/block/:userId')
@@ -40,8 +62,28 @@ export class ModerationController {
     return this.prisma.report.create({ data: { reporterId: user.id, reportedId: body.userId, category: body.category, details: body.details } , select: { id: true, status: true, createdAt: true } });
   }
 
+  /** Your review requests, newest first, with the proof you attached and the result they are about. */
+  @Get('me/reviews')
+  async myReviews(@CurrentUser() user: AuthUser) {
+    const reviews = await this.prisma.reviewItem.findMany({ where: { userId: user.id }, include: { proofs: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' }, take: 50 });
+    const [activities, assessments] = await Promise.all([
+      this.prisma.activity.findMany({ where: { id: { in: reviews.flatMap((r) => (r.activityId ? [r.activityId] : [])) } }, select: { id: true, typeKey: true, startedAt: true, status: true } }),
+      this.prisma.assessment.findMany({ where: { id: { in: reviews.flatMap((r) => (r.assessmentId ? [r.assessmentId] : [])) } }, select: { id: true, typeKey: true, rawValue: true, unit: true, measuredAt: true, status: true } }),
+    ]);
+    return reviews.map((r) => ({
+      ...r,
+      activity: activities.find((a) => a.id === r.activityId) ?? null,
+      assessment: assessments.find((a) => a.id === r.assessmentId) ?? null,
+    }));
+  }
+
   @Post('me/reviews')
   async submitReview(@CurrentUser() user: AuthUser, @Body(new ZodPipe(reviewSchema)) body: z.infer<typeof reviewSchema>) {
+    // Only your own results, and only once at a time.
+    if (body.activityId && !(await this.prisma.activity.findFirst({ where: { id: body.activityId, userId: user.id, deletedAt: null }, select: { id: true } }))) throw new NotFoundException('Result not found.');
+    if (body.assessmentId && !(await this.prisma.assessment.findFirst({ where: { id: body.assessmentId, userId: user.id, deletedAt: null }, select: { id: true } }))) throw new NotFoundException('Result not found.');
+    const open = await this.prisma.reviewItem.findFirst({ where: { userId: user.id, status: 'pending', OR: [...(body.activityId ? [{ activityId: body.activityId }] : []), ...(body.assessmentId ? [{ assessmentId: body.assessmentId }] : [])] } });
+    if (open) throw new ConflictException('A review of this result is already waiting.');
     const review = await this.prisma.reviewItem.create({ data: { userId: user.id, activityId: body.activityId, assessmentId: body.assessmentId, reason: body.reason }, include: { proofs: true } });
     return { review, next: 'A staff reviewer will check the evidence and update this result. Until then it remains flagged and does not award normal progression.' };
   }
@@ -63,6 +105,10 @@ export class ModerationController {
     const review = await this.prisma.reviewItem.findUnique({ where: { id } });
     if (!review) throw new NotFoundException('Review item not found.');
     if (review.status !== 'pending') throw new ConflictException('This review has already been decided.');
+    // The decision applies to the result itself, not only to the request.
+    const decision = body.status === 'approved' ? 'accept' : 'reject';
+    if (review.activityId) await resolveActivity(this.prisma, this.progression, review.activityId, decision);
+    else if (review.assessmentId) await resolveAssessment(this.prisma, this.progression, review.assessmentId, decision);
     return this.prisma.reviewItem.update({ where: { id }, data: { status: body.status, decisionNote: body.note, decidedAt: new Date() }, include: { proofs: true } });
   }
 

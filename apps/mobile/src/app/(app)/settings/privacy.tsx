@@ -1,11 +1,15 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useApiMutation, useMe } from '@/api/hooks';
-import { Async, Card, Screen, Section, T, Toggle } from '@/components/ui';
+import { Async, Card, ListItem, Screen, Section, T, Toggle } from '@/components/ui';
+import { useSafety } from '@/api/community';
+import { space } from '@/theme';
 import { analyticsAvailable, analyticsConsent, setAnalyticsConsent } from '@/services/monitoring';
 
 export default function PrivacySettings() {
   const me = useMe();
   const saveProfile = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/profile', method: 'PATCH', body }));
+  const safety = useSafety();
   const [analytics, setAnalytics] = useState(false);
   useEffect(() => {
     void analyticsConsent().then((allowed) => setAnalytics(allowed === true));
@@ -13,7 +17,18 @@ export default function PrivacySettings() {
 
   return (
     <Screen title="Privacy" back>
-      <Section title="Visibility" style={{ marginTop: 0 }}>
+      <Section title="People" style={{ marginTop: 0 }}>
+        <Card style={{ paddingVertical: space.xs }}>
+          <ListItem
+            icon="lock"
+            title="Blocked and muted"
+            detail={safety.data ? `${safety.data.blocked.length} blocked · ${safety.data.muted.length} muted` : 'Athletes you have blocked or muted'}
+            onPress={() => router.push('/settings/blocked')}
+          />
+        </Card>
+      </Section>
+
+      <Section title="Visibility">
         <Card>
           <Async query={me}>
             {(m) => (

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { api, errorMessage } from '@/api/client';
@@ -32,7 +33,14 @@ export default function DataSettings() {
 
   return (
     <Screen title="Your data" back>
-      <Section title="Export" style={{ marginTop: 0 }}>
+      <Section title="Import" style={{ marginTop: 0 }}>
+        <Card>
+          <T variant="small" style={{ marginBottom: space.md }}>Bring your past workouts from FitNotes, Hevy or Strong, using the CSV file those apps export.</T>
+          <Button label="Import workout history" variant="secondary" small onPress={() => router.push('/settings/import')} style={{ alignSelf: 'flex-start' }} />
+        </Card>
+      </Section>
+
+      <Section title="Export">
         <Card>
           {exportError ? <Notice tone="danger">{exportError}</Notice> : null}
           <T variant="small" style={{ marginBottom: space.md }}>Everything Ascensis holds about you — profile, activities, results, XP ledger and calculation history — as one JSON file.</T>

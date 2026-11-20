@@ -19,7 +19,7 @@ import { getSecret, setSecret } from '@/api/storage';
  *  - Sentry is on for everyone (crash reports are needed to keep the app working),
  *    without personal data: no IP, no request bodies, only the internal account id.
  *  - PostHog is opt-in. Nothing is sent until the athlete turns on
- *    "Share usage analytics" (first-run prompt or Settings › Privacy).
+ *    "Share usage analytics" (first-run sheet or Settings › Privacy).
  */
 
 const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;

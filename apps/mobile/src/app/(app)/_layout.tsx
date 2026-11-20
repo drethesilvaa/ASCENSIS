@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { PermissionsPrompt } from '@/components/game/PermissionsPrompt';
+import { Tutorial } from '@/components/game/Tutorial';
 import { colors } from '@/theme';
 
 export default function AppLayout() {
@@ -14,6 +15,7 @@ export default function AppLayout() {
         <Stack.Screen name="start" options={{ presentation: 'modal' }} />
       </Stack>
       <PermissionsPrompt />
+      <Tutorial />
     </>
   );
 }

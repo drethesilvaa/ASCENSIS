@@ -1,5 +1,5 @@
 import { addDays } from '@ascensis/engine';
-import { Body, BadRequestException, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -9,6 +9,8 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { assertSafeChallenge, objectiveSchema } from '../social/challenges.controller.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { assertNotBlocked } from '../moderation/safety.js';
+import { cardsFor } from '../social/players.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
@@ -43,6 +45,7 @@ export class OrgsController {
       this.prisma.profile.findUnique({ where: { userId: user.id }, select: { birthYear: true } }),
     ]);
     if (!target || !target.profile?.discoverable) throw new NotFoundException('Athlete cannot receive organisation invitations.');
+    await assertNotBlocked(this.prisma, user.id, body.userId, 'Athlete cannot receive organisation invitations.');
     const year = new Date().getUTCFullYear();
     const targetMinor = target.profile.birthYear !== null && year - target.profile.birthYear < 18;
     const inviterMinor = inviterProfile?.birthYear !== null && inviterProfile?.birthYear !== undefined && year - inviterProfile.birthYear < 18;
@@ -51,7 +54,7 @@ export class OrgsController {
     const pending = await this.prisma.organisationInvitation.findFirst({ where: { organisationId: id, userId: body.userId, acceptedAt: null, declinedAt: null } });
     if (pending) throw new ConflictException('This athlete already has a pending invitation.');
     const invitation = await this.prisma.organisationInvitation.create({ data: { organisationId: id, userId: body.userId, invitedById: user.id, role: body.role }, select: { id: true, organisationId: true, userId: true, role: true, createdAt: true } });
-    const push = await this.notifications.create([{ userId: body.userId, category: 'organisation', title: 'Organisation invitation', body: 'You have been invited to join an organisation.', data: { screen: 'organisation-invitations', invitationId: invitation.id } }]);
+    const push = await this.notifications.create([{ userId: body.userId, category: 'organisation', title: 'Organisation invitation', body: 'You have been invited to join an organisation.', data: { screen: 'organisation-invitations', invitationId: invitation.id }, actorId: user.id }]);
     void this.notifications.push(push);
     return invitation;
   }
@@ -77,6 +80,56 @@ export class OrgsController {
     const result = await this.prisma.organisationInvitation.updateMany({ where: { id: invitationId, userId: user.id, acceptedAt: null, declinedAt: null }, data: { declinedAt: new Date() } });
     if (result.count === 0) throw new NotFoundException('Organisation invitation not found.');
     return { declined: true };
+  }
+
+  // Declared after the fixed paths (mine, invitations) so they are not read as ids.
+  /**
+   * One organisation, as its members see it. Organisers also get pending invitations.
+   * Members are shown by character name only: no emails, no personal details.
+   */
+  @Get(':id')
+  async detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const me = await this.member(id, user.id);
+    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, kind: true, ownerId: true, createdAt: true } });
+    const organiser = organisation.ownerId === user.id || me.role === 'organiser';
+    const [members, templates, challenges, invitations] = await Promise.all([
+      this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true, joinedAt: true } }),
+      this.prisma.organisationChallengeTemplate.findMany({ where: { organisationId: id, active: true }, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, description: true, objective: true, rewardXp: true, createdAt: true } }),
+      this.prisma.challenge.findMany({ where: { organisationId: id }, orderBy: { startsOn: 'desc' }, take: 20, select: { id: true, title: true, startsOn: true, endsOn: true, _count: { select: { participants: true } } } }),
+      organiser ? this.prisma.organisationInvitation.findMany({ where: { organisationId: id, acceptedAt: null, declinedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true, userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
+    ]);
+    const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId)]);
+    return {
+      organisation: { id: organisation.id, name: organisation.name, kind: organisation.kind, createdAt: organisation.createdAt },
+      myRole: me.role,
+      isOwner: organisation.ownerId === user.id,
+      canManage: organiser,
+      members: members.map((m) => ({ ...m, isOwner: m.userId === organisation.ownerId, player: cards.get(m.userId) ?? null })),
+      templates,
+      challenges: challenges.map(({ _count, ...c }) => ({ ...c, participants: _count.participants })),
+      invitations: invitations.map((i) => ({ ...i, player: cards.get(i.userId) ?? null })),
+    };
+  }
+
+  /** Leave an organisation, or (organisers) remove a member. The owner cannot be removed. */
+  @HttpCode(204)
+  @Delete(':id/members/:userId')
+  async removeMember(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string): Promise<void> {
+    const organisation = await this.prisma.organisation.findUnique({ where: { id }, select: { ownerId: true } });
+    if (!organisation) throw new NotFoundException('Organisation not found.');
+    if (userId === organisation.ownerId) throw new ConflictException('The owner cannot leave or be removed from their organisation.');
+    if (userId !== user.id) await this.assertOrganiser(user.id, id);
+    await this.member(id, userId);
+    await this.prisma.organisationMember.delete({ where: { organisationId_userId: { organisationId: id, userId } } });
+  }
+
+  /** Retire a challenge template. Challenges already launched from it keep running. */
+  @HttpCode(204)
+  @Delete(':id/templates/:templateId')
+  async retireTemplate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('templateId', ParseUUIDPipe) templateId: string): Promise<void> {
+    await this.assertOrganiser(user.id, id);
+    const result = await this.prisma.organisationChallengeTemplate.updateMany({ where: { id: templateId, organisationId: id, active: true }, data: { active: false } });
+    if (result.count === 0) throw new NotFoundException('Challenge template not found.');
   }
 
   @Post(':id/templates')

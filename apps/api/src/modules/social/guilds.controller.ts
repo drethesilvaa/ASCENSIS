@@ -150,7 +150,7 @@ export class GuildsController {
     if (!guild.isOpen && body.inviteCode?.toUpperCase() !== guild.inviteCode) throw new ForbiddenException('This guild is invitation-only. Ask a leader or officer for the invite code.');
 
     await this.prisma.guildMember.create({ data: { userId: user.id, guildId: id, joinedLocalOn: todayFor(profile.utcOffsetMinutes) } });
-    const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: id } }]);
+    const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: id }, actorId: user.id }]);
     void this.notifications.push(pending);
     await this.progression.recalculate(user.id, { type: 'guild_joined', ref: id });
     return this.detail(user, id);

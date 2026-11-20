@@ -28,4 +28,24 @@ describe('coach verification', () => {
     await t.api().post(`/api/v1/coach/consent/${coach.id}/revoke`).set(client.auth).expect(201);
     await t.api().get(`/api/v1/coach/clients/${client.id}/activities`).set(coach.auth).expect(404);
   });
+
+  it('lists relationships with names, lets the athlete answer in the app, and refuses duplicates and blocked pairs', async () => {
+    const coach = await createAthlete(t, 'NamedCoach');
+    const athlete = await createAthlete(t, 'NamedClient');
+    await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running', note: 'Club coach' }).expect(201);
+    await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(409);
+
+    const list = (await t.api().get('/api/v1/coach/attestations').set(athlete.auth).expect(200)).body;
+    expect(list[0]).toMatchObject({ role: 'athlete', status: 'pending', sessionAccess: false, expired: false });
+    expect(list[0].coach.name).toBeTruthy();
+    await t.api().post(`/api/v1/coach/attestations/${list[0].id}/respond`).set(coach.auth).send({ decision: 'accept' }).expect(404); // only the athlete answers
+    await t.api().post(`/api/v1/coach/attestations/${list[0].id}/respond`).set(athlete.auth).send({ decision: 'accept' }).expect(201);
+    const coachView = (await t.api().get('/api/v1/coach/attestations').set(coach.auth).expect(200)).body;
+    expect(coachView[0]).toMatchObject({ role: 'coach', status: 'accepted' });
+    expect(coachView[0].athlete.name).toBeTruthy();
+
+    const blocker = await createAthlete(t, 'NoCoach');
+    await t.api().post('/api/v1/safety/block').set(blocker.auth).send({ userId: coach.id }).expect(204);
+    await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: blocker.id, disciplineKey: 'running' }).expect(404);
+  });
 });

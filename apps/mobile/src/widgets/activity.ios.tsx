@@ -59,11 +59,20 @@ export function startActivityWidget(props: ActivityWidgetProps) {
   instance = ActivityLiveActivity.start(props, 'ascensis://start');
 }
 
+// iOS can end an activity behind the app's back (swiped off the Lock Screen,
+// system time limit), so the cached instance may point at one that no longer
+// exists. Its update/end then reject with "Can't find live activity"; that is
+// expected, so drop the stale handle instead of leaving the rejection unhandled.
 export function updateActivityWidget(props: ActivityWidgetProps) {
-  void currentInstance()?.update(props);
+  const target = currentInstance();
+  target?.update(props).catch(() => {
+    if (instance === target) instance = null;
+  });
 }
 
 export function endActivityWidget() {
-  void currentInstance()?.end('immediate');
+  // End every activity iOS still knows about, not just the cached handle.
+  const live = new Set([instance, ...ActivityLiveActivity.getInstances()].filter((a): a is LiveActivity<ActivityWidgetProps> => a !== null));
   instance = null;
+  for (const activity of live) activity.end('immediate').catch(() => {});
 }

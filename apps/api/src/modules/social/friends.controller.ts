@@ -1,10 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CORE_ATTRIBUTES, getDiscipline, LIFESTYLE_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { CORE_ATTRIBUTES, getDiscipline, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { assertNotBlocked, isBlockedBetween } from '../moderation/safety.js';
 import { cardSelect, cardsFor, friendIds, toCard } from './players.js';
 
 type PhotoActivityRow = {
@@ -80,7 +81,8 @@ export class FriendsController {
   @Get('players/:userId')
   async player(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
     const row = await this.prisma.character.findUnique({ where: { userId }, select: cardSelect });
-    if (!row) throw new NotFoundException('Character not found.');
+    // A block in either direction looks exactly like a missing account.
+    if (!row || (await isBlockedBetween(this.prisma, user.id, userId))) throw new NotFoundException('Character not found.');
     const [friendship, rivalries, history, profile, disciplines, account] = await Promise.all([
       this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } }),
       this.prisma.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: user.id, opponentId: userId }, { challengerId: userId, opponentId: user.id }] }, select: { winnerId: true } }),
@@ -134,7 +136,7 @@ export class FriendsController {
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
-      this.prisma.attributeState.findMany({ where: { userId, layer: { in: ['core', 'lifestyle'] } }, select: { attributeKey: true, current: true } }),
+      this.prisma.attributeState.findMany({ where: { userId, layer: { in: ['core', 'lifestyle', 'mind'] } }, select: { attributeKey: true, current: true } }),
     ]);
 
     const countByKey = new Map(disciplineCounts.map((item) => [item.disciplineKey ?? '', item._count._all]));
@@ -168,13 +170,13 @@ export class FriendsController {
       disciplines: publicDisciplines.slice(0, 5),
     } : null;
 
-    // Every trait: physical first, then lifestyle; each group strongest first, unassessed ones after in catalog order.
+    // Every trait: physical, then lifestyle, then mind; each group strongest first, unassessed ones after in catalog order.
     const currentByKey = new Map(attributeStates.map((item) => [item.attributeKey, item.current]));
-    const ranked = <L extends 'core' | 'lifestyle'>(defs: readonly { key: string; name: string }[], layer: L) => defs
+    const ranked = <L extends 'core' | 'lifestyle' | 'mind'>(defs: readonly { key: string; name: string }[], layer: L) => defs
       .map((def, order) => ({ key: def.key, name: def.name, layer, current: currentByKey.get(def.key) ?? null, order }))
       .sort((a, b) => (b.current ?? -1) - (a.current ?? -1) || a.order - b.order)
       .map(({ order: _order, ...item }) => item);
-    const topAttributes = [...ranked(CORE_ATTRIBUTES, 'core'), ...ranked(LIFESTYLE_ATTRIBUTES, 'lifestyle')];
+    const topAttributes = [...ranked(CORE_ATTRIBUTES, 'core'), ...ranked(LIFESTYLE_ATTRIBUTES, 'lifestyle'), ...ranked(MIND_ATTRIBUTES, 'mind')];
 
     return {
       memberSince,
@@ -215,6 +217,7 @@ export class FriendsController {
     ]);
     if (!target) throw new NotFoundException('Character not found.');
     if (!me) throw new ConflictException('Create your character first.');
+    await assertNotBlocked(this.prisma, user.id, body.userId, 'Character not found.');
 
     const existing = await this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: body.userId }, { requesterId: body.userId, addresseeId: user.id }] } });
     if (existing?.status === 'accepted') throw new ConflictException('You are already friends.');
@@ -226,7 +229,7 @@ export class FriendsController {
     }
     if (existing) await this.prisma.friendship.delete({ where: { id: existing.id } });
     await this.prisma.friendship.create({ data: { requesterId: user.id, addresseeId: body.userId } });
-    const pending = await this.notifications.create([{ userId: body.userId, category: 'guild', title: 'Friend request', body: `${me.name} wants to climb alongside you.`, data: { screen: 'friends' } }]);
+    const pending = await this.notifications.create([{ userId: body.userId, category: 'guild', title: 'Friend request', body: `${me.name} wants to climb alongside you.`, data: { screen: 'friends' }, actorId: user.id }]);
     void this.notifications.push(pending);
     return { status: 'pending' };
   }

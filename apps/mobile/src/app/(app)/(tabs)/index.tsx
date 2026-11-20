@@ -100,7 +100,7 @@ export default function Dashboard() {
               </Card>
 
               <Row align="stretch" gap={space.md} style={{ marginTop: space.md }}>
-                <Card style={styles.levelCard} label={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })}>
+                <Card style={styles.levelCard} onPress={() => router.push('/progress-log')} label={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })}>
                   <T variant="label">{t('a.dash.level')}</T>
                   <T variant="numberSmall">{o.level.level}</T>
                   <View style={{ flex: 1 }} />

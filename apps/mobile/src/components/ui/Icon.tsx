@@ -26,6 +26,7 @@ const PATHS = {
   heart: 'M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10Z',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7.5V12l3 2',
   chevronRight: 'M9 5l7 7-7 7',
+  more: 'M6 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4ZM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4ZM18 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z',
   chevronLeft: 'M15 5l-7 7 7 7',
   chevronDown: 'M5 9l7 7 7-7',
   close: 'M6 6l12 12M18 6 6 18',
@@ -95,6 +96,7 @@ export function attributeIcon(key: string): IconName {
   const map: Record<string, IconName> = {
     strength: 'dumbbell', endurance: 'mountain', speed: 'bolt', agility: 'compass', mobility: 'leaf', explosiveness: 'flame', coordination: 'star', recovery: 'heart',
     discipline: 'shield', sleep_consistency: 'moon', recovery_habits: 'heart', nutrition_consistency: 'utensils',
+    focus: 'eye',
   };
   return map[key] ?? 'sparkle';
 }

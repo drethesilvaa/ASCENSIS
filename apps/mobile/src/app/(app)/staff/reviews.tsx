@@ -1,4 +1,7 @@
 import { Linking, View } from 'react-native';
+import { getDiscipline } from '@ascensis/engine';
+import { errorMessage } from '@/api/client';
+import { useCoachVerificationQueue, useVerifyCoach } from '@/api/community';
 import { useReviewDecision, useReviewQueue } from '@/api/hooks';
 import { Async, Button, Card, EmptyState, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -23,5 +26,27 @@ export default function StaffReviews() {
         </Card>)}
       </>}
     </Async>
+    <CoachVerification />
   </Screen>;
+}
+
+/** Accepted coach relationships waiting for a staff check before the coach can record results. */
+function CoachVerification() {
+  const queue = useCoachVerificationQueue(true);
+  const verify = useVerifyCoach();
+  const items = queue.data ?? [];
+  return (
+    <Section title="Coach relationships to verify">
+      {verify.error ? <Notice tone="danger">{errorMessage(verify.error)}</Notice> : null}
+      {items.length === 0 ? <Card><T variant="small" center>No coach relationships are waiting.</T></Card> : items.map((r) => (
+        <Card key={r.id} style={{ marginBottom: space.md }}>
+          <T variant="heading">{`${r.coach?.name ?? 'Coach'} coaches ${r.athlete?.name ?? 'an athlete'}`}</T>
+          <T variant="tiny">{`${getDiscipline(r.disciplineKey)?.name ?? r.disciplineKey} · accepted by the athlete · ${new Date(r.createdAt).toLocaleDateString()}`}</T>
+          {r.note ? <T variant="small" style={{ marginTop: space.xs }}>{`“${r.note}”`}</T> : null}
+          <T variant="tiny" style={{ marginTop: space.sm }}>Verify only after confirming the coach is real (club listing, federation licence or similar).</T>
+          <Button label="Verify coach" small loading={verify.isPending} onPress={() => verify.mutate(r.id)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+        </Card>
+      ))}
+    </Section>
+  );
 }

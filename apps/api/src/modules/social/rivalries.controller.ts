@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Rivalry } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { assertNotBlocked } from '../moderation/safety.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { rivalryScore } from '../progression/social-sync.js';
 import { cardsFor } from './players.js';
@@ -78,6 +79,7 @@ export class RivalriesController {
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     if (body.opponentId === user.id) throw new BadRequestException('You cannot challenge yourself.');
+    await assertNotBlocked(this.prisma, user.id, body.opponentId, 'Character not found.');
     const [me, opponent] = await Promise.all([
       this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } }),
       this.prisma.character.findUnique({ where: { userId: body.opponentId }, select: { name: true } }),
@@ -95,7 +97,7 @@ export class RivalriesController {
       data: { challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null, durationDays: body.durationDays, message: body.message },
     });
     const pending = await this.notifications.create([
-      { userId: body.opponentId, category: 'rivalry', title: 'A rival steps forward', body: `${me.name} challenges you to ${body.durationDays} days of ${RIVALRY_METRICS.find((m) => m.key === body.metric)!.name}.`, data: { screen: 'rivalry', rivalryId: rivalry.id } },
+      { userId: body.opponentId, category: 'rivalry', title: 'A rival steps forward', body: `${me.name} challenges you to ${body.durationDays} days of ${RIVALRY_METRICS.find((m) => m.key === body.metric)!.name}.`, data: { screen: 'rivalry', rivalryId: rivalry.id }, actorId: user.id },
     ]);
     void this.notifications.push(pending);
     return this.view(rivalry, user.id);
@@ -126,7 +128,7 @@ export class RivalriesController {
       },
     });
     const pending = await this.notifications.create([
-      { userId: rivalry.challengerId, category: 'rivalry', title: 'Rivalry accepted', body: `${cards.get(user.id)?.name ?? 'Your rival'} accepted. It begins tomorrow.`, data: { screen: 'rivalry', rivalryId: id } },
+      { userId: rivalry.challengerId, category: 'rivalry', title: 'Rivalry accepted', body: `${cards.get(user.id)?.name ?? 'Your rival'} accepted. It begins tomorrow.`, data: { screen: 'rivalry', rivalryId: id }, actorId: user.id },
     ]);
     void this.notifications.push(pending);
     return this.view(updated, user.id);

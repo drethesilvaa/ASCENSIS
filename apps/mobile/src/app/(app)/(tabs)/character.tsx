@@ -78,6 +78,7 @@ export default function Character() {
                   <ListItem icon="ruler" title="Assessments" detail="Standardized tests that establish your attributes." onPress={() => router.push('/assessments')} />
                   <ListItem icon="crest" title="Milestones" detail="Belts, competitions and certifications." onPress={() => router.push('/milestones')} />
                   <ListItem icon="bolt" title="Personal records" onPress={() => router.push('/records')} />
+                  <ListItem icon="flame" title="Progress history" detail="Where your XP came from, and your highlights." onPress={() => router.push('/progress-log')} />
                   <ListItem icon="clock" title="Why my numbers changed" detail="Every calculation, explained." onPress={() => router.push('/history')} />
                 </Card>
               </Section>

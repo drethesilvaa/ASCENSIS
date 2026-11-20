@@ -81,7 +81,13 @@ export default function Realm() {
         <Tile icon="trophy" title="Leaderboards" detail="Ranked within your bracket, on current capability — and on progress against yourself." onPress={() => router.push('/leaderboards')} />
       </Section>
 
+      <Section title="Mind">
+        <Tile icon="eye" title="Games" detail="Sudoku at three levels. Puzzles build Focus and earn a little XP." onPress={() => router.push('/games')} />
+      </Section>
+
       <Section title="The world">
+        <Tile icon="flag" title="Organisations" detail="Clubs, teams, schools and companies: shared challenges and group totals." onPress={() => router.push('/organisations')} />
+        <Tile icon="ruler" title="Coaching" detail="Coaches who verify your competition results, and athletes you coach." onPress={() => router.push('/coaching')} />
         <Tile icon="users" title="Friends" detail={friends.data ? `${friends.data.friends.length} friend${friends.data.friends.length === 1 ? '' : 's'}` : 'Find other climbers by name.'} badge={friends.data?.incoming.length ? `${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}` : undefined} onPress={() => router.push('/friends')} />
         <Tile icon="star" title={copy.heroesTitle} detail={copy.heroesTile} onPress={() => router.push('/heroes')} />
         <Tile icon="book" title={copy.codexTile} detail={copy.codexDetail} onPress={() => router.push('/lore')} />
