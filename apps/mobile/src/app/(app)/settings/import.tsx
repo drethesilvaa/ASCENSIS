@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import * as DocumentPicker from 'expo-document-picker';
+import { requireOptionalNativeModule } from 'expo';
+import type { DocumentPickerAsset } from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -28,7 +29,15 @@ type Phase =
   | { kind: 'uploading'; file: Picked; part: number }
   | { kind: 'done'; file: Picked; summary: ImportSummary };
 
-async function readPickedFile(asset: DocumentPicker.DocumentPickerAsset): Promise<string> {
+/**
+ * The document picker is a native module. An app binary built before it was added
+ * (an old dev client, or a store build receiving an over-the-air update) does not
+ * have it, and importing it at the top of the file would crash the whole app. It is
+ * loaded only when needed, and only if the binary includes it.
+ */
+const PICKER_AVAILABLE = Platform.OS === 'web' || requireOptionalNativeModule('ExpoDocumentPicker') != null;
+
+async function readPickedFile(asset: DocumentPickerAsset): Promise<string> {
   // On the web the picker hands back a browser File; on phones a local copy we can read.
   if (Platform.OS === 'web' && asset.file) return asset.file.text();
   return new File(asset.uri).text();
@@ -43,6 +52,11 @@ export default function ImportHistory() {
 
   const pick = async () => {
     setError(null);
+    if (!PICKER_AVAILABLE) {
+      setError('Importing files needs the latest version of the app. Update it from the store and try again.');
+      return;
+    }
+    const DocumentPicker = await import('expo-document-picker');
     const result = await DocumentPicker.getDocumentAsync({
       // Some apps save CSVs as plain text, so accept both.
       type: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
@@ -107,6 +121,7 @@ export default function ImportHistory() {
       {/* Step 3 */}
       <Section title="3. Choose the file">
         <Card>
+          {!PICKER_AVAILABLE ? <Notice tone="warning">Importing files needs the latest version of the app. Update it from the store to use this.</Notice> : null}
           {error ? <Notice tone="danger">{error}</Notice> : null}
 
           {phase.kind === 'idle' || phase.kind === 'reading' ? (
