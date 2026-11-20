@@ -66,6 +66,9 @@
   },
   "submit": {
     "production": {},
-    "production-reality": { "ios": { "ascAppId": "6836377642" } }
+    "production-reality": {
+      "ios": { "ascAppId": "6836377642" },
+      "android": { "track": "internal", "releaseStatus": "completed" }
+    }
   }
 }
