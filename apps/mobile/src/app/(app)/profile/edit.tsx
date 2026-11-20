@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useMe, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
+import { useApiMutation, useMe, useOverview, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
 import type { Me } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { pickProfilePhoto } from '@/services/photo';
@@ -14,18 +14,21 @@ type Sex = 'male' | 'female' | 'unspecified';
 
 export default function EditProfile() {
   const me = useMe();
-  if (me.isLoading) return <Screen title="Edit profile" back><Loading /></Screen>;
+  const overview = useOverview();
+  if (me.isLoading || overview.isLoading) return <Screen title="Edit profile" back><Loading /></Screen>;
   if (!me.data) return <Screen title="Edit profile" back><ErrorState error={me.error} onRetry={() => void me.refetch()} /></Screen>;
   // Mounted once the profile has loaded, so the form starts from the saved values.
-  return <ProfileForm me={me.data} />;
+  return <ProfileForm me={me.data} characterName={overview.data?.character.name ?? null} />;
 }
 
-function ProfileForm({ me: m }: { me: Me }) {
+function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; characterName: string | null }) {
   const saveProfile = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/profile', method: 'PATCH', body }));
+  const saveCharacter = useApiMutation<{ name: string }>((body) => ({ path: '/character', method: 'PATCH', body }));
   const saveDisciplines = useApiMutation<Record<string, unknown>>((body) => ({ path: '/me/disciplines', method: 'PUT', body }));
 
   const p = m.profile;
   const [displayName, setDisplayName] = useState(p.displayName);
+  const [characterName, setCharacterName] = useState(savedCharacterName ?? '');
   const [sex, setSex] = useState<Sex>(p.sex);
   const [birthYear, setBirthYear] = useState<number | null>(p.birthYear);
   const [heightCm, setHeightCm] = useState<number | null>(p.heightCm);
@@ -34,12 +37,15 @@ function ProfileForm({ me: m }: { me: Me }) {
   const [primary, setPrimary] = useState<string | null>(m.disciplines.find((d) => d.isPrimary)?.disciplineKey ?? null);
 
   const practised = new Set(m.disciplines.filter((d) => d.origin === 'practised').map((d) => d.disciplineKey));
-  const error = saveProfile.error ?? saveDisciplines.error;
+  const error = saveProfile.error ?? saveCharacter.error ?? saveDisciplines.error;
+  const characterIssues = saveCharacter.error instanceof ApiError ? saveCharacter.error : null;
+  const characterChanged = savedCharacterName !== null && characterName.trim() !== savedCharacterName;
   const issues = saveProfile.error instanceof ApiError ? saveProfile.error : null;
 
   const save = async () => {
     try {
       await saveProfile.mutateAsync({ displayName: displayName.trim(), sex, birthYear, heightCm, bodyweightKg });
+      if (characterChanged) await saveCharacter.mutateAsync({ name: characterName.trim() });
       await saveDisciplines.mutateAsync({ disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })) });
       router.back();
     } catch {
@@ -48,12 +54,13 @@ function ProfileForm({ me: m }: { me: Me }) {
   };
 
   return (
-    <Screen title="Edit profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2} />}>
+    <Screen title="Edit profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveCharacter.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2 || (savedCharacterName !== null && characterName.trim().length < 2)} />}>
       <>
-            {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+            {error && !issues?.issues.length && !characterIssues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
             <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
+            {savedCharacterName !== null ? <Field label="Character name" value={characterName} onChangeText={setCharacterName} maxLength={24} autoCorrect={false} error={characterIssues?.issueFor('name')} hint="The name your character goes by in the game. 2 to 24 letters, numbers, spaces, apostrophes or hyphens." /> : null}
 
             <T variant="label" style={{ marginBottom: space.xs }}>Reference group</T>
             <Segmented<Sex> value={sex} onChange={setSex} options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'unspecified', label: 'Rather not say' }]} />
