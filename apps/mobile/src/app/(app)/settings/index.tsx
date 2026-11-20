@@ -40,7 +40,6 @@ export default function Settings() {
       <Section title="You" style={{ marginTop: 0 }}>
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile/edit')} />
-          <ListItem icon="edit" title="Character appearance and title" onPress={() => router.push('/appearance')} />
           <ListItem icon="ruler" title="Training preferences" detail="Units, rest days and pauses" onPress={() => router.push('/training-preferences')} />
           <ListItem icon="link" title="Health data" detail={Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health and Health Connect'} onPress={() => router.push('/settings/integrations')} />
           <ListItem icon="bell" title="Notifications" detail="Push alerts and in-app updates" onPress={() => router.push('/settings/notifications')} />
@@ -48,9 +47,20 @@ export default function Settings() {
           <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
-          {me.data?.role === 'ADMIN' ? <ListItem icon="warning" title="Staff review queue" detail="Flagged results and submitted proof" onPress={() => router.push('/staff/reviews')} /> : null}
         </Card>
       </Section>
+
+      {me.data?.role === 'ADMIN' ? (
+        <Section title="Staff">
+          <Card style={{ paddingVertical: space.xs }}>
+            <ListItem icon="warning" title="Review queue" detail="Review requests, proof and coach checks" onPress={() => router.push('/staff/reviews')} />
+            <ListItem icon="check" title="Result verification" detail="Flagged results, activities and milestones" onPress={() => router.push('/staff/verification')} />
+            <ListItem icon="scroll" title="World content" detail="Quests, lore, heroes and realms" onPress={() => router.push('/staff/content')} />
+            <ListItem icon="trophy" title="Community challenge" detail="Create an event open to everyone" onPress={() => router.push('/staff/challenges')} />
+            <ListItem icon="refresh" title="Scheduler" detail="Refresh all progression now" onPress={() => router.push('/staff/scheduler')} />
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title="Help">
         <Card style={{ paddingVertical: space.xs }}>

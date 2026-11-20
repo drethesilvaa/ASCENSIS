@@ -94,6 +94,19 @@ describe('authorization', () => {
     expect(quests.length).toBeGreaterThan(20);
   });
 
+  it('staff lists of content and results are closed to athletes', async () => {
+    for (const path of ['/admin/lore', '/admin/heroes', '/admin/universes', '/admin/verification']) {
+      await t.api().get(`/api/v1${path}`).set(mallory.auth).expect(403);
+    }
+    const admin = await makeAdmin(t, 'Lister');
+    expect((await t.api().get('/api/v1/admin/universes').set(admin.auth).expect(200)).body.universes.length).toBeGreaterThan(0);
+    const queue = (await t.api().get('/api/v1/admin/verification').set(admin.auth).expect(200)).body;
+    expect(queue).toHaveProperty('flaggedAssessments');
+    const one = (await t.api().get('/api/v1/admin/verification').query({ email: alice.email }).set(admin.auth).expect(200)).body;
+    expect(one.unverifiedAssessments.every((a: { user: { id: string } }) => a.user.id === alice.id)).toBe(true);
+    await t.api().get('/api/v1/admin/verification').query({ email: 'nobody@example.com' }).set(admin.auth).expect(404);
+  });
+
   it('staff content is held to the same safety guardrails', async () => {
     const admin = await makeAdmin(t, 'Editor');
     const unsafe = { category: 'weekly', title: 'Never rest', description: 'Train every single day.', objective: { kind: 'active_days', target: 7 }, reward: { xp: 150 } };

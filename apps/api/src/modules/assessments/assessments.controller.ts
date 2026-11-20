@@ -239,6 +239,27 @@ export class AssessmentsController {
   // ───────────────────────── verification (staff) ─────────────────────────
 
   /**
+   * What staff can act on: flagged results and activities, and milestones not
+   * yet verified. With `email`, narrows to one athlete and also lists their
+   * unverified results so any of them can be verified.
+   */
+  @Roles('ADMIN')
+  @Get('admin/verification')
+  async verificationQueue(@Query(new ZodPipe(z.object({ email: z.string().trim().toLowerCase().max(254).optional() }))) query: { email?: string }) {
+    const owner = query.email ? await this.prisma.user.findUnique({ where: { email: query.email }, select: { id: true } }) : null;
+    if (query.email && !owner) throw new NotFoundException('No athlete with that email.');
+    const userId = owner?.id;
+    const user = { select: { id: true, email: true } } as const;
+    const [flaggedAssessments, flaggedActivities, milestones, unverified] = await Promise.all([
+      this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.activity.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, select: { id: true, typeKey: true, startedAt: true, durationSec: true, notes: true, validationIssues: true, user }, orderBy: { startedAt: 'asc' }, take: 100 }),
+      this.prisma.milestone.findMany({ where: { userId, deletedAt: null, verification: { not: 'verified' } }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      userId ? this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: { notIn: ['verified', 'flagged', 'rejected'] } }, include: { user }, orderBy: { measuredAt: 'desc' }, take: 50 }) : Promise.resolve([]),
+    ]);
+    return { flaggedAssessments, flaggedActivities, milestones, unverifiedAssessments: unverified };
+  }
+
+  /**
    * Mark a result as verified by a third party. This is the integration
    * boundary for federation / timing-system imports; until one is connected
    * it is a staff action.

@@ -115,6 +115,25 @@ export class ContentController {
     return { quests: await this.prisma.questDefinition.findMany({ orderBy: [{ category: 'asc' }, { key: 'asc' }] }) };
   }
 
+  /** Every entry, including retired ones, with full bodies. */
+  @Roles('ADMIN')
+  @Get('admin/lore')
+  async allLore() {
+    return { lore: await this.prisma.loreEntry.findMany({ orderBy: [{ order: 'asc' }, { key: 'asc' }] }) };
+  }
+
+  @Roles('ADMIN')
+  @Get('admin/heroes')
+  async allHeroes() {
+    return { heroes: await this.prisma.hero.findMany({ orderBy: [{ order: 'asc' }, { key: 'asc' }] }) };
+  }
+
+  @Roles('ADMIN')
+  @Get('admin/universes')
+  async allUniverses() {
+    return { universes: await this.prisma.universe.findMany({ orderBy: [{ order: 'asc' }, { key: 'asc' }] }) };
+  }
+
   @Roles('ADMIN')
   @Put('admin/quests/:key')
   async upsertQuest(@Param('key', new ZodPipe(key)) questKey: string, @Body(new ZodPipe(questSchema)) body: z.infer<typeof questSchema>) {
