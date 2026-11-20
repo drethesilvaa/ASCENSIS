@@ -26,6 +26,7 @@ const profileSchema = z.object({
   publicRecognition: z.boolean().optional(),
   publicRecords: z.boolean().optional(),
   publicActivityPhotos: z.boolean().optional(),
+  publicRecentActivities: z.boolean().optional(),
   discoverable: z.boolean().optional(),
   hideFromMinors: z.boolean().optional(),
   ageBracketVisible: z.boolean().optional(),

@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
+import { TagFriendsPicker } from '@/components/game/Kudos';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
@@ -100,6 +101,9 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
+  // Friends who trained too (new workouts and sports only).
+  const canTag = !existing && type.isTraining;
+  const [tagged, setTagged] = useState<string[]>([]);
   const mileSplits = units.distance === 'mi';
   const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
@@ -201,6 +205,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
+    if (canTag && tagged.length > 0) body.tagUserIds = tagged;
     if (existing && !imported) Object.assign(body, { indoor, assisted });
 
     try {
@@ -258,6 +263,11 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           <Notice title={t('a.form.noXpTitle')}>{t('a.form.noXpBody')}</Notice>
         ) : null}
         {warnings.map((w) => <Notice key={w.code} tone="warning">{w.message}</Notice>)}
+        {!existing && tagged.length > 0 ? (
+          <Notice tone="success" title={tagged.length === 1 ? 'Friend tagged' : `${tagged.length} friends tagged`}>
+            They can add this session to their own log and edit it there.
+          </Notice>
+        ) : null}
         {noted.length > 0 ? (
           <Section title={t('a.form.along')} style={{ marginTop: space.md }}>
             {noted.map((e, i) => (
@@ -435,6 +445,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           {!imported && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
           {!imported && has('elevation') ? <NumberField label={t('a.form.elevation')} unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
           {!imported && has('power') ? <NumberField label={t('a.form.power20')} unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint={t('a.form.powerHint')} /> : null}
+          {canTag ? <TagFriendsPicker selected={tagged} onChange={setTagged} /> : null}
           <Field label={t('a.form.notes')} value={notes} onChangeText={setNotes} multiline maxLength={2000} style={{ minHeight: 88, paddingTop: space.md, textAlignVertical: 'top' }} />
         </>
       )}

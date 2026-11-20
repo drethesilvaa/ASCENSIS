@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
-import { trackWrite } from '@/services/monitoring';
-import { api, type RequestOptions } from './client';
+import { trackProgressEvents, trackWrite } from '@/services/monitoring';
+import { api, ApiError, type RequestOptions } from './client';
 import type {
   Achievement,
+  TrophyRoom,
+  ActivityTagInvite,
+  ReactionSummary,
   ActivityDetail,
   ActivityPhoto,
   ActivityWriteResponse,
@@ -11,7 +14,9 @@ import type {
   CalculationRun,
   ChallengeBoard,
   ChallengeDetail,
+  Entitlements,
   GameEvent,
+  DailyBoard,
   GameSolveResponse,
   GamesOverview,
   GuildDetail,
@@ -40,6 +45,7 @@ import type {
 } from './types';
 import type { AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
+import { useOutbox } from '@/stores/outbox';
 
 type Opts<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>;
 const get = <T>(key: readonly unknown[], path: string, query?: RequestOptions['query'], opts?: Opts<T>) =>
@@ -75,8 +81,18 @@ export const useFriends = () =>
 export const usePlayerSearch = (q: string) => get<{ players: PlayerCard[] }>(['players', q], '/players/search', { q }, { enabled: q.trim().length >= 2 });
 export const usePlayer = (id: string | undefined) =>
   get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
+export const useActivityTags = () => get<{ items: ActivityTagInvite[] }>(['activity-tags'], '/activity-tags');
+export const useAcceptActivityTag = () => useApiMutation<string, ActivityWriteResponse & { tagId: string }>((id) => ({ path: `/activity-tags/${id}/accept`, method: 'POST' }));
+export const useDeclineActivityTag = () => useApiMutation<string>((id) => ({ path: `/activity-tags/${id}/decline`, method: 'POST' }));
+export const useActivityReactions = (id: string | undefined, enabled = true) =>
+  get<{ emoji: string[]; summary: ReactionSummary; items: { emoji: string; at: string; player: PlayerCard }[] }>(['activity-reactions', id], `/activities/${id}/reactions`, undefined, { enabled: !!id && enabled });
+export const useReact = () =>
+  useApiMutation<{ id: string; emoji: string | null }, { reactions: ReactionSummary }>(({ id, emoji }) => (emoji ? { path: `/activities/${id}/reaction`, method: 'PUT', body: { emoji } } : { path: `/activities/${id}/reaction`, method: 'DELETE' }));
+export const useTrophyRoom = (userId: string | undefined) => get<TrophyRoom>(['trophies', userId], `/players/${userId}/trophies`, undefined, { enabled: !!userId });
 export const useRivalries = () => get<RivalryBoard>(['rivalries'], '/rivalries');
 export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry', id], `/rivalries/${id}`, undefined, { enabled: !!id });
+/** Paid features this user can use. Everything is active while billing is not enforced. */
+export const useEntitlements = () => get<Entitlements>(['entitlements'], '/me/entitlements');
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
 export const useChallenge = (id: string | undefined) => get<ChallengeDetail>(['challenge', id], `/challenges/${id}`, undefined, { enabled: !!id });
 export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string }) =>
@@ -84,6 +100,7 @@ export const useLeaderboard = (params: { metric: string; universe?: string; disc
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
 export const useGames = () => get<GamesOverview>(['games'], '/games');
+export const useDailyBoard = (gameKey: string) => get<DailyBoard>(['games', 'daily', gameKey], `/games/${gameKey}/daily`);
 export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
 export const useNotifications = () => get<{ items: NotificationItem[]; unread: number }>(['notifications'], '/notifications');
 export const useOrganisationInvitations = () => get<OrganisationInvitation[]>(['organisation-invitations'], '/organisations/invitations');
@@ -114,7 +131,7 @@ export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: 
     onSuccess: (data) => {
       void client.invalidateQueries();
       const events = (data as { progress?: Progress; events?: GameEvent[] } | null)?.progress?.events ?? (data as { events?: GameEvent[] } | null)?.events;
-      if (Array.isArray(events)) celebrate(events);
+      if (Array.isArray(events)) { celebrate(events); trackProgressEvents(events); }
     },
   });
 }
@@ -128,8 +145,38 @@ export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/pho
 export const useUploadActivityPhoto = () => useApiMutation<{ id: string; data: string; caption?: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photos`, method: 'POST', body: { mimeType: 'image/jpeg', data: input.data, caption: input.caption } }));
 export const useReplaceActivityPhoto = () => useApiMutation<{ id: string; data: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data: input.data } }));
 export const useRemoveActivityPhoto = () => useApiMutation<{ id: string; photoId: string }>((input) => ({ path: `/activities/${input.id}/photos/${input.photoId}`, method: 'DELETE' }));
-export const useSolveSudoku = () =>
-  useApiMutation<{ level: string; puzzle: string; solution: string; durationSeconds: number }, GameSolveResponse>((body) => ({ path: '/games/sudoku/solves', method: 'POST', body }));
+/**
+ * Send a finished game. If the device is offline the result is kept in the
+ * outbox and sent later with its `playedAt`, so it still counts on the day
+ * it was played.
+ */
+export function useSubmitGame(gameKey: 'sudoku' | 'math', label: string) {
+  const client = useQueryClient();
+  const celebrate = useCelebrations((s) => s.enqueue);
+  const enqueue = useOutbox((s) => s.enqueue);
+  return useMutation<{ queued: false; response: GameSolveResponse } | { queued: true }, Error, Record<string, unknown>>({
+    mutationFn: async (body) => {
+      const path = `/games/${gameKey}/solves`;
+      try {
+        const response = await api<GameSolveResponse>(path, { method: 'POST', body });
+        trackWrite('POST', path, body);
+        return { queued: false, response };
+      } catch (error) {
+        if (error instanceof ApiError && error.isNetwork) {
+          await enqueue({ kind: 'game', method: 'POST', path, label, body });
+          return { queued: true };
+        }
+        throw error;
+      }
+    },
+    onSuccess: (data) => {
+      if (data.queued) return;
+      void client.invalidateQueries();
+      celebrate(data.response.progress.events);
+      trackProgressEvents(data.response.progress.events);
+    },
+  });
+}
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));
 export const useAcceptOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/accept`, method: 'POST' }));
 export const useDeclineOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/decline`, method: 'POST' }));

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAchievements } from '@/api/hooks';
+import { ACHIEVEMENT_ART } from '@/components/art/achievementArt';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Async, Card, Field, hasIcon, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
-const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy' };
+const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
 
 export default function Achievements() {
   const achievements = useAchievements();
@@ -26,7 +28,7 @@ export default function Achievements() {
                 <T variant="small">{Math.round((unlocked / Math.max(1, total)) * 100)}%</T>
               </Row>
               <ProgressBar value={unlocked} max={total} />
-              <T variant="tiny" style={{ marginTop: space.sm }}>None of these is a streak. They count what you have done, and nothing is taken back for time away.</T>
+              <T variant="tiny" style={{ marginTop: space.sm }}>They count what you have done, and nothing is taken back for time away. Streak medals count your best run ever.</T>
             </Card>
             {Object.keys(CATEGORY).map((category) => {
               const needle = query.trim().toLowerCase();
@@ -38,9 +40,13 @@ export default function Achievements() {
                     const icon: IconName = hasIcon(a.icon) ? a.icon : 'trophy';
                     const done = !!a.unlockedAt;
                     return (
-                      <Card key={a.key} style={{ marginBottom: space.sm, opacity: done ? 1 : 0.55 }} accent={done ? colors.goldDeep : undefined}>
+                      <Card key={a.key} style={{ marginBottom: space.sm, opacity: done || ACHIEVEMENT_ART[a.key] ? 1 : 0.55 }} accent={done ? colors.goldDeep : undefined}>
                         <Row>
-                          <Icon name={done ? icon : 'lock'} color={done ? colors.gold : colors.textFaint} />
+                          {ACHIEVEMENT_ART[a.key] ? (
+                            <TrophyMedal kind="achievement" category={a.category} icon={a.icon} size={48} locked={!done} label={a.title} artKey={a.key} />
+                          ) : (
+                            <Icon name={done ? icon : 'lock'} color={done ? colors.gold : colors.textFaint} />
+                          )}
                           <View style={{ flex: 1 }}>
                             <T variant="heading" color={done ? colors.text : colors.textMuted}>{a.title}</T>
                             <T variant="small">{a.description}</T>

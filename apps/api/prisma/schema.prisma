@@ -63,6 +63,9 @@ model User {
   guildMemberships      GuildMember[]
   collectiveContribs    CollectiveContribution[]
   friendshipsSent       Friendship[]             @relation("FriendshipRequester")
+  activityTagsSent      ActivityTag[]            @relation("ActivityTagger")
+  activityTagsReceived  ActivityTag[]            @relation("ActivityTagged")
+  activityReactions     ActivityReaction[]
   friendshipsReceived   Friendship[]             @relation("FriendshipAddressee")
   rivalriesStarted      Rivalry[]                @relation("RivalryChallenger")
   rivalriesReceived     Rivalry[]                @relation("RivalryOpponent")
@@ -369,6 +372,8 @@ model Profile {
   publicRecords           Boolean   @default(false)
   /// Controls whether accepted friends can see photos attached to logged events.
   publicActivityPhotos    Boolean   @default(true)
+  /// Controls whether accepted friends can see a list of recent fitness and sport events (no notes, heart rate or location).
+  publicRecentActivities  Boolean   @default(true)
   /// Track A (wave 0). Per-quantity unit overrides; null follows `units`.
   /// weightUnit: kg | lb. distanceUnit: km | mi. swimUnit: m | yd.
   weightUnit              String?
@@ -571,6 +576,11 @@ model Activity {
   assessments Assessment[]
   records     RecordEntry[]
   photos      ActivityPhoto[]
+  /// Friends tagged on this session.
+  tags        ActivityTag[]   @relation("TagSource")
+  /// Set when this session is a tagged friend's own copy of someone else's.
+  taggedFrom  ActivityTag[]   @relation("TagCopy")
+  reactions   ActivityReaction[]
 
   @@unique([userId, source, externalId])
   @@index([userId, localDate])
@@ -1035,6 +1045,50 @@ enum FriendshipStatus {
   pending
   accepted
   declined
+}
+
+enum ActivityTagStatus {
+  pending
+  accepted
+  declined
+}
+
+/// A friend tagged on a logged session. Accepting copies the session into the
+/// friend's own log, where it is theirs to edit like any other activity.
+model ActivityTag {
+  id             String            @id @default(uuid()) @db.Uuid
+  activityId     String            @db.Uuid
+  taggerId       String            @db.Uuid
+  taggedUserId   String            @db.Uuid
+  status         ActivityTagStatus @default(pending)
+  /// The tagged friend's own copy, once accepted.
+  copyActivityId String?           @db.Uuid
+  createdAt      DateTime          @default(now())
+  respondedAt    DateTime?
+
+  activity Activity  @relation("TagSource", fields: [activityId], references: [id], onDelete: Cascade)
+  copy     Activity? @relation("TagCopy", fields: [copyActivityId], references: [id], onDelete: SetNull)
+  tagger   User      @relation("ActivityTagger", fields: [taggerId], references: [id], onDelete: Cascade)
+  tagged   User      @relation("ActivityTagged", fields: [taggedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, taggedUserId])
+  @@index([taggedUserId, status])
+  @@index([copyActivityId])
+}
+
+/// A friend's kudos on a session: one emoji per friend per session.
+model ActivityReaction {
+  activityId String   @db.Uuid
+  userId     String   @db.Uuid
+  emoji      String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, userId])
+  @@index([userId])
 }
 
 model Friendship {

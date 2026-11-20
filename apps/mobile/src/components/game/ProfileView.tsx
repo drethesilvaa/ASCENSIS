@@ -4,17 +4,20 @@ import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSetFeaturedBadge } from '@/api/hooks';
-import type { ActivityPhoto, PlayerCard, PublicJourneySummary } from '@/api/types';
+import type { ActivityPhoto, PlayerCard, PublicJourneySummary, RecentActivity } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
-import { formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { formatDate, formatDuration, formatMonth, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
+import { KudosBar } from './Kudos';
+import { SharingBanner, ShareSection } from './SharingHelper';
 import { AttributeRing, Stat } from './index';
 
-type Tab = 'photos' | 'journey';
+type Tab = 'photos' | 'activities' | 'journey';
 
 /**
  * A climber's profile, laid out like a social profile: photo and counts up
@@ -76,6 +79,8 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
 
       <View style={{ marginTop: space.md }}>{actions}</View>
 
+      {isMe && summary ? <SharingBanner summary={summary} /> : null}
+
       {summary?.topAttributes && summary.topAttributes.length > 0 ? (
         <Card style={{ marginTop: space.md, paddingVertical: space.lg, paddingHorizontal: 0 }} label={isMe ? 'Your attributes' : `${p.name}'s attributes`}>
           {/* Every attribute, strongest first; swipe sideways for the rest. */}
@@ -85,12 +90,22 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
         </Card>
       ) : null}
 
+      {summary?.trophies
+        ? <TrophyShelf userId={p.userId} isMe={isMe} name={p.name} trophies={summary.trophies} />
+        : isMe && summary?.trophies === null
+          ? <View style={{ marginTop: space.md }}><ShareSection field="publicRecognition" icon="trophy" body="Your trophies are hidden from friends." /></View>
+          : null}
+
       {summary ? (
         <>
           <View style={{ marginTop: space.lg, marginBottom: space.md }}>
-            <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'photos', label: 'Photos' }, { value: 'journey', label: 'Journey' }]} />
+            <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'photos', label: 'Photos' }, { value: 'activities', label: 'Activities' }, { value: 'journey', label: 'Journey' }]} />
           </View>
-          {tab === 'photos' ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={setOpen} /> : <Journey player={p} summary={summary} />}
+          {tab === 'photos'
+            ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={setOpen} />
+            : tab === 'activities'
+              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} onOpenPhoto={setOpen} />
+              : <Journey player={p} summary={summary} />}
         </>
       ) : (
         <Card style={{ marginTop: space.lg, alignItems: 'center', paddingVertical: space.xl }}>
@@ -102,7 +117,7 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
 
       {footer}
 
-      <PhotoViewer photo={open} onClose={() => setOpen(null)} />
+      <PhotoViewer photo={open} canReact={!isMe} onClose={() => setOpen(null)} />
       <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
     </>
   );
@@ -195,6 +210,41 @@ function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: bo
   );
 }
 
+const SHELF_MEDAL = 76;
+
+/** The front of the trophy room: the latest medals, newest first, with a way into the whole room. */
+function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: boolean; name: string; trophies: NonNullable<PublicJourneySummary['trophies']> }) {
+  const open = () => router.push(`/trophies/${userId}`);
+  return (
+    <Card style={{ marginTop: space.md, paddingHorizontal: 0, paddingVertical: space.lg }} label={isMe ? 'Your trophies' : `${name}'s trophies`}>
+      <Row style={{ paddingHorizontal: space.lg, marginBottom: space.md }}>
+        <View style={{ flex: 1 }}>
+          <T variant="heading">Trophies</T>
+          <T variant="tiny">{trophies.earned} earned</T>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={isMe ? 'Open your trophy room' : `Open ${name}'s trophy room`} hitSlop={12} onPress={open}>
+          <T variant="small" color={colors.gold}>View all</T>
+        </Pressable>
+      </Row>
+      {trophies.recent.length === 0 ? (
+        <Pressable accessibilityRole="button" onPress={open} style={{ paddingHorizontal: space.lg }}>
+          <T variant="small">{isMe ? 'No medals yet. Finish a challenge or reach an achievement and it takes its place here.' : `${name} has not earned a medal yet.`}</T>
+        </Pressable>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>
+          {trophies.recent.map((t) => (
+            <Pressable key={`${t.kind}-${t.id}`} accessibilityRole="button" onPress={open} style={({ pressed }) => ({ width: SHELF_MEDAL + space.md, alignItems: 'center', opacity: pressed ? 0.75 : 1 })}>
+              <TrophyMedal kind={t.kind} category={t.category} icon={t.icon} size={SHELF_MEDAL} label={t.title} artKey={t.kind === 'achievement' ? t.id : undefined} />
+              <T variant="small" color={colors.text} center numberOfLines={2} style={{ marginTop: space.sm }}>{t.title}</T>
+              <T variant="tiny" center>{formatMonth(t.at)}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </Card>
+  );
+}
+
 function Count({ value, label }: { value: number | null; label: string }) {
   return (
     <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={`${label}: ${value ?? 'hidden'}`}>
@@ -211,6 +261,7 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
   const tile = width > 0 ? Math.floor((width - GAP * 2) / 3) : 0;
 
   if (summary.photos === null) {
+    if (isMe) return <ShareSection field="publicActivityPhotos" body="Your event photos are hidden from friends." />;
     return (
       <Card style={{ alignItems: 'center', paddingVertical: space.xl }}>
         <Icon name="eye" color={colors.textMuted} />
@@ -246,6 +297,71 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
   );
 }
 
+/**
+ * The athlete's latest events, Strava-style: what, when, the headline numbers
+ * and the photo if there is one. Your own rows open the full activity.
+ */
+function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentActivity[] | null; isMe: boolean; name: string; onOpenPhoto: (photo: ActivityPhoto) => void }) {
+  if (items === null) {
+    if (isMe) return <ShareSection field="publicRecentActivities" icon="run" body="Your recent activities are hidden from friends." />;
+    return (
+      <Card style={{ alignItems: 'center', paddingVertical: space.xl }}>
+        <Icon name="eye" color={colors.textMuted} />
+        <T variant="small" center style={{ marginTop: space.sm }}>
+          {isMe ? 'Your recent activities are hidden from friends. Turn them on in Privacy settings.' : `${name} keeps their activities private.`}
+        </T>
+        {isMe ? <Button label="Privacy settings" variant="secondary" small onPress={() => router.push('/settings/privacy')} style={{ marginTop: space.md }} /> : null}
+      </Card>
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <Card style={{ alignItems: 'center', paddingVertical: space.xl }}>
+        <Icon name="run" color={colors.textMuted} />
+        <T variant="heading" center style={{ marginTop: space.sm }}>No activities yet</T>
+        <T variant="small" center style={{ marginTop: space.xs }}>{isMe ? 'Log a workout or a match and it shows up here for your friends.' : `${name} has not logged a workout yet.`}</T>
+        {isMe ? <Button label="Log an activity" variant="secondary" small onPress={() => router.push('/log')} style={{ marginTop: space.md }} /> : null}
+      </Card>
+    );
+  }
+  return (
+    <>
+      {items.map((item) => {
+        const a = item.activity;
+        const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
+        const stats = photoStats(a).filter((s) => s.label !== 'Avg heart rate' && s.label !== 'Max heart rate' && s.label !== 'Effort').slice(0, 3);
+        const recordedWith = a.source && a.source !== 'manual' ? a.sourceApp ?? sourceLabel[a.source] : null;
+        const photo = item.photo;
+        return (
+          <Card key={item.id} style={{ marginBottom: space.sm }} onPress={isMe ? () => router.push(`/activities/${item.id}`) : photo ? () => onOpenPhoto({ ...photo, activityId: item.id, reactions: item.reactions, activity: a }) : undefined}>
+            <Row align="flex-start">
+              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="heading" numberOfLines={1}>{title}</T>
+                <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+                {stats.length > 0 ? (
+                  <Row style={{ marginTop: space.sm }} gap={space.lg}>
+                    {stats.map((s) => (
+                      <View key={s.label}>
+                        <T variant="label">{s.label}</T>
+                        <T variant="bodyStrong" style={{ marginTop: 2 }}>{s.value}</T>
+                      </View>
+                    ))}
+                  </Row>
+                ) : null}
+              </View>
+              {photo ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
+            </Row>
+            <KudosBar activityId={item.id} reactions={item.reactions} canReact={!isMe} />
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
 /** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
 function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
   const st = a.stats;
@@ -271,7 +387,7 @@ function photoStats(a: ActivityPhoto['activity']): { label: string; value: strin
   return out;
 }
 
-function PhotoViewer({ photo, onClose }: { photo: ActivityPhoto | null; onClose: () => void }) {
+function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null; canReact: boolean; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   const size = Math.min(width - space.lg * 2, 600);
   const a = photo?.activity;
@@ -296,6 +412,7 @@ function PhotoViewer({ photo, onClose }: { photo: ActivityPhoto | null; onClose:
                 </View>
               </Row>
               {photo.caption ? <T variant="small" style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>{photo.caption}</T> : null}
+              {photo.activityId ? <View style={{ paddingHorizontal: space.md, paddingBottom: space.md, marginTop: -space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={canReact} /></View> : null}
               {stats.length > 0 ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.md, paddingBottom: space.md, rowGap: space.md }}>
                   {stats.map((item) => (

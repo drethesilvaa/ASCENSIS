@@ -110,3 +110,9 @@ export const sourceLabel: Record<string, string> = {
   manual_activity: 'Logged activity',
   self_reported: 'Self-reported',
 };
+
+/** "Jul 2026", the way a medal is dated. */
+export function formatMonth(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}

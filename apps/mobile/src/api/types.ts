@@ -58,6 +58,7 @@ export interface Profile {
   publicRecognition: boolean;
   publicRecords: boolean;
   publicActivityPhotos: boolean;
+  publicRecentActivities: boolean;
   discoverable: boolean;
   hideFromMinors: boolean;
   ageBracketVisible: boolean;
@@ -174,6 +175,11 @@ export interface Assessment {
 }
 
 export interface ActivityDetail extends Activity {
+  /** On your own session: the friends you tagged and their answer. */
+  taggedFriends?: { player: PlayerCard; status: 'pending' | 'accepted' | 'declined' }[];
+  /** On your copy of a friend's session: who tagged you. */
+  taggedBy?: PlayerCard | null;
+  reactions?: ReactionSummary;
   assessments: Assessment[];
   records: { id: string; key: string; label: string; value: number; unit: string; isRecord: boolean }[];
   xpEntries: { id: string; amount: number; reason: string; sourceType: string }[];
@@ -183,6 +189,9 @@ export interface ActivityDetail extends Activity {
 
 export interface ActivityPhoto {
   id: string;
+  /** The session behind the photo, for kudos. Present on profile photos. */
+  activityId?: string;
+  reactions?: ReactionSummary;
   photoId: string;
   caption: string | null;
   createdAt: string;
@@ -311,7 +320,32 @@ export interface PublicJourneySummary {
   friendCount: number;
   photoCount: number | null;
   photos: ActivityPhoto[] | null;
+  /** Recent fitness and sport events, newest first; null when the athlete keeps them private. */
+  recentActivities?: RecentActivity[] | null;
+  /** The front shelf of the trophy room; null when the athlete keeps recognition private. */
+  trophies?: { earned: number; achievementsTotal: number; recent: TrophyShelfItem[] } | null;
 }
+
+/** One event on a profile's activity list, with its latest photo when photos are shared. */
+export interface RecentActivity { id: string; activity: ActivityPhoto['activity']; photo: Omit<ActivityPhoto, 'activity'> | null; reactions?: ReactionSummary }
+
+/** Friends' kudos on a session: one emoji each. */
+export interface ReactionSummary { total: number; counts: { emoji: string; count: number }[]; mine: string | null }
+
+/** A session a friend tagged you in, waiting for your answer. */
+export interface ActivityTagInvite {
+  id: string;
+  createdAt: string;
+  from: PlayerCard;
+  activity: { typeKey: string; typeName: string; startedAt: string; durationSec: number; distanceKm: number | null; label: string | null; sets: number | null };
+}
+
+/** One medal on a profile's shelf. `category` is the achievement category, or the challenge's objective kind. */
+export interface TrophyShelfItem { kind: 'achievement' | 'challenge'; id: string; title: string; category: string; icon: string; at: string }
+
+export interface TrophyAchievement { key: string; title: string; description: string; category: string; icon: string; xp: number; unlockedAt: string | null }
+export interface TrophyChallenge { id: string; title: string; description: string; kind: string; scope: string; startsOn: string; endsOn: string; completedAt: string }
+export type TrophyRoom = { visible: false } | { visible: true; achievements: TrophyAchievement[]; challenges: TrophyChallenge[] };
 
 export interface GuildSummary {
   id: string;

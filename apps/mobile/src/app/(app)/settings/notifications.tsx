@@ -10,7 +10,7 @@ import { copy } from '@/edition';
 const CATEGORY: Record<string, { label: string; description: string }> = {
   quest: { label: 'Quests', description: 'A quest is complete and ready to claim.' },
   challenge: { label: 'Challenges', description: 'Invitations and completed challenges.' },
-  guild: { label: 'Guild and friends', description: 'New members and friend requests.' },
+  guild: { label: 'Guild and friends', description: 'New members, friend requests, workout tags and kudos.' },
   rivalry: { label: 'Rivalries', description: 'A challenge from a rival, and results.' },
   achievement: { label: 'Achievements', description: 'An achievement was unlocked.' },
   milestone: { label: 'Milestones', description: copy.milestoneNotice },

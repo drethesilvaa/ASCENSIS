@@ -1,0 +1,166 @@
+import { useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useState } from 'react';
+import { Modal, Pressable, View } from 'react-native';
+import { usePlayer, useTrophyRoom } from '@/api/hooks';
+import type { TrophyAchievement, TrophyChallenge } from '@/api/types';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
+import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { formatDate, formatMonth } from '@/lib/format';
+import { colors, radius, space } from '@/theme';
+
+const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
+const COLUMNS = 3;
+
+type Tab = 'all' | 'challenges' | 'achievements';
+type Selected =
+  | { kind: 'achievement'; item: TrophyAchievement }
+  | { kind: 'challenge'; item: TrophyChallenge };
+
+/**
+ * A climber's trophy room: every challenge medal they finished and every
+ * achievement, earned or still locked. Friends see the same room.
+ */
+export default function TrophyRoom() {
+  const { userId } = useLocalSearchParams<{ userId: string }>();
+  const player = usePlayer(userId);
+  const room = useTrophyRoom(userId);
+  const [tab, setTab] = useState<Tab>('all');
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const isMe = player.data?.isMe ?? false;
+  const name = player.data?.player.name;
+
+  return (
+    <Screen title={isMe ? 'Your trophy room' : name ? `${name}'s trophies` : 'Trophy room'} back refreshing={room.isRefetching} onRefresh={() => void room.refetch()}>
+      <Async query={room}>
+        {(data) => {
+          if (!data.visible) {
+            return <EmptyState icon="lock" title="Trophies are private" body={`${name ?? 'This climber'} keeps their recognition to themselves.`} />;
+          }
+          const earned = data.achievements.filter((a) => a.unlockedAt);
+          const showChallenges = tab !== 'achievements';
+          const showAchievements = tab !== 'challenges';
+          return (
+            <>
+              <Card style={{ marginTop: space.md }}>
+                <Row style={{ justifyContent: 'space-around' }}>
+                  <Total value={earned.length + data.challenges.length} label="Medals" />
+                  <Total value={data.challenges.length} label="Challenges" />
+                  <Total value={earned.length} label="Achievements" />
+                </Row>
+                <View style={{ marginTop: space.md }}>
+                  <ProgressBar value={earned.length} max={data.achievements.length} />
+                  <T variant="tiny" style={{ marginTop: space.xs }}>{earned.length} of {data.achievements.length} achievements unlocked</T>
+                </View>
+              </Card>
+
+              <View style={{ marginTop: space.lg }}>
+                <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'challenges', label: 'Challenges' }, { value: 'achievements', label: 'Achievements' }]} />
+              </View>
+
+              {showChallenges ? (
+                <Section title="Challenge medals">
+                  {data.challenges.length === 0 ? (
+                    <T variant="small">{isMe ? 'Finish a challenge and its medal hangs here.' : 'No challenge medals yet.'}</T>
+                  ) : (
+                    <Grid>
+                      {data.challenges.map((c) => (
+                        <Tile key={c.id} title={c.title} caption={formatMonth(c.completedAt)} onPress={() => setSelected({ kind: 'challenge', item: c })}>
+                          <TrophyMedal kind="challenge" category={c.kind} icon="flag" size={84} label={c.title} />
+                        </Tile>
+                      ))}
+                    </Grid>
+                  )}
+                </Section>
+              ) : null}
+
+              {showAchievements ? Object.keys(CATEGORY).map((category) => {
+                // Earned first, newest first; locked ones after, in catalogue order.
+                const list = data.achievements
+                  .filter((a) => a.category === category)
+                  .sort((a, b) => (b.unlockedAt ? Date.parse(b.unlockedAt) : 0) - (a.unlockedAt ? Date.parse(a.unlockedAt) : 0));
+                if (list.length === 0) return null;
+                const got = list.filter((a) => a.unlockedAt).length;
+                return (
+                  <Section key={category} title={`${CATEGORY[category]} · ${got}/${list.length}`}>
+                    <Grid>
+                      {list.map((a) => (
+                        <Tile key={a.key} title={a.title} caption={a.unlockedAt ? formatMonth(a.unlockedAt) : 'Locked'} dim={!a.unlockedAt} onPress={() => setSelected({ kind: 'achievement', item: a })}>
+                          <TrophyMedal kind="achievement" category={a.category} icon={a.icon} size={84} locked={!a.unlockedAt} label={a.title} artKey={a.key} />
+                        </Tile>
+                      ))}
+                    </Grid>
+                  </Section>
+                );
+              }) : null}
+            </>
+          );
+        }}
+      </Async>
+      <TrophyDetail selected={selected} isMe={isMe} name={name} onClose={() => setSelected(null)} />
+    </Screen>
+  );
+}
+
+function Total({ value, label }: { value: number; label: string }) {
+  return (
+    <View style={{ alignItems: 'center' }} accessible accessibilityLabel={`${label}: ${value}`}>
+      <T variant="numberSmall">{value}</T>
+      <T variant="tiny">{label}</T>
+    </View>
+  );
+}
+
+function Grid({ children }: { children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg }}>{children}</View>;
+}
+
+function Tile({ title, caption, dim, onPress, children }: { title: string; caption: string; dim?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${caption}`} onPress={onPress} style={({ pressed }) => ({ width: `${100 / COLUMNS}%`, alignItems: 'center', paddingHorizontal: space.xs, opacity: pressed ? 0.7 : dim ? 0.6 : 1 })}>
+      {children}
+      <T variant="small" color={dim ? colors.textMuted : colors.text} center numberOfLines={2} style={{ marginTop: space.sm }}>{title}</T>
+      <T variant="tiny" center>{caption}</T>
+    </Pressable>
+  );
+}
+
+function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | null; isMe: boolean; name?: string; onClose: () => void }) {
+  const locked = selected?.kind === 'achievement' && !selected.item.unlockedAt;
+  return (
+    <Modal visible={!!selected} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close trophy" onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+        {selected ? (
+          <Pressable onPress={() => undefined} style={{ width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.xl, alignItems: 'center' }}>
+            {selected.kind === 'challenge' ? (
+              <>
+                <TrophyMedal kind="challenge" category={selected.item.kind} icon="flag" size={160} label={selected.item.title} />
+                <T variant="heading" center style={{ marginTop: space.lg }}>{selected.item.title}</T>
+                {selected.item.description ? <T variant="small" center style={{ marginTop: space.xs }}>{selected.item.description}</T> : null}
+                <Row gap={space.xs} style={{ marginTop: space.md }}>
+                  <Icon name="check" size={16} color={colors.success} />
+                  <T variant="small" color={colors.success}>Completed {formatDate(selected.item.completedAt, false)}</T>
+                </Row>
+                <T variant="tiny" style={{ marginTop: space.xs }}>Challenge ran {formatDate(selected.item.startsOn, false)} – {formatDate(selected.item.endsOn, false)}</T>
+              </>
+            ) : (
+              <>
+                <TrophyMedal kind="achievement" category={selected.item.category} icon={selected.item.icon} size={160} locked={locked} label={selected.item.title} artKey={selected.item.key} />
+                <T variant="heading" center style={{ marginTop: space.lg }}>{selected.item.title}</T>
+                <T variant="small" center style={{ marginTop: space.xs }}>{selected.item.description}</T>
+                <Row gap={space.xs} style={{ marginTop: space.md }}>
+                  <Pill label={CATEGORY[selected.item.category] ?? selected.item.category} color={colors.textMuted} />
+                  {selected.item.xp > 0 ? <Pill label={`${selected.item.xp} XP`} color={colors.gold} /> : null}
+                </Row>
+                <T variant="small" color={locked ? colors.textMuted : colors.success} style={{ marginTop: space.md }}>
+                  {selected.item.unlockedAt
+                    ? `Unlocked ${formatDate(selected.item.unlockedAt, false)}`
+                    : isMe ? 'Not yet unlocked' : `${name ?? 'They'} ${name ? 'has' : 'have'} not unlocked this yet`}
+                </T>
+              </>
+            )}
+          </Pressable>
+        ) : null}
+      </Pressable>
+    </Modal>
+  );
+}

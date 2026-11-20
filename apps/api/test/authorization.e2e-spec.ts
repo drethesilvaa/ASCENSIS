@@ -82,6 +82,13 @@ describe('authorization', () => {
     expect(card.player.overallPower).toBeNull();
   });
 
+  it('a trophy room is open to its owner and closed to strangers', async () => {
+    const own = (await t.api().get(`/api/v1/players/${alice.id}/trophies`).set(alice.auth).expect(200)).body;
+    expect(own.visible).toBe(true);
+    expect(own.achievements.length).toBeGreaterThan(0);
+    await t.api().get(`/api/v1/players/${alice.id}/trophies`).set(mallory.auth).expect(404);
+  });
+
   it('staff routes are closed to athletes and open to staff', async () => {
     await t.api().get('/api/v1/admin/quests').set(mallory.auth).expect(403);
     await t.api().put('/api/v1/admin/quests/free_xp').set(mallory.auth).send({}).expect(403);

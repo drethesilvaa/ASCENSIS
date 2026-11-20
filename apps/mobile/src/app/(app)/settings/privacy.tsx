@@ -64,6 +64,12 @@ export default function PrivacySettings() {
                   onChange={(v) => saveProfile.mutate({ publicRecords: v })}
                 />
                 <Toggle
+                  label="Share recent activities"
+                  description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes, heart rate and locations stay private."
+                  value={m.profile.publicRecentActivities}
+                  onChange={(v) => saveProfile.mutate({ publicRecentActivities: v })}
+                />
+                <Toggle
                   label="Share event photos"
                   description="Accepted friends can see photos attached to your fitness and sport events. They never appear publicly or on leaderboards."
                   value={m.profile.publicActivityPhotos}

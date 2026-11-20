@@ -1,7 +1,7 @@
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useApiMutation, useNotifications, useOverview } from '@/api/hooks';
+import { useActivityTags, useApiMutation, useNotifications, useOverview } from '@/api/hooks';
 import type { NotificationItem } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, Row, Screen, T, type IconName } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
@@ -19,6 +19,8 @@ function target(n: NotificationItem): Href | null {
     case 'evolution': return '/evolution';
     case 'achievements': return '/achievements';
     case 'friends': return '/friends';
+    case 'activity-tags': return '/activity-tags';
+    case 'activity': return typeof d.activityId === 'string' ? `/activities/${d.activityId}` : null;
     case 'rivalry': return typeof d.rivalryId === 'string' ? `/rivalries/${d.rivalryId}` : '/rivalries';
     case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
     case 'organisation-invitations': return '/organisation-invitations';
@@ -34,13 +36,26 @@ function target(n: NotificationItem): Href | null {
 function RightNow() {
   const { t } = useT();
   const overview = useOverview();
+  const tags = useActivityTags();
   const o = overview.data;
-  if (!o) return null;
-  const rekindle = o.rediscovery[0];
-  const prompt = o.reassessments.find((r) => r.priority <= 2);
-  if (!rekindle && !prompt) return null;
+  const waiting = tags.data?.items.length ?? 0;
+  const rekindle = o?.rediscovery[0];
+  const prompt = o?.reassessments.find((r) => r.priority <= 2);
+  if (!rekindle && !prompt && waiting === 0) return null;
   return (
     <View style={{ marginBottom: space.lg }}>
+      {waiting > 0 ? (
+        <Card accent={colors.gold} onPress={() => router.push('/activity-tags')} style={{ marginBottom: space.md }}>
+          <Row>
+            <Icon name="users" color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">{waiting === 1 ? 'A tagged workout' : `${waiting} tagged workouts`}</T>
+              <T variant="small">{waiting === 1 ? 'A friend trained with you. Add it to your log?' : 'Friends trained with you. Add them to your log?'}</T>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.textFaint} />
+          </Row>
+        </Card>
+      ) : null}
       {rekindle ? (
         <Card accent={colors.warning} style={{ marginBottom: space.md }}>
           <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>{t('a.dash.rekindling')}</T><T variant="small">{t('a.dash.rekindlingBody', { pct: Math.round((rekindle.xpMultiplier - 1) * 100), until: rekindle.endsAt ?? '' })}</T></View></Row>

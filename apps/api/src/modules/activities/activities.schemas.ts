@@ -61,6 +61,8 @@ export const createActivitySchema = z.object({
   indoor: z.boolean().default(false),
   /** E-bike or machine-assisted: paid XP, never evidence (A6). */
   assisted: z.boolean().default(false),
+  /** Friends who trained too. Each is asked whether to add it to their own log. */
+  tagUserIds: z.array(z.uuid()).max(10).optional(),
 });
 
 /**
@@ -70,7 +72,7 @@ export const createActivitySchema = z.object({
  */
 export const batchActivitiesSchema = z
   .object({
-    items: z.array(createActivitySchema).min(1).max(21),
+    items: z.array(createActivitySchema.omit({ tagUserIds: true })).min(1).max(21),
     brick: z.boolean().default(false),
   })
   .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });

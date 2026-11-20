@@ -5,8 +5,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivity, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
+import { useActivity, useActivityReactions, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
+import { ReactionCount } from '@/components/game/Kudos';
+import type { ActivityDetail as ActivityData } from '@/api/types';
+import { ProfilePhoto } from '@/components/art/Avatar';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { formatDistance, formatSwim, formatWeight, useUnits } from '@/lib/units';
@@ -82,6 +85,8 @@ export default function ActivityDetail() {
                   {a.editedAt ? <Pill label={t('a.act.edited')} color={colors.textFaint} /> : null}
                 </Row>
               </Card>
+
+              <Together activity={a} />
 
               {a.status === 'flagged' ? (
                 <View style={{ marginTop: space.md }}>
@@ -212,5 +217,52 @@ export default function ActivityDetail() {
         }}
       </Async>
     </Screen>
+  );
+}
+
+const TAG_STATUS = { pending: 'Asked', accepted: 'Added to their log', declined: 'Not added' } as const;
+
+/** Who trained together, and friends' kudos. */
+function Together({ activity: a }: { activity: ActivityData }) {
+  const [showWho, setShowWho] = useState(false);
+  const who = useActivityReactions(a.id, showWho);
+  const friends = a.taggedFriends ?? [];
+  const reactions = a.reactions;
+  if (!a.taggedBy && friends.length === 0 && !reactions?.total) return null;
+  return (
+    <Section title="With friends">
+      {a.taggedBy ? (
+        <Notice title={`${a.taggedBy.name} tagged you`}>
+          This is your own copy of the session. Edit anything that was different for you; theirs stays as it is.
+        </Notice>
+      ) : null}
+      {friends.length > 0 || reactions?.total ? (
+        <Card>
+          {friends.map((f) => (
+            <Row key={f.player.userId} style={{ paddingVertical: space.xs }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+                <ProfilePhoto photoUrl={f.player.photoUrl} width={28} height={28} label={f.player.name} />
+              </View>
+              <T variant="body" style={{ flex: 1 }} onPress={() => router.push(`/players/${f.player.userId}`)}>{f.player.name}</T>
+              <T variant="tiny" color={f.status === 'accepted' ? colors.success : colors.textMuted}>{TAG_STATUS[f.status]}</T>
+            </Row>
+          ))}
+          {reactions?.total ? (
+            <View style={{ marginTop: friends.length ? space.sm : 0, paddingTop: friends.length ? space.sm : 0, borderTopWidth: friends.length ? 1 : 0, borderTopColor: colors.line }}>
+              <Row>
+                <T variant="label" style={{ flex: 1 }}>Kudos</T>
+                <ReactionCount reactions={reactions} onPress={() => setShowWho((v) => !v)} />
+              </Row>
+              {showWho ? (who.data?.items ?? []).map((item) => (
+                <Row key={item.player.userId} style={{ paddingVertical: space.xs }}>
+                  <T variant="body">{item.emoji}</T>
+                  <T variant="body" style={{ flex: 1 }} onPress={() => router.push(`/players/${item.player.userId}`)}>{item.player.name}</T>
+                </Row>
+              )) : null}
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+    </Section>
   );
 }

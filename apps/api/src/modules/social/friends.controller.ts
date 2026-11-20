@@ -6,7 +6,14 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertNotBlocked, isBlockedBetween } from '../moderation/safety.js';
+import { EMPTY_REACTIONS, summariseReactions } from '../activities/reactions.js';
 import { cardSelect, cardsFor, friendIds, toCard } from './players.js';
+
+/** What a completed challenge was about, so the medal can carry a fitting emblem. */
+const challengeKind = (objective: unknown): string => {
+  const kind = (objective as { kind?: unknown } | null)?.kind;
+  return typeof kind === 'string' ? kind : 'activity_count';
+};
 
 type PhotoActivityRow = {
   typeKey: string; startedAt: Date; localDate: string; durationSec: number; metrics: unknown;
@@ -87,7 +94,7 @@ export class FriendsController {
       this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } }),
       this.prisma.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: user.id, opponentId: userId }, { challengerId: userId, opponentId: user.id }] }, select: { winnerId: true } }),
       this.prisma.character.findUnique({ where: { userId }, select: { evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } }, ranks: { orderBy: { achievedAt: 'asc' }, select: { rankKey: true, achievedAt: true, revokedAt: true } } } }),
-      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true } }),
+      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true, publicRecentActivities: true } }),
       this.prisma.userDiscipline.findMany({ where: { userId }, select: { disciplineKey: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
       this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
     ]);
@@ -98,6 +105,7 @@ export class FriendsController {
         recognition: profile?.publicRecognition ?? true,
       records: profile?.publicRecords ?? false,
       photos: profile?.publicActivityPhotos ?? true,
+        recentActivities: profile?.publicRecentActivities ?? true,
       })
       : null;
     return {
@@ -106,6 +114,36 @@ export class FriendsController {
       friendship: friendship ? { id: friendship.id, status: friendship.status, outgoing: friendship.requesterId === user.id } : null,
       headToHead: { won: rivalries.filter((r) => r.winnerId === user.id).length, lost: rivalries.filter((r) => r.winnerId === userId).length, drawn: rivalries.filter((r) => r.winnerId === null).length },
       publicSummary,
+    };
+  }
+
+  /**
+   * A climber's whole trophy room: every achievement, earned or still locked, and every
+   * challenge they finished. Open to the athlete and to accepted friends, unless the
+   * athlete keeps their recognition private.
+   */
+  @Get('players/:userId/trophies')
+  async trophies(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
+    const isMe = userId === user.id;
+    if (!isMe) {
+      if (await isBlockedBetween(this.prisma, user.id, userId)) throw new NotFoundException('Character not found.');
+      const [friendship, profile] = await Promise.all([
+        this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] }, select: { id: true } }),
+        this.prisma.profile.findUnique({ where: { userId }, select: { publicRecognition: true } }),
+      ]);
+      if (!friendship) throw new NotFoundException('Character not found.');
+      if (profile && !profile.publicRecognition) return { visible: false as const };
+    }
+    const [definitions, unlocked, challenges] = await Promise.all([
+      this.prisma.achievementDefinition.findMany({ where: { active: true }, orderBy: [{ category: 'asc' }, { xp: 'asc' }] }),
+      this.prisma.userAchievement.findMany({ where: { userId }, select: { key: true, unlockedAt: true } }),
+      this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, select: { challengeId: true, completedAt: true, challenge: { select: { title: true, description: true, objective: true, scope: true, startsOn: true, endsOn: true } } } }),
+    ]);
+    const byKey = new Map(unlocked.map((u) => [u.key, u.unlockedAt]));
+    return {
+      visible: true as const,
+      achievements: definitions.map((d) => ({ key: d.key, title: d.title, description: d.description, category: d.category, icon: d.icon, xp: d.xp, unlockedAt: byKey.get(d.key) ?? null })),
+      challenges: challenges.map((c) => ({ id: c.challengeId, title: c.challenge.title, description: c.challenge.description, kind: challengeKind(c.challenge.objective), scope: c.challenge.scope, startsOn: c.challenge.startsOn, endsOn: c.challenge.endsOn, completedAt: c.completedAt! })),
     };
   }
 
@@ -118,7 +156,7 @@ export class FriendsController {
     disciplines: { disciplineKey: string; isPrimary: boolean }[],
     evolutions: { toRaceKey: string; createdAt: Date }[],
     ranks: { rankKey: string; achievedAt: Date; revokedAt: Date | null }[],
-    visibility: { activity: boolean; recognition: boolean; records: boolean; photos: boolean },
+    visibility: { activity: boolean; recognition: boolean; records: boolean; photos: boolean; recentActivities: boolean },
   ) {
     const today = localDateFor(new Date(), utcOffsetMinutes);
     const start = new Date(Date.now() - 27 * 86_400_000);
@@ -126,18 +164,41 @@ export class FriendsController {
     const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
 
     const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] } } };
-    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates] = await Promise.all([
+    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates, shelf, shelfChallenges, achievementCount, challengeCount, achievementTotal, recentRows] = await Promise.all([
       this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
       this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
       this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
       this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
-      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { select: { reps: true, weightKg: true, isWarmup: true } } } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { select: { reps: true, weightKg: true, isWarmup: true } } } } } }) : Promise.resolve([]),
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
       this.prisma.attributeState.findMany({ where: { userId, layer: { in: ['core', 'lifestyle', 'mind'] } }, select: { attributeKey: true, current: true } }),
+      visibility.recognition ? this.prisma.userAchievement.findMany({ where: { userId, achievement: { active: true } }, orderBy: { unlockedAt: 'desc' }, take: 8, select: { key: true, unlockedAt: true, achievement: { select: { title: true, category: true, icon: true } } } }) : Promise.resolve([]),
+      visibility.recognition ? this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, take: 8, select: { challengeId: true, completedAt: true, challenge: { select: { title: true, objective: true } } } }) : Promise.resolve([]),
+      visibility.recognition ? this.prisma.userAchievement.count({ where: { userId, achievement: { active: true } } }) : Promise.resolve(0),
+      visibility.recognition ? this.prisma.challengeParticipant.count({ where: { userId, status: 'completed', completedAt: { not: null } } }) : Promise.resolve(0),
+      visibility.recognition ? this.prisma.achievementDefinition.count({ where: { active: true } }) : Promise.resolve(0),
+      // Recent events, newest first. Notes and imported raw data are never selected.
+      visibility.recentActivities ? this.prisma.activity.findMany({
+        where: { userId, status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } },
+        orderBy: { startedAt: 'desc' },
+        take: 20,
+        select: {
+          id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
+          sets: { select: { reps: true, weightKg: true, isWarmup: true } },
+          photos: visibility.photos ? { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } } : false,
+        },
+      }) : Promise.resolve([]),
     ]);
+
+    // Kudos on every session shown here, for counts and the viewer's own reaction.
+    const shownIds = [...new Set([...recentRows.map((row) => row.id), ...eventPhotos.map((photo) => photo.activity.id)])];
+    const reactions = summariseReactions(
+      shownIds.length ? await this.prisma.activityReaction.findMany({ where: { activityId: { in: shownIds } }, select: { activityId: true, userId: true, emoji: true } }) : [],
+      viewerId,
+    );
 
     const countByKey = new Map(disciplineCounts.map((item) => [item.disciplineKey ?? '', item._count._all]));
     const publicDisciplines = disciplines.map((item) => ({
@@ -186,9 +247,26 @@ export class FriendsController {
       activity,
       recognition: visibility.recognition ? recentRecognition : null,
       records: visibility.records ? records : null,
-      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id, activity: photoActivity(photo.activity, { details: viewerId === userId || visibility.activity, heartRate: viewerId === userId }) })) : null,
+      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id, activityId: photo.activity.id, reactions: reactions.get(photo.activity.id) ?? EMPTY_REACTIONS, activity: photoActivity(photo.activity, { details: viewerId === userId || visibility.activity, heartRate: viewerId === userId }) })) : null,
       timeline: visibility.recognition ? timeline : null,
+      recentActivities: visibility.recentActivities
+        ? recentRows.map((row) => ({
+          id: row.id,
+          activity: photoActivity(row, { details: true, heartRate: viewerId === userId }),
+          reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
+          photo: 'photos' in row && Array.isArray(row.photos) && row.photos[0] ? { id: row.photos[0].id, photoId: row.photos[0].id, caption: row.photos[0].caption, createdAt: row.photos[0].createdAt } : null,
+        }))
+        : null,
       photoCount: visibility.photos ? photoCount : null,
+      // The front shelf of the trophy room: the latest medals of either kind.
+      trophies: visibility.recognition ? {
+        earned: achievementCount + challengeCount,
+        achievementsTotal: achievementTotal,
+        recent: [
+          ...shelf.map((item) => ({ kind: 'achievement' as const, id: item.key, title: item.achievement.title, category: item.achievement.category, icon: item.achievement.icon, at: item.unlockedAt })),
+          ...shelfChallenges.map((item) => ({ kind: 'challenge' as const, id: item.challengeId, title: item.challenge.title, category: challengeKind(item.challenge.objective), icon: 'flag', at: item.completedAt! })),
+        ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 8),
+      } : null,
       friendCount: targetFriends.length,
       mutualFriends: viewerId === userId ? 0 : new Set(viewerFriends.filter((id) => targetFriends.includes(id))).size,
     };

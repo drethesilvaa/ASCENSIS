@@ -14,6 +14,8 @@ import {
   updateActivitySchema,
 } from './activities.schemas.js';
 import { ActivitiesService } from './activities.service.js';
+import { ActivityTagsService } from './activity-tags.service.js';
+import { EMPTY_REACTIONS, summariseReactions } from './reactions.js';
 import { cleanJpeg, MAX_PHOTO_BYTES } from '../users/photo.js';
 
 const activityPhotoSchema = z.object({
@@ -27,11 +29,16 @@ const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).defau
 
 @Controller('activities')
 export class ActivitiesController {
-  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService) {}
+  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService) {}
 
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
-    return this.activities.create(user.id, body);
+  async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
+    const { tagUserIds, ...dto } = body;
+    // Checked first, so a tag that cannot be sent never leaves a half-done log.
+    const tagged = await this.tags.assertTaggable(user.id, dto.typeKey, tagUserIds ?? []);
+    const result = await this.activities.create(user.id, dto);
+    await this.tags.tag(user.id, result.activity, tagged);
+    return result;
   }
 
   /** "Log the week" or a brick session, in one transaction (A6). */
@@ -115,8 +122,13 @@ export class ActivitiesController {
   }
 
   @Get(':id')
-  get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.activities.get(user.id, id);
+  async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const activity = await this.activities.get(user.id, id);
+    const [together, reactionRows] = await Promise.all([
+      this.tags.forActivity(user.id, id),
+      this.prisma.activityReaction.findMany({ where: { activityId: id }, select: { activityId: true, userId: true, emoji: true } }),
+    ]);
+    return { ...activity, ...together, reactions: summariseReactions(reactionRows, user.id).get(id) ?? EMPTY_REACTIONS };
   }
 
   @Patch(':id')
