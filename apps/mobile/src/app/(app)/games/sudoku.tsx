@@ -1,140 +1,248 @@
-import { generateSudoku, getGameLevel, sudokuConflicts, type GameLevelKey } from '@ascensis/engine';
+import { dailySeed, generateSudokuForLevel, getSudokuLevel, GAMES_CONFIG, newSeed, SUDOKU, sudokuConflicts, type GameLevelKey } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useSolveSudoku } from '@/api/hooks';
-import { Button, Card, Notice, Row, Screen, T } from '@/components/ui';
+import { useSubmitGame } from '@/api/hooks';
+import { Button, Card, Loading, Notice, Row, Screen, T } from '@/components/ui';
+import { mmss } from '@/lib/games';
+import { applyHint, enter, hintsLeft, isGiven, newSudokuState, notesOf, toggleNote, undo, type SudokuState } from '@/lib/sudokuState';
+import { saveSlot, useGameSaves, type SudokuSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-const newSeed = () => Math.floor(Math.random() * 2 ** 32);
-
-/** One Sudoku, generated on the device. A full grid with no conflicts is sent to the API to be credited. */
+/**
+ * One Sudoku, generated on the device. Free play deals a new board each
+ * time; the daily puzzle (`?daily=YYYY-MM-DD`) is the same board for
+ * everyone that day. A game in progress is saved, so it can be left and
+ * picked up again.
+ */
 export default function Sudoku() {
-  const params = useLocalSearchParams<{ level?: string }>();
-  const levelKey: GameLevelKey = LEVELS.includes(params.level as GameLevelKey) ? (params.level as GameLevelKey) : 'easy';
-  const [seed, setSeed] = useState(newSeed);
-  // A new seed remounts the game, so every puzzle starts from a clean board, timer and submission.
-  return <Game key={`${levelKey}-${seed}`} levelKey={levelKey} seed={seed} onNext={() => setSeed(newSeed())} />;
+  const params = useLocalSearchParams<{ level?: string; daily?: string }>();
+  const daily = params.daily && /^\d{4}-\d{2}-\d{2}$/.test(params.daily) ? params.daily : undefined;
+  const levelKey: GameLevelKey = daily ? SUDOKU.dailyLevel : LEVELS.includes(params.level as GameLevelKey) ? (params.level as GameLevelKey) : 'easy';
+  const slot = saveSlot('sudoku', levelKey, daily);
+  const { loaded, load, saves, remove } = useGameSaves();
+  // Free play deals a random board; a saved game or the daily puzzle decides the seed instead.
+  const [randomSeed, setRandomSeed] = useState(newSeed);
+  useEffect(() => void load(), [load]);
+  const saved = saves[slot];
+  const seed = !loaded ? null : saved?.game === 'sudoku' ? saved.seed : daily ? dailySeed('sudoku', daily) : randomSeed;
+
+  if (seed === null) return <Screen title="Sudoku" back><Loading /></Screen>;
+  return (
+    <Game
+      // A new seed remounts the game, so every puzzle starts from a clean board, timer and submission.
+      key={`${slot}-${seed}`}
+      levelKey={levelKey}
+      seed={seed}
+      daily={daily}
+      slot={slot}
+      saved={saved?.game === 'sudoku' && saved.seed === seed ? saved : undefined}
+      onNext={() => {
+        remove(slot);
+        setRandomSeed(newSeed());
+      }}
+    />
+  );
 }
 
-function Game({ levelKey, seed, onNext }: { levelKey: GameLevelKey; seed: number; onNext: () => void }) {
-  const level = getGameLevel('sudoku', levelKey)!;
-  // Generation takes a fraction of a second.
-  const [puzzle] = useState(() => generateSudoku(level.clues, seed));
-  const [board, setBoard] = useState(puzzle.puzzle);
+function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLevelKey; seed: number; daily?: string; slot: string; saved?: SudokuSave; onNext: () => void }) {
+  const level = getSudokuLevel(levelKey)!;
+  const put = useGameSaves((s) => s.put);
+  const removeSave = useGameSaves((s) => s.remove);
+  // Generation takes a few milliseconds; a saved game skips it.
+  const [s, setS] = useState<SudokuState>(() => {
+    if (saved) return saved.state;
+    const p = generateSudokuForLevel(levelKey, seed);
+    return newSudokuState(p.puzzle, p.solution);
+  });
   const [selected, setSelected] = useState<number | null>(null);
-  const [startedAt] = useState(() => Date.now());
-  const [elapsed, setElapsed] = useState(0);
-  const solve = useSolveSudoku();
-  const { mutate } = solve;
+  const [notesMode, setNotesMode] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const submit = useSubmitGame('sudoku', daily ? `Daily Sudoku (${daily})` : `Sudoku ${level.name}`);
 
-  const conflicts = useMemo(() => sudokuConflicts(board), [board]);
-  const complete = !board.includes('0') && conflicts.size === 0;
+  const conflicts = useMemo(() => sudokuConflicts(s.board), [s.board]);
+  const complete = !s.board.includes('0') && conflicts.size === 0;
 
+  // ── active play time: runs only while the board is shown ──
+  const clock = useRef({ base: saved?.elapsedMs ?? 0, since: null as number | null });
+  const now = useCallback(() => clock.current.base + (clock.current.since === null ? 0 : Date.now() - clock.current.since), []);
+  const [elapsed, setElapsed] = useState(Math.floor((saved?.elapsedMs ?? 0) / 1000));
+  const running = !paused && !complete;
   useEffect(() => {
-    if (complete) return;
-    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
-    return () => clearInterval(id);
-  }, [complete, startedAt]);
+    if (!running) return;
+    clock.current.since = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor(now() / 1000)), 1000);
+    return () => {
+      clearInterval(id);
+      clock.current = { base: now(), since: null };
+      setElapsed(Math.floor(clock.current.base / 1000));
+    };
+  }, [running, now]);
+  // Leaving the app pauses the game.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state !== 'active' && setPaused(true));
+    return () => sub.remove();
+  }, []);
 
-  const submit = useCallback(() => {
-    const durationSeconds = Math.floor((Date.now() - startedAt) / 1000);
-    setElapsed(durationSeconds);
-    mutate({ level: levelKey, puzzle: puzzle.puzzle, solution: board, durationSeconds });
-  }, [mutate, levelKey, puzzle.puzzle, board, startedAt]);
-
-  // The moment the grid is full and clash-free, it is sent once to be credited.
+  // ── saving: every change, and on pause (not once the result is sent) ──
   const sent = useRef(false);
+  const latest = useRef(s);
+  latest.current = s;
+  const persist = useCallback(() => {
+    if (sent.current) return;
+    put(slot, { game: 'sudoku', level: levelKey, seed, daily, state: latest.current, elapsedMs: now(), savedAt: new Date().toISOString() });
+  }, [put, slot, levelKey, seed, daily, now]);
+  useEffect(() => {
+    if (s.moves.length > 0 || s.notes.some(Boolean)) persist();
+  }, [s, persist]);
+  useEffect(() => {
+    if (paused) persist();
+  }, [paused, persist]);
+  useEffect(() => persist, [persist]); // and when the screen closes
+
+  // ── submission: the moment the grid is full and clash-free, once ──
+  const { mutate } = submit;
+  const send = useCallback(() => {
+    mutate(
+      { level: levelKey, puzzle: s.puzzle, solution: s.board, moves: s.moves, playedAt: new Date().toISOString(), ...(daily ? { daily } : {}) },
+      { onSuccess: () => removeSave(slot) },
+    );
+  }, [mutate, levelKey, s.puzzle, s.board, s.moves, daily, removeSave, slot]);
   useEffect(() => {
     if (!complete || sent.current) return;
     sent.current = true;
-    submit();
-  }, [complete, submit]);
+    send();
+  }, [complete, send]);
 
-  const enter = (digit: number) => {
-    if (selected === null || puzzle.puzzle[selected] !== '0'  || complete) return;
-    setBoard((b) => b.slice(0, selected) + String(digit) + b.slice(selected + 1));
+  const press = (digit: number) => {
+    if (selected === null || isGiven(s, selected) || complete || paused) return;
+    setS((cur) => (notesMode && digit !== 0 ? toggleNote(cur, selected, digit) : enter(cur, selected, digit, now())));
+  };
+  const hint = () => {
+    const { state, cell } = applyHint(s, selected, now());
+    if (cell === null) return;
+    setS(state);
+    setSelected(cell);
   };
 
   const { width } = useWindowDimensions();
   const cell = Math.floor(Math.min(width - space.lg * 2, 460) / 9);
-  const sel = selected === null ? null : { r: Math.floor(selected / 9), c: selected % 9, d: board[selected] };
+  const sel = selected === null ? null : { r: Math.floor(selected / 9), c: selected % 9, d: s.board[selected] };
+  const placed = useMemo(() => {
+    const n = Array.from({ length: 10 }, () => 0);
+    for (const ch of s.board) n[Number(ch)]!++;
+    return n;
+  }, [s.board]);
+  const result = submit.data;
 
   return (
-    <Screen title={`Sudoku · ${level.name}`} back>
+    <Screen title={daily ? 'Daily Sudoku' : `Sudoku · ${level.name}`} subtitle={daily ? `${level.name} · ${daily}` : undefined} back>
       <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-        <T variant="small">{level.points} point{level.points === 1 ? '' : 's'} · {level.xp} XP</T>
-        <T variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{mmss(elapsed)}</T>
+        <T variant="small">{level.points} point{level.points === 1 ? '' : 's'} · {level.xp} XP{s.hints > 0 ? ` · ${s.hints} hint${s.hints === 1 ? '' : 's'}` : ''}</T>
+        <Row gap={space.sm}>
+          <T variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{mmss(elapsed)}</T>
+          {!complete ? <Button label={paused ? 'Resume' : 'Pause'} small variant="ghost" icon={paused ? 'chevronRight' : 'clock'} onPress={() => setPaused((p) => !p)} /> : null}
+        </Row>
       </Row>
 
-      <View style={[styles.board, { width: cell * 9 + 4, alignSelf: 'center' }]} accessibilityLabel="Sudoku board">
-        {[...board].map((ch, i) => {
-          const r = Math.floor(i / 9);
-          const c = i % 9;
-          const given = puzzle.puzzle[i] !== '0';
-          const isSel = i === selected;
-          const related = sel !== null && (sel.r === r || sel.c === c || (Math.floor(sel.r / 3) === Math.floor(r / 3) && Math.floor(sel.c / 3) === Math.floor(c / 3)));
-          const same = sel !== null && sel.d !== '0' && ch === sel.d;
-          return (
-            <Pressable
-              key={i}
-              onPress={() => setSelected(i)}
-              accessibilityRole="button"
-              accessibilityLabel={`Row ${r + 1}, column ${c + 1}, ${ch === '0' ? 'empty' : ch}${given ? ', given' : ''}`}
-              style={{
-                width: cell,
-                height: cell,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: isSel ? colors.goldSoft : same ? colors.lumeSoft : related ? colors.surfaceRaised : colors.surface,
-                borderRightWidth: c === 8 ? 0 : c % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
-                borderBottomWidth: r === 8 ? 0 : r % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
-                borderColor: c % 3 === 2 || r % 3 === 2 ? colors.lineStrong : colors.line,
-              }}>
-              {ch !== '0' ? (
-                <T style={{ fontSize: cell * 0.5, lineHeight: cell * 0.62, fontFamily: given ? fonts.bodyBold : fonts.body, color: conflicts.has(i) && !given ? colors.danger : given ? colors.text : colors.gold }}>{ch}</T>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
+      {paused ? (
+        <Card style={{ alignSelf: 'center', width: cell * 9 + 4, height: cell * 9 + 4, alignItems: 'center', justifyContent: 'center' }}>
+          <T variant="heading" center>Paused</T>
+          <T variant="small" center style={{ marginTop: space.xs }}>The clock is stopped and your board is saved.</T>
+          <Button label="Resume" onPress={() => setPaused(false)} style={{ marginTop: space.md }} />
+        </Card>
+      ) : (
+        <View style={[styles.board, { width: cell * 9 + 4, alignSelf: 'center' }]} accessibilityLabel="Sudoku board">
+          {[...s.board].map((ch, i) => {
+            const r = Math.floor(i / 9);
+            const c = i % 9;
+            const given = isGiven(s, i);
+            const isSel = i === selected;
+            const related = sel !== null && (sel.r === r || sel.c === c || (Math.floor(sel.r / 3) === Math.floor(r / 3) && Math.floor(sel.c / 3) === Math.floor(c / 3)));
+            const same = sel !== null && sel.d !== '0' && ch === sel.d;
+            const notes = ch === '0' ? notesOf(s.notes[i]!) : [];
+            return (
+              <Pressable
+                key={i}
+                onPress={() => setSelected(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`Row ${r + 1}, column ${c + 1}, ${ch === '0' ? (notes.length ? `notes ${notes.join(' ')}` : 'empty') : ch}${given ? ', given' : ''}`}
+                style={{
+                  width: cell,
+                  height: cell,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: isSel ? colors.goldSoft : same ? colors.lumeSoft : related ? colors.surfaceRaised : colors.surface,
+                  borderRightWidth: c === 8 ? 0 : c % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
+                  borderBottomWidth: r === 8 ? 0 : r % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: c % 3 === 2 || r % 3 === 2 ? colors.lineStrong : colors.line,
+                }}>
+                {ch !== '0' ? (
+                  <T style={{ fontSize: cell * 0.5, lineHeight: cell * 0.62, fontFamily: given ? fonts.bodyBold : fonts.body, color: conflicts.has(i) && !given ? colors.danger : given ? colors.text : colors.gold }}>{ch}</T>
+                ) : notes.length ? (
+                  <View style={styles.notes}>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                      <T key={d} style={{ width: '33.3%', textAlign: 'center', fontSize: cell * 0.22, lineHeight: cell * 0.3, color: colors.textMuted }}>{notes.includes(d) ? d : ' '}</T>
+                    ))}
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {complete ? (
         <Card style={{ marginTop: space.lg }}>
-          {solve.isPending || solve.isIdle ? <T variant="body" center>Checking…</T> : null}
-          {solve.isSuccess ? (
+          {submit.isPending || submit.isIdle ? <T variant="body" center>Checking…</T> : null}
+          {result?.queued ? (
             <>
-              <T variant="heading" center>Solved in {mmss(solve.data.result.durationSeconds)}</T>
-              <T variant="small" center style={{ marginTop: space.xs }}>
-                +{solve.data.pointsAwarded} point{solve.data.pointsAwarded === 1 ? '' : 's'} · {solve.data.xpAwarded > 0 ? `+${solve.data.xpAwarded} XP` : 'Daily game XP reached'}
-              </T>
+              <T variant="heading" center>Solved in {mmss(elapsed)}</T>
+              <T variant="small" center style={{ marginTop: space.xs }}>You’re offline. The result is saved and will be credited when you’re back online.</T>
             </>
           ) : null}
-          {solve.isError ? <Notice tone="warning" title="Not credited">{errorMessage(solve.error)}</Notice> : null}
-          <Row style={{ marginTop: space.md, justifyContent: 'center' }}>
-            {solve.isError ? <Button label="Try again" variant="ghost" onPress={submit} /> : null}
-            <Button label="Next puzzle" onPress={onNext} />
+          {result && !result.queued ? (
+            <>
+              <T variant="heading" center>Solved in {mmss(result.response.result.durationSeconds)}</T>
+              <T variant="small" center style={{ marginTop: space.xs }}>
+                +{result.response.pointsAwarded} point{result.response.pointsAwarded === 1 ? '' : 's'} · {result.response.xpAwarded > 0 ? `+${result.response.xpAwarded} XP` : 'Daily game XP reached'}
+              </T>
+              {s.hints > 0 ? <T variant="tiny" center style={{ marginTop: space.xs }}>Hinted solves don’t set a best time{daily ? ' or join the leaderboard' : ''}.</T> : null}
+            </>
+          ) : null}
+          {submit.isError ? <Notice tone="warning" title="Not credited">{errorMessage(submit.error)}</Notice> : null}
+          <Row style={{ marginTop: space.md, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {submit.isError ? <Button label="Try again" variant="ghost" onPress={send} /> : null}
+            {daily ? <Button label="Leaderboard" icon="trophy" onPress={() => router.replace({ pathname: '/games/daily', params: { game: 'sudoku' } })} /> : <Button label="Next puzzle" onPress={onNext} />}
             <Button label="Games" variant="ghost" onPress={() => router.back()} />
           </Row>
         </Card>
-      ) : (
+      ) : paused ? null : (
         <>
           <View style={styles.pad}>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
-              <Pressable key={d} onPress={() => enter(d)} accessibilityRole="button" accessibilityLabel={`Enter ${d}`} style={[styles.key, { width: cell * 0.95, height: cell * 1.15 }]}>
-                <T style={{ fontSize: 22, fontFamily: fonts.bodySemiBold, color: colors.text }}>{d}</T>
-              </Pressable>
-            ))}
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
+              const done = placed[d]! >= 9;
+              return (
+                <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={notesMode ? `Note ${d}` : `Enter ${d}`} style={[styles.key, { width: cell * 0.95, height: cell * 1.15, opacity: done && !notesMode ? 0.35 : 1, borderColor: notesMode ? colors.lume : 'transparent' }]}>
+                  <T style={{ fontSize: notesMode ? 16 : 22, fontFamily: fonts.bodySemiBold, color: notesMode ? colors.lume : colors.text }}>{d}</T>
+                </Pressable>
+              );
+            })}
           </View>
-          <Row style={{ justifyContent: 'center', marginTop: space.md }}>
-            <Button label="Erase" small variant="ghost" icon="close" onPress={() => selected !== null && puzzle.puzzle[selected] === '0' && setBoard((b) => b.slice(0, selected) + '0' + b.slice(selected + 1))} />
-            <Button label="New puzzle" small variant="ghost" icon="refresh" onPress={onNext} />
+          <Row style={{ justifyContent: 'center', marginTop: space.md, flexWrap: 'wrap' }} gap={space.xs}>
+            <Button label="Undo" small variant="ghost" icon="chevronLeft" disabled={s.undo.length === 0} onPress={() => setS((cur) => undo(cur, now()))} />
+            <Button label="Erase" small variant="ghost" icon="close" onPress={() => press(0)} />
+            <Button label={notesMode ? 'Notes on' : 'Notes'} small variant={notesMode ? 'secondary' : 'ghost'} icon="edit" onPress={() => setNotesMode((n) => !n)} />
+            <Button label={`Hint (${hintsLeft(s)})`} small variant="ghost" icon="sparkle" disabled={hintsLeft(s) <= 0} onPress={hint} />
+            {!daily ? <Button label="New puzzle" small variant="ghost" icon="refresh" onPress={onNext} /> : null}
           </Row>
           {conflicts.size > 0 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Numbers in red clash with a row, column or box.</T> : null}
+          <T variant="tiny" center style={{ marginTop: space.sm }}>
+            Up to {GAMES_CONFIG.maxHints} hints. A hinted solve still earns points, but sets no best time.
+          </T>
         </>
       )}
     </Screen>
@@ -143,6 +251,7 @@ function Game({ levelKey, seed, onNext }: { levelKey: GameLevelKey; seed: number
 
 const styles = StyleSheet.create({
   board: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 2, borderColor: colors.lineStrong, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surface },
+  notes: { flexDirection: 'row', flexWrap: 'wrap', width: '100%', paddingHorizontal: 1 },
   pad: { flexDirection: 'row', justifyContent: 'center', gap: space.xxs, marginTop: space.lg },
-  key: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surfaceRaised },
+  key: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surfaceRaised, borderWidth: 1 },
 });

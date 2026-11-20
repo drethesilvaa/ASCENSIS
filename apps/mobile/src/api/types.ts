@@ -524,22 +524,56 @@ export interface Milestone {
   data: { stripes?: number; federation?: string; details?: string } | null;
 }
 
-/** GET /games: the games catalogue with the athlete's points. */
+/** GET /games: the games catalogue with the athlete's Mind traits, bests, daily puzzles and streak. */
+export interface GameLevelSummary {
+  key: 'easy' | 'medium' | 'hard';
+  name: string;
+  points: number;
+  xp: number;
+  /** Sudoku: numbers aimed for on the board. */
+  clues: number | null;
+  /** Math sprint: correct answers needed to earn points. */
+  pass: number | null;
+  solved: number;
+  /** Fastest checked Sudoku without hints. */
+  bestSeconds: number | null;
+  /** Best math sprint score. */
+  bestScore: number | null;
+}
+
+export interface GameSummary {
+  key: 'sudoku' | 'math';
+  kind: 'puzzle' | 'sprint';
+  name: string;
+  description: string;
+  trait: 'logic' | 'speed';
+  seconds: number | null;
+  levels: GameLevelSummary[];
+  totalPoints: number;
+  windowPoints: number;
+  daily: { date: string; level: 'easy' | 'medium' | 'hard'; seed: number; done: { durationSeconds: number; score: number | null; wrong: number | null; hints: number } | null };
+}
+
 export interface GamesOverview {
-  games: {
-    key: string;
-    name: string;
-    description: string;
-    levels: { key: 'easy' | 'medium' | 'hard'; name: string; points: number; xp: number; clues: number; solved: number }[];
-    totalPoints: number;
-  }[];
-  focus: { current: number | null; peak: number | null; windowPoints: number; windowDays: number; pointsForFull: number };
+  games: GameSummary[];
+  traits: { key: 'logic' | 'speed' | 'focus'; name: string; description: string; current: number | null; peak: number | null }[];
+  window: { days: number; pointsForFull: number; daysForFull: number; daysPlayed: number };
+  streak: { current: number; best: number; doneToday: boolean };
   xp: { today: number; dailyCap: number };
 }
 
 export interface GameSolveResponse {
-  result: { id: string; gameKey: string; level: string; durationSeconds: number; points: number };
+  result: { id: string; gameKey: string; level: string; durationSeconds: number; points: number; score: number | null; wrong: number | null; hints: number; dailyDate: string | null; localDate: string };
   pointsAwarded: number;
   xpAwarded: number;
   progress: Progress;
+}
+
+/** GET /games/:game/daily: the daily puzzle among friends. */
+export interface DailyBoard {
+  gameKey: string;
+  date: string;
+  level: string;
+  friends: number;
+  entries: { rank: number; player: PlayerCard; durationSeconds: number; score: number | null; wrong: number | null; me: boolean }[];
 }

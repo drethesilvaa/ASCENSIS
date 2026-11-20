@@ -7,19 +7,11 @@
  * `checkSudokuSolution`.
  */
 
-export const SUDOKU_CELLS = 81;
+import { getSudokuLevel, GAMES_CONFIG, MOVE_RULES, type SudokuGrade } from '../config/games.js';
+import { gradeIndex, gradeSudoku } from './sudoku-grade.js';
+import { seededRandom as rng } from '../util/random.js';
 
-/** Small seedable PRNG (mulberry32), so a puzzle can be reproduced from its seed. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const SUDOKU_CELLS = 81;
 
 function shuffle<T>(items: T[], random: () => number): T[] {
   for (let i = items.length - 1; i > 0; i--) {
@@ -98,7 +90,7 @@ export interface SudokuPuzzle {
  */
 export function generateSudoku(clues: number, seed: number = Math.floor(Math.random() * 2 ** 32)): SudokuPuzzle {
   const random = rng(seed);
-  const solved = new Array<number>(SUDOKU_CELLS).fill(0);
+  const solved = Array.from({ length: SUDOKU_CELLS }, () => 0);
   fill(solved, random);
   const grid = [...solved];
   let remaining = SUDOKU_CELLS;
@@ -156,4 +148,78 @@ export function sudokuConflicts(board: string): Set<number> {
     grid[i] = d;
   }
   return bad;
+}
+
+// ───────────────────────── levels ─────────────────────────
+
+
+export interface GradedSudoku extends SudokuPuzzle {
+  grade: SudokuGrade;
+  /** The seed of the attempt that was kept. */
+  seed: number;
+}
+
+/**
+ * A puzzle for a level: generated, graded by technique, and regenerated from
+ * a derived seed until its grade is inside the level's range. Deterministic
+ * for a seed, so the daily puzzle is the same on every device and the server.
+ */
+export function generateSudokuForLevel(levelKey: string, seed: number): GradedSudoku {
+  const level = getSudokuLevel(levelKey);
+  if (!level) throw new Error(`Unknown Sudoku level: ${levelKey}`);
+  const lo = gradeIndex(level.grade);
+  const hi = gradeIndex(level.maxGrade);
+  let best: GradedSudoku | null = null;
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const s = (seed + Math.imul(attempt, 0x9e3779b9)) >>> 0;
+    const p = generateSudoku(level.clues, s);
+    const grade = gradeSudoku(p.puzzle);
+    const g = gradeIndex(grade);
+    const candidate = { ...p, grade, seed: s };
+    if (g >= lo && g <= hi) return candidate;
+    // Closest miss, preferring harder: never reached in practice, but generation must always end.
+    if (!best || (g >= lo && gradeIndex(best.grade) < lo)) best = candidate;
+  }
+  return best!;
+}
+
+// ───────────────────────── move logs ─────────────────────────
+
+/**
+ * One entry on the board: [cell 0–80, digit 0–9 (0 erases), milliseconds of
+ * active play since the start, 1 if it came from a hint]. Pencil marks are
+ * not logged: they never change the board.
+ */
+export type SudokuMove = readonly [cell: number, digit: number, t: number, hint?: 0 | 1];
+
+export type SudokuMovesCheck =
+  | { ok: true; durationSeconds: number; hints: number }
+  | { ok: false; reason: 'malformed' | 'given_cell' | 'mismatch' | 'too_many_hints' | 'too_fast' };
+
+/**
+ * Check a move log against its puzzle and finished board: the moves must
+ * build exactly that board from the puzzle, in time order, at a pace a
+ * person can keep. The duration is taken from the log, not from the client.
+ */
+export function checkSudokuMoves(puzzle: string, solution: string, moves: readonly SudokuMove[]): SudokuMovesCheck {
+  if (moves.length === 0 || moves.length > MOVE_RULES.maxMoves) return { ok: false, reason: 'malformed' };
+  const board = [...puzzle];
+  let last = 0;
+  let hints = 0;
+  let instant = 0;
+  for (const m of moves) {
+    const [cell, digit, t, hint] = m;
+    if (!Number.isInteger(cell) || cell < 0 || cell > 80 || !Number.isInteger(digit) || digit < 0 || digit > 9 || !Number.isInteger(t) || t < last) return { ok: false, reason: 'malformed' };
+    if (puzzle[cell] !== '0') return { ok: false, reason: 'given_cell' };
+    if (t - last < MOVE_RULES.instantMs) instant++;
+    last = t;
+    board[cell] = String(digit);
+    if (hint === 1) hints++;
+  }
+  if (board.join('') !== solution) return { ok: false, reason: 'mismatch' };
+  if (hints > GAMES_CONFIG.maxHints) return { ok: false, reason: 'too_many_hints' };
+  const empties = [...puzzle].filter((c) => c === '0').length;
+  const durationSeconds = Math.round(last / 1000);
+  if (durationSeconds < GAMES_CONFIG.minSolveSeconds || last < empties * MOVE_RULES.minMsPerCell || instant > moves.length * MOVE_RULES.maxInstantShare) return { ok: false, reason: 'too_fast' };
+  return { ok: true, durationSeconds, hints };
 }

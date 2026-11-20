@@ -2,7 +2,7 @@
  * Pure rules for the offline outbox (A13), kept free of React Native imports
  * so they can be unit-tested.
  */
-export type OutboxKind = 'log' | 'edit' | 'delete' | 'claim';
+export type OutboxKind = 'log' | 'edit' | 'delete' | 'claim' | 'game';
 
 export interface OutboxItem {
   localId: string;
@@ -20,6 +20,8 @@ export function queueAfter<T extends OutboxItem>(items: readonly T[], op: { kind
 export function failureOutcome(item: Pick<OutboxItem, 'kind'>, error: { isNetwork: boolean; status: number; code?: string }): 'keep' | 'done' | 'reject' {
   if (error.isNetwork) return 'keep';
   if (error.code === 'duplicate_activity') return 'done';
+  // A game result sent twice (the first reply was lost) is already credited.
+  if (item.kind === 'game' && error.status === 409) return 'done';
   if (item.kind === 'delete' && error.status === 404) return 'done';
   return 'reject';
 }

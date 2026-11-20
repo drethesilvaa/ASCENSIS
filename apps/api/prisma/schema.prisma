@@ -1337,19 +1337,34 @@ model CustomExercise {
 
 /// A puzzle solved in the app. Feeds the Mind layer (Focus) and game XP.
 model GameResult {
-  id              String   @id @default(uuid()) @db.Uuid
-  userId          String   @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
   gameKey         String
   level           String
-  /// The board as played (81 characters, "0" for empty): one credit per puzzle.
+  /// What identifies the game played, one credit each: the Sudoku board as dealt (81 characters, "0" for empty), or "level:seed" for a math sprint.
   puzzle          String
   durationSeconds Int
   points          Int
+  /// Math sprint: correct and wrong answers. Null for Sudoku.
+  score           Int?
+  wrong           Int?
+  /// The daily puzzle's date when this was one, else null.
+  dailyDate       String?
+  /// Hints used (Sudoku). A hinted result sets no best time and stays off the leaderboard.
+  hints           Int       @default(0)
+  /// True when the result came with a move log the server checked (duration taken from the log).
+  verified        Boolean   @default(false)
+  /// The move log as sent, kept for review.
+  moves           Json?
+  /// When it was played on the device; it may be uploaded later. Null on results recorded before offline play.
+  playedAt        DateTime?
+  /// The athlete's calendar day it was played.
   localDate       String
-  createdAt       DateTime @default(now())
+  createdAt       DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, gameKey, puzzle])
   @@index([userId, localDate])
+  @@index([gameKey, dailyDate])
 }

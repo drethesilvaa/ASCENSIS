@@ -13,6 +13,7 @@ import {
   isoWeekKey,
   getActivityType,
   newlyUnlocked,
+  dailyStreak,
   RANKS,
   XP_RULES_VERSION,
   type AchievementCondition,
@@ -165,7 +166,7 @@ export class ProgressionService {
     const assessmentRows = await tx.assessment.findMany({ where: { userId, deletedAt: null } });
     const milestoneRows = await tx.milestone.findMany({ where: { userId, deletedAt: null } });
     const requests = await tx.reassessmentRequest.findMany({ where: { userId } });
-    const gameRows = await tx.gameResult.findMany({ where: { userId }, select: { gameKey: true, level: true, localDate: true, createdAt: true } });
+    const gameRows = await tx.gameResult.findMany({ where: { userId }, select: { gameKey: true, level: true, points: true, localDate: true, playedAt: true, createdAt: true } });
     const history = await tx.powerSnapshot.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 60, select: { createdAt: true, overall: true, overallIndex: true, physical: true, rankPower: true } });
     const previousStates = new Map((await tx.attributeState.findMany({ where: { userId } })).map((s) => [s.attributeKey, s]));
     const xpBefore = await totalXp(ctx);
@@ -223,7 +224,7 @@ export class ProgressionService {
         currentRaceKey: character.raceKey,
         powerHistory: [...history].reverse().map((h) => ({ at: h.createdAt.toISOString(), overall: h.overall })),
         requestedReassessments: requests.map((r) => r.attributeKey),
-        gameResults: gameRows.map((g) => ({ gameKey: g.gameKey, level: g.level, localDate: g.localDate, solvedAt: g.createdAt.toISOString() })),
+        gameResults: gameRows.map((g) => ({ gameKey: g.gameKey, level: g.level, points: g.points, localDate: g.localDate, solvedAt: (g.playedAt ?? g.createdAt).toISOString() })),
       });
 
     let xpAfter = await totalXp(ctx);
@@ -445,6 +446,10 @@ export class ProgressionService {
       rivalriesCompleted: rivalries.length,
       rivalriesWon: rivalries.filter((r) => r.winnerId === userId).length,
       challengesCompleted: await tx.challengeParticipant.count({ where: { userId, status: 'completed' } }),
+      gamesCompleted: await tx.gameResult.count({ where: { userId, points: { gt: 0 } } }),
+      hardSudokuSolved: await tx.gameResult.count({ where: { userId, gameKey: 'sudoku', level: 'hard' } }),
+      sprintsPassed: await tx.gameResult.count({ where: { userId, gameKey: 'math', points: { gt: 0 } } }),
+      bestDailyStreak: dailyStreak((await tx.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } })).map((g) => g.dailyDate!), ctx.today).best,
     };
 
     const keys = newlyUnlocked(definitions.map((d) => ({ key: d.key, condition: d.condition as unknown as AchievementCondition })), facts, unlocked);

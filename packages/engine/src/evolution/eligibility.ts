@@ -135,11 +135,12 @@ export function classAffinities(attributes: readonly AttributeResult[], notAppli
     const totalWeight = drivers.reduce((s, d) => s + d.weight, 0);
     const affinity = totalWeight > 0 ? drivers.reduce((s, d) => s + d.weight * d.value, 0) / totalWeight : 0;
     const assessed = drivers.filter((d) => d.assessed).length;
+    const required = (c.requires ?? []).every((k) => na.has(k) || drivers.some((d) => d.attributeKey === k && d.assessed));
     return {
       classKey: c.key,
       name: c.name,
       affinity: round(affinity, 1),
-      unlocked: affinity >= c.unlockAffinity && assessed >= c.minAssessed,
+      unlocked: affinity >= c.unlockAffinity && assessed >= c.minAssessed && required,
       drivers: drivers.map(({ attributeKey, value, weight }) => ({ attributeKey, value: round(value, 1), weight })),
     };
   }).sort((a, b) => b.affinity - a.affinity);

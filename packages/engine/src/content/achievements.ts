@@ -1,9 +1,10 @@
 /**
  * Achievement definitions and evaluation.
  *
- * Conditions are counted over lifetime facts. None of them is a streak that
- * breaks when a day is missed: "active weeks" counts weeks ever trained in,
- * so taking time off costs nothing.
+ * Conditions are counted over lifetime facts. None of them is lost when a
+ * day is missed: "active weeks" counts weeks ever trained in, and the daily
+ * streak badges count the best streak ever reached, so taking time off
+ * costs nothing that was earned.
  */
 
 export type AchievementCondition =
@@ -23,6 +24,14 @@ export type AchievementCondition =
   | { kind: 'rivalries_completed'; count: number }
   | { kind: 'rivalries_won'; count: number }
   | { kind: 'challenges_completed'; count: number }
+  /** Games played in the app that earned points (config/games.ts). */
+  | { kind: 'games_completed'; count: number }
+  /** Hard Sudoku solved. */
+  | { kind: 'hard_sudoku_solved'; count: number }
+  /** Math sprints passed. */
+  | { kind: 'sprints_passed'; count: number }
+  /** The longest run of days with a daily puzzle done, ever. */
+  | { kind: 'best_daily_streak'; days: number }
   /** Granted explicitly (e.g. by a quest reward), never by evaluation. */
   | { kind: 'granted' };
 
@@ -30,7 +39,7 @@ export interface AchievementDefinition {
   key: string;
   title: string;
   description: string;
-  category: 'journey' | 'craft' | 'measure' | 'fellowship' | 'legacy';
+  category: 'journey' | 'craft' | 'measure' | 'fellowship' | 'legacy' | 'mind';
   xp: number;
   icon: string;
   condition: AchievementCondition;
@@ -53,6 +62,11 @@ export interface AchievementFacts {
   rivalriesCompleted: number;
   rivalriesWon: number;
   challengesCompleted: number;
+  /** Optional so callers from before the games can omit them (treated as 0). */
+  gamesCompleted?: number;
+  hardSudokuSolved?: number;
+  sprintsPassed?: number;
+  bestDailyStreak?: number;
 }
 
 export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
@@ -86,6 +100,17 @@ export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { key: 'rivalry_victor', title: 'By a Clear Margin', description: 'Won a rivalry.', category: 'fellowship', xp: 150, icon: 'swords', condition: { kind: 'rivalries_won', count: 1 } },
   { key: 'five_rivalries', title: 'Sharpened on Others', description: 'Completed five rivalries.', category: 'fellowship', xp: 300, icon: 'swords', condition: { kind: 'rivalries_completed', count: 5 } },
   { key: 'first_challenge', title: 'Challenge Met', description: 'Completed a challenge.', category: 'fellowship', xp: 100, icon: 'flag', condition: { kind: 'challenges_completed', count: 1 } },
+  // Mind: games played in the app. Small XP, like the games themselves: they never stand in for training.
+  { key: 'streak_3', title: 'Kindled', description: 'Did a daily puzzle three days in a row.', category: 'mind', xp: 20, icon: 'flame', condition: { kind: 'best_daily_streak', days: 3 } },
+  { key: 'streak_7', title: 'Seven Dawns', description: 'Did a daily puzzle seven days in a row.', category: 'mind', xp: 40, icon: 'flame', condition: { kind: 'best_daily_streak', days: 7 } },
+  { key: 'streak_30', title: 'The Unbroken Month', description: 'Did a daily puzzle thirty days in a row.', category: 'mind', xp: 100, icon: 'flame', condition: { kind: 'best_daily_streak', days: 30 } },
+  { key: 'streak_100', title: 'Hundredfold Flame', description: 'Did a daily puzzle one hundred days in a row.', category: 'mind', xp: 250, icon: 'flame', condition: { kind: 'best_daily_streak', days: 100 } },
+  { key: 'first_solve', title: 'First Solve', description: 'Completed your first game.', category: 'mind', xp: 10, icon: 'sparkle', condition: { kind: 'games_completed', count: 1 } },
+  { key: 'games_25', title: 'Puzzle Adept', description: 'Completed twenty-five games.', category: 'mind', xp: 40, icon: 'sparkle', condition: { kind: 'games_completed', count: 25 } },
+  { key: 'games_100', title: 'The Seeing Grid', description: 'Completed one hundred games.', category: 'mind', xp: 100, icon: 'eye', condition: { kind: 'games_completed', count: 100 } },
+  { key: 'games_500', title: 'Crowned Mind', description: 'Completed five hundred games.', category: 'mind', xp: 250, icon: 'eye', condition: { kind: 'games_completed', count: 500 } },
+  { key: 'hard_logic', title: 'Hard Logic', description: 'Solved ten Hard Sudoku.', category: 'mind', xp: 60, icon: 'crest', condition: { kind: 'hard_sudoku_solved', count: 10 } },
+  { key: 'quick_reckoner', title: 'Quick Reckoner', description: 'Passed twenty-five math sprints.', category: 'mind', xp: 60, icon: 'bolt', condition: { kind: 'sprints_passed', count: 25 } },
 ];
 
 export function conditionMet(condition: AchievementCondition, f: AchievementFacts): boolean {
@@ -106,6 +131,10 @@ export function conditionMet(condition: AchievementCondition, f: AchievementFact
     case 'rivalries_completed': return f.rivalriesCompleted >= condition.count;
     case 'rivalries_won': return f.rivalriesWon >= condition.count;
     case 'challenges_completed': return f.challengesCompleted >= condition.count;
+    case 'games_completed': return (f.gamesCompleted ?? 0) >= condition.count;
+    case 'hard_sudoku_solved': return (f.hardSudokuSolved ?? 0) >= condition.count;
+    case 'sprints_passed': return (f.sprintsPassed ?? 0) >= condition.count;
+    case 'best_daily_streak': return (f.bestDailyStreak ?? 0) >= condition.days;
     case 'granted': return false;
   }
 }

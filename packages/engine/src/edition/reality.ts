@@ -97,6 +97,12 @@ export const REALITY_TEXT: EditionText = {
     ten_quests: { title: 'Goal getter', description: 'Completed ten quests.' },
     rekindled: { title: 'Comeback', description: 'Returned to a discipline you had stopped.' },
     banner: { title: 'Team player', description: 'Joined a guild.' },
+    streak_3: { title: '3-day streak' },
+    streak_7: { title: '7-day streak' },
+    streak_30: { title: '30-day streak' },
+    streak_100: { title: '100-day streak' },
+    games_100: { title: '100 games' },
+    games_500: { title: '500 games' },
   },
 };
 

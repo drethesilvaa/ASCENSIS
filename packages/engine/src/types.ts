@@ -149,10 +149,12 @@ export type Freshness = 'none' | 'fresh' | 'aging' | 'stale' | 'expired';
 
 export type AttributeLayer = 'core' | 'specialization' | 'lifestyle' | 'mind';
 
-/** A puzzle solved in the app (config/games.ts). */
+/** A game played in the app (config/games.ts). */
 export interface GameResultRecord {
   gameKey: string;
   level: string;
+  /** Points it was credited with (a math sprint below the pass mark earns 0). Absent on older records: the level's points. */
+  points?: number;
   /** The athlete's calendar day of the solve (YYYY-MM-DD). */
   localDate: string;
   /** ISO instant of the solve. */

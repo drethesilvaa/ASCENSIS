@@ -82,7 +82,7 @@ export default function Realm() {
       </Section>
 
       <Section title="Mind">
-        <Tile icon="eye" title="Games" detail="Sudoku at three levels. Puzzles build Focus and earn a little XP." onPress={() => router.push('/games')} />
+        <Tile icon="eye" title="Games" detail="Sudoku, Math Sprint and daily puzzles with friends. Builds Logic, Speed and Focus." onPress={() => router.push('/games')} />
       </Section>
 
       <Section title="The world">
