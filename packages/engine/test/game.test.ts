@@ -6,6 +6,7 @@ import { RANKS } from '../src/config/ranks.js';
 import { RACES } from '../src/config/races.js';
 import { XP_RULES } from '../src/config/xp.js';
 import { conditionMet, DEFAULT_ACHIEVEMENTS, newlyUnlocked, type AchievementFacts } from '../src/content/achievements.js';
+import { correctedImportType, correctedPlatformType, sourceAppName } from '../src/activities/sourceApps.js';
 import { DEFAULT_QUESTS } from '../src/content/quests.js';
 import { DEFAULT_HEROES, DEFAULT_LORE, DEFAULT_UNIVERSES } from '../src/content/world.js';
 import { canEvolve, classAffinities, evolutionOptions } from '../src/evolution/eligibility.js';
@@ -456,6 +457,13 @@ describe('achievements and world content', () => {
     expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, active, new Set(['four_weeks', 'banner', 'level_10']))).toEqual([]);
   });
 
+  it('first session, first test and fifty sessions unlock from the facts, not from a quest claim', () => {
+    expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, { ...facts, activitiesLogged: 1 }, new Set())).toContain('first_step');
+    expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, { ...facts, assessmentsCompleted: 1 }, new Set())).toContain('first_measure');
+    expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, { ...facts, trainingSessions: 49 }, new Set())).not.toContain('fifty_ascents');
+    expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, { ...facts, trainingSessions: 50 }, new Set())).toContain('fifty_ascents');
+  });
+
   it('granted achievements are never unlocked by evaluation', () => {
     expect(conditionMet({ kind: 'granted' }, { ...facts, activitiesLogged: 999 })).toBe(false);
   });
@@ -484,5 +492,23 @@ describe('appearance', () => {
   it('defaults to a contemporary outfit that exists', () => {
     expect(invalidAppearanceFields(DEFAULT_APPEARANCE)).toEqual([]);
     expect(Object.values(LEGACY_OUTFITS).every((key) => APPEARANCE_OPTIONS.outfit.some((o) => o.key === key))).toBe(true);
+  });
+});
+
+describe('imported source apps', () => {
+  it('names the apps behind Health Connect records', () => {
+    expect(sourceAppName('com.garmin.android.apps.connectmobile')).toBe('Garmin Connect');
+    expect(sourceAppName('com.strava')).toBe('Strava');
+    expect(sourceAppName('com.example.android.runbuddy')).toBe('Example');
+    expect(sourceAppName('Strava')).toBe('Strava'); // Apple Health already gives a name
+    expect(sourceAppName(null)).toBeNull();
+  });
+
+  it("reads Strava's FOOTBALL_AMERICAN as soccer, and repairs imports from older builds", () => {
+    expect(correctedPlatformType('FOOTBALL_AMERICAN', 'com.strava')).toBe('SOCCER');
+    expect(correctedPlatformType('FOOTBALL_AMERICAN', 'com.garmin.android.apps.connectmobile')).toBe('FOOTBALL_AMERICAN');
+    expect(correctedImportType({ typeKey: 'other_sport', sourceApp: 'com.strava', label: 'football american' })).toBe('football');
+    expect(correctedImportType({ typeKey: 'other_sport', sourceApp: 'com.strava', label: 'Evening match' })).toBeNull();
+    expect(correctedImportType({ typeKey: 'running', sourceApp: 'com.strava', label: null })).toBeNull();
   });
 });

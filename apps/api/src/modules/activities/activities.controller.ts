@@ -17,6 +17,7 @@ import { ActivitiesService } from './activities.service.js';
 import { ActivityTagsService } from './activity-tags.service.js';
 import { EMPTY_REACTIONS, summariseReactions } from './reactions.js';
 import { cleanJpeg, MAX_PHOTO_BYTES } from '../users/photo.js';
+import { withEffort } from './effort.js';
 
 const activityPhotoSchema = z.object({
   mimeType: z.literal('image/jpeg', { error: 'Send the photo as a JPEG.' }),
@@ -55,7 +56,7 @@ export class ActivitiesController {
       orderBy: { startedAt: 'desc' },
       include: { sets: { orderBy: { position: 'asc' } } },
     });
-    return { activity };
+    return { activity: activity ? { ...activity, sets: withEffort(activity.sets) } : null };
   }
 
   @Get()

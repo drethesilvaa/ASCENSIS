@@ -26,7 +26,7 @@ function scene(event: GameEvent): Scene {
   switch (event.type) {
     case 'rank_up': {
       const rank = getRank(String(p.to));
-      return { eyebrow: 'Rank earned', title: String(p.name ?? rank?.name), body: String(p.epithet ?? ''), lore: rank?.lore, color: rank?.color ?? colors.gold, art: <RankBadge rankKey={String(p.to)} size={150} /> };
+      return { eyebrow: 'Rank earned', title: rank?.name ?? String(p.name ?? ''), body: rank?.epithet ?? String(p.epithet ?? ''), lore: rank?.lore, color: rank?.color ?? colors.gold, art: <RankBadge rankKey={String(p.to)} size={150} /> };
     }
     case 'evolved':
       return {

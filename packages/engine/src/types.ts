@@ -30,6 +30,11 @@ export interface StrengthSet {
   /** Seconds, for isometric holds (plank, dead hang). */
   holdSec?: number | null;
   rpe?: number | null;
+  /**
+   * Effort on the app's 0–100 scale. The API converts it to `rpe` on write and
+   * adds it back from `rpe` on read; the engine itself only reads `rpe`.
+   */
+  effort?: number | null;
   restSec?: number | null;
   isWarmup?: boolean;
 }

@@ -1,2 +1,2 @@
-// Generated before bundling for the fantasy edition.
-export * from './manifest.fantasy';
+// Generated before bundling for the reality edition.
+export * from './manifest.reality';

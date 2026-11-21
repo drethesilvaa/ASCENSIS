@@ -8,7 +8,6 @@ import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, NumberField, Screen, Section, Segmented, T } from '@/components/ui';
 import { OBJECTIVE_TEMPLATES } from '@/lib/objectives';
 import { colors, space } from '@/theme';
-import { PaidGate } from '@/components/billing/PaidGate';
 
 type Scope = 'individual' | 'friends' | 'guild';
 const DURATIONS = [7, 14, 21, 28];
@@ -91,5 +90,5 @@ function NewChallengeScreen() {
 }
 
 export default function NewChallenge() {
-  return <PaidGate feature="challenges"><NewChallengeScreen /></PaidGate>;
+  return <NewChallengeScreen />;
 }

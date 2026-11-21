@@ -123,6 +123,12 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
+/**
+ * Get a fresh access token now. Used right after the email is verified, so the
+ * new token no longer carries the "unverified" flag. False when the session is gone.
+ */
+export const refreshTokens = (): Promise<boolean> => refresh();
+
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -151,7 +157,12 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     }
   }
 
-  const data = (await parse(response)) as Record<string, unknown> | null;
+  let data = (await parse(response)) as Record<string, unknown> | null;
+  // The email may have been verified elsewhere (the link opens in a browser too): one refresh picks that up.
+  if (response.status === 403 && data?.code === 'EMAIL_NOT_VERIFIED' && !options.anonymous && (await refresh())) {
+    response = await raw(path + query, init, accessToken);
+    data = (await parse(response)) as Record<string, unknown> | null;
+  }
   if (!response.ok) {
     throw new ApiError(
       typeof data?.message === 'string' ? data.message : 'Something went wrong. Try again.',

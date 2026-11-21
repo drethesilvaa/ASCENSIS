@@ -1,3 +1,4 @@
+import { correctedPlatformType } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
@@ -64,7 +65,7 @@ export const healthProvider: HealthProvider = {
       for (const r of records) {
         const id = r.metadata?.id;
         if (!id) continue;
-        const { typeKey, label } = typeKeyFor('healthConnect', typeNames.get(r.exerciseType) ?? 'OTHER_WORKOUT');
+        const { typeKey, label } = typeKeyFor('healthConnect', correctedPlatformType(typeNames.get(r.exerciseType) ?? 'OTHER_WORKOUT', r.metadata?.dataOrigin));
         const metrics: HealthWorkout['metrics'] = {};
         if (label ?? r.title) metrics.label = (r.title ?? label)?.slice(0, 80);
         const session = { operator: 'between' as const, startTime: r.startTime, endTime: r.endTime };

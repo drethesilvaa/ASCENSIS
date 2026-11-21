@@ -5,6 +5,7 @@ import { useDailyBoard } from '@/api/hooks';
 import { Async, Button, Card, EmptyState, Row, Screen, Segmented, T } from '@/components/ui';
 import { mmss } from '@/lib/games';
 import { colors, space } from '@/theme';
+import { rankName } from '@/lib/names';
 
 type GameKey = 'sudoku' | 'math';
 
@@ -30,7 +31,7 @@ export default function DailyLeaderboard() {
                       <T variant="numberSmall" color={e.rank === 1 ? colors.gold : colors.textMuted} style={{ width: 28 }}>{e.rank}</T>
                       <View style={{ flex: 1 }}>
                         <T variant="bodyStrong" color={e.me ? colors.gold : colors.text}>{e.player.name}{e.me ? ' (you)' : ''}</T>
-                        <T variant="tiny">{e.player.rankName} · level {e.player.level}</T>
+                        <T variant="tiny">{rankName(e.player.rankKey, e.player.rankName)} · level {e.player.level}</T>
                       </View>
                       <T variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{game === 'math' ? `${e.score} correct` : mmss(e.durationSeconds)}</T>
                     </Row>

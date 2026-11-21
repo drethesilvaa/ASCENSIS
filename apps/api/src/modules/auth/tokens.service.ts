@@ -37,11 +37,13 @@ export class TokensService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async issue(user: { id: string; role: Role }, opts: { familyId?: string; userAgent?: string } = {}): Promise<TokenPair> {
+  async issue(user: { id: string; role: Role; emailVerificationRequired?: boolean; emailVerifiedAt?: Date | null }, opts: { familyId?: string; userAgent?: string } = {}): Promise<TokenPair> {
     const accessTtl = ttlToSeconds(this.config.get('JWT_ACCESS_TTL', { infer: true }));
     const refreshTtl = ttlToSeconds(this.config.get('JWT_REFRESH_TTL', { infer: true }));
 
-    const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.role } satisfies AccessTokenPayload, {
+    const unverified = !!user.emailVerificationRequired && !user.emailVerifiedAt;
+    const payload: AccessTokenPayload = unverified ? { sub: user.id, role: user.role, unv: true } : { sub: user.id, role: user.role };
+    const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
       expiresIn: accessTtl,
     });

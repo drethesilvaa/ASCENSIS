@@ -28,6 +28,7 @@ import { weightAt } from '../progression/bodyweight.js';
 import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
+import { withEffort } from './effort.js';
 
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue;
 
@@ -377,7 +378,7 @@ export class ActivitiesService {
     const page = rows.slice(0, query.limit);
     const xp = await this.xpByActivity(userId, page.map((a) => a.localDate));
     return {
-      items: page.map((a) => ({ ...a, xp: xp.get(a.id) ?? 0 })),
+      items: page.map((a) => ({ ...a, sets: withEffort(a.sets), xp: xp.get(a.id) ?? 0 })),
       nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
     };
   }
@@ -393,6 +394,7 @@ export class ActivitiesService {
     );
     return {
       ...activity,
+      sets: withEffort(activity.sets),
       assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
       xp: entries.reduce((s, e) => s + e.amount, 0),
       xpEntries: entries,

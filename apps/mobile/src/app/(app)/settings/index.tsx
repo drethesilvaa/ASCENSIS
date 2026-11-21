@@ -5,6 +5,7 @@ import { Platform, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useTutorial } from '@/stores/tutorial';
@@ -48,6 +49,7 @@ export default function Settings() {
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
         </Card>
+        <CreatorCodeCard />
       </Section>
 
       {me.data?.role === 'ADMIN' ? (
@@ -58,6 +60,7 @@ export default function Settings() {
             <ListItem icon="scroll" title="World content" detail="Quests, lore, heroes and realms" onPress={() => router.push('/staff/content')} />
             <ListItem icon="trophy" title="Community challenge" detail="Create an event open to everyone" onPress={() => router.push('/staff/challenges')} />
             <ListItem icon="refresh" title="Scheduler" detail="Refresh all progression now" onPress={() => router.push('/staff/scheduler')} />
+            <ListItem icon="star" title="Creators" detail="Influencer codes, results and report links" onPress={() => router.push('/staff/creators')} />
           </Card>
         </Section>
       ) : null}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { codeSchema } from '../referrals/codes.js';
 
 export const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.').max(254));
 
@@ -11,6 +12,8 @@ export const registerSchema = z.object({
   displayName: z.string().trim().min(2, 'Use at least 2 characters.').max(40),
   utcOffsetMinutes: z.number().int().min(-720).max(840).default(0),
   timezone: z.string().max(64).default('UTC'),
+  /** Optional creator code (influencer promo). Unknown codes are refused so a typo is not silently lost. */
+  referralCode: z.union([z.literal(''), codeSchema]).nullish(),
 });
 
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });

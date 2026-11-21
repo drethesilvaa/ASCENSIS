@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, localDateFor, scoreAssessment } from '@ascensis/engine';
+import { correctedImportType, ENGINE_VERSION, localDateFor, scoreAssessment, sourceAppName } from '@ascensis/engine';
 import { Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -115,7 +115,10 @@ export class HealthController {
 
       // Oldest first, so duplicate detection and records see history in order.
       const workouts = [...body.workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-      for (const w of workouts) {
+      for (const raw of workouts) {
+        // App builds from before the type fixes send some apps' mislabelled workouts as "other sport"; repair them here.
+        const fixed = correctedImportType({ typeKey: raw.typeKey, sourceApp: raw.sourceApp, label: typeof raw.metrics.label === 'string' ? raw.metrics.label : null });
+        const w = fixed ? { ...raw, typeKey: fixed, metrics: { ...raw.metrics, label: undefined } } : raw;
         const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...w, source: body.provider });
         if (result.outcome === 'already_imported') summary.alreadyImported++;
         else if (result.outcome === 'rejected') {
@@ -156,7 +159,7 @@ export class HealthController {
         await tx.assessment.create({
           data: {
             userId: user.id, typeKey: s.kind, rawValue: s.value, unit: s.kind === 'resting_hr' ? 'bpm' : 'ms', score: scored.score, measuredAt, localDate,
-            source: 'wearable_import', status: scored.status, externalId, note: s.sourceApp ? `Imported from ${s.sourceApp}` : 'Imported', engineVersion: ENGINE_VERSION,
+            source: 'wearable_import', status: scored.status, externalId, note: s.sourceApp ? `Imported from ${sourceAppName(s.sourceApp)}` : 'Imported', engineVersion: ENGINE_VERSION,
           },
         });
         summary.samplesImported++;

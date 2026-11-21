@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { errorMessage } from '@/api/client';
 import { useCreateOrganisation } from '@/api/community';
+import { PaidGate } from '@/components/billing/PaidGate';
 import { Button, Chip, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
@@ -14,7 +15,12 @@ const KINDS = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Starting an organisation needs the Organisations subscription; joining one is free. */
 export default function NewOrganisation() {
+  return <PaidGate feature="organisations"><NewOrganisationScreen /></PaidGate>;
+}
+
+function NewOrganisationScreen() {
   const create = useCreateOrganisation();
   const [name, setName] = useState('');
   const [kind, setKind] = useState('club');

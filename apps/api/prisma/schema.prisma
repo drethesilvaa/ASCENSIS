@@ -37,10 +37,15 @@ model User {
   email           String    @unique
   passwordHash    String
   emailVerifiedAt DateTime?
+  /// Accounts created from this flag onward cannot use the app until `emailVerifiedAt` is set.
+  /// Existing accounts keep `false`, so nobody who signed up before the rule is locked out.
+  emailVerificationRequired Boolean @default(false)
   role            Role      @default(USER)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  /// The creator code this account signed up with (see Referral).
+  referral              Referral?
   profile               Profile?
   photo                 ProfilePhoto?
   character             Character?
@@ -1427,9 +1432,13 @@ model GameResult {
 // ───────────────────────── Billing ─────────────────────────
 
 /// Paid features. Each one is a monthly subscription.
+/// Monthly subscriptions for professionals. The app itself is a paid download,
+/// so everything else (challenges included) comes with it.
 enum PaidFeature {
+  /// Retired: challenges come with the paid download. Kept because Postgres cannot drop an enum value; never granted or checked.
   challenges
   coach
+  organisations
 }
 
 /// Where an entitlement came from: a store purchase, or granted free by staff.
@@ -1456,4 +1465,48 @@ model Entitlement {
 
   @@unique([userId, feature, source])
   @@index([userId])
+}
+
+/// A creator who promotes the app with their own code (e.g. MARIA). Accounts that
+/// enter the code at sign-up are counted for them. They see their own totals on a
+/// private report page; the link's secret is stored hashed, like other tokens.
+model Influencer {
+  id              String   @id @default(uuid()) @db.Uuid
+  /// Upper-case letters and digits, 3–20 characters.
+  code            String   @unique
+  name            String
+  active          Boolean  @default(true)
+  reportTokenHash String   @unique
+  /// Taps on the creator's store link (/r/:code), by where they were sent. Approximate: link previews may count.
+  iosTaps         Int      @default(0)
+  androidTaps     Int      @default(0)
+  webTaps         Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  referrals Referral[]
+}
+
+/// One account that signed up with a creator's code. Kept when the account is
+/// deleted (userId becomes null, accountDeletedAt is set): a follower who signed
+/// up, or paid, still counts for the creator. Holds no personal data, only the
+/// creator, dates and milestones, which are written as they happen.
+model Referral {
+  id               String    @id @default(uuid()) @db.Uuid
+  influencerId     String    @db.Uuid
+  /// Null once the account is deleted.
+  userId           String?   @unique @db.Uuid
+  /// When the code was applied (at sign-up, or within the first week).
+  createdAt        DateTime  @default(now())
+  accountCreatedAt DateTime
+  verifiedAt       DateTime?
+  setUpAt          DateTime?
+  /// First store purchase (not comps). Set by the purchase webhook.
+  firstPaidAt      DateTime?
+  accountDeletedAt DateTime?
+
+  influencer Influencer @relation(fields: [influencerId], references: [id], onDelete: Restrict)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([influencerId, createdAt])
 }

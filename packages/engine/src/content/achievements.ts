@@ -9,6 +9,10 @@
 
 export type AchievementCondition =
   | { kind: 'activities_logged'; count: number }
+  /** Accepted training sessions (activity types marked isTraining). */
+  | { kind: 'training_sessions'; count: number }
+  /** Assessments the athlete recorded directly (not derived from an activity or milestone). */
+  | { kind: 'assessments_completed'; count: number }
   | { kind: 'active_weeks'; count: number }
   | { kind: 'level'; level: number }
   | { kind: 'rank_tier'; tier: number }
@@ -47,6 +51,9 @@ export interface AchievementDefinition {
 
 export interface AchievementFacts {
   activitiesLogged: number;
+  /** Optional so older callers can omit them (treated as 0). */
+  trainingSessions?: number;
+  assessmentsCompleted?: number;
   activeWeeks: number;
   level: number;
   rankTier: number;
@@ -70,9 +77,9 @@ export interface AchievementFacts {
 }
 
 export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
-  { key: 'first_step', title: 'The First Step', description: 'Logged your first activity.', category: 'journey', xp: 0, icon: 'footprint', condition: { kind: 'granted' } },
-  { key: 'first_measure', title: 'First Measure', description: 'Completed your first assessment.', category: 'measure', xp: 0, icon: 'ruler', condition: { kind: 'granted' } },
-  { key: 'fifty_ascents', title: 'Fifty Ascents', description: 'Completed fifty training sessions.', category: 'journey', xp: 0, icon: 'mountain', condition: { kind: 'granted' } },
+  { key: 'first_step', title: 'The First Step', description: 'Logged your first activity.', category: 'journey', xp: 0, icon: 'footprint', condition: { kind: 'activities_logged', count: 1 } },
+  { key: 'first_measure', title: 'First Measure', description: 'Completed your first assessment.', category: 'measure', xp: 0, icon: 'ruler', condition: { kind: 'assessments_completed', count: 1 } },
+  { key: 'fifty_ascents', title: 'Fifty Ascents', description: 'Completed fifty training sessions.', category: 'journey', xp: 0, icon: 'mountain', condition: { kind: 'training_sessions', count: 50 } },
   { key: 'four_weeks', title: 'Moon on the Mountain', description: 'Trained in four different weeks.', category: 'journey', xp: 80, icon: 'moon', condition: { kind: 'active_weeks', count: 4 } },
   { key: 'twelve_weeks', title: 'A Season on the Wall', description: 'Trained in twelve different weeks.', category: 'journey', xp: 200, icon: 'leaf', condition: { kind: 'active_weeks', count: 12 } },
   { key: 'fifty_two_weeks', title: 'The Turning Year', description: 'Trained in fifty-two different weeks.', category: 'legacy', xp: 600, icon: 'sun', condition: { kind: 'active_weeks', count: 52 } },
@@ -116,6 +123,8 @@ export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
 export function conditionMet(condition: AchievementCondition, f: AchievementFacts): boolean {
   switch (condition.kind) {
     case 'activities_logged': return f.activitiesLogged >= condition.count;
+    case 'training_sessions': return (f.trainingSessions ?? 0) >= condition.count;
+    case 'assessments_completed': return (f.assessmentsCompleted ?? 0) >= condition.count;
     case 'active_weeks': return f.activeWeeks >= condition.count;
     case 'level': return f.level >= condition.level;
     case 'rank_tier': return f.rankTier >= condition.tier;

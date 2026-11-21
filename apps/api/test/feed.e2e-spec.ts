@@ -1,4 +1,5 @@
-import { createAthlete, createTestApp, log, resetData, run, type Athlete, type TestApp } from './helpers.js';
+import { dailySeed, generateMathSprint } from '@ascensis/engine';
+import { createAthlete, localDay, createTestApp, log, resetData, run, type Athlete, type TestApp } from './helpers.js';
 
 describe('friends feed', () => {
   let t: TestApp;
@@ -52,5 +53,35 @@ describe('friends feed', () => {
     await t.api().delete(`/api/v1/safety/mute/${ana.id}`).set(me.auth).expect(204);
     expect((await feed()).items).toHaveLength(2);
     await t.api().get('/api/v1/feed?cursor=nonsense').set(me.auth).expect(400);
+  });
+
+  it('with include=daily, mixes in daily puzzle results from friends and from you, newest first', async () => {
+    const today = localDay(0);
+    const seed = dailySeed('math', today);
+    const answers = generateMathSprint('medium', seed).slice(0, 20).map((q, i) => [q.answer, (i + 1) * 2000]);
+    await t.api().post('/api/v1/games/math/solves').set(ana.auth).send({ level: 'medium', daily: today, seed, answers }).expect(201);
+    await t.api().post('/api/v1/games/math/solves').set(me.auth).send({ level: 'medium', daily: today, seed, answers: answers.slice(0, 18) }).expect(201);
+    await t.api().post('/api/v1/games/math/solves').set(stranger.auth).send({ level: 'medium', daily: today, seed, answers }).expect(201);
+
+    // Builds that do not ask for dailies never see them.
+    expect((await feed()).items.every((i: { kind?: string }) => i.kind !== 'daily')).toBe(true);
+
+    const all = await feed('?include=daily');
+    const dailies = all.items.filter((i: { kind: string }) => i.kind === 'daily');
+    expect(dailies.map((i: { player: { userId: string } }) => i.player.userId).sort()).toEqual([ana.id, me.id].sort()); // not the stranger
+    expect(dailies.find((i: { me: boolean }) => i.me).daily).toMatchObject({ gameKey: 'math', name: 'Math Sprint', date: today, score: 18, ranked: true });
+    expect(all.items.filter((i: { kind: string }) => i.kind === 'activity')).toHaveLength(2);
+    // Newest first across both kinds: the dailies were just played, the runs days ago.
+    expect(all.items[0].kind).toBe('daily');
+
+    // One cursor pages through both kinds without gaps or repeats.
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await feed(`?include=daily&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      seen.push(...page.items.map((i: { id: string }) => i.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(all.items.map((i: { id: string }) => i.id));
   });
 });

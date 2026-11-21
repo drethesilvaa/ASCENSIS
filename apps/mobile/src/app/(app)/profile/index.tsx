@@ -18,11 +18,12 @@ export default function MyProfile() {
     <Screen title="Profile" back refreshing={player.isRefetching} onRefresh={() => void player.refetch()} glow={getRace(player.data?.player.raceKey ?? 'human')?.palette.glow}>
       <EmailVerificationNotice />
       <Async query={player}>
-        {({ player: p, publicSummary }) => (
+        {({ player: p, publicSummary, joinedWith }) => (
           <ProfileView
             player={p}
             isMe
             summary={publicSummary}
+            joinedWith={joinedWith}
             actions={(
               <Row gap={space.sm}>
                 <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ flex: 1 }} />

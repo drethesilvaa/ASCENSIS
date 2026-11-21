@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CORE_ATTRIBUTES, getDiscipline, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { CORE_ATTRIBUTES, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -60,6 +60,8 @@ const feedQuery = z.object({
   /** `<startedAt ISO>_<activity id>` of the last item already shown. */
   cursor: z.string().max(80).regex(/^[0-9T:.\-Z]+_[0-9a-f-]{36}$/).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  /** `daily`: also list daily puzzle results. Opt-in, so app builds that cannot show them never receive them. */
+  include: z.enum(['daily']).optional(),
 });
 const FEED_DAYS = 30;
 const searchQuery = z.object({ q: z.string().trim().min(2).max(24) });
@@ -100,6 +102,7 @@ export class FriendsController {
   async feed(@CurrentUser() user: AuthUser, @Query(new ZodPipe(feedQuery)) query: z.infer<typeof feedQuery>) {
     const friends = await friendIds(this.prisma, user.id);
     if (friends.length === 0) return { items: [], nextCursor: null, friends: 0 };
+    const withDaily = query.include === 'daily';
     const [profiles, mutes, blocks] = await Promise.all([
       this.prisma.profile.findMany({ where: { userId: { in: friends }, publicRecentActivities: true }, select: { userId: true, publicActivityPhotos: true } }),
       this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
@@ -107,7 +110,8 @@ export class FriendsController {
     ]);
     const hidden = new Set([...mutes.map((m) => m.mutedId), ...blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId))]);
     const sharing = profiles.filter((p) => !hidden.has(p.userId));
-    if (sharing.length === 0) return { items: [], nextCursor: null, friends: friends.length };
+    // With dailies the athlete's own results appear too, so the feed is never empty for want of sharing friends.
+    if (sharing.length === 0 && !withDaily) return { items: [], nextCursor: null, friends: friends.length };
     const photosShared = new Set(sharing.filter((p) => p.publicActivityPhotos).map((p) => p.userId));
 
     const [cursorAt, cursorId] = query.cursor ? query.cursor.split('_') as [string, string] : [null, null];
@@ -129,19 +133,62 @@ export class FriendsController {
         photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
       },
     });
-    const page = rows.slice(0, query.limit);
+    // Daily puzzle results from the same friends (and the athlete), on the same timeline and cursor.
+    const dailyRows = withDaily
+      ? await this.prisma.gameResult.findMany({
+        where: {
+          userId: { in: [...sharing.map((p) => p.userId), user.id] },
+          dailyDate: { not: null },
+          playedAt: { not: null, gte: new Date(Date.now() - FEED_DAYS * 86_400_000) },
+          ...(after && !Number.isNaN(after.getTime()) ? { OR: [{ playedAt: { lt: after } }, { playedAt: after, id: { lt: cursorId! } }] } : {}),
+        },
+        orderBy: [{ playedAt: 'desc' }, { id: 'desc' }],
+        take: query.limit + 1,
+        select: { id: true, userId: true, gameKey: true, dailyDate: true, durationSeconds: true, score: true, wrong: true, hints: true, verified: true, playedAt: true },
+      })
+      : [];
+    type Entry = { at: Date; id: string; userId: string } & ({ kind: 'activity'; row: (typeof rows)[number] } | { kind: 'daily'; row: (typeof dailyRows)[number] });
+    const merged: Entry[] = [
+      ...rows.map((row) => ({ kind: 'activity' as const, at: row.startedAt, id: row.id, userId: row.userId, row })),
+      ...dailyRows.map((row) => ({ kind: 'daily' as const, at: row.playedAt!, id: row.id, userId: row.userId, row })),
+    ].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    const entries = merged.slice(0, query.limit);
+    const page = entries.flatMap((e) => (e.kind === 'activity' ? [e.row] : []));
     const ids = page.map((row) => row.id);
     const [cards, reactionRows] = await Promise.all([
-      cardsFor(this.prisma, [...new Set(page.map((row) => row.userId))]),
+      cardsFor(this.prisma, [...new Set(entries.map((e) => e.userId))]),
       ids.length ? this.prisma.activityReaction.findMany({ where: { activityId: { in: ids } }, select: { activityId: true, userId: true, emoji: true } }) : Promise.resolve([]),
     ]);
     const reactions = summariseReactions(reactionRows, user.id);
-    const last = page[page.length - 1];
+    const last = entries[entries.length - 1];
     return {
       friends: friends.length,
-      items: page.filter((row) => cards.has(row.userId)).map((row) => {
+      items: entries.filter((e) => cards.has(e.userId)).map((e) => {
+        if (e.kind === 'daily') {
+          const r = e.row;
+          return {
+            kind: 'daily' as const,
+            id: r.id,
+            player: cards.get(r.userId)!,
+            me: r.userId === user.id,
+            daily: {
+              gameKey: r.gameKey,
+              name: getGame(r.gameKey)?.name ?? r.gameKey,
+              date: r.dailyDate!,
+              playedAt: r.playedAt!,
+              durationSeconds: r.durationSeconds,
+              score: r.score,
+              wrong: r.wrong,
+              hints: r.hints,
+              // Only checked results without hints compete on the daily leaderboard.
+              ranked: r.verified && r.hints === 0,
+            },
+          };
+        }
+        const row = e.row;
         const photo = photosShared.has(row.userId) ? row.photos[0] : undefined;
         return {
+          ...(withDaily ? { kind: 'activity' as const } : {}),
           id: row.id,
           player: cards.get(row.userId)!,
           activity: photoActivity(row, { details: true, heartRate: false }),
@@ -149,7 +196,7 @@ export class FriendsController {
           reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
         };
       }),
-      nextCursor: rows.length > query.limit && last ? `${last.startedAt.toISOString()}_${last.id}` : null,
+      nextCursor: merged.length > query.limit && last ? `${last.at.toISOString()}_${last.id}` : null,
     };
   }
 
@@ -164,7 +211,7 @@ export class FriendsController {
       this.prisma.character.findUnique({ where: { userId }, select: { evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } }, ranks: { orderBy: { achievedAt: 'asc' }, select: { rankKey: true, achievedAt: true, revokedAt: true } } } }),
       this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true, publicRecentActivities: true } }),
       this.prisma.userDiscipline.findMany({ where: { userId }, select: { disciplineKey: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
-      this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true, referral: { select: { influencer: { select: { code: true, name: true } } } } } }),
     ]);
     const connected = userId === user.id || friendship?.status === 'accepted';
     const publicSummary = connected
@@ -182,6 +229,8 @@ export class FriendsController {
       friendship: friendship ? { id: friendship.id, status: friendship.status, outgoing: friendship.requesterId === user.id } : null,
       headToHead: { won: rivalries.filter((r) => r.winnerId === user.id).length, lost: rivalries.filter((r) => r.winnerId === userId).length, drawn: rivalries.filter((r) => r.winnerId === null).length },
       publicSummary,
+      /** The creator whose code this athlete joined with: a small badge, their perk for entering it. */
+      joinedWith: account?.referral?.influencer ?? null,
     };
   }
 

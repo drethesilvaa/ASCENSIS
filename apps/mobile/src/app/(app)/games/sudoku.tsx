@@ -7,6 +7,7 @@ import { useSubmitGame } from '@/api/hooks';
 import { Button, Card, Icon, Loading, Notice, Row, Screen, T } from '@/components/ui';
 import { mmss } from '@/lib/games';
 import { applyHint, enter, hintsLeft, isGiven, newSudokuState, notesOf, toggleNote, undo, type SudokuState } from '@/lib/sudokuState';
+import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGate';
 import { saveSlot, useGameSaves, type SudokuSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 
@@ -26,7 +27,11 @@ export default function Sudoku() {
   const { loaded, load } = useGameSaves();
   useEffect(() => void load(), [load]);
   if (!loaded) return <Screen title="Sudoku" back><Loading /></Screen>;
-  return <GameHost levelKey={levelKey} daily={daily} slot={slot} />;
+  return (
+    <DailyGate key={slot} gameKey="sudoku" daily={daily} slot={slot} title="Daily Sudoku">
+      <GameHost levelKey={levelKey} daily={daily} slot={slot} />
+    </DailyGate>
+  );
 }
 
 /**
@@ -135,6 +140,15 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
     send();
   }, [complete, send]);
 
+  // ── midnight: an unfinished daily can no longer count, so it is closed and its save dropped ──
+  const dailyOver = useDailyEnded(daily) && !complete;
+  useEffect(() => {
+    if (!dailyOver) return;
+    sent.current = true; // stops the save-on-close from writing the board back
+    setPaused(true);
+    removeSave(slot);
+  }, [dailyOver, removeSave, slot]);
+
   const press = (digit: number) => {
     if (selected === null || isGiven(s, selected) || complete || paused) return;
     setS((cur) => (notesMode && digit !== 0 ? toggleNote(cur, selected, digit) : enter(cur, selected, digit, now())));
@@ -156,6 +170,8 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
     return n;
   }, [s.board, conflicts]);
   const result = submit.data;
+
+  if (dailyOver && daily) return <DailyEnded gameKey="sudoku" daily={daily} title="Daily Sudoku" />;
 
   return (
     <Screen title={daily ? 'Daily Sudoku' : `Sudoku · ${level.name}`} subtitle={daily ? `${level.name} · ${daily}` : undefined} back>

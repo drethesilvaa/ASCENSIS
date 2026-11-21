@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -6,6 +6,7 @@ import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
 import { resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
+import { findActiveInfluencer, markReferral } from '../referrals/codes.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
 
 // OWASP-recommended Argon2id parameters (m = 19 MiB, t = 2, p = 1).
@@ -23,6 +24,8 @@ export interface SessionUser {
   onboarded: boolean;
   hasCharacter: boolean;
   emailVerified: boolean;
+  /** True while this account cannot use the app because its email is not verified yet. */
+  mustVerifyEmail: boolean;
 }
 
 export interface AuthResult extends TokenPair {
@@ -48,11 +51,15 @@ export class AuthService {
   async register(dto: RegisterDto, userAgent?: string): Promise<RegisterResult> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
     if (existing) throw new ConflictException('An account with this email already exists.');
+    const influencer = dto.referralCode ? await findActiveInfluencer(this.prisma, dto.referralCode) : null;
+    if (dto.referralCode && !influencer) throw new BadRequestException({ message: 'That creator code was not found. Check it, or leave it empty.', code: 'REFERRAL_CODE_NOT_FOUND' });
 
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
         passwordHash: await hash(dto.password, ARGON2),
+        emailVerificationRequired: true,
+        ...(influencer ? { referral: { create: { influencerId: influencer.id, accountCreatedAt: new Date() } } } : {}),
         profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone } },
       },
     });
@@ -123,9 +130,11 @@ export class AuthService {
     const tokenHash = this.hashToken(rawToken);
     const row = await this.prisma.emailVerificationToken.findUnique({ where: { tokenHash } });
     if (!row || row.consumedAt || row.expiresAt <= new Date()) throw new UnauthorizedException('That verification link is invalid or has expired.');
+    const now = new Date();
     await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } }),
-      this.prisma.emailVerificationToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } }),
+      this.prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: now } }),
+      this.prisma.emailVerificationToken.update({ where: { id: row.id }, data: { consumedAt: now } }),
+      markReferral(this.prisma, row.userId, 'verifiedAt', now),
     ]);
   }
 
@@ -139,7 +148,7 @@ export class AuthService {
   async sessionUser(userId: string): Promise<SessionUser> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, emailVerifiedAt: true, role: true, profile: { select: { displayName: true, onboardedAt: true } }, character: { select: { id: true } } },
+      select: { id: true, email: true, emailVerifiedAt: true, emailVerificationRequired: true, role: true, profile: { select: { displayName: true, onboardedAt: true } }, character: { select: { id: true } } },
     });
     return {
       id: user.id,
@@ -149,6 +158,7 @@ export class AuthService {
       onboarded: !!user.profile?.onboardedAt,
       hasCharacter: !!user.character,
       emailVerified: !!user.emailVerifiedAt,
+      mustVerifyEmail: user.emailVerificationRequired && !user.emailVerifiedAt,
     };
   }
 

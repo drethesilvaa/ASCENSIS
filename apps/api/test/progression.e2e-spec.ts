@@ -333,6 +333,8 @@ describe('progression pipeline', () => {
     it('completes a quest from real activity, pays on claim, and revokes the reward if the activity is deleted', async () => {
       const logged = await log(t, a, run(0, 6, 36));
       expect(logged.progress.events.some((e: { type: string; payload: { questKey: string } }) => e.type === 'quest_completed' && e.payload.questKey === 'milestone_first_step')).toBe(true);
+      // The trophy comes with the activity itself, whether or not the quest is ever claimed.
+      expect(logged.progress.events.some((e: { type: string; payload: { key: string } }) => e.type === 'achievement_unlocked' && e.payload.key === 'first_step')).toBe(true);
 
       let q = (await t.api().get('/api/v1/quests').set(a.auth).expect(200)).body;
       const first = q.milestones.find((x: { key: string }) => x.key === 'milestone_first_step');
@@ -342,7 +344,7 @@ describe('progression pipeline', () => {
       const before = (await overview(t, a)).character.totalXp;
       const claim = (await t.api().post(`/api/v1/quests/${first.id}/claim`).set(a.auth).expect(201)).body;
       expect(claim.claimed.xp).toBe(60);
-      expect(claim.progress.events.some((e: { type: string; payload: { key: string } }) => e.type === 'achievement_unlocked' && e.payload.key === 'first_step')).toBe(true);
+      expect(claim.progress.events.some((e: { type: string; payload: { key: string } }) => e.type === 'achievement_unlocked' && e.payload.key === 'first_step')).toBe(false); // already earned
       expect((await overview(t, a)).character.totalXp).toBe(before + 60);
       // A quest pays once.
       await t.api().post(`/api/v1/quests/${first.id}/claim`).set(a.auth).expect(409);

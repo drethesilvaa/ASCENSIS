@@ -39,12 +39,12 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone? }` → tokens + user |
+| POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone?, referralCode? }` → tokens + user. An unknown `referralCode` → 400 `REFERRAL_CODE_NOT_FOUND`. New accounts must verify their email: until then every route except `/auth/session`, `/auth/resend-verification` and `DELETE /me` answers 403 `EMAIL_NOT_VERIFIED` (refresh the token after verifying). |
 | POST | `/auth/login` | **public** |
 | POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. |
 | POST | `/auth/logout` | **public**. `{ refreshToken }` |
 | POST | `/auth/change-password` | `{ currentPassword, newPassword }`. Ends all sessions. |
-| GET | `/auth/session` | Current user, `onboarded`, `hasCharacter` |
+| GET | `/auth/session` | Current user, `onboarded`, `hasCharacter`, `emailVerified`, `mustVerifyEmail` |
 
 ## Account
 
@@ -57,6 +57,8 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | GET | `/me/export` | Everything stored about the athlete |
 | GET | `/me/event-photos` | Latest event-photo metadata for the signed-in athlete |
 | DELETE | `/me` | `{ password }`. Permanent. |
+| GET | `/me/referral` | `{ code, name, referredAt, canAdd }` — the creator code used, and whether one can still be added |
+| POST | `/me/referral` | `{ code }`. Once per account, within 7 days of sign-up. 400 unknown code, 409 already set, 403 window closed. |
 
 ## Character
 
@@ -177,7 +179,11 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | POST | `/admin/assessments/:id/verify` | Mark a result as third-party verified |
 | POST | `/admin/assessments/:id/review`, `/admin/activities/:id/review` | `{ decision: accept \| reject }` for flagged data |
 | POST | `/admin/milestones/:id/verify` | |
+| GET | `/admin/creators` | Every creator with their totals (sign-ups, verified, set up, active, paid ever, paying now, deleted, weekly). Deleted accounts keep counting. |
+| POST | `/admin/creators` | `{ code, name }` → creator + `storeLink` + `reportUrl` (shown once) |
+| PATCH | `/admin/creators/:id` | `{ name?, active? }`. Inactive codes are refused for new sign-ups; past ones still count. |
+| POST | `/admin/creators/:id/report-link` | New `reportUrl`; the old link stops working |
 
 ## Public
 
-`GET /health`, `GET /catalog`.
+`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name }`), `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).

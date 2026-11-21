@@ -8,6 +8,7 @@ import { Async, Card, Icon, Notice, Pill, ProgressBar, Row, Screen, Section, T }
 import { LineChart } from '@/components/ui/Chart';
 import { formatDate, formatNumber } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
+import { rankEpithet, rankName } from '@/lib/names';
 
 const BAND: Record<string, { label: string; text: string }> = {
   uncharted: { label: 'Uncharted', text: 'Too little is measured to estimate this yet. Assess three or more physical attributes.' },
@@ -116,11 +117,11 @@ export default function Power() {
                   <Row>
                     <RankBadge rankKey={rank.rankKey} size={82} />
                     <View style={{ flex: 1 }}>
-                      <T variant="title" color={current?.color}>{current?.name}</T>
-                      <T variant="small">{current?.epithet}</T>
+                      <T variant="title" color={current?.color}>{rankName(rank.rankKey, current?.name)}</T>
+                      <T variant="small">{rankEpithet(rank.rankKey, current?.epithet)}</T>
                     </View>
                   </Row>
-                  <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{current?.lore}</T>
+                  <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{getRank(rank.rankKey)?.lore ?? current?.lore}</T>
                   <T variant="tiny" style={{ marginTop: space.md }}>Rank is judged on rank power — your power computed from the best validated results you have ever shown — so it is not lost when you rest or change sport. Leaderboards use current power instead.</T>
                 </Card>
                 {rank.next ? (
@@ -139,7 +140,7 @@ export default function Power() {
                     <Row key={r.key} style={{ paddingVertical: space.sm, opacity: r.earnedAt ? 1 : 0.5 }}>
                       <RankBadge rankKey={r.key} size={42} dim={!r.earnedAt} />
                       <View style={{ flex: 1 }}>
-                        <T variant="bodyStrong" color={r.earnedAt ? r.color : colors.textMuted}>{r.name}</T>
+                        <T variant="bodyStrong" color={r.earnedAt ? r.color : colors.textMuted}>{rankName(r.key, r.name)}</T>
                         <T variant="tiny">{r.earnedAt ? `Earned ${formatDate(r.earnedAt, false)}` : `Rank power ${formatNumber(r.requirements.minRankPower)} · level ${r.requirements.minLevel}`}</T>
                       </View>
                       {r.current ? <Pill label="Current" color={r.color} /> : r.earnedAt ? <Icon name="check" size={16} color={colors.success} /> : <Icon name="lock" size={16} color={colors.textFaint} />}

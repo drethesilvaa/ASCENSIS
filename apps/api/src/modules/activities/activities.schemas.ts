@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
 // excessive load, future dates…) is the engine's job, so the same rules
@@ -12,9 +13,11 @@ export const setSchema = z.object({
   weightKg: num(0, 2000).default(0),
   holdSec: z.number().int().min(0).max(36_000).nullish(),
   rpe: num(0, 20).nullish(),
+  /** Effort on the app's 0–100 scale. Converted to `rpe` (1–10) here and not stored itself; it wins over `rpe` when both are sent. */
+  effort: num(0, 100).nullish(),
   restSec: z.number().int().min(0).max(7200).nullish(),
   isWarmup: z.boolean().default(false),
-});
+}).transform(({ effort, ...set }) => (effort == null ? set : { ...set, rpe: effortToRpe(effort) }));
 
 const foodSchema = z.object({
   name: z.string().trim().min(1).max(120),

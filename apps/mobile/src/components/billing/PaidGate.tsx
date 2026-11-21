@@ -6,15 +6,15 @@ import { Card, Icon, Notice, Screen, T, type IconName } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 export const PAID_FEATURES: Record<PaidFeature, { title: string; icon: IconName; perks: string[] }> = {
-  challenges: {
-    title: 'Challenges',
-    icon: 'flag',
-    perks: ['Create personal, friend and guild challenges', 'Set your own goals, length and stakes', 'Invite friends: joining stays free for them'],
-  },
   coach: {
     title: 'Coach',
     icon: 'ruler',
-    perks: ['Invite the athletes you coach', 'Record verified competition results', 'Read sessions your athletes share with you'],
+    perks: ['Invite the athletes you coach', 'Record verified competition results', 'Read sessions your athletes share with you', 'Your athletes never pay to be coached'],
+  },
+  organisations: {
+    title: 'Organisations',
+    icon: 'banner',
+    perks: ['Run a club, team, gym, school or company', 'Invite members and organisers', 'Launch challenges for the whole organisation', 'Members and co-organisers never pay: your plan covers them'],
   },
 };
 
@@ -36,7 +36,7 @@ export function PaidGate({ feature, children }: { feature: PaidFeature; children
 export function Paywall({ feature }: { feature: PaidFeature }) {
   const info = PAID_FEATURES[feature];
   return (
-    <Screen title={info.title} subtitle="A monthly subscription." back>
+    <Screen title={info.title} subtitle="A monthly subscription for professionals." back>
       <Card>
         <View style={{ alignItems: 'center', paddingVertical: space.md }}>
           <Icon name={info.icon} size={40} color={colors.gold} />

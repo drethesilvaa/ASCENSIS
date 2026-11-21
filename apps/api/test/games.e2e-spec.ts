@@ -129,6 +129,9 @@ describe('mind games', () => {
     await sudoku(ben, { level: 'medium', daily: today, puzzle: daily.puzzle, solution: daily.solution, moves: movesFor(daily.puzzle, daily.solution, 3000) }, 201);
     await sudoku(cy, { level: 'medium', daily: today, puzzle: daily.puzzle, solution: daily.solution, moves: movesFor(daily.puzzle, daily.solution, 2000) }, 201);
     await sudoku(ana, { level: 'medium', daily: today, puzzle: daily.puzzle, solution: daily.solution, moves: movesFor(daily.puzzle, daily.solution, 6000) }, 409);
+    // A replay of the daily, faster this time, is refused with its own code and the first time stands.
+    const replay = await t.api().post('/api/v1/games/sudoku/solves').set(ana.auth).send({ level: 'medium', daily: today, puzzle: daily.puzzle, solution: daily.solution, moves: movesFor(daily.puzzle, daily.solution, 1000) }).expect(409);
+    expect(replay.body.code).toBe('daily_done');
 
     const after = await overview(ana);
     expect(after.streak).toEqual({ current: 1, best: 1, doneToday: true });

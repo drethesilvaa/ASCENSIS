@@ -24,7 +24,7 @@ export async function createTestApp(): Promise<TestApp> {
 
 /** Remove every athlete-owned row, keeping world content. */
 export async function resetData(prisma: PrismaService): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "User", "Guild", "Challenge" RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE "User", "Guild", "Challenge", "Influencer" RESTART IDENTITY CASCADE');
 }
 
 let counter = 0;
@@ -40,6 +40,17 @@ export interface Athlete {
 }
 
 export async function registerAthlete(t: TestApp, name = 'Tester'): Promise<Athlete> {
+  const email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${unique()}@example.test`;
+  const password = 'a-long-enough-password';
+  const registered = await t.api().post('/api/v1/auth/register').send({ email, password, displayName: name }).expect(201);
+  // New accounts must verify their email before using the API: verify, then sign in for a full session.
+  await t.prisma.user.update({ where: { id: registered.body.user.id }, data: { emailVerifiedAt: new Date() } });
+  const res = await t.api().post('/api/v1/auth/login').send({ email, password }).expect(200);
+  return { id: res.body.user.id, email, password, token: res.body.accessToken, refreshToken: res.body.refreshToken, auth: { Authorization: `Bearer ${res.body.accessToken}` } };
+}
+
+/** Register without verifying the email: the session only reaches the routes open to unverified accounts. */
+export async function registerUnverified(t: TestApp, name = 'Unverified'): Promise<Athlete> {
   const email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${unique()}@example.test`;
   const password = 'a-long-enough-password';
   const res = await t.api().post('/api/v1/auth/register').send({ email, password, displayName: name }).expect(201);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createTestApp, registerAthlete, resetData, type TestApp } from './helpers.js';
+import { createTestApp, registerAthlete, registerUnverified, resetData, type TestApp } from './helpers.js';
 
 describe('authentication', () => {
   let t: TestApp;
@@ -30,7 +30,7 @@ describe('authentication', () => {
   });
 
   it('rejects invalid verification tokens and supports a resend', async () => {
-    const a = await registerAthlete(t, 'Verify');
+    const a = await registerUnverified(t, 'Verify');
     await t.api().post('/api/v1/auth/verify-email').send({ token: 'invalid-verification-token-that-is-long-enough' }).expect(401);
     const before = await t.prisma.emailVerificationToken.count({ where: { userId: a.id } });
     // Email delivery is off in tests, so the app is told the email did not go out.
@@ -40,7 +40,7 @@ describe('authentication', () => {
   });
 
   it('serves https link pages that open the app, and can verify an email in the browser', async () => {
-    const a = await registerAthlete(t, 'Links');
+    const a = await registerUnverified(t, 'Links');
     const token = 'link-page-token-that-is-long-enough_123';
     await t.prisma.emailVerificationToken.create({ data: { userId: a.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } });
 
@@ -125,7 +125,7 @@ describe('authentication', () => {
   });
 
   it('stores refresh tokens hashed', async () => {
-    const a = await registerAthlete(t, 'Hashed');
+    const a = await registerUnverified(t, 'Hashed');
     const rows = await t.prisma.refreshToken.findMany({ where: { userId: a.id } });
     expect(rows).toHaveLength(1);
     expect(a.refreshToken).not.toContain(rows[0]!.tokenHash);
@@ -139,5 +139,38 @@ describe('authentication', () => {
     expect(await t.prisma.user.findUnique({ where: { id: a.id } })).toBeNull();
     expect(await t.prisma.profile.findUnique({ where: { userId: a.id } })).toBeNull();
     await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(401);
+  });
+
+  describe('email verification gate', () => {
+    it('keeps a new, unverified account out of everything but verification', async () => {
+      const u = await registerUnverified(t, 'Gated');
+      const blocked = await t.api().get('/api/v1/me').set(u.auth).expect(403);
+      expect(blocked.body.code).toBe('EMAIL_NOT_VERIFIED');
+      const session = await t.api().get('/api/v1/auth/session').set(u.auth).expect(200);
+      expect(session.body).toMatchObject({ emailVerified: false, mustVerifyEmail: true });
+      await t.api().post('/api/v1/auth/resend-verification').set(u.auth).expect(200);
+      // Signing in again does not get around it.
+      const login = await t.api().post('/api/v1/auth/login').send({ email: u.email, password: u.password }).expect(200);
+      expect(login.body.user.mustVerifyEmail).toBe(true);
+      await t.api().get('/api/v1/me').set({ Authorization: `Bearer ${login.body.accessToken}` }).expect(403);
+    });
+
+    it('lets the account in after verifying, at the next token refresh', async () => {
+      const u = await registerUnverified(t, 'Verifies');
+      const raw = 'a-verification-token-long-enough-for-the-schema';
+      await t.prisma.emailVerificationToken.create({ data: { userId: u.id, tokenHash: createHash('sha256').update(raw).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } });
+      await t.api().post('/api/v1/auth/verify-email').send({ token: raw }).expect(204);
+      const refreshed = await t.api().post('/api/v1/auth/refresh').send({ refreshToken: u.refreshToken }).expect(200);
+      expect(refreshed.body.user).toMatchObject({ emailVerified: true, mustVerifyEmail: false });
+      await t.api().get('/api/v1/me').set({ Authorization: `Bearer ${refreshed.body.accessToken}` }).expect(200);
+    });
+
+    it('does not lock out accounts created before the rule', async () => {
+      const u = await registerUnverified(t, 'Legacy');
+      await t.prisma.user.update({ where: { id: u.id }, data: { emailVerificationRequired: false } });
+      const login = await t.api().post('/api/v1/auth/login').send({ email: u.email, password: u.password }).expect(200);
+      expect(login.body.user).toMatchObject({ emailVerified: false, mustVerifyEmail: false });
+      await t.api().get('/api/v1/me').set({ Authorization: `Bearer ${login.body.accessToken}` }).expect(200);
+    });
   });
 });

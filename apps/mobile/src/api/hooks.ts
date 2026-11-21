@@ -56,6 +56,8 @@ const get = <T>(key: readonly unknown[], path: string, query?: RequestOptions['q
 // ───────────────────────── queries ─────────────────────────
 
 export const useMe = () => get<Me>(['me'], '/me');
+/** The creator code this account signed up with, and whether one can still be added (first week only). */
+export const useMyReferral = () => get<{ code: string | null; name: string | null; referredAt: string | null; canAdd: boolean }>(['me', 'referral'], '/me/referral');
 export const useOverview = (opts?: Opts<Overview>) => get<Overview>(['overview'], '/progression', undefined, opts);
 export const useAttribute = (key: string) => get<AttributeDetail>(['attribute', key], `/progression/attributes/${encodeURIComponent(key)}`);
 export const usePower = () => get<PowerDetail>(['power'], '/progression/power');
@@ -81,12 +83,12 @@ export const useFriends = () =>
   get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends');
 export const usePlayerSearch = (q: string) => get<{ players: PlayerCard[] }>(['players', q], '/players/search', { q }, { enabled: q.trim().length >= 2 });
 export const usePlayer = (id: string | undefined) =>
-  get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
+  get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null; joinedWith?: { code: string; name: string } | null }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
 /** Friends' recent sessions, newest first; `limit` per page, loading more on demand. */
 export const useFeed = (limit = 20) =>
   useInfiniteQuery<FeedPage, Error>({
     queryKey: ['feed', limit],
-    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, ...(pageParam ? { cursor: pageParam as string } : {}) } }),
+    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, include: 'daily', ...(pageParam ? { cursor: pageParam as string } : {}) } }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });

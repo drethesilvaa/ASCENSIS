@@ -1,4 +1,4 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -38,7 +38,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   const a = item.activity;
   const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
   const stats = photoStats(a).filter((s) => !PRIVATE_STATS.has(s.label)).slice(0, 3);
-  const recordedWith = a.source && a.source !== 'manual' ? a.sourceApp ?? sourceLabel[a.source] : null;
+  const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const photo = item.photo;
   const when = player ? `${relativeTime(a.startedAt)}` : `${formatDate(a.startedAt)} at ${formatTime(a.startedAt)}`;
 
@@ -77,7 +77,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
       </Row>
       {photo && largePhoto ? (
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ marginTop: space.md, borderRadius: radius.md, overflow: 'hidden' }}>
-          {width > 0 ? <EventPhoto photoId={photo.photoId} width={width} height={Math.round(width * 0.75)} label={`Photo from ${title}`} /> : <View style={{ aspectRatio: 4 / 3 }} />}
+          {width > 0 ? <EventPhoto photoId={photo.photoId} width={width} label={`Photo from ${title}`} /> : <View style={{ aspectRatio: 4 / 5 }} />}
           {photo.caption ? <T variant="small" style={{ marginTop: space.sm }}>{photo.caption}</T> : null}
         </View>
       ) : null}

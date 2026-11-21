@@ -96,8 +96,8 @@ function describe(e: ProgressionEventRow): { icon: IconName; title: string; body
   const s = (key: string) => (typeof p[key] === 'string' || typeof p[key] === 'number' ? String(p[key]) : undefined);
   switch (e.type) {
     case 'level_up': return { icon: 'flame', title: `Reached level ${s('to') ?? ''}`.trim(), color: colors.gold };
-    case 'rank_up': { const rank = getRank(s('to') ?? ''); return { icon: 'mountain', title: `Rank earned: ${s('name') ?? rank?.name ?? ''}`, body: s('epithet'), color: rank?.color ?? colors.gold }; }
-    case 'rank_revised': return { icon: 'mountain', title: `Rank recalculated: ${s('name') ?? ''}`, body: s('reason'), color: colors.textMuted };
+    case 'rank_up': { const rank = getRank(s('to') ?? ''); return { icon: 'mountain', title: `Rank earned: ${rank?.name ?? s('name') ?? ''}`, body: rank?.epithet ?? s('epithet'), color: rank?.color ?? colors.gold }; }
+    case 'rank_revised': return { icon: 'mountain', title: `Rank recalculated: ${getRank(s('to') ?? '')?.name ?? s('name') ?? ''}`, body: s('reason'), color: colors.textMuted };
     case 'evolved': return { icon: 'flame', title: `${copy.historyEvolved}: ${s('name') ?? ''}`, body: s('tagline'), color: colors.lume };
     case 'evolution_available': return { icon: 'flame', title: copy.evolutionAvailableEyebrow, body: s('name'), color: colors.lume };
     case 'achievement_unlocked': return { icon: hasIcon(s('icon') ?? '') ? (s('icon') as IconName) : 'trophy', title: s('title') ?? 'Achievement unlocked', body: s('description'), color: colors.gold };

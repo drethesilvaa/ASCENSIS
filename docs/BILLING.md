@@ -1,6 +1,34 @@
-# Billing — paid features
+# Billing: business model and paid features
 
-Status as of 2026-11-20: **gating built and switched off.** Challenges and Coach are monthly paid features, but `BILLING_ENFORCED=false`, so everyone (internal testers) uses them free. No store purchases exist yet.
+Status as of 2026-11-21: **model decided, gating built and switched off.** `BILLING_ENFORCED=false`, so everyone (internal testers) uses every feature free. No store purchases exist yet.
+
+## The model
+
+| What | Who pays | How | Price |
+|---|---|---|---|
+| **The app** (everything athletes use, challenges included) | Everyone | Paid download in the App Store and Google Play. Set in App Store Connect / Play Console, not in code. | **€1.99** |
+| **Coach** | Coaches | Monthly auto-renewing subscription, bought in the app | to decide |
+| **Organisations** | Whoever runs a club, team, gym, school or company | Monthly auto-renewing subscription, bought in the app | to decide |
+
+- Athletes never pay for the professional side: being coached, joining an organisation, or co-organising one is free. The **organisation owner's** subscription covers the whole organisation.
+- Net per download at €1.99 in Portugal: ≈ €1.62 after 23% VAT, ≈ **€1.38** after the 15% store fee (Small Business Program). Other countries differ by VAT.
+- Paid downloads cannot be discounted with codes (Apple and Google promo codes only give the app away free). Price cuts for campaigns are temporary store sales, which apply to everyone.
+- Subscriptions bought in the app use Apple and Google billing (15% in the Small Business Program, 15% after a subscriber's first year). Selling organisation plans on the web instead is only allowed in narrow cases; check the current App Store rules before relying on it.
+
+## Creators (influencers)
+
+Creators are paid by us (commission and/or flat fee). Followers get no discount; they get a "Joined with <creator>" badge for entering the code.
+
+**Two ways to count a creator's buyers, used together:**
+
+1. **Store link** `…/api/v1/r/<code>` (in the creator's bio and posts). Phones go straight to their store with the creator's campaign tag: Apple `ct=creator-<CODE>` (needs `APP_STORE_PROVIDER_TOKEN`), Google `utm_campaign=<CODE>`. App Store Connect → App Analytics and Play Console → acquisition reports then show downloads and proceeds per creator (totals only). Taps are counted per platform (link previews excluded; approximate).
+2. **Creator code** typed at sign-up (or within 7 days, in Settings). Every account has paid for the download, so sign-ups with a code ≈ buyers from that creator. Catches people who searched the store instead of tapping the link.
+
+Attribution lives in `Referral` rows, which outlive deleted accounts: a follower who signed up, or paid for a subscription, keeps counting.
+
+**Where:** staff screen Settings → Staff → Creators (create, store link, report link, totals, turn a code off); creators' private report page (`/creators/report/<token>`); API in `src/modules/referrals/`; routes in `docs/API.md`.
+
+**Commission (decision, not code):** start at 20% of net per buyer (≈ €0.28 at €1.99), 25–30% for creators above an agreed volume (e.g. 500 buyers a month). Pay monthly, on sales older than the refund window (≈ 30 days). A small flat fee per post plus a percentage is often easier for small creators.
 
 ## What exists
 
@@ -8,27 +36,29 @@ Status as of 2026-11-20: **gating built and switched off.** Challenges and Coach
 
 | Piece | Where |
 |---|---|
-| `Entitlement` model, `PaidFeature` (`challenges`, `coach`) and `EntitlementSource` (`store`, `comp`) enums | `prisma/schema.prisma`, migration `20261120010000_entitlements` |
-| `BILLING_ENFORCED` env flag (default `false`) | `src/config/env.ts`, `render.yaml` (both services, `"false"`) |
+| `Entitlement` model, `PaidFeature` (`coach`, `organisations`; `challenges` is retired but kept in the enum) and `EntitlementSource` (`store`, `comp`) | `prisma/schema.prisma`, migrations `20261120010000_entitlements`, `20261121160000_organisations_subscription` |
+| `BILLING_ENFORCED` env flag (default `false`) | `src/config/env.ts`, `render.yaml` |
 | `EntitlementsService`: `summary(user)`, `has(user, feature)` | `src/modules/billing/entitlements.service.ts` |
-| `@RequiresFeature('challenges' \| 'coach')` guard: 402 `{ code: 'subscription_required', feature }` | `src/modules/billing/requires-feature.ts` |
+| `@RequiresFeature('coach' \| 'organisations')`, `subscriptionRequired()`: 402 `{ code: 'subscription_required', feature }` | `src/modules/billing/requires-feature.ts` |
 | `GET /me/entitlements`, `POST /admin/entitlements/comp`, `DELETE /admin/entitlements/comp/:userId/:feature` | `src/modules/billing/billing.controller.ts` |
-| e2e tests | `test/billing.e2e-spec.ts` |
+| Creator codes, store links, reports | `src/modules/referrals/` |
+| e2e tests | `test/billing.e2e-spec.ts`, `test/referrals.e2e-spec.ts` |
 
 Rules:
-- Flag off → every feature reports `active: true, source: 'beta'`; the guard always passes.
+- Flag off → every feature reports `active: true, source: 'beta'`; every gate passes.
 - Flag on → needs an `Entitlement` row with `expiresAt` null or in the future. `ADMIN` role always passes (`source: 'staff'`).
 - One row per `(userId, feature, source)`, so a store subscription and a comp grant can coexist.
 
-Gated routes (paying side only; the receiving side stays free so payers can invite others):
-- **challenges**: `POST /challenges` (create). Listing, viewing, joining, leaving are free.
-- **coach**: `POST /coach/attestations/invite`, `GET /coach/clients`, `GET /coach/clients/:clientId/activities`, `POST /coach/competition-results`. Athlete side (accept, respond, consent, list) is free.
+Gated routes (paying side only):
+- **coach**: `POST /coach/attestations/invite`, `GET /coach/clients`, `GET /coach/clients/:clientId/activities`, `POST /coach/competition-results`. The athlete side is free.
+- **organisations**: `POST /organisations` (needs the caller's plan). Organiser tools (invite members, challenge templates, launch, roster) need the **owner's** plan, so co-organisers use the owner's. Retiring a template stays possible after a lapse. Members (view, accept, leave, totals) are free.
+- **Challenges are not gated**: they come with the download.
 
 Comp grant example (admin token):
 
 ```http
 POST /api/v1/admin/entitlements/comp
-{ "userId": "<uuid>", "features": ["coach", "challenges"], "expiresAt": "2027-03-01T00:00:00Z", "note": "beta tester" }
+{ "userId": "<uuid>", "features": ["coach", "organisations"], "expiresAt": "2027-03-01T00:00:00Z", "note": "beta tester" }
 ```
 
 ### Mobile (`apps/mobile`)
@@ -38,46 +68,46 @@ POST /api/v1/admin/entitlements/comp
 | `Entitlements`, `FeatureAccess`, `PaidFeature` types | `src/api/types.ts` |
 | `useEntitlements()` (query key `['entitlements']`) | `src/api/hooks.ts` |
 | `useFeatureAccess`, `<PaidGate>`, `<Paywall>`, `PAID_FEATURES` copy | `src/components/billing/PaidGate.tsx` |
-| Wrapped screens | `challenges/new.tsx`, `coaching/invite.tsx`, `coaching/[clientId].tsx`, `coaching/result.tsx` |
-| Lock icon on entry buttons | `challenges/index.tsx`, `coaching/index.tsx` |
+| Wrapped screens | `organisations/new.tsx`, `coaching/invite.tsx`, `coaching/[clientId].tsx`, `coaching/result.tsx` |
+| Creator code at sign-up / in Settings; "Joined with" badge on profiles | `(auth)/sign-up.tsx`, `components/game/CreatorCodeCard.tsx`, `components/game/ProfileView.tsx` |
+| Staff Creators screen | `staff/creators.tsx` |
 
-`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer, the app never locks anyone out by mistake. The paywall currently only says "Subscriptions open soon" (no buy button).
+`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer. The paywall says "Subscriptions open soon" (no buy button yet).
 
 ## What's left
 
-### 1. Store products
-- [ ] App Store Connect: create a subscription group with monthly auto-renewing products, e.g. `ascensis.challenges.monthly`, `ascensis.coach.monthly` (and optionally a bundle). Repeat per edition (fantasy / reality) since they are separate apps.
-- [ ] Google Play Console: matching subscriptions + base plans.
-- [ ] Decide prices and whether there's a free trial / bundle.
+### 1. Store setup
+- [ ] App Store Connect and Play Console: set the app's price to **€1.99** (paid app). On Google Play, an app published free can never become paid: decide before the first public release.
+- [ ] Subscription group with monthly auto-renewing products, e.g. `ascensis.coach.monthly`, `ascensis.organisations.monthly`; matching Play subscriptions and base plans. Decide prices (and whether a yearly plan or free trial exists).
+- [ ] Set `APP_STORE_ID` and `APP_STORE_PROVIDER_TOKEN` on the API (Render dashboard) so creator links open the App Store with the campaign tag.
 
-### 2. RevenueCat
-- [ ] Create the RevenueCat project, add the iOS and Android apps (one per edition), link store credentials.
-- [ ] Entitlements in RevenueCat named exactly `challenges` and `coach`, mapped to the products.
+### 2. RevenueCat (subscriptions only; the paid download needs nothing in the app)
+- [ ] Create the project, add the iOS and Android apps, link store credentials.
+- [ ] Entitlements in RevenueCat named exactly `coach` and `organisations`, mapped to the products.
 - [ ] Use the API user id as the RevenueCat **App User ID** (`Purchases.logIn(user.id)` after sign-in, `logOut()` on sign-out), so webhooks map straight to `Entitlement.userId`.
 
 ### 3. API: webhook
-- [ ] Add `REVENUECAT_WEBHOOK_SECRET` (optional) to `src/config/env.ts`; require it in production once `BILLING_ENFORCED` is on.
-- [ ] `@Public() POST /billing/revenuecat/webhook` in the billing module: check the `Authorization` header against the secret, then for events `INITIAL_PURCHASE`, `RENEWAL`, `PRODUCT_CHANGE`, `UNCANCELLATION`, `EXPIRATION`, `CANCELLATION`, `BILLING_ISSUE`: upsert `Entitlement { userId: app_user_id, feature, source: 'store', expiresAt: expiration_at_ms, reference: transaction id }`. Cancellation keeps access until `expiresAt`; expiration/refund sets `expiresAt` to now.
-- [ ] Map product id → feature (a bundle grants both).
-- [ ] Make it idempotent (store the event id, or rely on upsert by `(userId, feature, 'store')`).
+- [ ] `REVENUECAT_WEBHOOK_SECRET` in `src/config/env.ts`; required in production once `BILLING_ENFORCED` is on.
+- [ ] `@Public() POST /billing/revenuecat/webhook`: check the `Authorization` header, then for `INITIAL_PURCHASE`, `RENEWAL`, `PRODUCT_CHANGE`, `UNCANCELLATION`, `EXPIRATION`, `CANCELLATION`, `BILLING_ISSUE` upsert `Entitlement { userId: app_user_id, feature, source: 'store', expiresAt, reference }`. Cancellation keeps access until `expiresAt`; expiration and refunds set `expiresAt` to now.
+- [ ] Map product id → feature. Idempotent (event id, or upsert by `(userId, feature, 'store')`).
+- [ ] On a user's first store purchase call `markReferral(tx, userId, 'firstPaidAt')` (`src/modules/referrals/codes.ts`), so the creator's "paid at least once" counts it.
+- [ ] Store each payment (price, proceeds, refunds) in a `Purchase` table linked to the **Referral** as well as the user, so creator revenue survives account deletion. An iOS subscription keeps renewing after the account is deleted until it is cancelled in the App Store; match those webhooks by a stored RevenueCat id.
 - [ ] e2e test with a sample webhook payload.
 
-### 4. Mobile: purchase flow
-- [ ] `pnpm add react-native-purchases` (+ `react-native-purchases-ui` if using RevenueCat paywalls). Native module → **needs a new EAS build**; load it conditionally like the document picker (commit `eb4fde0`) so older binaries don't crash.
-- [ ] Configure with the per-edition public SDK keys (in `app.config.ts` `extra`).
-- [ ] Replace the "Subscriptions open soon" notice in `Paywall` with the offering's price and a Subscribe button; on success, `queryClient.invalidateQueries({ queryKey: ['entitlements'] })` (the webhook may lag a few seconds, so poll briefly or trust `customerInfo.entitlements.active` for the UI only).
+### 4. Mobile: purchase flow (subscriptions)
+- [ ] `pnpm add react-native-purchases`. Native module → **needs a new EAS build**; load it conditionally so older binaries don't crash.
+- [ ] Replace "Subscriptions open soon" in `Paywall` with the offering's price and a Subscribe button; on success invalidate `['entitlements']` (the webhook can lag a few seconds).
 - [ ] "Restore purchases" button (required by Apple).
-- [ ] Settings: a "Subscription" row showing active features, renewal date and a link to manage the subscription in the store.
-- [ ] Handle a 402 `subscription_required` from any request by routing to the paywall (e.g. in the mutation error handler).
+- [ ] Settings: a "Subscription" row with active plans, renewal date and a link to manage the subscription in the store.
+- [ ] Route a 402 `subscription_required` from any request to the paywall.
 
 ### 5. Testing payments without charging anyone
-- [ ] iOS: sandbox testers in App Store Connect; TestFlight purchases are free and renew fast (monthly ≈ 5 min).
-- [ ] Android: license testers in Play Console + internal testing track.
-- [ ] Test with `BILLING_ENFORCED=true` on a staging/local API only.
+- [ ] iOS: sandbox testers; TestFlight purchases are free and renew fast (monthly ≈ 5 minutes).
+- [ ] Android: license testers and the internal testing track.
+- [ ] Test with `BILLING_ENFORCED=true` on a staging or local API only.
 
 ### 6. Launch
-- [ ] Comp grants for existing testers who should keep free access (`POST /admin/entitlements/comp`), ideally with an `expiresAt`.
-- [ ] Optional: an admin screen in `staff/` for comp grants instead of raw HTTP.
+- [ ] Comp grants for coaches and organisations who should keep free access (`POST /admin/entitlements/comp`), ideally with an `expiresAt`.
 - [ ] App Store review: subscription terms, privacy policy and EULA links on the paywall.
-- [ ] Set `BILLING_ENFORCED="true"` in `render.yaml` / Render dashboard. **Only after purchases work in production**, or nobody can get access.
-- [ ] Decide what happens to challenges a user created while in beta (they keep running; only creating new ones is gated).
+- [ ] Set `BILLING_ENFORCED="true"` in `render.yaml` / the Render dashboard **only after subscriptions work in production**, or no coach or organisation can use their tools.
+- [ ] Hosting: the Render free plan will not carry the 2027 goal of 100k users; move the API and database to paid plans before a big campaign.

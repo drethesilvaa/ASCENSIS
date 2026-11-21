@@ -6,6 +6,7 @@ import type { ChallengeSummary, FeedItem, PlayerCard, RivalryView } from '@/api/
 import { Avatar } from '@/components/art/Avatar';
 import { Emblem } from '@/components/art/Crest';
 import { ActivityPost } from '@/components/game/ActivityPost';
+import { DailyPost } from '@/components/game/DailyPost';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { Button, Card, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -118,7 +119,7 @@ function FriendsActivity({ items, hasMore, hasFriends }: { items: FeedItem[] | u
         <Card><T variant="small">Quiet for now. When your friends log a workout, it shows up here for kudos.</T></Card>
       ) : (
         <>
-          {items.map((item) => <ActivityPost key={item.id} item={item} player={item.player} canReact />)}
+          {items.map((item) => (item.kind === 'daily' ? <DailyPost key={item.id} item={item} /> : <ActivityPost key={item.id} item={item} player={item.player} canReact />))}
           {hasMore ? <Button label="See more" variant="ghost" small onPress={() => router.push('/feed')} style={{ alignSelf: 'center' }} /> : null}
         </>
       )}

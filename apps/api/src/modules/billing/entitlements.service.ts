@@ -4,10 +4,12 @@ import type { Env } from '../../config/env.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { EntitlementSource, PaidFeature } from '../../generated/prisma/client.js';
 
-export const PAID_FEATURES: readonly PaidFeature[] = ['challenges', 'coach'];
+/** What professionals subscribe to monthly. The paid download includes everything else. */
+export type SellableFeature = Exclude<PaidFeature, 'challenges'>;
+export const PAID_FEATURES: readonly SellableFeature[] = ['coach', 'organisations'];
 
 export interface FeatureAccess {
-  feature: PaidFeature;
+  feature: SellableFeature;
   active: boolean;
   /** 'beta' while billing is not enforced; 'staff' for admins. */
   source: EntitlementSource | 'beta' | 'staff' | null;
@@ -16,7 +18,7 @@ export interface FeatureAccess {
 
 export interface EntitlementSummary {
   enforced: boolean;
-  features: Record<PaidFeature, FeatureAccess>;
+  features: Record<SellableFeature, FeatureAccess>;
 }
 
 @Injectable()
@@ -38,11 +40,11 @@ export class EntitlementsService {
       if (free) return [feature, { feature, active: true, source: free, expiresAt: null }];
       const row = rows.find((r) => r.feature === feature);
       return [feature, { feature, active: !!row, source: row?.source ?? null, expiresAt: row?.expiresAt?.toISOString() ?? null }];
-    })) as Record<PaidFeature, FeatureAccess>;
+    })) as Record<SellableFeature, FeatureAccess>;
     return { enforced, features };
   }
 
-  async has(user: { id: string; role: string }, feature: PaidFeature): Promise<boolean> {
+  async has(user: { id: string; role: string }, feature: SellableFeature): Promise<boolean> {
     if (!this.enforced || user.role === 'ADMIN') return true;
     const row = await this.prisma.entitlement.findFirst({
       where: { userId: user.id, feature, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },

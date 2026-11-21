@@ -11,6 +11,8 @@ import { assertSafeChallenge, objectiveSchema } from '../social/challenges.contr
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertNotBlocked } from '../moderation/safety.js';
 import { cardsFor } from '../social/players.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
+import { RequiresFeature, subscriptionRequired } from '../billing/requires-feature.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
@@ -21,8 +23,10 @@ const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`
 
 @Controller('organisations')
 export class OrgsController {
-  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService) {}
 
+  /** Starting an organisation needs the Organisations subscription. Joining one is free. */
+  @RequiresFeature('organisations')
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(organisationSchema)) body: z.infer<typeof organisationSchema>) {
     return this.prisma.$transaction(async (tx) => {
@@ -127,7 +131,8 @@ export class OrgsController {
   @HttpCode(204)
   @Delete(':id/templates/:templateId')
   async retireTemplate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('templateId', ParseUUIDPipe) templateId: string): Promise<void> {
-    await this.assertOrganiser(user.id, id);
+    // Tidying up stays possible after the plan lapses.
+    await this.assertOrganiser(user.id, id, { plan: false });
     const result = await this.prisma.organisationChallengeTemplate.updateMany({ where: { id: templateId, organisationId: id, active: true }, data: { active: false } });
     if (result.count === 0) throw new NotFoundException('Challenge template not found.');
   }
@@ -175,11 +180,22 @@ export class OrgsController {
     return row;
   }
 
-  private async assertOrganiser(userId: string, organisationId: string) {
-    const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId }, select: { ownerId: true } });
+  /**
+   * The caller organises this organisation, and (unless `plan` is false) its owner's
+   * Organisations subscription is active. The owner pays for the organisation:
+   * co-organisers and members never need their own subscription.
+   */
+  private async assertOrganiser(userId: string, organisationId: string, { plan = true }: { plan?: boolean } = {}) {
+    const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId }, select: { ownerId: true, owner: { select: { role: true } } } });
     if (!organisation) throw new NotFoundException('Organisation not found.');
-    if (organisation.ownerId === userId) return;
-    const member = await this.member(organisationId, userId);
-    if (member.role !== 'organiser') throw new ForbiddenException('Only organisation organisers can manage this organisation.');
+    if (organisation.ownerId !== userId) {
+      const member = await this.member(organisationId, userId);
+      if (member.role !== 'organiser') throw new ForbiddenException('Only organisation organisers can manage this organisation.');
+    }
+    if (plan && !(await this.entitlements.has({ id: organisation.ownerId, role: organisation.owner.role }, 'organisations'))) {
+      throw subscriptionRequired('organisations', organisation.ownerId === userId
+        ? 'Running an organisation needs the Organisations subscription.'
+        : 'This organisation’s plan is not active. Its owner needs to renew the Organisations subscription.');
+    }
   }
 }

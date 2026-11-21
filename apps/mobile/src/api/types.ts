@@ -25,6 +25,8 @@ export interface SessionUser {
   onboarded: boolean;
   hasCharacter: boolean;
   emailVerified: boolean;
+  /** True while this new account cannot use the app until its email is verified. */
+  mustVerifyEmail?: boolean;
 }
 
 export interface AuthResult {
@@ -330,7 +332,16 @@ export interface PublicJourneySummary {
 export interface RecentActivity { id: string; activity: ActivityPhoto['activity']; photo: Omit<ActivityPhoto, 'activity'> | null; reactions?: ReactionSummary }
 
 /** One session in the friends feed. */
-export interface FeedItem extends RecentActivity { player: PlayerCard }
+export interface ActivityFeedItem extends RecentActivity { kind?: 'activity'; player: PlayerCard }
+/** A daily puzzle result in the friends feed: a friend's, or the athlete's own (`me`). */
+export interface DailyFeedItem {
+  kind: 'daily';
+  id: string;
+  player: PlayerCard;
+  me: boolean;
+  daily: { gameKey: string; name: string; date: string; playedAt: string; durationSeconds: number; score: number | null; wrong: number | null; hints: number; ranked: boolean };
+}
+export type FeedItem = ActivityFeedItem | DailyFeedItem;
 export interface FeedPage { items: FeedItem[]; nextCursor: string | null; friends: number }
 
 /** Friends' kudos on a session: one emoji each. */
@@ -625,7 +636,8 @@ export interface DailyBoard {
 
 // ── Billing ──
 
-export type PaidFeature = 'challenges' | 'coach';
+/** Monthly subscriptions for professionals. Everything else comes with the paid download. */
+export type PaidFeature = 'coach' | 'organisations';
 
 export interface FeatureAccess {
   feature: PaidFeature;

@@ -4,68 +4,16 @@ databases:
     user: ascensis
     plan: free
 
+# Production runs ONE API: the Reality edition. `ascensis-api` on Render is the
+# production backend for the Ascensis Reality app. The fantasy edition is
+# retired and is not deployed anywhere; do not add a fantasy service back.
 services:
   - type: web
     name: ascensis-api
     runtime: node
     plan: free
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
-    startCommand: pnpm --filter @ascensis/api db:migrate && pnpm --filter @ascensis/api start:prod
-    healthCheckPath: /api/v1/health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: EDITION
-        value: fantasy
-      - key: NODE_VERSION
-        value: 22.14.0
-      - key: PORT
-        value: "10000"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: ascensis-db
-          property: connectionString
-      - key: JWT_ACCESS_SECRET
-        generateValue: true
-      - key: JWT_REFRESH_SECRET
-        generateValue: true
-      # Signs edition-transfer bundles. Paste the SAME 32+ character value on both APIs; production will not start without it.
-      - key: EDITION_TRANSFER_SECRET
-        sync: false
-      - key: JWT_ACCESS_TTL
-        value: 15m
-      - key: JWT_REFRESH_TTL
-        value: 30d
-      - key: CORS_ORIGINS
-        value: https://ascensis.app
-      - key: PUSH_ENABLED
-        value: "true"
-      # Paid features (challenges, coach) are free for everyone until this is "true".
-      - key: BILLING_ENFORCED
-        value: "false"
-      - key: PUSH_DAILY_LIMIT
-        value: "4"
-      - key: EXPO_ACCESS_TOKEN
-        sync: false
-      # Email (Resend). Paste the API key in the Render dashboard; the API will not start in production without it.
-      - key: RESEND_API_KEY
-        sync: false
-      - key: MAIL_FROM
-        value: Ascensis <no-reply@ascensis-mail.svidadev.com>
-      # Email links point to this API's https address. Leave empty to use Render's own address (RENDER_EXTERNAL_URL);
-      # set it if the API sits behind a custom domain.
-      - key: PUBLIC_API_URL
-        sync: false
-      # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
-      - key: SENTRY_DSN
-        sync: false
-
-  # Reality edition: same code, EDITION=reality, its own database. Seeds its content on every start (idempotent).
-  - type: web
-    name: ascensis-reality-api
-    runtime: node
-    plan: free
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    # Seeds Reality content on every start (idempotent).
     startCommand: pnpm --filter @ascensis/api db:migrate && pnpm --filter @ascensis/api db:seed && pnpm --filter @ascensis/api start:prod
     healthCheckPath: /api/v1/health
     envVars:
@@ -77,7 +25,6 @@ services:
         value: 22.14.0
       - key: PORT
         value: "10000"
-      # Reality uses the main database. It is the only edition that seeds content, so the content text is Reality's.
       - key: DATABASE_URL
         fromDatabase:
           name: ascensis-db
@@ -86,7 +33,7 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
-      # Signs edition-transfer bundles. Paste the SAME 32+ character value on both APIs; production will not start without it.
+      # Signs edition-transfer bundles. Production will not start without a 32+ character value.
       - key: EDITION_TRANSFER_SECRET
         sync: false
       - key: JWT_ACCESS_TTL
@@ -113,6 +60,15 @@ services:
       # set it if the API sits behind a custom domain.
       - key: PUBLIC_API_URL
         sync: false
+      # Creator store links (/api/v1/r/:code). APP_STORE_ID: the app's numeric Apple ID (App Store Connect → App Information).
+      # APP_STORE_PROVIDER_TOKEN: the "pt" value of any campaign link from App Store Connect → App Analytics, so downloads
+      # are reported per creator. Until APP_STORE_ID is set, iPhone visitors see a page instead of the App Store.
+      - key: APP_STORE_ID
+        sync: false
+      - key: APP_STORE_PROVIDER_TOKEN
+        sync: false
+      - key: ANDROID_PACKAGE
+        value: com.ascensis.reality
       # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
       - key: SENTRY_DSN
         sync: false

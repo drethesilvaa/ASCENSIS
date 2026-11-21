@@ -321,6 +321,10 @@ export class GamesController {
         // The day it was played, not the day it reached the server: offline days keep their streak and their own XP cap.
         const localDate = localDateFor(c.playedAt, profile.utcOffsetMinutes);
         if (c.daily !== undefined && c.daily !== localDate) reject('The daily puzzle counts only on its own day.');
+        // The daily is played once: the first result stands, so its time can never be played over.
+        if (c.daily !== undefined && (await tx.gameResult.findFirst({ where: { userId, gameKey: c.game.key, dailyDate: c.daily }, select: { id: true } }))) {
+          throw new ConflictException({ message: 'You have already played today’s daily. A new one is dealt tomorrow.', code: 'daily_done' });
+        }
         const result = await tx.gameResult.create({
           data: {
             userId,

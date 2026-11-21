@@ -31,6 +31,35 @@ export class AppLinks {
     return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}`;
   }
 
+  /** A creator's private report page. The token is the only key to it. */
+  creatorReportLink(token: string): string {
+    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    return `${base}/api/v1/creators/report/${encodeURIComponent(token)}`;
+  }
+
+  /** A creator's store link: opens the right store with the creator's campaign tag. */
+  creatorStoreLink(code: string): string {
+    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    return `${base}/api/v1/r/${encodeURIComponent(code.toLowerCase())}`;
+  }
+
+  /** App Store page for a creator, tagged so App Store Connect reports it per creator. Null until APP_STORE_ID is set. */
+  appStoreUrl(code?: string): string | null {
+    const id = this.config.get('APP_STORE_ID', { infer: true });
+    if (!id) return null;
+    const pt = this.config.get('APP_STORE_PROVIDER_TOKEN', { infer: true });
+    const params = new URLSearchParams({ mt: '8' });
+    if (code && pt) { params.set('pt', pt); params.set('ct', `creator-${code}`); }
+    return `https://apps.apple.com/app/apple-store/id${id}?${params.toString()}`;
+  }
+
+  /** Google Play page for a creator, with a referrer Play Console reports per campaign. */
+  playStoreUrl(code?: string): string {
+    const params = new URLSearchParams({ id: this.config.get('ANDROID_PACKAGE', { infer: true }) });
+    if (code) params.set('referrer', new URLSearchParams({ utm_source: 'creator', utm_medium: 'influencer', utm_campaign: code }).toString());
+    return `https://play.google.com/store/apps/details?${params.toString()}`;
+  }
+
   /** The in-app link the page opens, e.g. ascensis://reset-password?token=… */
   appLink(action: LinkAction, token: string): string {
     return `${this.scheme}://${action}?token=${encodeURIComponent(token)}`;

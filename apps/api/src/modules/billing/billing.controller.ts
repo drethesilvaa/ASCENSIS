@@ -5,7 +5,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { EntitlementsService } from './entitlements.service.js';
 
-const feature = z.enum(['challenges', 'coach']);
+const feature = z.enum(['coach', 'organisations']);
 const compSchema = z.object({
   userId: z.uuid(),
   features: z.array(feature).min(1),

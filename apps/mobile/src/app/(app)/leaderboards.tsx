@@ -7,6 +7,7 @@ import { Async, Card, Chip, EmptyState, Notice, Row, Screen, Section, Segmented,
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
+import { bracketName } from '@/lib/names';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -63,7 +64,7 @@ export default function Leaderboards() {
               <View style={{ marginTop: space.md }}>
                 <T variant="label" style={{ marginBottom: space.sm }}>Bracket</T>
                 <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
-                  {b.brackets.map((x) => <Chip key={x.key} label={x.key === b.me.bracket ? `${x.name} · yours` : x.name} selected={b.bracket?.key === x.key} onPress={() => setBracket(x.key)} />)}
+                  {b.brackets.map((x) => <Chip key={x.key} label={x.key === b.me.bracket ? `${bracketName(x.key, x.name)} · yours` : bracketName(x.key, x.name)} selected={b.bracket?.key === x.key} onPress={() => setBracket(x.key)} />)}
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.sm }}>You are ranked against climbers of similar standing, never against the whole world at once.</T>
               </View>
@@ -98,7 +99,7 @@ export default function Leaderboards() {
             </Card>
             {b.me.position && b.me.note ? <View style={{ marginTop: space.md }}><Notice>{b.me.note}</Notice></View> : null}
 
-            <Section title={b.bracket ? b.bracket.name : scope === 'friends' ? 'You and your friends' : scope === 'guild' ? (guilds.find((g) => g.id === guildId)?.name ?? 'Your guild') : 'Everyone'}>
+            <Section title={b.bracket ? bracketName(b.bracket.key, b.bracket.name) : scope === 'friends' ? 'You and your friends' : scope === 'guild' ? (guilds.find((g) => g.id === guildId)?.name ?? 'Your guild') : 'Everyone'}>
               {b.entries.length === 0 ? (
                 <EmptyState icon="trophy" title="Nobody here yet" body={b.metric.usesCurrentCapability ? 'Only ratings backed by enough evidence are listed. Record a few results to appear.' : 'Be the first.'} />
               ) : (

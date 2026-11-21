@@ -39,3 +39,11 @@ export const useCreateCommunityChallenge = () => useApiMutation<Record<string, u
 
 export interface SchedulerRun { trigger: string; athletes: number; refreshed: number; failed: number }
 export const useRunScheduler = () => useApiMutation<void, SchedulerRun>(() => ({ path: '/admin/scheduler/run', method: 'POST' }));
+
+// ── Creators (influencer codes) ──
+export interface CreatorStats { signups: number; signupsLast30Days: number; verified: number; setUp: number; paidEver: number; deleted: number; activeLast30Days: number; payingNow: number; linkTaps: { ios: number; android: number; web: number }; weekly: { week: string; signups: number }[] }
+export interface Creator { id: string; code: string; name: string; active: boolean; createdAt: string; storeLink: string; stats: CreatorStats }
+export const useCreators = () => get<Creator[]>(['staff-creators'], '/admin/creators');
+export const useCreateCreator = () => useApiMutation<{ code: string; name: string }, Omit<Creator, 'stats'> & { reportUrl: string }>((body) => ({ path: '/admin/creators', method: 'POST', body }));
+export const useUpdateCreator = () => useApiMutation<{ id: string; active?: boolean; name?: string }>(({ id, ...body }) => ({ path: `/admin/creators/${id}`, method: 'PATCH', body }));
+export const useRotateCreatorLink = () => useApiMutation<string, { reportUrl: string }>((id) => ({ path: `/admin/creators/${id}/report-link`, method: 'POST' }));

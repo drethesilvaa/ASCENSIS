@@ -66,25 +66,28 @@ function RootLayout() {
     void loadCustomExercises();
   }, [bootstrap, loadOutbox, loadCustomExercises]);
 
+  // A new account cannot use the API until its email is verified: nothing is loaded for it until then.
+  const mustVerify = !!user?.mustVerifyEmail;
+
   // Custom exercises live on the server (A11): fetch them once someone is signed in.
   useEffect(() => {
-    if (user) void loadCustomExercises();
-  }, [user, loadCustomExercises]);
+    if (user && !mustVerify) void loadCustomExercises();
+  }, [user, mustVerify, loadCustomExercises]);
 
   // Offline copy of the main screens (A13), tied to this account.
   useEffect(() => {
-    if (user) void startOfflineCache(user);
-  }, [user]);
+    if (user && !mustVerify) void startOfflineCache(user);
+  }, [user, mustVerify]);
 
   // Anything logged offline is sent when the app comes back to the foreground.
   useEffect(() => {
-    if (status !== 'signedIn') return;
+    if (status !== 'signedIn' || mustVerify) return;
     void flushOutbox();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void flushOutbox();
     });
     return () => sub.remove();
-  }, [status, flushOutbox]);
+  }, [status, mustVerify, flushOutbox]);
 
   const ready = (fontsLoaded || !!fontError) && status !== 'loading';
   useEffect(() => {
@@ -105,7 +108,8 @@ function RootLayout() {
   }
 
   const signedIn = status === 'signedIn' && !!user;
-  const setUp = signedIn && user.onboarded && user.hasCharacter;
+  const verified = signedIn && !user.mustVerifyEmail;
+  const setUp = verified && user.onboarded && user.hasCharacter;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
       <QueryClientProvider client={queryClient}>
@@ -114,8 +118,11 @@ function RootLayout() {
           <Stack.Protected guard={setUp}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
-          <Stack.Protected guard={signedIn && !setUp}>
+          <Stack.Protected guard={verified && !setUp}>
             <Stack.Screen name="(setup)" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && !verified}>
+            <Stack.Screen name="verify-pending" />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" />

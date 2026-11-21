@@ -23,11 +23,12 @@ export default function Player() {
       right={player.data && !player.data.isMe ? <SafetyMenu userId={player.data.player.userId} name={player.data.player.name} /> : undefined}
       refreshing={player.isRefetching} onRefresh={() => void player.refetch()} glow={getRace(player.data?.player.raceKey ?? 'human')?.palette.glow}>
       <Async query={player}>
-        {({ player: p, isMe, friendship, headToHead, publicSummary }) => (
+        {({ player: p, isMe, friendship, headToHead, publicSummary, joinedWith }) => (
           <ProfileView
             player={p}
             isMe={isMe}
             summary={publicSummary}
+            joinedWith={joinedWith}
             actions={isMe ? (
               <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} />
             ) : (

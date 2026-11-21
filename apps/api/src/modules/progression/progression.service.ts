@@ -418,9 +418,8 @@ export class ProgressionService {
     const unlocked = new Set((await tx.userAchievement.findMany({ where: { userId }, select: { key: true } })).map((u) => u.key));
     if (definitions.every((d) => unlocked.has(d.key))) return false;
 
-    const trainingWeeks = new Set(
-      ctx.activities.filter((a) => a.validationStatus === 'accepted' && getActivityType(a.typeKey)?.isTraining).map((a) => isoWeekKey(a.localDate)),
-    );
+    const trainingSessions = ctx.activities.filter((a) => a.validationStatus === 'accepted' && getActivityType(a.typeKey)?.isTraining);
+    const trainingWeeks = new Set(trainingSessions.map((a) => isoWeekKey(a.localDate)));
     const assessed = await tx.assessment.findMany({
       where: { userId, deletedAt: null, status: { in: ['accepted', 'verified'] }, source: { in: ['standardized_test', 'verified_competition'] } },
       select: { typeKey: true },
@@ -431,6 +430,9 @@ export class ProgressionService {
 
     const facts: AchievementFacts = {
       activitiesLogged: ctx.activities.filter((a) => a.validationStatus === 'accepted').length,
+      trainingSessions: trainingSessions.length,
+      // Same set the First Measure milestone quest counts: explicit, not rejected.
+      assessmentsCompleted: await tx.assessment.count({ where: { userId, deletedAt: null, activityId: null, milestoneId: null, status: { not: 'rejected' } } }),
       activeWeeks: trainingWeeks.size,
       level: result.level.level,
       rankTier: getRank(result.rank.rankKey)?.tier ?? 1,

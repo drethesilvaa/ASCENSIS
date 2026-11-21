@@ -32,6 +32,15 @@ export const envSchema = z
     PUBLIC_API_URL: z.string().url().default('http://localhost:3333'),
     /** App URL scheme the link pages open. Defaults to the edition's: ascensis / ascensisreality. */
     APP_SCHEME: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^[a-z][a-z0-9+.-]*$/, 'APP_SCHEME must be a bare scheme such as "ascensis"').optional()),
+    /**
+     * Store listing for creator links (/api/v1/r/:code). APP_STORE_ID is the numeric Apple ID from
+     * App Store Connect; APP_STORE_PROVIDER_TOKEN is the "pt" value from App Analytics → campaign links,
+     * which makes App Store Connect report downloads and proceeds per creator. Until APP_STORE_ID is set,
+     * iPhone visitors see a page instead of the App Store.
+     */
+    APP_STORE_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d+$/, 'APP_STORE_ID is the numeric Apple ID').optional()),
+    APP_STORE_PROVIDER_TOKEN: optional,
+    ANDROID_PACKAGE: z.string().default('com.ascensis.reality'),
     PUSH_ENABLED: bool(false),
     EXPO_ACCESS_TOKEN: optional,
     PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),

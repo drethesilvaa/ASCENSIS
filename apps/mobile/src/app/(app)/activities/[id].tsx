@@ -1,4 +1,4 @@
-import { explainActivityXp, getActivityType, getExercise } from '@ascensis/engine';
+import { explainActivityXp, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -80,7 +80,7 @@ export default function ActivityDetail() {
                 </Row>
                 <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
                   <Pill label={sourceLabel[a.source] ?? a.source} icon={a.source === 'manual' ? 'edit' : 'link'} color={colors.textMuted} />
-                  {a.sourceApp ? <Pill label={a.sourceDevice ? `${a.sourceApp} · ${a.sourceDevice}` : a.sourceApp} color={colors.textMuted} /> : null}
+                  {a.sourceApp ? <Pill label={a.sourceDevice ? `${sourceAppName(a.sourceApp)} · ${a.sourceDevice}` : sourceAppName(a.sourceApp)!} color={colors.textMuted} /> : null}
                   {a.status === 'flagged' ? <Pill label={t('a.act.held')} color={colors.warning} icon="warning" /> : null}
                   {a.editedAt ? <Pill label={t('a.act.edited')} color={colors.textFaint} /> : null}
                 </Row>
@@ -122,7 +122,7 @@ export default function ActivityDetail() {
                     <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.act.photosNote')}</T>
                     {(a.photos ?? []).length > 0 ? (
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}>
-                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={132} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />)}
+                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={165} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />)}
                       </ScrollView>
                     ) : null}
                     {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
@@ -145,7 +145,7 @@ export default function ActivityDetail() {
                       <View key={key} style={{ marginBottom: space.sm }}>
                         <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
                         <T variant="small">
-                          {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}`).join('   ·   ')}
+                          {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}${s.effort != null ? ` · ${t('a.sets.rpe')} ${s.effort}` : ''}`).join('   ·   ')}
                         </T>
                       </View>
                     ))}

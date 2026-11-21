@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { cachedSession, stopOfflineCache } from '@/services/offlineCache';
-import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, saveTokens, setSessionLostHandler } from '@/api/client';
+import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, refreshTokens, saveTokens, setSessionLostHandler } from '@/api/client';
 import type { AuthResult, SessionUser } from '@/api/types';
 import { queryClient } from '@/api/query';
 import { identify, track } from '@/services/monitoring';
@@ -12,7 +12,7 @@ interface AuthState {
   user: SessionUser | null;
   bootstrap: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  register: (input: { email: string; password: string; displayName: string }) => Promise<void>;
+  register: (input: { email: string; password: string; displayName: string; referralCode?: string }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }
@@ -94,6 +94,8 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   async refreshSession() {
     if (get().status !== 'signedIn') return;
+    // A new token first: verifying the email only takes effect in tokens issued afterwards.
+    await refreshTokens().catch(() => false);
     const user = await api<SessionUser>('/auth/session');
     set({ user });
   },

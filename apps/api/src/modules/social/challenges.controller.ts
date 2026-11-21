@@ -2,7 +2,6 @@ import { addDays, questSafetyIssues, type QuestCategory, type QuestDefinition, t
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
-import { RequiresFeature } from '../billing/requires-feature.js';
 import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
@@ -114,8 +113,7 @@ export class ChallengesController {
     };
   }
 
-  /** Create a personal, friends-only or guild challenge. Its reward is fixed by the server. */
-  @RequiresFeature('challenges')
+  /** Create a personal, friends-only or guild challenge. Its reward is fixed by the server. Included with the app. */
   @Post('challenges')
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });

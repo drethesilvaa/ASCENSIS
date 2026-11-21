@@ -24,6 +24,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { OrgsModule } from './modules/orgs/orgs.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
+import { ReferralsModule } from './modules/referrals/referrals.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
@@ -46,6 +47,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ProgressionModule,
     CatalogModule,
     UsersModule,
+    ReferralsModule,
     CharactersModule,
     ActivitiesModule,
     AssessmentsModule,

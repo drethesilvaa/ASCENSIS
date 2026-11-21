@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { type AuthUser, CurrentUser, Public } from '../../common/auth.js';
+import { AllowUnverified, type AuthUser, CurrentUser, Public } from '../../common/auth.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema, requestResetSchema, resetPasswordSchema, tokenSchema } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
@@ -49,6 +49,7 @@ export class AuthController {
     await this.auth.changePassword(user.id, body.currentPassword, body.newPassword);
   }
 
+  @AllowUnverified()
   @Get('session')
   session(@CurrentUser() user: AuthUser) {
     return this.auth.sessionUser(user.id);
@@ -78,6 +79,7 @@ export class AuthController {
     return this.auth.verifyEmail(body.token);
   }
 
+  @AllowUnverified()
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(200)
   @Post('resend-verification')

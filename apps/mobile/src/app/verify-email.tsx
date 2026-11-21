@@ -27,6 +27,6 @@ export default function VerifyEmail() {
   return <Screen title="Verify your email">
     {state === 'working' ? <T variant="small">Checking your verification link…</T> : null}
     {state === 'done' ? <><Notice tone="success">{signedIn ? 'Your email is verified.' : 'Your email is verified. You can sign in now.'}</Notice><Button label={signedIn ? 'Continue' : 'Sign in'} onPress={next} style={{ marginTop: space.lg }} /></> : null}
-    {state === 'error' ? <><Notice tone="danger">{signedIn ? 'This verification link is invalid or has expired. You can send a new one from your profile.' : 'This verification link is invalid or has expired. Sign in to send a new one.'}</Notice><Button label={signedIn ? 'Continue' : 'Back to sign in'} variant="ghost" onPress={next} style={{ marginTop: space.lg }} /></> : null}
+    {state === 'error' ? <><Notice tone="danger">{signedIn ? 'This verification link is invalid or has expired. You can send a new one from the app.' : 'This verification link is invalid or has expired. Sign in to send a new one.'}</Notice><Button label={signedIn ? 'Continue' : 'Back to sign in'} variant="ghost" onPress={next} style={{ marginTop: space.lg }} /></> : null}
   </Screen>;
 }

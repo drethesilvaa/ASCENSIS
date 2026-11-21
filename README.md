@@ -12,6 +12,8 @@ This repository is a pnpm monorepo:
 | `docs/` | Architecture, the full progression specification, the art pipeline, API reference, status and limitations. |
 | `tools/` | Small scripts (app icon generator). |
 
+> **Production is the Reality edition only.** The API deployed on Render (`ascensis-api`, see `render.yaml`) runs `EDITION=reality` and is the production backend for the Ascensis Reality app (`APP_VARIANT=reality`). The fantasy edition is retired: it is not deployed, and new work targets Reality. The fantasy code paths remain in the codebase but are not maintained.
+
 Start with [docs/STATUS.md](docs/STATUS.md) for what is implemented, how each part was verified, and what is not done.
 
 ## Requirements

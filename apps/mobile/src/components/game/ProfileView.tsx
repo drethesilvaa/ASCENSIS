@@ -1,4 +1,4 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -17,6 +17,7 @@ import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
 import { AttributeRing, Stat } from './index';
+import { className, raceName, rankName } from '@/lib/names';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -25,9 +26,11 @@ type Tab = 'photos' | 'activities' | 'journey';
  * top, actions below, then a photo grid and their journey. Used for your own
  * profile and for other players, so both look the same.
  */
-export function ProfileView({ player: p, isMe, summary, actions, footer }: {
+export function ProfileView({ player: p, isMe, summary, actions, footer, joinedWith }: {
   player: PlayerCard;
   isMe: boolean;
+  /** The creator whose code this athlete joined with, shown as a badge. */
+  joinedWith?: { code: string; name: string } | null;
   /** Present when the viewer may see the journey: it is you, or an accepted friend. */
   summary: PublicJourneySummary | null;
   actions: ReactNode;
@@ -65,8 +68,9 @@ export function ProfileView({ player: p, isMe, summary, actions, footer }: {
         <T variant="heading">{p.name}</T>
         {p.title ? <T variant="lore">{p.title}</T> : null}
         <Row gap={space.xs} style={{ marginTop: space.xs, flexWrap: 'wrap' }}>
-          <Pill label={`${p.rankName} · Lv ${p.level}`} color={p.rankColor} icon="crest" />
+          <Pill label={`${rankName(p.rankKey, p.rankName)} · Lv ${p.level}`} color={p.rankColor} icon="crest" />
           {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
+          {joinedWith ? <Pill label={`Joined with ${joinedWith.name}`} color={colors.gold} icon="star" /> : null}
         </Row>
         <T variant="tiny" style={{ marginTop: space.xs }}>
           {summary?.friendSince
@@ -128,8 +132,8 @@ type BadgeKind = 'profile' | 'class';
 type BadgeOption = { kind: BadgeKind; key: string; name: string };
 
 function badgeOptions(p: PlayerCard): BadgeOption[] {
-  const options: BadgeOption[] = [{ kind: 'profile', key: p.raceKey, name: p.raceName }];
-  if (p.classKey && p.className) options.push({ kind: 'class', key: p.classKey, name: p.className });
+  const options: BadgeOption[] = [{ kind: 'profile', key: p.raceKey, name: raceName(p.raceKey, p.raceName) }];
+  if (p.classKey && p.className) options.push({ kind: 'class', key: p.classKey, name: className(p.classKey, p.className) ?? p.className });
   return options;
 }
 
@@ -290,7 +294,7 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
       {tile > 0
         ? summary.photos.map((photo) => (
           <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={`Open photo from ${formatDate(photo.activity.startedAt, false)}`} onPress={() => onOpen(photo)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
-            <EventPhoto photoId={photo.photoId} width={tile} height={tile} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
+            <EventPhoto photoId={photo.photoId} width={tile} height={Math.round(tile * 4 / 3)} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
           </Pressable>
         ))
         : null}
@@ -345,7 +349,7 @@ function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null
   const a = photo?.activity;
   const stats = a ? photoStats(a) : [];
   const recordedWith = a?.source && a.source !== 'manual'
-    ? [a.sourceApp ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
+    ? [sourceAppName(a.sourceApp) ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
     : null;
   const title = a ? a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey : '';
   return (
@@ -375,7 +379,7 @@ function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null
                   ))}
                 </View>
               ) : null}
-              <EventPhoto photoId={photo.photoId} width={size} height={size} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
+              <EventPhoto photoId={photo.photoId} width={size} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
             </ScrollView>
           </Pressable>
         ) : null}
@@ -390,7 +394,7 @@ function Journey({ player: p, summary }: { player: PlayerCard; summary: PublicJo
       <Card>
         <Row>
           <RankBadge rankKey={p.rankKey} size={56} />
-          <View style={{ flex: 1 }}><T variant="heading" color={p.rankColor}>{p.rankName}</T><T variant="tiny">Level {p.level}</T></View>
+          <View style={{ flex: 1 }}><T variant="heading" color={p.rankColor}>{rankName(p.rankKey, p.rankName)}</T><T variant="tiny">Level {p.level}</T></View>
           <View style={{ alignItems: 'flex-end' }}>
             <T variant="numberSmall">{p.overallPower !== null ? formatNumber(p.overallPower) : '—'}</T>
             <T variant="label">Overall power</T>

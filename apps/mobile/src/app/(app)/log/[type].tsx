@@ -1,4 +1,4 @@
-import { getActivityType, KM_PER_MI, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -107,7 +107,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const mileSplits = units.distance === 'mi';
   const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
-    if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup }));
+    if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }));
     if (!startedSets) return [];
     try {
       const parsed = JSON.parse(startedSets) as StrengthSet[];
@@ -297,7 +297,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
       back="close"
       glow={false}
       footer={<Button label={existing ? t('a.form.saveChanges') : t('a.form.logIt')} onPress={() => void submit()} loading={mutation.isPending} />}>
-      {imported ? <Notice title={t('a.form.importedTitle')}>{t('a.form.importedBody', { source: existing?.sourceApp ?? t('a.form.yourHealthApp') })}</Notice> : null}
+      {imported ? <Notice title={t('a.form.importedTitle')}>{t('a.form.importedBody', { source: sourceAppName(existing?.sourceApp) ?? t('a.form.yourHealthApp') })}</Notice> : null}
       {localError ? <Notice tone="danger">{localError}</Notice> : null}
       {mutation.error && !duplicate && !(mutation.error instanceof ApiError && mutation.error.isNetwork && !existing) ? (
         <Notice tone="danger" title={errorMessage(mutation.error)}>

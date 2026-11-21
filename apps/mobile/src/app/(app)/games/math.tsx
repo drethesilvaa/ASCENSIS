@@ -4,12 +4,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useSubmitGame } from '@/api/hooks';
+import { deviceToday } from '@/lib/games';
 import { Button, Card, Icon, Loading, Notice, ProgressBar, Row, Screen, T } from '@/components/ui';
+import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGate';
 import { saveSlot, useGameSaves, type MathSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 const SPRINT_MS = MATH_SPRINT.seconds * 1000;
+
+/**
+ * When the sprint is credited as played: when it ended. A daily sprint that
+ * started before midnight and ran past it counts on the day it was started,
+ * which is the only day it can count.
+ */
+function sprintPlayedAt(startedAt: number | null, daily: string | undefined): number {
+  const ended = Math.min(Date.now(), (startedAt ?? Date.now()) + SPRINT_MS);
+  return daily && startedAt !== null && deviceToday(new Date(ended)) > daily ? startedAt : ended;
+}
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'] as const;
 /** Phone-style keypad: three keys a row, the full width of the question card. */
 const KEY_ROWS = [KEYS.slice(0, 3), KEYS.slice(3, 6), KEYS.slice(6, 9), KEYS.slice(9, 12)] as const;
@@ -27,7 +39,11 @@ export default function MathSprint() {
   const { loaded, load } = useGameSaves();
   useEffect(() => void load(), [load]);
   if (!loaded) return <Screen title={MATH_SPRINT.name} back><Loading /></Screen>;
-  return <SprintHost levelKey={levelKey} daily={daily} slot={slot} />;
+  return (
+    <DailyGate key={slot} gameKey="math" daily={daily} slot={slot} title="Daily Math Sprint">
+      <SprintHost levelKey={levelKey} daily={daily} slot={slot} />
+    </DailyGate>
+  );
 }
 
 /**
@@ -87,7 +103,7 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
   const { mutate } = submit;
   const send = useCallback(() => {
     mutate(
-      { level: levelKey, seed, answers, playedAt: new Date(Math.min(Date.now(), (startedAt ?? Date.now()) + SPRINT_MS)).toISOString(), ...(daily ? { daily } : {}) },
+      { level: levelKey, seed, answers, playedAt: new Date(sprintPlayedAt(startedAt, daily)).toISOString(), ...(daily ? { daily } : {}) },
       { onSuccess: () => removeSave(slot) },
     );
   }, [mutate, levelKey, seed, answers, startedAt, daily, removeSave, slot]);
@@ -95,11 +111,13 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
     if (!finished || sent.current) return;
     sent.current = true;
     if (answers.length === 0) {
-      removeSave(slot);
+      // Nothing to send. A daily keeps its save, so reopening it shows this empty sprint
+      // instead of the same questions again (the daily is played once).
+      if (!daily) removeSave(slot);
       return;
     }
     send();
-  }, [finished, answers.length, send, removeSave, slot]);
+  }, [finished, answers.length, send, removeSave, slot, daily]);
 
   const start = () => {
     const t = Date.now();
@@ -125,7 +143,10 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
   const correct = answers.filter(([v], i) => v === questions[i]!.answer).length;
   const remaining = startedAt === null ? MATH_SPRINT.seconds : Math.max(0, Math.ceil((SPRINT_MS - (now - startedAt)) / 1000));
   const result = submit.data;
+  const dailyOver = useDailyEnded(daily);
   const title = daily ? 'Daily Math Sprint' : `${MATH_SPRINT.name} · ${level.name}`;
+
+  if (startedAt === null && dailyOver && daily) return <DailyEnded gameKey="math" daily={daily} title={title} />;
 
   if (startedAt === null) {
     return (

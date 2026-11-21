@@ -10,6 +10,7 @@ import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/unit
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
+import { className, raceName, rankName } from '@/lib/names';
 export { EventPhoto } from './EventPhoto';
 
 /**
@@ -243,7 +244,7 @@ export function ActivityRow({ activity, showDate = true }: { activity: Activity;
 export function PlayerRow({ player, right, onPress, position, highlight }: { player: PlayerCard; right?: React.ReactNode; onPress?: () => void; position?: number; highlight?: boolean }) {
   const go = onPress ?? (() => router.push(`/players/${player.userId}`));
   return (
-    <Pressable accessibilityRole={containerRole} accessibilityLabel={`${player.name}, ${player.rankName}, level ${player.level}`} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
+    <Pressable accessibilityRole={containerRole} accessibilityLabel={`${player.name}, ${rankName(player.rankKey, player.rankName)}, level ${player.level}`} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
       {position !== undefined ? <T variant="numberSmall" color={position <= 3 ? colors.gold : colors.textMuted} style={{ width: 30, textAlign: 'center' }}>{position}</T> : null}
       <Avatar photoUrl={player.photoUrl} appearance={player.appearance} raceKey={player.raceKey} size={40} />
       <View style={{ flex: 1 }}>
@@ -251,7 +252,7 @@ export function PlayerRow({ player, right, onPress, position, highlight }: { pla
           <T variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{player.name}</T>
           {player.guild ? <T variant="tiny" color={colors.lume}>[{player.guild.tag}]</T> : null}
         </Row>
-        <T variant="tiny" color={player.rankColor} numberOfLines={1}>{player.rankName} · Lv {player.level} · {player.raceName}{player.className ? ` · ${player.className}` : ''}</T>
+        <T variant="tiny" color={player.rankColor} numberOfLines={1}>{rankName(player.rankKey, player.rankName)} · Lv {player.level} · {raceName(player.raceKey, player.raceName)}{player.classKey ? ` · ${className(player.classKey, player.className)}` : ''}</T>
       </View>
       {right ?? <Icon name="chevronRight" size={16} color={colors.textFaint} />}
     </Pressable>

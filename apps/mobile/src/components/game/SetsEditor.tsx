@@ -12,7 +12,7 @@ import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 
 const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
 
-function Cell({ label, value, onChange, decimal }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean }) {
+function Cell({ label, value, onChange, decimal, flex = 1 }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean; flex?: number }) {
   // Keep what is being typed ("102." must stay "102.") and follow outside changes (copied sets, unit switch).
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -21,7 +21,7 @@ function Cell({ label, value, onChange, decimal }: { label: string; value: strin
     if (Number(text || 0) !== Number(value || 0)) setText(value);
   }
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex }}>
       <TextInput
         accessibilityLabel={label}
         value={text}
@@ -43,6 +43,9 @@ function Cell({ label, value, onChange, decimal }: { label: string; value: strin
 
 /** Called from press handlers only. */
 const restEnd = (sec: number) => Date.now() + sec * 1000;
+
+/** Effort for one set, 0–100. Empty clears it. The API converts it to the engine's RPE. */
+const parseEffort = (v: string): number | null => (v === '' ? null : Math.min(100, Math.max(0, Math.round(Number(v)))));
 
 /** Rest countdown shown after a set is added (A12). Time is wall-clock, so it survives re-renders and backgrounding. */
 function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: number; onDone: () => void; onAdjust: (deltaSec: number) => void }) {
@@ -148,6 +151,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                       <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
                     </>
                   )}
+                  <Cell label={t('a.sets.rpe')} value={set.effort != null ? String(set.effort) : ''} onChange={(v) => update(index, { effort: parseEffort(v), rpe: undefined })} flex={0.75} />
                   <IconButton name="close" label={t('a.sets.removeSet')} onPress={() => onChange(sets.filter((_, i) => i !== index))} color={colors.textFaint} />
                 </Row>
               ),
@@ -160,6 +164,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
       {rest ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest((r) => (r ? { until: Math.max(Date.now(), r.until + d * 1000), total: Math.max(15, r.total + d) } : r))} /> : null}
       <Button label={exerciseKeys.length ? t('a.sets.addAnother') : t('a.sets.addFirst')} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.warmupNote')}</T> : null}
+      {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.rpeNote')}</T> : null}
 
       <Modal visible={picking} transparent animationType="slide" onRequestClose={() => setPicking(false)} statusBarTranslucent>
         <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

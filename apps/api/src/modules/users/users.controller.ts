@@ -2,13 +2,14 @@ import { DISCIPLINES, getDiscipline } from '@ascensis/engine';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { verify } from '@node-rs/argon2';
 import { z } from 'zod';
-import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { AllowUnverified, type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { AuthService } from '../auth/auth.service.js';
 import { photoPath } from './photo.js';
 import { ActivitiesRederiveService } from './rederive.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { markReferral } from '../referrals/codes.js';
 
 const disciplineKeys = DISCIPLINES.map((d) => d.key) as [string, ...string[]];
 
@@ -77,6 +78,7 @@ export class UsersController {
     const { disciplines, ...profile } = body;
     const before = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     await this.prisma.profile.update({ where: { userId: user.id }, data: { ...profile, onboardedAt: before.onboardedAt ?? new Date() } });
+    if (!before.onboardedAt) await markReferral(this.prisma, user.id, 'setUpAt');
     await this.setDisciplines(user.id, disciplines);
     await this.afterProfileChange(user.id, before.bodyweightKg, profile.bodyweightKg);
     return this.me(user);
@@ -128,7 +130,8 @@ export class UsersController {
     return photos.map((photo) => ({ ...photo, photoId: photo.id }));
   }
 
-  /** Permanently delete the account and every record attached to it. Requires the password. */
+  /** Permanently delete the account and every record attached to it. Requires the password. Open to unverified accounts too. */
+  @AllowUnverified()
   @HttpCode(204)
   @Delete()
   async remove(@CurrentUser() user: AuthUser, @Body(new ZodPipe(deleteSchema)) body: z.infer<typeof deleteSchema>): Promise<void> {
@@ -146,7 +149,9 @@ export class UsersController {
           await tx.guild.delete({ where: { id: guild.id } });
         }
       }
-      await tx.user.delete({ where: { id: user.id } }); // cascades to every owned row
+      // The creator keeps the credit for this sign-up: the Referral row stays, without the account.
+      await tx.referral.updateMany({ where: { userId: user.id }, data: { accountDeletedAt: new Date() } });
+      await tx.user.delete({ where: { id: user.id } }); // cascades to every owned row; Referral.userId becomes null
     });
   }
 
