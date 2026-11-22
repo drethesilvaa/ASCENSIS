@@ -5,7 +5,8 @@ import { addDays, circularStdMinutes, isoWeekKey, monthKey, round, toMs, weekSta
 
 // ───────────────────────── Definitions ─────────────────────────
 
-export type QuestCategory = 'daily' | 'weekly' | 'monthly' | 'milestone' | 'event' | 'guild' | 'community';
+/** `friends`: a weekly quest two paired friends complete together. */
+export type QuestCategory = 'daily' | 'weekly' | 'monthly' | 'milestone' | 'event' | 'guild' | 'community' | 'friends';
 
 export interface ActivityFilter {
   categories?: ActivityCategory[];
@@ -30,7 +31,56 @@ export type QuestObjective =
   | { kind: 'assessment_completed'; typeKeys?: string[]; target: number }
   | { kind: 'personal_record'; recordKeyPrefix?: string; target: number }
   /** Days in the window with at least `steps` steps (A8). */
-  | { kind: 'step_days'; steps: number; target: number };
+  | { kind: 'step_days'; steps: number; target: number }
+  /** Bonus: days in the window on which every regular daily quest was finished. */
+  | { kind: 'daily_set'; target: number }
+  /** Bonus: days in the window on which at least one regular daily quest was finished (days need not be consecutive). */
+  | { kind: 'daily_days'; target: number };
+
+/**
+ * Bonus quests are earned by finishing other quests, not by activities. They
+ * are always offered (never drawn at random) and evaluated after the quests
+ * they depend on, so they reopen if one of those reopens.
+ */
+export const BONUS_QUEST_KEYS = { set: 'daily_full_set', stamps: 'weekly_stamp_card' } as const;
+export function isBonusQuest(def: Pick<QuestDefinition, 'objective'>): boolean {
+  return def.objective.kind === 'daily_set' || def.objective.kind === 'daily_days';
+}
+
+/** Per-athlete overrides stored on a quest instance (adaptive targets). */
+export interface QuestParams {
+  /** Step threshold for a `step_days` objective. */
+  steps?: number;
+}
+
+/** The objective with an instance's overrides applied. */
+export function withParams(objective: QuestObjective, params: QuestParams | null | undefined): QuestObjective {
+  if (objective.kind === 'step_days' && params?.steps) return { ...objective, steps: params.steps };
+  return objective;
+}
+
+export const ADAPTIVE_STEPS = { lookbackDays: 14, minDays: 5, stretch: 1.1, roundTo: 500, min: 4000, max: 15000 } as const;
+
+/**
+ * A step goal from the athlete's own recent days: a little above their
+ * median, so it is reachable but asks for something. Null without enough
+ * history, which keeps the quest's default.
+ */
+export function adaptiveStepTarget(activities: readonly ActivityRecord[], today: string): number | null {
+  const from = addDays(today, -ADAPTIVE_STEPS.lookbackDays);
+  const best = new Map<string, number>();
+  for (const a of activities) {
+    if (a.validationStatus !== 'accepted' || a.localDate < from || a.localDate >= today) continue;
+    const steps = a.metrics.steps ?? 0;
+    if (steps > 0) best.set(a.localDate, Math.max(best.get(a.localDate) ?? 0, steps));
+  }
+  if (best.size < ADAPTIVE_STEPS.minDays) return null;
+  const sorted = [...best.values()].sort((x, y) => x - y);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  const goal = Math.round((median * ADAPTIVE_STEPS.stretch) / ADAPTIVE_STEPS.roundTo) * ADAPTIVE_STEPS.roundTo;
+  return Math.min(ADAPTIVE_STEPS.max, Math.max(ADAPTIVE_STEPS.min, goal));
+}
 
 export interface QuestReward {
   xp: number;
@@ -72,7 +122,8 @@ export function questWindow(def: Pick<QuestDefinition, 'category' | 'startsOn' |
     case 'daily':
       return { periodKey: today, start: today, end: today };
     case 'weekly':
-    case 'guild': {
+    case 'guild':
+    case 'friends': {
       const start = weekStart(today);
       return { periodKey: isoWeekKey(today), start, end: addDays(start, 6) };
     }
@@ -99,6 +150,8 @@ export interface QuestContext {
   /** Personal records set. */
   records: readonly { key: string; localDate: string }[];
   profile: AthleteProfile;
+  /** Per local day: regular daily quests offered and finished. Needed only by bonus objectives. */
+  dailyCompletions?: readonly { date: string; done: number; total: number }[];
 }
 
 export interface QuestProgress {
@@ -208,6 +261,14 @@ export function evaluateObjective(objective: QuestObjective, window: Pick<QuestW
       target = objective.target;
       progress = ctx.records.filter((r) => inWindow(r.localDate) && (!objective.recordKeyPrefix || r.key.startsWith(objective.recordKeyPrefix))).length;
       break;
+    case 'daily_set':
+      target = objective.target;
+      progress = (ctx.dailyCompletions ?? []).filter((d) => inWindow(d.date) && d.total > 0 && d.done >= d.total).length;
+      break;
+    case 'daily_days':
+      target = objective.target;
+      progress = (ctx.dailyCompletions ?? []).filter((d) => inWindow(d.date) && d.done > 0).length;
+      break;
   }
 
   progress = round(Math.min(progress, target), 2);
@@ -226,7 +287,7 @@ export const QUEST_SAFETY = {
   maxDailyRunKm: 25,
   maxWeeklyRunKm: 80,
   maxMonthlyRunKm: 300,
-  maxXp: { daily: 60, weekly: 200, monthly: 500, milestone: 400, event: 500, guild: 300, community: 500 } satisfies Record<QuestCategory, number>,
+  maxXp: { daily: 60, weekly: 200, monthly: 500, milestone: 400, event: 500, guild: 300, community: 500, friends: 200 } satisfies Record<QuestCategory, number>,
 } as const;
 
 /**
@@ -242,8 +303,9 @@ export function questSafetyIssues(def: QuestDefinition): ValidationIssue[] {
   const err = (code: string, message: string) => issues.push({ code, severity: 'error', message });
   const o = def.objective;
   const S = QUEST_SAFETY;
-  const span = def.category === 'daily' ? 'daily' : def.category === 'weekly' || def.category === 'guild' ? 'weekly' : 'monthly';
-  const personal = def.category !== 'guild' && def.category !== 'community';
+  const span = def.category === 'daily' ? 'daily' : def.category === 'weekly' || def.category === 'guild' || def.category === 'friends' ? 'weekly' : 'monthly';
+  // Shared quests add up several athletes, so per-person volume limits do not apply to their totals.
+  const personal = def.category !== 'guild' && def.category !== 'community' && def.category !== 'friends';
 
   if (!(o as { target?: number }).target && o.kind !== 'sleep_regularity') err('missing_target', 'A quest needs a positive target.');
   if (def.reward.xp < 0 || def.reward.xp > S.maxXp[def.category]) {

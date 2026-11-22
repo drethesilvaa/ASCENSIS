@@ -32,6 +32,43 @@ export function describeObjective(objective: QuestObjective): string {
       return `${objective.target} personal record${objective.target === 1 ? '' : 's'}`;
     case 'step_days':
       return objective.target === 1 ? `${objective.steps.toLocaleString('en-US')} steps` : `${objective.steps.toLocaleString('en-US')} steps on ${objective.target} days`;
+    case 'daily_set':
+      return 'Every daily finished';
+    case 'daily_days':
+      return `A daily finished on ${objective.target} days`;
+  }
+}
+
+/**
+ * Where to go to work on an objective: the Log form for its activity type,
+ * the type picker, or assessments. Null when there is nothing to start
+ * (rest days, bonus quests, steps that arrive from the health app).
+ */
+export function objectiveAction(objective: QuestObjective | undefined): { label: string; href: string } | null {
+  if (!objective) return null;
+  switch (objective.kind) {
+    case 'activity_count':
+    case 'activity_minutes':
+    case 'distance_km':
+    case 'active_days': {
+      const typeKey = 'filter' in objective && objective.filter?.typeKeys?.length === 1 ? objective.filter.typeKeys[0] : objective.kind === 'distance_km' ? objective.filter?.typeKeys?.[0] : undefined;
+      const type = typeKey ? getActivityType(typeKey) : undefined;
+      return type ? { label: 'Start', href: `/log/${type.key}` } : { label: 'Log', href: '/log' };
+    }
+    case 'habit_days':
+      return { label: 'Log', href: `/log/${{ sleep_in_band: 'sleep', hydration_goal: 'hydration', nutrition_logged: 'nutrition' }[objective.habit]}` };
+    case 'sleep_regularity':
+      return { label: 'Log', href: '/log/sleep' };
+    case 'step_days':
+      return { label: 'Log', href: '/log/steps' };
+    case 'assessment_completed':
+      return { label: 'Test', href: '/assessments' };
+    case 'personal_record':
+      return { label: 'Log', href: '/log' };
+    case 'rest_days':
+    case 'daily_set':
+    case 'daily_days':
+      return null;
   }
 }
 

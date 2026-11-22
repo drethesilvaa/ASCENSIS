@@ -34,6 +34,8 @@ describe('social systems', () => {
       const name = (await overview(t, bruno)).character.name as string;
       const found = (await t.api().get(`/api/v1/players/search?q=${encodeURIComponent(name.slice(0, 5))}`).set(ana.auth).expect(200)).body.players;
       expect(found.some((p: { userId: string }) => p.userId === bruno.id)).toBe(true);
+      // Search shows the default portrait, never a profile photo.
+      expect(found.every((p: { photoUrl: string | null }) => p.photoUrl === null)).toBe(true);
       await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ leaderboardVisible: false }).expect(200);
       const hidden = (await t.api().get(`/api/v1/players/search?q=${encodeURIComponent(name.slice(0, 5))}`).set(ana.auth).expect(200)).body.players;
       expect(hidden.some((p: { userId: string }) => p.userId === bruno.id)).toBe(false);

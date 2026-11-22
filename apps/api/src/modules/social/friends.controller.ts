@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CORE_ATTRIBUTES, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -73,7 +73,10 @@ export class FriendsController {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** Find other characters by name. Athletes who hid themselves from leaderboards are not listed. */
+  /**
+   * Find other characters by name. Athletes who hid themselves from leaderboards are not listed.
+   * Only friends' results carry their profile photo; everyone else shows the default character portrait.
+   */
   @Get('players/search')
   async search(@CurrentUser() user: AuthUser, @Query(new ZodPipe(searchQuery)) query: z.infer<typeof searchQuery>) {
     const rows = await this.prisma.character.findMany({
@@ -90,13 +93,15 @@ export class FriendsController {
       orderBy: { name: 'asc' },
       take: 20,
     });
-    return { players: rows.map(toCard) };
+    const friends = new Set(await friendIds(this.prisma, user.id));
+    return { players: rows.map((row) => { const card = toCard(row); return friends.has(card.userId) ? card : { ...card, photoUrl: null }; }) };
   }
 
   /**
    * Friends' recent workouts and sports, newest first, with kudos. Only friends
    * who share recent activities appear; muted and blocked athletes never do.
-   * Notes, heart rate and locations are never included.
+   * Notes and heart rate are never included. GPS routes appear only for athletes
+   * who turned route sharing on, with the first and last 200 m cut off.
    */
   @Get('feed')
   async feed(@CurrentUser() user: AuthUser, @Query(new ZodPipe(feedQuery)) query: z.infer<typeof feedQuery>) {
@@ -104,7 +109,7 @@ export class FriendsController {
     if (friends.length === 0) return { items: [], nextCursor: null, friends: 0 };
     const withDaily = query.include === 'daily';
     const [profiles, mutes, blocks] = await Promise.all([
-      this.prisma.profile.findMany({ where: { userId: { in: friends }, publicRecentActivities: true }, select: { userId: true, publicActivityPhotos: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: friends }, publicRecentActivities: true }, select: { userId: true, publicActivityPhotos: true, publicActivityRoutes: true } }),
       this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
       this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: friends } }, { blockedId: user.id, blockerId: { in: friends } }] }, select: { blockerId: true, blockedId: true } }),
     ]);
@@ -113,6 +118,7 @@ export class FriendsController {
     // With dailies the athlete's own results appear too, so the feed is never empty for want of sharing friends.
     if (sharing.length === 0 && !withDaily) return { items: [], nextCursor: null, friends: friends.length };
     const photosShared = new Set(sharing.filter((p) => p.publicActivityPhotos).map((p) => p.userId));
+    const routesShared = new Set(sharing.filter((p) => p.publicActivityRoutes).map((p) => p.userId));
 
     const [cursorAt, cursorId] = query.cursor ? query.cursor.split('_') as [string, string] : [null, null];
     const after = cursorAt ? new Date(cursorAt) : null;
@@ -131,6 +137,7 @@ export class FriendsController {
         id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
         sets: { select: { reps: true, weightKg: true, isWarmup: true } },
         photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
+        route: { select: { polyline: true } },
       },
     });
     // Daily puzzle results from the same friends (and the athlete), on the same timeline and cursor.
@@ -193,6 +200,7 @@ export class FriendsController {
           player: cards.get(row.userId)!,
           activity: photoActivity(row, { details: true, heartRate: false }),
           photo: photo ? { id: photo.id, photoId: photo.id, caption: photo.caption, createdAt: photo.createdAt } : null,
+          route: routesShared.has(row.userId) ? friendVisibleRoute(row.route?.polyline) : null,
           reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
         };
       }),

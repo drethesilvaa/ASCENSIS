@@ -1,5 +1,5 @@
 import { fakeJpeg } from './fixtures/jpeg.js';
-import { createAthlete, createTestApp, resetData, type Athlete, type TestApp } from './helpers.js';
+import { createAthlete, createTestApp, overview, resetData, type Athlete, type TestApp } from './helpers.js';
 
 describe('profile photos', () => {
   let t: TestApp;
@@ -44,6 +44,17 @@ describe('profile photos', () => {
     expect(card.player.photoUrl).toBe(mine);
     const brunoCard = (await t.api().get('/api/v1/friends').set(ana.auth).expect(200)).body.friends[0].player;
     expect(brunoCard.photoUrl).toBeNull();
+  });
+
+  it('shows the photo in player search only to friends', async () => {
+    const stranger = await createAthlete(t, 'Searcher');
+    const name = (await overview(t, ana)).character.name as string;
+    const search = async (who: Athlete) => ((await t.api().get('/api/v1/players/search').query({ q: name }).set(who.auth).expect(200)).body.players as { userId: string; photoUrl: string | null }[]).find((p) => p.userId === ana.id);
+    const mine = (await t.api().get('/api/v1/me').set(ana.auth).expect(200)).body.photoUrl;
+    expect(mine).toBeTruthy();
+    // A stranger sees the default portrait; a friend sees the photo.
+    expect((await search(stranger))?.photoUrl).toBeNull();
+    expect((await search(bruno))?.photoUrl).toBe(mine);
   });
 
   it('replacing a photo retires the old URL; removing it clears it everywhere', async () => {

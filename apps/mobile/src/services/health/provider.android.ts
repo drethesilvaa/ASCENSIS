@@ -1,4 +1,4 @@
-import { correctedPlatformType } from '@ascensis/engine';
+import { correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
@@ -21,7 +21,7 @@ const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => 
 export const healthProvider: HealthProvider = {
   key: 'health_connect',
   name: 'Health Connect',
-  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate and distance'],
+  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate and distance', 'Exercise routes (GPS)'],
 
   async availability() {
     const hc = load();
@@ -41,10 +41,15 @@ export const healthProvider: HealthProvider = {
     if (!hc) return { granted: false, scopes: [] };
     await hc.initialize();
     // Background access lets the daily sync read while the app is closed (Android 14+; ignored on older versions).
-    const granted = await hc.requestPermission([
+    const base = [
       ...RECORDS.map((recordType) => ({ accessType: 'read' as const, recordType })),
       { accessType: 'read' as const, recordType: 'BackgroundAccessPermission' as const },
-    ]);
+    ];
+    // Routes other apps (Strava, Garmin…) recorded. Optional: declining keeps everything else working.
+    // Builds older than route support reject the route permission outright, so ask again without it.
+    const granted = await hc
+      .requestPermission([...base, { accessType: 'read' as const, recordType: 'ExerciseRoute' as const }])
+      .catch(() => hc.requestPermission(base));
     const scopes = granted.map((p) => p.recordType);
     // Exercise sessions are the minimum that makes a sync worthwhile.
     return { granted: scopes.includes('ExerciseSession'), scopes };
@@ -83,6 +88,10 @@ export const healthProvider: HealthProvider = {
         } catch {
           // Distance and heart rate are optional detail.
         }
+        // With route access granted, Health Connect returns the route inline; otherwise it is left out.
+        const points = ROUTE_ACTIVITY_TYPES.includes(typeKey) ? r.exerciseRoute?.route ?? [] : [];
+        // Lengths arrive as { inMeters, … } maps at runtime, whatever the typings say.
+        const route = points.length ? routeFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters }))) ?? undefined : undefined;
         workouts.push({
           externalId: id,
           typeKey,
@@ -92,6 +101,7 @@ export const healthProvider: HealthProvider = {
           metrics,
           sourceApp: r.metadata?.dataOrigin,
           sourceDevice: [r.metadata?.device?.manufacturer, r.metadata?.device?.model].filter(Boolean).join(' ') || undefined,
+          route,
         });
       }
     }

@@ -13,7 +13,7 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate and distance so your training counts toward your character without typing it in. Nothing is written to Health."
+        "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health."
       }
     },
     "android": {
@@ -35,6 +35,7 @@
         "android.permission.health.READ_HEART_RATE_VARIABILITY",
         "android.permission.health.READ_DISTANCE",
         "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_EXERCISE_ROUTES",
         "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
       ]
     },
@@ -92,7 +93,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate and distance so your training counts toward your character without typing it in. Nothing is written to Health.",
+          "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
           "NSHealthUpdateUsageDescription": "Ascensis does not write to Health.",
           "background": false
         }

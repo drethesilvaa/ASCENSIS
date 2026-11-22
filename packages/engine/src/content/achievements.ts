@@ -156,3 +156,35 @@ export function newlyUnlocked(
 ): string[] {
   return definitions.filter((d) => !alreadyUnlocked.has(d.key) && conditionMet(d.condition, facts)).map((d) => d.key);
 }
+
+/**
+ * How far an athlete is towards an achievement: `current` of `target`, or
+ * null for conditions that are not a count (granted, yes/no ones). Used to
+ * show the trophies closest to being earned.
+ */
+export function conditionProgress(condition: AchievementCondition, f: AchievementFacts): { current: number; target: number } | null {
+  const of = (current: number | undefined, target: number) => ({ current: Math.min(target, Math.max(0, current ?? 0)), target });
+  switch (condition.kind) {
+    case 'activities_logged': return of(f.activitiesLogged, condition.count);
+    case 'training_sessions': return of(f.trainingSessions, condition.count);
+    case 'assessments_completed': return of(f.assessmentsCompleted, condition.count);
+    case 'active_weeks': return of(f.activeWeeks, condition.count);
+    case 'level': return of(f.level, condition.level);
+    case 'rank_tier': return of(f.rankTier, condition.tier);
+    case 'evolution_stage': return of(f.evolutionStage, condition.stage);
+    case 'standardized_assessments': return of(f.standardizedAssessments, condition.count);
+    case 'personal_records': return of(f.personalRecords, condition.count);
+    case 'quests_completed': return of(f.questsCompleted, condition.count);
+    case 'disciplines_practised': return of(f.disciplinesPractised, condition.count);
+    case 'mastery_hours': return of(Math.floor(f.maxDisciplineMasteryHours), condition.hours);
+    case 'established_attributes': return of(f.establishedAttributes, condition.count);
+    case 'rivalries_completed': return of(f.rivalriesCompleted, condition.count);
+    case 'rivalries_won': return of(f.rivalriesWon, condition.count);
+    case 'challenges_completed': return of(f.challengesCompleted, condition.count);
+    case 'games_completed': return of(f.gamesCompleted, condition.count);
+    case 'hard_sudoku_solved': return of(f.hardSudokuSolved, condition.count);
+    case 'sprints_passed': return of(f.sprintsPassed, condition.count);
+    case 'best_daily_streak': return of(f.bestDailyStreak, condition.days);
+    default: return null;
+  }
+}

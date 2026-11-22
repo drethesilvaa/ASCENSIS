@@ -1,8 +1,8 @@
-import { correctedImportType, ENGINE_VERSION, localDateFor, scoreAssessment, sourceAppName } from '@ascensis/engine';
+import { correctedImportType, decodePolyline, ENGINE_VERSION, localDateFor, ROUTE_MAX_LENGTH, ROUTE_MAX_POINTS, scoreAssessment, sourceAppName } from '@ascensis/engine';
 import { Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
-import { PrismaService } from '../../common/prisma.service.js';
+import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { metricsSchema } from '../activities/activities.schemas.js';
@@ -30,6 +30,8 @@ const syncSchema = z.object({
         metrics: metricsSchema,
         sourceApp: z.string().max(120).optional(),
         sourceDevice: z.string().max(120).optional(),
+        /** GPS route as a Google encoded polyline, simplified on the device. */
+        route: z.string().min(2).max(ROUTE_MAX_LENGTH).regex(/^[\x3f-\x7e]+$/).optional(),
       }),
     )
     .max(500)
@@ -94,10 +96,19 @@ export class HealthController {
       await tx.assessment.deleteMany({ where: { userId: user.id, OR: [{ activityId: { in: ids } }, { source: 'wearable_import', activityId: null, externalId: { startsWith: `${p}:` } }] } });
       await tx.recordEntry.deleteMany({ where: { activityId: { in: ids } } });
       await tx.activity.updateMany({ where: { id: { in: ids } }, data: { deletedAt: new Date() } });
+      await tx.activityRoute.deleteMany({ where: { activityId: { in: ids } } });
       const changed = await recomputeRecords({ tx, userId: user.id }, keys);
       return { value: ids.length, trigger: { type: 'health_data_purged', ref: p, dates: [...new Set([...rows.map((r) => r.localDate), ...changed])] } };
     });
     return { removed: value };
+  }
+
+  private async storeRoute(tx: Tx, userId: string, source: z.infer<typeof provider>, externalId: string, encoded: string) {
+    const points = decodePolyline(encoded);
+    if (!points || points.length < 2 || points.length > ROUTE_MAX_POINTS) return;
+    const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true, route: { select: { activityId: true } } } });
+    if (!activity || activity.route) return;
+    await tx.activityRoute.create({ data: { activityId: activity.id, userId, polyline: encoded, points: points.length } });
   }
 
   @Post('sync')
@@ -119,7 +130,10 @@ export class HealthController {
         // App builds from before the type fixes send some apps' mislabelled workouts as "other sport"; repair them here.
         const fixed = correctedImportType({ typeKey: raw.typeKey, sourceApp: raw.sourceApp, label: typeof raw.metrics.label === 'string' ? raw.metrics.label : null });
         const w = fixed ? { ...raw, typeKey: fixed, metrics: { ...raw.metrics, label: undefined } } : raw;
-        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...w, source: body.provider });
+        const { route, ...workout } = w;
+        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider });
+        // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
+        if (route && result.outcome !== 'rejected') await this.storeRoute(tx, user.id, body.provider, w.externalId, route);
         if (result.outcome === 'already_imported') summary.alreadyImported++;
         else if (result.outcome === 'rejected') {
           summary.rejected++;

@@ -1,0 +1,62 @@
+diff --git a/android/src/main/java/dev/matinzd/healthconnect/permissions/PermissionUtils.kt b/android/src/main/java/dev/matinzd/healthconnect/permissions/PermissionUtils.kt
+index 0d9d3427cb5c60e9a3d988ef6ac68ea54ea06fb4..7c57957aab0b06210798d8072e400ef29e0ecf7c 100644
+--- a/android/src/main/java/dev/matinzd/healthconnect/permissions/PermissionUtils.kt
++++ b/android/src/main/java/dev/matinzd/healthconnect/permissions/PermissionUtils.kt
+@@ -9,6 +9,8 @@ import dev.matinzd.healthconnect.utils.reactRecordTypeToClassMap
+ 
+ class PermissionUtils {
+   companion object {
++    const val READ_EXERCISE_ROUTES = "android.permission.health.READ_EXERCISE_ROUTES"
++
+     fun parsePermissions(reactPermissions: ReadableArray): Set<String> {
+       return reactPermissions.toArrayList().mapNotNull {
+         it as HashMap<*, *>
+@@ -19,6 +21,11 @@ class PermissionUtils {
+           return@mapNotNull HealthPermission.PERMISSION_WRITE_EXERCISE_ROUTE
+         }
+ 
++        // Reading routes recorded by other apps (Strava, Garmin…). Constant inlined: not in connect-client 1.1.0.
++        if (accessType == "read" && recordType == "ExerciseRoute") {
++          return@mapNotNull READ_EXERCISE_ROUTES
++        }
++
+         if (accessType == "read" && recordType == "ReadHealthDataHistory") {
+           return@mapNotNull HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+         }
+@@ -62,6 +69,10 @@ class PermissionUtils {
+           pushMap(ReactPermission(AccessType.WRITE, "ExerciseRoute").toReadableMap())
+         }
+ 
++        if (grantedPermissions.contains(READ_EXERCISE_ROUTES)) {
++          pushMap(ReactPermission(AccessType.READ, "ExerciseRoute").toReadableMap())
++        }
++
+         if (grantedPermissions.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+         ) {
+           pushMap(ReactPermission(AccessType.READ, "BackgroundAccessPermission").toReadableMap())
+diff --git a/lib/typescript/types/index.d.ts b/lib/typescript/types/index.d.ts
+index d6809374093dd608e01643163fcedd4ef1f5511d..f298c248edda502a99187be34a992ea899d5f368 100644
+--- a/lib/typescript/types/index.d.ts
++++ b/lib/typescript/types/index.d.ts
+@@ -4,7 +4,7 @@ export interface Permission {
+     recordType: RecordType;
+ }
+ export interface WriteExerciseRoutePermission {
+-    accessType: 'write';
++    accessType: 'write' | 'read';
+     recordType: 'ExerciseRoute';
+ }
+ export interface BackgroundAccessPermission {
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 9889150c0653aa96a47c0fb8ac406b128a89e0bc..ddc541dcfd8f3113fd15c2209badc82bf5926a5e 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -6,7 +6,7 @@ export interface Permission {
+ }
+ 
+ export interface WriteExerciseRoutePermission {
+-  accessType: 'write';
++  accessType: 'write' | 'read';
+   recordType: 'ExerciseRoute';
+ }
+ export interface BackgroundAccessPermission {

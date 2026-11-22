@@ -65,7 +65,7 @@ export default function PrivacySettings() {
                 />
                 <Toggle
                   label="Share recent activities"
-                  description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes, heart rate and locations stay private."
+                  description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes and heart rate stay private; routes only if you share them below."
                   value={m.profile.publicRecentActivities}
                   onChange={(v) => saveProfile.mutate({ publicRecentActivities: v })}
                 />
@@ -75,10 +75,16 @@ export default function PrivacySettings() {
                   value={m.profile.publicActivityPhotos}
                   onChange={(v) => saveProfile.mutate({ publicActivityPhotos: v })}
                 />
+                <Toggle
+                  label="Share route maps"
+                  description="Accepted friends see the GPS route of runs, rides and walks in your recent activities. The first and last 200 m are always cut off so your start and finish (often your home) stay private."
+                  value={m.profile.publicActivityRoutes ?? false}
+                  onChange={(v) => saveProfile.mutate({ publicActivityRoutes: v })}
+                />
               </>
             )}
           </Async>
-          <T variant="tiny">These controls affect accepted friends. Your body measurements, sleep, nutrition, locations and health data are never shown on a public profile.</T>
+          <T variant="tiny">These controls affect accepted friends. Your body measurements, sleep, nutrition, locations and health data are never shown on a public profile; routes reach friends only with route maps on.</T>
         </Card>
       </Section>
 

@@ -1,21 +1,21 @@
 import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
+import { GlassView } from 'expo-glass-effect';
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FLOATING_BAR_GAP, floatingGlassBar, TAB_BAR_HEIGHT, TabBarOverlapContext, useTabAttention, type TabRoute } from '@/components/nav/tabBar';
 import { Icon, type IconName } from '@/components/ui';
-import { colors, space } from '@/theme';
+import { colors, scheme, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { copy } from '@/edition';
 
-const TABS: Record<string, { label: string; icon: IconName }> = {
+const TABS: Record<TabRoute, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
   quests: { label: copy.questsTab, icon: 'scroll' },
   realm: { label: copy.realmTab, icon: 'banner' },
   character: { label: copy.characterTab, icon: 'helm' },
 };
-
-export const TAB_BAR_HEIGHT = 64;
 
 /**
  * Four destinations and, in the middle, the one action the app exists for:
@@ -26,32 +26,42 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const liveActivity = useLiveActivity((s) => s.startedAt !== null);
   const [actionOpen, setActionOpen] = useState(false);
   const [actionProgress] = useState(() => new Animated.Value(0));
+  const attention = useTabAttention();
 
   useEffect(() => {
     Animated.spring(actionProgress, { toValue: actionOpen ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 220, mass: 0.7 }).start();
   }, [actionOpen, actionProgress]);
-  const item = (routeName: string) => {
+  const item = (routeName: TabRoute) => {
     const index = state.routes.findIndex((r) => r.name === routeName);
     const route = state.routes[index];
     const tab = TABS[routeName];
     if (!route || !tab) return null;
     const focused = state.index === index;
+    const needsAttention = attention[routeName];
     return (
       <Pressable
         key={route.key}
         accessibilityRole="tab"
-        accessibilityLabel={tab.label}
+        accessibilityLabel={needsAttention ? `${tab.label}, something waiting` : tab.label}
         accessibilityState={{ selected: focused }}
         onPress={() => navigateToTab(route.key)}
         style={styles.tab}>
-        <Icon name={tab.icon} size={22} color={focused ? colors.text : colors.textFaint} />
+        <View>
+          <Icon name={tab.icon} size={22} color={focused ? colors.text : colors.textFaint} />
+          {needsAttention ? <View style={styles.dot} /> : null}
+        </View>
         <Text style={[styles.label, focused ? { color: colors.text } : null]}>{tab.label}</Text>
       </Pressable>
     );
   };
 
+  const barStyle = floatingGlassBar
+    ? [styles.floatingBar, { bottom: Math.max(insets.bottom - 12, FLOATING_BAR_GAP) }]
+    : [styles.bar, { paddingBottom: insets.bottom, height: TAB_BAR_HEIGHT + insets.bottom }];
+
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom, height: TAB_BAR_HEIGHT + insets.bottom }]}>
+    <View style={barStyle}>
+      {floatingGlassBar ? <GlassView glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.glass} /> : null}
       {!liveActivity ? (
         <Animated.View pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ scale: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }, { translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
           <View style={styles.actionRow}>
@@ -81,17 +91,22 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 
 export default function TabsLayout() {
   return (
+    <TabBarOverlapContext.Provider value={floatingGlassBar ? TAB_BAR_HEIGHT : 0}>
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="quests" />
       <Tabs.Screen name="realm" />
       <Tabs.Screen name="character" />
     </Tabs>
+    </TabBarOverlapContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
   bar: { position: 'relative', flexDirection: 'row', backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingHorizontal: space.sm },
+  floatingBar: { position: 'absolute', left: space.lg, right: space.lg, height: TAB_BAR_HEIGHT, flexDirection: 'row', paddingHorizontal: space.xs, borderRadius: TAB_BAR_HEIGHT / 2 },
+  glass: { ...StyleSheet.absoluteFill, borderRadius: TAB_BAR_HEIGHT / 2 },
+  dot: { position: 'absolute', top: -1, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 48 },
   label: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2, color: colors.textFaint },
   log: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', shadowColor: '#3C342A', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 10 },

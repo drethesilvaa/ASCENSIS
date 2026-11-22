@@ -56,6 +56,11 @@ type Copy = {
   questsTab: string;
   questsSubtitle: string;
   questsEmpty: string;
+  /** One quest, and several, in this edition's words. */
+  questWord: string;
+  questsWord: string;
+  /** What a guild does together, in this edition's words. */
+  guildQuestsBody: string;
   characterTab: string;
 };
 
@@ -109,6 +114,9 @@ const FANTASY: Copy = {
   questsTab: 'Quests',
   questsSubtitle: 'Small, honest errands. Do what suits today.',
   questsEmpty: 'New quests arrive with the next day, week or month.',
+  questWord: 'quest',
+  questsWord: 'quests',
+  guildQuestsBody: 'Guilds take on weekly quests together.',
   characterTab: 'Character',
 };
 
@@ -162,6 +170,9 @@ const REALITY: Copy = {
   questsTab: 'Goals',
   questsSubtitle: 'Small goals for the day and the week. Do what suits today.',
   questsEmpty: 'New goals arrive with the next day, week or month.',
+  questWord: 'goal',
+  questsWord: 'goals',
+  guildQuestsBody: 'Guilds take on weekly goals together.',
   characterTab: 'Profile',
 };
 

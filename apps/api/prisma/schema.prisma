@@ -64,6 +64,7 @@ model User {
   xpEntries             XpEntry[]
   progressionEvents     ProgressionEvent[]
   quests                UserQuest[]
+  friendQuests          FriendQuestMember[]
   achievements          UserAchievement[]
   guildMemberships      GuildMember[]
   collectiveContribs    CollectiveContribution[]
@@ -79,6 +80,7 @@ model User {
   notifications         Notification[]
   notificationPrefs     NotificationPreference[]
   pushTokens            PushToken[]
+  reminderLogs          ReminderLog[]
   healthConnections     HealthConnection[]
   syncBatches           SyncBatch[]
   reassessmentRequests  ReassessmentRequest[]
@@ -377,6 +379,8 @@ model Profile {
   publicRecords           Boolean   @default(false)
   /// Controls whether accepted friends can see photos attached to logged events.
   publicActivityPhotos    Boolean   @default(true)
+  /// Controls whether accepted friends can see GPS route maps (ends trimmed). Off by default: a route shows where someone lives.
+  publicActivityRoutes    Boolean   @default(false)
   /// Controls whether accepted friends can see a list of recent fitness and sport events (no notes, heart rate or location).
   publicRecentActivities  Boolean   @default(true)
   /// Track A (wave 0). Per-quantity unit overrides; null follows `units`.
@@ -451,6 +455,8 @@ model Character {
   appearance      Json
   universeKey     String    @default("common_realm")
   // ── cached engine output ──
+  /// Achievement facts from the last recalculation: how far each trophy is (see conditionProgress).
+  achievementFacts Json?
   level           Int       @default(1)
   totalXp         Int       @default(0)
   rankKey         String    @default("dormant")
@@ -586,12 +592,27 @@ model Activity {
   /// Set when this session is a tagged friend's own copy of someone else's.
   taggedFrom  ActivityTag[]   @relation("TagCopy")
   reactions   ActivityReaction[]
+  route       ActivityRoute?
 
   @@unique([userId, source, externalId])
   @@index([userId, localDate])
   @@index([userId, startedAt(sort: Desc)])
   @@index([userId, typeKey, startedAt])
   @@index([userId, sessionGroupId])
+}
+
+/// GPS route of an imported outdoor session, as a Google encoded polyline
+/// (simplified on the device). Kept apart from Activity so lists stay light.
+model ActivityRoute {
+  activityId String   @id @db.Uuid
+  userId     String   @db.Uuid
+  polyline   String
+  points     Int
+  createdAt  DateTime @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// A JPEG attached to a logged fitness or sport event. Metadata is stripped
@@ -944,6 +965,10 @@ model UserQuest {
   windowEnd   String
   completedAt DateTime?
   claimedAt   DateTime?
+  /// Set when the athlete swapped this daily for another; the row then stays `expired`.
+  swappedAt   DateTime?
+  /// Per-athlete overrides of the definition's objective, e.g. an adaptive step goal ({ steps }).
+  params      Json?
   createdAt   DateTime    @default(now())
 
   user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -952,6 +977,33 @@ model UserQuest {
   @@unique([userId, questKey, periodKey])
   @@index([userId, status])
   @@index([userId, windowEnd])
+}
+
+/// Two friends paired for one week on a shared quest. Each member also holds
+/// a UserQuest row for it, so claiming and revoking work like any quest.
+model FriendQuestPair {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// ISO week, e.g. 2026-W47.
+  periodKey String
+  questKey  String
+  createdAt DateTime @default(now())
+
+  members FriendQuestMember[]
+
+  @@index([periodKey])
+}
+
+model FriendQuestMember {
+  pairId    String @db.Uuid
+  userId    String @db.Uuid
+  /// Copied from the pair so one athlete can be in at most one pair per week.
+  periodKey String
+
+  pair FriendQuestPair @relation(fields: [pairId], references: [id], onDelete: Cascade)
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([pairId, userId])
+  @@unique([periodKey, userId])
 }
 
 /// A member's share of a collective (guild or community) quest.
@@ -1136,6 +1188,8 @@ model Rivalry {
   opponentScore   Float         @default(0)
   /// null with status=completed means a draw.
   winnerId        String?       @db.Uuid
+  /// Who led the live score at the last scheduler check (null: level). Drives "your rival pulled ahead".
+  leaderId        String?       @db.Uuid
   /// In-world framing generated when the rivalry is accepted.
   narrative       String?
   completedAt     DateTime?
@@ -1330,6 +1384,22 @@ model SyncBatch {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// One row per nudge sent, so each reminder goes out at most once per local day.
+/// `kind` is the reminder type, or `rival:<rivalryId>` for a lead change.
+model ReminderLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  kind      String
+  /// Calendar day in the athlete's timezone (YYYY-MM-DD).
+  localDate String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, localDate])
+  @@index([userId, localDate])
 }
 
 model SchedulerLease {

@@ -8,7 +8,7 @@
  *  - MINOR when coefficients/benchmarks change (triggers a recalculation),
  *  - MAJOR when the model itself changes shape.
  */
-export const ENGINE_VERSION = '1.2.1';
+export const ENGINE_VERSION = '1.3.0';
 
 /** Version of the Overall/Physical/Specialization power formula. */
 export const POWER_FORMULA_VERSION = 'power-v1';

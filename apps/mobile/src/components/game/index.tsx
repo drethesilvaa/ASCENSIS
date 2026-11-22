@@ -7,6 +7,7 @@ import { Avatar } from '@/components/art/Avatar';
 import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
 import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/units';
+import { objectiveAction } from '@/lib/objectives';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
@@ -149,12 +150,38 @@ export function RequirementList({ requirements }: { requirements: RequirementChe
 
 // ───────────────────────── Quests ─────────────────────────
 
-const formatProgress = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+export const formatProgress = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-export function QuestCard({ quest, onClaim, claiming, style }: { quest: Quest; onClaim?: () => void; claiming?: boolean; style?: Parameters<typeof Card>[0]['style'] }) {
+/** Whole hours until local midnight, when the day's quests reset. */
+export function hoursUntilReset(now = new Date()): number {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.max(0, Math.ceil((midnight.getTime() - now.getTime()) / 3_600_000));
+}
+
+function timeLeftLabel(quest: Quest): string {
+  if (quest.status === 'claimed') return 'Claimed';
+  if (quest.category === 'milestone') return 'No time limit';
+  const today = quest.windowEnd === quest.windowStart || daysUntil(quest.windowEnd) <= 0;
+  if (today) {
+    const hours = hoursUntilReset();
+    return hours <= 1 ? 'Resets within the hour' : `Resets in ${hours}h`;
+  }
+  const left = daysUntil(quest.windowEnd);
+  return left <= 1 ? 'Ends tomorrow' : `${left} days left`;
+}
+
+export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }: {
+  quest: Quest;
+  onClaim?: () => void;
+  claiming?: boolean;
+  /** Offered for today's unfinished dailies while a swap is left. */
+  onSwap?: () => void;
+  swapping?: boolean;
+  style?: Parameters<typeof Card>[0]['style'];
+}) {
   const done = quest.status === 'completed';
   const claimed = quest.status === 'claimed';
-  const left = quest.category === 'milestone' ? null : daysUntil(quest.windowEnd);
+  const action = quest.status === 'active' ? objectiveAction(quest.objective) : null;
   return (
     <Card accent={done ? colors.gold : undefined} style={[{ marginBottom: space.md }, style]}>
       <Row align="flex-start">
@@ -169,11 +196,48 @@ export function QuestCard({ quest, onClaim, claiming, style }: { quest: Quest; o
         <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />
         <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
           <T variant="tiny">{formatProgress(quest.progress)} / {formatProgress(quest.target)}</T>
-          <T variant="tiny">{claimed ? 'Claimed' : left === null ? 'No time limit' : left <= 1 ? 'Ends today' : `${left} days left`}</T>
+          <T variant="tiny">{timeLeftLabel(quest)}</T>
         </Row>
+        {quest.adaptive ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.xs }}>Set from your last two weeks</T> : null}
       </View>
+      {quest.friendsDone?.total ? <FriendsDone players={quest.friendsDone.players} total={quest.friendsDone.total} /> : null}
       {done && onClaim ? <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} /> : null}
+      {action || onSwap ? (
+        <Row gap={space.sm} style={{ marginTop: space.md }}>
+          {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={() => router.push(action.href as never)} style={{ flex: 1 }} /> : null}
+          {onSwap ? <Button label="Swap" icon="refresh" variant="ghost" small onPress={onSwap} loading={swapping} /> : null}
+        </Row>
+      ) : null}
     </Card>
+  );
+}
+
+/** "Ana finished this" · "Ana and Rui finished this" · "Ana and 4 others finished this". */
+export function friendsDoneLine(players: PlayerCard[], total: number): string {
+  const [first, second] = players;
+  if (!first) return `${total} friend${total === 1 ? '' : 's'} finished this`;
+  if (total === 1) return `${first.name} finished this`;
+  if (total === 2 && second) return `${first.name} and ${second.name} finished this`;
+  const others = total - 1;
+  return `${first.name} and ${others} other${others === 1 ? '' : 's'} finished this`;
+}
+
+const FACE = 22;
+
+/** Friends who already finished a quest: overlapping faces and one line, at any count. */
+function FriendsDone({ players, total }: { players: PlayerCard[]; total: number }) {
+  const line = friendsDoneLine(players, total);
+  return (
+    <View style={styles.friendsDone} accessible accessibilityLabel={line}>
+      <View style={{ flexDirection: 'row' }}>
+        {players.map((p, i) => (
+          <View key={p.userId} style={[styles.face, { marginLeft: i === 0 ? 0 : -FACE / 3, zIndex: players.length - i }]}>
+            <Avatar photoUrl={p.photoUrl} appearance={p.appearance} raceKey={p.raceKey} size={FACE} />
+          </View>
+        ))}
+      </View>
+      <T variant="tiny" numberOfLines={1} style={{ flex: 1 }}>{line}</T>
+    </View>
   );
 }
 
@@ -287,6 +351,8 @@ export function Stat({ label, value, color = colors.text, onPress, hint }: { lab
 export { formatClock };
 
 const styles = StyleSheet.create({
+  friendsDone: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md },
+  face: { borderRadius: FACE / 2 + 2, borderWidth: 2, borderColor: colors.surface, backgroundColor: colors.surface },
   attribute: { paddingVertical: space.md },
   activity: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
   activityIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },

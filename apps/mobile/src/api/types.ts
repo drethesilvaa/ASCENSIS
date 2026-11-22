@@ -60,6 +60,8 @@ export interface Profile {
   publicRecognition: boolean;
   publicRecords: boolean;
   publicActivityPhotos: boolean;
+  /** Friends see GPS route maps, with the first and last 200 m cut off. Off by default. */
+  publicActivityRoutes: boolean;
   publicRecentActivities: boolean;
   discoverable: boolean;
   hideFromMinors: boolean;
@@ -187,6 +189,8 @@ export interface ActivityDetail extends Activity {
   xpEntries: { id: string; amount: number; reason: string; sourceType: string }[];
   /** The activity endpoint returns only the photo row itself; its id is the photo id. */
   photos: { id: string; caption: string | null; createdAt: string }[];
+  /** GPS route (Google encoded polyline) of an imported outdoor session; only on your own sessions. */
+  route?: string | null;
 }
 
 export interface ActivityPhoto {
@@ -243,6 +247,22 @@ export interface Quest {
   windowStart: string;
   windowEnd: string;
   disciplineKey: string | null;
+  /** Friends who finished this quest in the same window: the total, and up to three of them, most recent first. */
+  friendsDone?: { total: number; players: PlayerCard[] };
+  /** The objective with this athlete's overrides applied. */
+  objective?: QuestObjective;
+  /** The target was set from the athlete's own recent history. */
+  adaptive?: boolean;
+  /** Earned by finishing other quests, not by an activity. */
+  bonus?: boolean;
+}
+
+export interface FriendQuest {
+  quest: Quest;
+  partner: PlayerCard;
+  /** Each member's share of the combined progress. */
+  mine: number;
+  theirs: number;
 }
 
 export interface CollectiveQuest {
@@ -271,6 +291,10 @@ export interface QuestBoard {
   milestones: Quest[];
   events: Quest[];
   collective: CollectiveQuest[];
+  /** Optional so an older API keeps working. */
+  bonus?: { set: Quest | null; stamps: (Quest & { days: { date: string; stamped: boolean }[] }) | null };
+  dailySwap?: { left: number };
+  friendQuest?: FriendQuest | null;
 }
 
 export interface Achievement {
@@ -332,7 +356,12 @@ export interface PublicJourneySummary {
 export interface RecentActivity { id: string; activity: ActivityPhoto['activity']; photo: Omit<ActivityPhoto, 'activity'> | null; reactions?: ReactionSummary }
 
 /** One session in the friends feed. */
-export interface ActivityFeedItem extends RecentActivity { kind?: 'activity'; player: PlayerCard }
+export interface ActivityFeedItem extends RecentActivity {
+  kind?: 'activity';
+  player: PlayerCard;
+  /** The route with its ends trimmed, when the friend shares routes. */
+  route?: string | null;
+}
 /** A daily puzzle result in the friends feed: a friend's, or the athlete's own (`me`). */
 export interface DailyFeedItem {
   kind: 'daily';
@@ -563,7 +592,7 @@ export interface ImportJob {
 }
 
 export interface HealthStatus {
-  connections: { provider: string; status: string; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null }[];
+  connections: { provider: string; status: string; scopes?: string[] | null; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null }[];
   recentSyncs: { id: string; provider: string; received: number; imported: number; duplicates: number; flagged: number; rejected: number; createdAt: string }[];
   importedCounts: { source: string; count: number }[];
 }
@@ -650,4 +679,42 @@ export interface FeatureAccess {
 export interface Entitlements {
   enforced: boolean;
   features: Record<PaidFeature, FeatureAccess>;
+}
+
+// ── Profile statistics ──
+
+export interface ProgressWeek { weekStart: string; minutes: number; sessions: number; xp: number; byDiscipline: Record<string, number> }
+export interface ProgressSport { key: string; name: string; minutes: number }
+export interface CalendarDay { date: string; minutes: number; sessions: number }
+export interface ProgressData {
+  today: string;
+  weeks: ProgressWeek[];
+  top: ProgressSport[];
+  calendar: { from: string; to: string; days: CalendarDay[] };
+}
+export type BodyRegion = 'legs' | 'push' | 'pull' | 'core';
+export interface NextTrophy { key: string; title: string; description: string; icon: string; category: string; current: number; target: number }
+export interface ProfileStats extends ProgressData {
+  body: { days: number; sets: Record<BodyRegion, number> };
+  nextTrophies: NextTrophy[];
+  puzzleFriends: { player: PlayerCard; days: number }[];
+}
+export type PlayerProgress = { shared: false } | (ProgressData & { shared: true; puzzleStreak: number });
+
+export interface PeriodTotals { sessions: number; minutes: number; activeDays: number; longestMinutes: number; topDiscipline: ProgressSport | null }
+export interface Report extends PeriodTotals {
+  period: string;
+  kind: 'month' | 'year';
+  from: string;
+  to: string;
+  complete: boolean;
+  name: string | null;
+  xp: number;
+  previous: PeriodTotals & { period: string };
+  records: { count: number; top: { label: string; value: number; unit: string; localDate: string }[] };
+  achievements: { key: string; title: string; icon: string; category: string }[];
+  ranksEarned: { key: string; name: string }[];
+  rank: { key: string; name: string } | null;
+  puzzles: number;
+  months: { month: string; sessions: number; minutes: number }[] | null;
 }

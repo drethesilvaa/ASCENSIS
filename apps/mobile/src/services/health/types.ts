@@ -12,6 +12,8 @@ export interface HealthWorkout {
   metrics: ActivityMetrics;
   sourceApp?: string;
   sourceDevice?: string;
+  /** GPS route as a Google encoded polyline (outdoor sessions only). */
+  route?: string;
 }
 
 export interface HealthSample {

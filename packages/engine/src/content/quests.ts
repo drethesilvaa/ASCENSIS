@@ -54,6 +54,21 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
     reward: { xp: 20 },
   },
 
+  // ───────────── Bonus (earned by finishing other quests; always offered) ─────────────
+  {
+    key: 'daily_full_set', category: 'daily', title: 'The full circle',
+    description: 'Finish all of today\'s daily quests.',
+    objective: { kind: 'daily_set', target: 1 },
+    reward: { xp: 30 },
+  },
+  {
+    key: 'weekly_stamp_card', category: 'weekly', title: 'Five fires lit',
+    description: 'Finish at least one daily quest on five days this week. Any five days — they need not be in a row.',
+    lore: 'A missed day takes nothing away. It only waits to be lit.',
+    objective: { kind: 'daily_days', target: 5 },
+    reward: { xp: 120 },
+  },
+
   // ───────────── Weekly ─────────────
   {
     key: 'weekly_three_sessions', category: 'weekly', title: 'Three ascents',
@@ -179,6 +194,26 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
     description: 'As a guild, cover 150 kilometres on foot this week.',
     objective: { kind: 'distance_km', filter: { typeKeys: ['running', 'walking'] }, target: 150 },
     reward: { xp: 200 },
+  },
+
+  // ───────────── Friends (two paired friends, weekly) ─────────────
+  {
+    key: 'friends_sessions', category: 'friends', title: 'Two ropes, one climb',
+    description: 'Together with your partner, complete six training sessions this week.',
+    objective: { kind: 'activity_count', filter: { trainingOnly: true, minDurationMin: 20 }, target: 6 },
+    reward: { xp: 150 },
+  },
+  {
+    key: 'friends_minutes', category: 'friends', title: 'Shared hours',
+    description: 'Together with your partner, train for 300 minutes this week.',
+    objective: { kind: 'activity_minutes', filter: { trainingOnly: true }, target: 300 },
+    reward: { xp: 150 },
+  },
+  {
+    key: 'friends_active_days', category: 'friends', title: 'Side by side',
+    description: 'Between you and your partner, train on eight days this week.',
+    objective: { kind: 'active_days', target: 8 },
+    reward: { xp: 150 },
   },
 
   // ───────────── Community (collective, monthly) ─────────────

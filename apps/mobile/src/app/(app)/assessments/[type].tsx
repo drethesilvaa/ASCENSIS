@@ -117,14 +117,14 @@ export default function RecordAssessment() {
           {record.error ? <Notice tone="danger" title={errorMessage(record.error)}>{apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : t('a.asm.nothingRecorded')}</Notice> : null}
 
           {def.inputKind === 'duration' ? (
-            <DurationField label={t('a.asm.time')} seconds={value} onChange={setValue} showHours={def.bounds.max >= 3600} />
+            <DurationField label={t('a.asm.time')} seconds={value} onChange={setValue} showHours={def.bounds.max >= 3600} maxSeconds={def.bounds.max} fraction={def.better === 'lower' && def.bounds.min < 60} />
           ) : def.inputKind === 'rating' ? (
             <View style={{ marginBottom: space.lg }}>
               <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <Chip key={v} label={String(v)} selected={value === v} onPress={() => setValue(v)} />)}</Row>
               <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.ratingScale')}</T>
             </View>
           ) : (
-            <NumberField label={def.inputKind === 'load' ? t('a.asm.oneRm') : t('a.asm.result')} unit={entryUnit ?? UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} hint={t('a.asm.between', { min: shownBound(def.bounds.min), max: shownBound(def.bounds.max) })} />
+            <NumberField label={def.inputKind === 'load' ? t('a.asm.oneRm') : t('a.asm.result')} unit={entryUnit ?? UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} allowNegative={def.bounds.min < 0} hint={t('a.asm.between', { min: shownBound(def.bounds.min), max: shownBound(def.bounds.max) })} />
           )}
 
           {def.standardized ? (

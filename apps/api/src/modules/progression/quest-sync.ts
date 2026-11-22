@@ -1,6 +1,10 @@
 import {
   addDays,
+  adaptiveStepTarget,
   evaluateObjective,
+  isBonusQuest,
+  withParams,
+  type QuestParams,
   questSafetyIssues,
   isGentleQuest,
   questWindow,
@@ -21,6 +25,8 @@ export const QUEST_SLOTS = {
   weekly: 4,
   /** Days a completed quest stays claimable after its window closes. */
   claimGraceDays: 7,
+  /** Daily quests an athlete may swap for another each day. */
+  dailySwaps: 1,
 } as const;
 
 export function toEngineQuest(row: QuestDefinition): EngineQuest {
@@ -81,17 +87,28 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
   );
 
   // ── assignment ──
-  const existing = await tx.userQuest.findMany({ where: { userId, windowEnd: { gte: today } }, select: { questKey: true, periodKey: true } });
+  const existing = await tx.userQuest.findMany({ where: { userId, windowEnd: { gte: today } }, select: { questKey: true, periodKey: true, swappedAt: true } });
   const has = (key: string, period: string) => existing.some((e) => e.questKey === key && e.periodKey === period);
   const toAssign: EngineQuest[] = [];
 
-  const daily = eligible.filter((d) => d.category === 'daily');
-  const dailyPeriod = today;
-  if (!existing.some((e) => e.periodKey === dailyPeriod && daily.some((d) => d.key === e.questKey))) {
-    toAssign.push(...seededPick(daily, QUEST_SLOTS.daily, `${userId}:${dailyPeriod}`));
+  // Bonus quests are never drawn from the pools; they are offered on their own below.
+  const dailyKeys = regularDailyKeys(definitions);
+  const daily = eligible.filter((d) => dailyKeys.has(d.key));
+  const todays = existing.filter((e) => e.periodKey === today && dailyKeys.has(e.questKey));
+  if (todays.length === 0) {
+    toAssign.push(...seededPick(daily, QUEST_SLOTS.daily, `${userId}:${today}`));
+  } else if (todays.some((e) => e.swappedAt)) {
+    // A swapped daily is replaced by one not yet offered today.
+    const missing = QUEST_SLOTS.daily - todays.filter((e) => !e.swappedAt).length;
+    const offered = new Set(todays.map((e) => e.questKey));
+    if (missing > 0) toAssign.push(...seededPick(daily.filter((d) => !offered.has(d.key)), missing, `${userId}:${today}:swap${todays.length}`));
   }
 
-  const weekly = eligible.filter((d) => d.category === 'weekly');
+  for (const d of eligible.filter((q) => isBonusQuest(q))) {
+    if (!has(d.key, questWindow(d, today).periodKey)) toAssign.push(d);
+  }
+
+  const weekly = eligible.filter((d) => d.category === 'weekly' && !isBonusQuest(d));
   const weekPeriod = questWindow({ category: 'weekly', key: '' }, today).periodKey;
   if (!existing.some((e) => e.periodKey === weekPeriod && weekly.some((d) => d.key === e.questKey))) {
     const rekindle = weekly.filter((d) => d.rediscoveryOnly).slice(0, 1);
@@ -111,9 +128,14 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
   for (const d of toAssign) {
     const window = questWindow(d, today);
     if (has(d.key, window.periodKey)) continue;
+    // Step goals follow the athlete's own recent days once there is enough history.
+    const steps = d.category === 'daily' && d.objective.kind === 'step_days' ? adaptiveStepTarget(ctx.activities, today) : null;
     await tx.userQuest.upsert({
       where: { userId_questKey_periodKey: { userId, questKey: d.key, periodKey: window.periodKey } },
-      create: { userId, questKey: d.key, periodKey: window.periodKey, target: targetOf(d.objective), windowStart: window.start, windowEnd: window.end },
+      create: {
+        userId, questKey: d.key, periodKey: window.periodKey, target: targetOf(d.objective), windowStart: window.start, windowEnd: window.end,
+        ...(steps ? { params: { steps } satisfies QuestParams as Prisma.InputJsonValue } : {}),
+      },
       update: {},
     });
   }
@@ -125,26 +147,37 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
   });
   const questCtx = { activities: ctx.activities, assessments: input.assessments, records: input.records, profile: ctx.profile };
 
+  // Regular quests first: bonus quests are earned by finishing them.
+  const bonus: typeof open = [];
   for (const quest of open) {
     const def = byKey.get(quest.questKey);
     if (!def) continue;
-    const { progress, completed } = evaluateObjective(def.objective, { start: quest.windowStart, end: quest.windowEnd }, questCtx);
+    if (isBonusQuest(def)) {
+      bonus.push(quest);
+      continue;
+    }
+    const { progress, completed } = evaluateObjective(withParams(def.objective, quest.params as QuestParams | null), { start: quest.windowStart, end: quest.windowEnd }, questCtx);
+    await applyEvaluation(ctx, quest, def, progress, completed);
+  }
 
-    if (quest.status === 'active' && completed) {
-      await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'completed', completedAt: ctx.now } });
-      ctx.events.push({ type: 'quest_completed', payload: { questId: quest.id, questKey: def.key, title: def.title, category: def.category, xp: def.reward.xp } });
-      ctx.notifications.push({ userId, category: 'quest', title: 'Quest complete', body: `${def.title} — claim ${def.reward.xp} XP.`, data: { screen: 'quests', questId: quest.id } });
-    } else if (quest.status === 'completed' && !completed) {
-      await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'active', completedAt: null } });
-    } else if (quest.status === 'claimed' && !completed) {
-      // The activity that completed it no longer exists: take the reward back, visibly.
-      const removed = await tx.xpEntry.deleteMany({ where: { userId, sourceType: 'quest', sourceId: quest.id } });
-      await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'active', completedAt: null, claimedAt: null } });
-      if (removed.count > 0) {
-        ctx.events.push({ type: 'quest_reward_revoked', payload: { questId: quest.id, questKey: def.key, title: def.title, xp: def.reward.xp, reason: 'The activity that completed this quest was changed or removed.' } });
-      }
-    } else if (progress !== quest.progress) {
-      await tx.userQuest.update({ where: { id: quest.id }, data: { progress } });
+  if (bonus.length > 0) {
+    const from = bonus.map((q) => q.windowStart).sort()[0]!;
+    const rows = await tx.userQuest.findMany({
+      where: { userId, questKey: { in: [...dailyKeys] }, periodKey: { gte: from, lte: today }, swappedAt: null },
+      select: { periodKey: true, completedAt: true },
+    });
+    const byDay = new Map<string, { date: string; done: number; total: number }>();
+    for (const r of rows) {
+      const day = byDay.get(r.periodKey) ?? { date: r.periodKey, done: 0, total: 0 };
+      day.total++;
+      if (r.completedAt) day.done++;
+      byDay.set(r.periodKey, day);
+    }
+    const bonusCtx = { ...questCtx, dailyCompletions: [...byDay.values()] };
+    for (const quest of bonus) {
+      const def = byKey.get(quest.questKey)!;
+      const { progress, completed } = evaluateObjective(def.objective, { start: quest.windowStart, end: quest.windowEnd }, bonusCtx);
+      await applyEvaluation(ctx, quest, def, progress, completed, 'A daily quest it counted on was reopened.');
     }
   }
 
@@ -154,6 +187,63 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
     where: { userId, status: 'completed', windowEnd: { lt: addDays(today, -QUEST_SLOTS.claimGraceDays) } },
     data: { status: 'expired' },
   });
+}
+
+/** Keys of the daily quests drawn at random each day (bonus quests excluded). */
+export function regularDailyKeys(definitions: readonly Pick<EngineQuest, 'key' | 'category' | 'objective'>[]): Set<string> {
+  return new Set(definitions.filter((d) => d.category === 'daily' && !isBonusQuest(d)).map((d) => d.key));
+}
+
+/**
+ * Move one quest instance to the state its fresh evaluation calls for. The
+ * row may belong to another athlete (a friend-quest partner); events go to
+ * the response only for the athlete being recalculated.
+ */
+export async function applyEvaluation(
+  ctx: SyncContext,
+  quest: { id: string; userId: string; status: string; progress: number },
+  def: Pick<EngineQuest, 'key' | 'title' | 'category' | 'reward'>,
+  progress: number,
+  completed: boolean,
+  revokeReason = 'The activity that completed this quest was changed or removed.',
+): Promise<void> {
+  const { tx } = ctx;
+  const own = quest.userId === ctx.userId;
+  if (quest.status === 'active' && completed) {
+    await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'completed', completedAt: ctx.now } });
+    if (own) ctx.events.push({ type: 'quest_completed', payload: { questId: quest.id, questKey: def.key, title: def.title, category: def.category, xp: def.reward.xp } });
+    ctx.notifications.push({ userId: quest.userId, category: 'quest', title: 'Quest complete', body: `${def.title} — claim ${def.reward.xp} XP.`, data: { screen: 'quests', questId: quest.id } });
+  } else if (quest.status === 'completed' && !completed) {
+    await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'active', completedAt: null } });
+  } else if (quest.status === 'claimed' && !completed) {
+    // What completed it no longer holds: take the reward back, visibly.
+    const removed = await tx.xpEntry.deleteMany({ where: { userId: quest.userId, sourceType: 'quest', sourceId: quest.id } });
+    await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'active', completedAt: null, claimedAt: null } });
+    if (removed.count > 0 && own) {
+      ctx.events.push({ type: 'quest_reward_revoked', payload: { questId: quest.id, questKey: def.key, title: def.title, xp: def.reward.xp, reason: revokeReason } });
+    }
+  } else if (progress !== quest.progress) {
+    await tx.userQuest.update({ where: { id: quest.id }, data: { progress } });
+  }
+}
+
+export type SwapResult = 'ok' | 'not_found' | 'not_swappable' | 'limit';
+
+/**
+ * Mark one of today's daily quests as swapped. The recalculation that
+ * follows assigns its replacement. Only an unfinished regular daily can be
+ * swapped, and only `QUEST_SLOTS.dailySwaps` times a day.
+ */
+export async function markDailySwapped(ctx: SyncContext, questId: string): Promise<SwapResult> {
+  const { tx, userId, today } = ctx;
+  const quest = await tx.userQuest.findFirst({ where: { id: questId, userId }, include: { quest: true } });
+  if (!quest) return 'not_found';
+  const def = toEngineQuest(quest.quest);
+  if (def.category !== 'daily' || isBonusQuest(def) || quest.periodKey !== today || quest.status !== 'active' || quest.swappedAt) return 'not_swappable';
+  const used = await tx.userQuest.count({ where: { userId, periodKey: today, swappedAt: { not: null } } });
+  if (used >= QUEST_SLOTS.dailySwaps) return 'limit';
+  await tx.userQuest.update({ where: { id: quest.id }, data: { status: 'expired', swappedAt: ctx.now } });
+  return 'ok';
 }
 
 /** Pay a completed quest. Returns the XP granted (0 when it was not claimable). */

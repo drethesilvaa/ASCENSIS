@@ -43,6 +43,9 @@ import type {
   Universe,
   Assessment,
   ReviewQueueItem,
+  PlayerProgress,
+  ProfileStats,
+  Report,
 } from './types';
 import type { AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
@@ -70,6 +73,10 @@ export const useActivity = (id: string | undefined) => get<ActivityDetail>(['act
 export const useMyEventPhotos = () => get<ActivityPhoto[]>(['my-event-photos'], '/me/event-photos');
 export const useActivityPhoto = (photoId: string | undefined) => get<{ photoId: string; mimeType: string; data: string }>(['activity-photo', photoId], `/activities/photos/${photoId}`, undefined, { enabled: !!photoId, staleTime: Infinity });
 export const useQuests = () => get<QuestBoard>(['quests'], '/quests');
+export const useProfileStats = () => get<ProfileStats>(['profile-stats'], '/me/profile-stats');
+export const usePlayerProgress = (id: string | undefined, enabled = true) => get<PlayerProgress>(['player-progress', id], `/players/${id}/progress`, undefined, { enabled: !!id && enabled });
+export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
+export const useInvite = () => get<{ url: string; name: string; message: string }>(['invite'], '/me/invite');
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
 export const useAssessmentCatalog = () => get<{ types: (AssessmentTypeDef & { latest: Assessment | null })[] }>(['assessment-catalog'], '/assessments/catalog');
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');
@@ -189,5 +196,7 @@ export function useSubmitGame(gameKey: 'sudoku' | 'math', label: string) {
   });
 }
 export const useClaimQuest = () => useApiMutation<string, { claimed: { xp: number; title: string }; progress: Progress }>((id) => ({ path: `/quests/${id}/claim`, method: 'POST' }));
+export const useSwapQuest = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/quests/${id}/swap`, method: 'POST' }));
+export const useClaimAllQuests = () => useApiMutation<void, { claimed: { count: number; xp: number }; progress: Progress }>(() => ({ path: '/quests/claim-all', method: 'POST' }));
 export const useAcceptOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/accept`, method: 'POST' }));
 export const useDeclineOrganisationInvitation = () => useApiMutation<string, unknown>((id) => ({ path: `/organisations/invitations/${id}/decline`, method: 'POST' }));

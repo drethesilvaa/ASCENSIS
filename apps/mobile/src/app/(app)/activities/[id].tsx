@@ -8,6 +8,7 @@ import { errorMessage } from '@/api/client';
 import { useActivity, useActivityReactions, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
+import { RouteMap } from '@/components/game/RouteMap';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
@@ -87,6 +88,13 @@ export default function ActivityDetail() {
               </Card>
 
               <Together activity={a} />
+
+              {a.route ? (
+                <Section title={t('a.act.route')}>
+                  <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
+                  <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.routeNote')}</T>
+                </Section>
+              ) : null}
 
               {a.status === 'flagged' ? (
                 <View style={{ marginTop: space.md }}>

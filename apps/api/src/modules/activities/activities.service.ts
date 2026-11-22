@@ -348,6 +348,8 @@ export class ActivitiesService {
       await tx.assessment.deleteMany({ where: { activityId: id } });
       await tx.recordEntry.deleteMany({ where: { activityId: id } });
       await tx.activity.update({ where: { id }, data: { deletedAt: this.clock.now() } });
+      // Location data does not outlive the session it belongs to.
+      await tx.activityRoute.deleteMany({ where: { activityId: id } });
       const changedDates = await recomputeRecords({ tx, userId }, keys);
       return {
         value: null,
@@ -386,7 +388,7 @@ export class ActivitiesService {
   async get(userId: string, id: string) {
     const activity = await this.prisma.activity.findFirst({
       where: { id, userId, deletedAt: null },
-      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true },
+      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true, route: { select: { polyline: true } } },
     });
     if (!activity) throw new NotFoundException('Activity not found.');
     const entries = (await this.prisma.xpEntry.findMany({ where: { userId, localDate: activity.localDate } })).filter(
@@ -394,6 +396,8 @@ export class ActivitiesService {
     );
     return {
       ...activity,
+      // The athlete's own view: the full route, ends included.
+      route: activity.route?.polyline ?? null,
       sets: withEffort(activity.sets),
       assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
       xp: entries.reduce((s, e) => s + e.amount, 0),

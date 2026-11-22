@@ -1,6 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,6 +28,7 @@ import { ApiError, errorMessage } from '@/api/client';
 import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
+import { useTabBarOverlap } from '@/components/nav/tabBar';
 import { getActivityType } from '@ascensis/engine';
 import { activeSeconds, useLiveActivity } from '@/stores/liveActivity';
 
@@ -127,6 +128,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
   const showLiveBanner = hasLiveActivity && pathname !== '/start';
+  const tabBarOverlap = useTabBarOverlap();
   const header =
     title || back || right ? (
       <View style={styles.header}>
@@ -143,7 +145,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
       </View>
     ) : null;
 
-  const padding = { paddingTop: insets.top + space.sm + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0), paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset };
+  const padding = { paddingTop: insets.top + space.sm + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0), paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset + tabBarOverlap };
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {glow ? <Glow color={glow} /> : null}
@@ -368,7 +370,7 @@ export function TimeField({ label, value, onChange, placeholder = 'Select time' 
 }
 
 /** Numeric input that reports a number (or null when empty / not a number). */
-export function NumberField({ label, value, onChange, unit, error, hint, decimals = true, placeholder }: { label: string; value: number | null; onChange: (v: number | null) => void; unit?: string; error?: string; hint?: string; decimals?: boolean; placeholder?: string }) {
+export function NumberField({ label, value, onChange, unit, error, hint, decimals = true, placeholder, allowNegative = false }: { label: string; value: number | null; onChange: (v: number | null) => void; unit?: string; error?: string; hint?: string; decimals?: boolean; placeholder?: string; allowNegative?: boolean }) {
   const [text, setText] = useState(value === null ? '' : String(value));
   // Keep the box in step when the value is changed from outside (e.g. a preset chip),
   // without clobbering what is being typed ("12." must stay "12.").
@@ -378,7 +380,16 @@ export function NumberField({ label, value, onChange, unit, error, hint, decimal
     const parsed = text === '' ? null : Number(text.replace(',', '.'));
     if (parsed !== value && !(Number.isNaN(parsed) && value === null)) setText(value === null ? '' : String(value));
   }
-  return (
+  const apply = (t: string) => {
+    let cleaned = t.replace(',', '.').replace(decimals ? /[^0-9.\-]/g : /[^0-9\-]/g, '');
+    // A minus is only meaningful at the front, and only where negatives are allowed.
+    const negative = allowNegative && cleaned.startsWith('-');
+    cleaned = (negative ? '-' : '') + cleaned.replace(/-/g, '');
+    setText(cleaned);
+    const n = cleaned === '' || cleaned === '-' || cleaned === '.' || cleaned === '-.' ? null : Number(cleaned);
+    onChange(n === null || Number.isNaN(n) ? null : n);
+  };
+  const field = (
     <Field
       label={unit ? `${label} (${unit})` : label}
       value={text}
@@ -387,53 +398,124 @@ export function NumberField({ label, value, onChange, unit, error, hint, decimal
       placeholder={placeholder}
       keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
       inputMode={decimals ? 'decimal' : 'numeric'}
-      onChangeText={(t) => {
-        const cleaned = t.replace(',', '.').replace(decimals ? /[^0-9.\-]/g : /[^0-9]/g, '');
-        setText(cleaned);
-        const n = cleaned === '' || cleaned === '-' || cleaned === '.' ? null : Number(cleaned);
-        onChange(n === null || Number.isNaN(n) ? null : n);
-      }}
+      onChangeText={apply}
     />
+  );
+  if (!allowNegative) return field;
+  // Phone number pads have no minus key, so negatives get an explicit sign toggle.
+  const isNegative = text.startsWith('-');
+  return (
+    <Row gap={space.sm} align="flex-start">
+      <View style={{ flex: 1 }}>{field}</View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isNegative ? 'Make positive' : 'Make negative'}
+        onPress={() => { tap(); apply(isNegative ? text.slice(1) : `-${text}`); }}
+        style={[styles.input, styles.signToggle, isNegative ? { borderColor: colors.goldDeep } : null]}>
+        <Text style={[styles.signToggleText, isNegative ? { color: colors.gold } : null]}>±</Text>
+      </Pressable>
+    </Row>
   );
 }
 
-/** Duration entry as hours / minutes / seconds; reports total seconds. */
-export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, hint }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; hint?: string }) {
-  const [h, setH] = useState(seconds ? String(Math.floor(seconds / 3600)) : '');
-  const [m, setM] = useState(seconds ? String(Math.floor((seconds % 3600) / 60)) : '');
-  const [s, setS] = useState(seconds && seconds % 60 ? String(Math.round((seconds % 60) * 100) / 100) : '');
-  const emit = (hh: string, mm: string, ss: string) => {
-    if (hh === '' && mm === '' && ss === '') return onChange(null);
-    onChange((Number(hh) || 0) * 3600 + (Number(mm) || 0) * 60 + (Number(ss.replace(',', '.')) || 0));
+const WHEEL_ROW = 40;
+const WHEEL_VISIBLE = 5;
+
+/** One scrolling column of a wheel picker (iOS-style), snapping to a row. */
+function WheelColumn({ count, value, onChange, format, label }: { count: number; value: number; onChange: (v: number) => void; format: (v: number) => string; label: string }) {
+  const settle = (y: number) => {
+    const next = Math.max(0, Math.min(count - 1, Math.round(y / WHEEL_ROW)));
+    if (next !== value) { Haptics.selectionAsync().catch(() => undefined); onChange(next); }
   };
-  const box = (value: string, set: (v: string) => void, unit: string, which: 'h' | 'm' | 's') => (
-    <View style={{ flex: 1 }}>
-      <TextInput
-        accessibilityLabel={`${label} ${unit}`}
-        value={value}
-        keyboardType={which === 's' ? 'decimal-pad' : 'number-pad'}
-        placeholder="0"
-        placeholderTextColor={colors.textFaint}
-        selectionColor={colors.gold}
-        onChangeText={(t) => {
-          const v = t.replace(',', '.').replace(which === 's' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, which === 's' ? 5 : 3);
-          set(v);
-          emit(which === 'h' ? v : h, which === 'm' ? v : m, which === 's' ? v : s);
-        }}
-        style={[styles.input, { textAlign: 'center' }, error ? { borderColor: colors.danger } : null]}
-      />
-      <T variant="tiny" center style={{ marginTop: 2 }}>{unit}</T>
+  const ref = useRef<{ scrollTo: (o: { y: number; animated: boolean }) => void } | null>(null);
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <ScrollView
+        ref={ref as never}
+        onLayout={() => ref.current?.scrollTo({ y: value * WHEEL_ROW, animated: false })}
+        accessibilityLabel={label}
+        style={{ height: WHEEL_ROW * WHEEL_VISIBLE, alignSelf: 'stretch' }}
+        contentContainerStyle={{ paddingVertical: WHEEL_ROW * Math.floor(WHEEL_VISIBLE / 2) }}
+        contentOffset={{ x: 0, y: value * WHEEL_ROW }}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_ROW}
+        decelerationRate="fast"
+        nestedScrollEnabled
+        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => { if (Platform.OS !== 'ios') settle(e.nativeEvent.contentOffset.y); }}>
+        {Array.from({ length: count }, (_, i) => (
+          <View key={i} style={{ height: WHEEL_ROW, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={[styles.wheelText, i === value ? { color: colors.text, fontWeight: '600' } : null]}>{format(i)}</Text>
+          </View>
+        ))}
+      </ScrollView>
+      <T variant="tiny" center style={{ marginTop: space.xs }}>{label}</T>
     </View>
   );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Human time string for a duration: 1:02:03, 4:05.20, 9.85 s. */
+export function formatDurationEntry(total: number, fraction = false): string {
+  const cs = Math.round(total * 100);
+  const h = Math.floor(cs / 360000);
+  const m = Math.floor((cs % 360000) / 6000);
+  const sec = Math.floor((cs % 6000) / 100);
+  const frac = fraction ? `.${pad2(cs % 100)}` : '';
+  if (h > 0) return `${h}:${pad2(m)}:${pad2(sec)}${frac}`;
+  if (m > 0) return `${m}:${pad2(sec)}${frac}`;
+  return `${sec}${frac} s`;
+}
+
+/**
+ * Duration entry through a wheel picker sheet (hours / minutes / seconds, and
+ * optionally hundredths for sprints); reports total seconds.
+ * Built in JS so it works in OTA updates without a new native module.
+ */
+export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, fraction = false, maxSeconds, hint }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; fraction?: boolean; maxSeconds?: number; hint?: string }) {
+  const [open, setOpen] = useState(false);
+  const split = (total: number | null) => {
+    const cs = Math.round((total ?? 0) * 100);
+    return { h: Math.floor(cs / 360000), m: Math.floor((cs % 360000) / 6000), s: Math.floor((cs % 6000) / 100), c: cs % 100 };
+  };
+  const [draft, setDraft] = useState(split(seconds));
+  const withMinutes = showHours || maxSeconds === undefined || maxSeconds >= 60;
+  const hourCount = maxSeconds ? Math.max(1, Math.ceil(maxSeconds / 3600)) + 1 : 24;
+  const secondCount = !withMinutes && maxSeconds ? Math.ceil(maxSeconds) + 1 : 60;
+  const openSheet = () => { tap(); setDraft(split(seconds)); setOpen(true); };
+  const commit = () => {
+    const total = (showHours ? draft.h * 3600 : 0) + (withMinutes ? draft.m * 60 : 0) + (showSeconds ? draft.s : 0) + (fraction ? draft.c / 100 : 0);
+    onChange(total > 0 ? Math.round(total * 100) / 100 : null);
+    setOpen(false);
+  };
+  const shown = seconds ? (showSeconds ? formatDurationEntry(seconds, fraction) : `${Math.floor(seconds / 3600)} h ${pad2(Math.floor((seconds % 3600) / 60))} min`) : '';
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Row gap={space.sm} align="flex-start">
-        {showHours ? box(h, setH, 'hours', 'h') : null}
-        {box(m, setM, 'min', 'm')}
-        {showSeconds ? box(s, setS, 'sec', 's') : null}
-      </Row>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: shown || 'Not set' }} accessibilityHint="Opens the time picker" onPress={openSheet} style={[styles.input, { justifyContent: 'center' }, error ? { borderColor: colors.danger } : null]}>
+        <T variant="body" color={shown ? colors.text : colors.textMuted}>{shown || 'Tap to set'}</T>
+      </Pressable>
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
+      {open ? (
+        <Modal transparent animationType="fade" visible onRequestClose={() => setOpen(false)}>
+          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
+              <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
+              <View style={{ alignSelf: 'stretch' }}>
+                <View pointerEvents="none" style={styles.wheelBand} />
+                <Row gap={space.sm} align="flex-start">
+                  {showHours ? <WheelColumn label="hours" count={hourCount} value={Math.min(draft.h, hourCount - 1)} onChange={(h) => setDraft((d) => ({ ...d, h }))} format={String} /> : null}
+                  {withMinutes ? <WheelColumn label="min" count={60} value={draft.m} onChange={(m) => setDraft((d) => ({ ...d, m }))} format={showHours ? pad2 : String} /> : null}
+                  {showSeconds ? <WheelColumn label="sec" count={secondCount} value={Math.min(draft.s, secondCount - 1)} onChange={(s) => setDraft((d) => ({ ...d, s }))} format={withMinutes ? pad2 : String} /> : null}
+                  {fraction ? <WheelColumn label="1/100 s" count={100} value={draft.c} onChange={(c) => setDraft((d) => ({ ...d, c }))} format={(v) => `.${pad2(v)}`} /> : null}
+                </Row>
+              </View>
+              <Button label="Done" onPress={commit} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -453,14 +535,18 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
   );
 }
 
-export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string }[]; value: V; onChange: (v: V) => void }) {
+/** `dot` marks a segment holding something to act on, the same red dot as the tab bar. */
+export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string; dot?: boolean }[]; value: V; onChange: (v: V) => void }) {
   return (
     <View style={styles.segmented} accessibilityRole="tablist">
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active ? styles.segmentActive : null]}>
-            <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.dot ? `${o.label}, something waiting` : o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active ? styles.segmentActive : null]}>
+            <View style={styles.segmentInner}>
+              <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
+              {o.dot ? <View style={styles.segmentDot} /> : null}
+            </View>
           </Pressable>
         );
       })}
@@ -606,8 +692,14 @@ const styles = StyleSheet.create({
   state: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxxl, paddingHorizontal: space.xl },
   notice: { flexDirection: 'row', gap: space.sm, padding: space.md + 2, borderRadius: radius.md, marginBottom: space.lg },
   pickerOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  signToggle: { width: 56, marginTop: 14 + space.xs, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
+  signToggleText: { fontSize: 22, color: colors.textMuted, fontWeight: '600' },
+  wheelBand: { position: 'absolute', left: 0, right: 0, top: WHEEL_ROW * Math.floor(WHEEL_VISIBLE / 2), height: WHEEL_ROW, borderRadius: radius.md, backgroundColor: colors.surfaceRaised },
+  wheelText: { fontSize: 22, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   pickerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, alignItems: 'center' },
   listItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
+  segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  segmentDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.danger },
   badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeDotText: { fontSize: 10, fontWeight: '700', color: colors.textInverse },
 });

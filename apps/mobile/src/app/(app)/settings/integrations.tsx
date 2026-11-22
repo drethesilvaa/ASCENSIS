@@ -50,6 +50,26 @@ export default function Integrations() {
     setBusy(null);
   };
 
+  // Connections made before route maps existed never asked for route access.
+  const routeScopes = ['HKWorkoutRouteTypeIdentifier', 'ExerciseRoute'];
+  const routesAsked = (connection?.scopes ?? []).some((scope) => routeScopes.includes(scope));
+  const allowRoutes = async () => {
+    setBusy('connect');
+    setError(null);
+    try {
+      const { granted, scopes } = await healthProvider.requestPermissions();
+      if (granted) {
+        await markConnected.mutateAsync(scopes);
+        setBusy('sync');
+        // Re-read the last 30 days so sessions already imported get their routes.
+        setSummary(await syncHealth(connection?.lastSyncAt ?? null, true));
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(null);
+  };
+
   const connect = async () => {
     setBusy('connect');
     setError(null);
@@ -101,6 +121,16 @@ export default function Integrations() {
               ) : null}
               {connection?.lastSyncAt ? <T variant="tiny" style={{ marginTop: space.sm }}>Last synced {relativeTime(connection.lastSyncAt)}</T> : null}
               {connection?.lastError ? <Notice tone="danger" title="Last sync failed">{connection.lastError}</Notice> : null}
+              {connected && !routesAsked ? (
+                <View style={{ marginTop: space.md }}>
+                  <Notice title="See maps of your runs">
+                    <View>
+                      <T variant="small" color={colors.text}>Allow access to workout routes and runs, rides and walks from Strava, your watch or other apps will show their map. Only you see full routes.</T>
+                      <Button label="Allow route access" icon="compass" variant="secondary" small loading={busy !== null} onPress={() => void allowRoutes()} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
+                    </View>
+                  </Notice>
+                </View>
+              ) : null}
               <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
                 {connected ? (
                   <>

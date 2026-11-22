@@ -83,7 +83,7 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 
 **Platform**
 
-- **No scheduler.** Daily quest assignment, expiry and rivalry settlement happen on the athlete's next request. A rivalry settles when either participant next opens the app.
+- **In-process scheduler.** Every 15 minutes (one instance holds a lease) it refreshes every athlete, settles due rivalries and sends reminders: at most one each evening (expiring XP, a quest nearly done, a puzzle streak of 3+ days, or XP waiting), a Monday-morning recap, and a push when a rival takes the lead. Each send is logged per local day (`ReminderLog`), athletes on a pause are skipped, and only athletes with a registered device are considered.
 - **No realtime.** No websockets; screens refetch after writes and on pull-to-refresh.
 - **Recalculation loads all of an athlete's activities.** Fine for thousands of rows; at larger volumes mastery should become an incrementally maintained ledger.
 - **Profile photos are stored in PostgreSQL** (about 50–120 KB each) and served at `/photos/:id`, a random id per upload, without sign-in so images load without headers. There is no report button or moderation queue yet.
@@ -116,4 +116,4 @@ The Expo project is linked to `@drethesilva/ascensis` (EAS project ID `672974c4-
 3. Commission the first character reference sheets and register portraits in the manifest.
 4. Add email (verification, password reset) and an EAS project for push.
 5. Build the staff console: flagged-data review, result verification, content editing.
-6. Add a scheduler for daily quest assignment and rivalry settlement, and move mastery to an incremental ledger.
+6. Move mastery to an incremental ledger.

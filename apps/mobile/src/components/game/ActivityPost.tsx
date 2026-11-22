@@ -9,6 +9,7 @@ import { formatDate, formatDuration, formatNumber, formatPace, formatTime, relat
 import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
+import { RouteOutline } from './RouteMap';
 
 /** One shared session, as a profile or the friends feed shows it. */
 export interface PostItem {
@@ -16,6 +17,8 @@ export interface PostItem {
   activity: ActivityPhoto['activity'];
   photo: Omit<ActivityPhoto, 'activity'> | null;
   reactions?: ReactionSummary;
+  /** Trimmed GPS route, when the athlete shares routes. */
+  route?: string | null;
 }
 
 /** Never shown to anyone else: these describe the athlete's body, not the session. */
@@ -74,7 +77,13 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
           ) : null}
         </View>
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
+        {!photo && !largePhoto && item.route ? <RouteOutline route={item.route} width={56} height={56} label={`Route of ${title}`} /> : null}
       </Row>
+      {largePhoto && item.route ? (
+        <View style={{ marginTop: space.md }}>
+          <RouteOutline route={item.route} height={150} label={`Route of ${title}`} />
+        </View>
+      ) : null}
       {photo && largePhoto ? (
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ marginTop: space.md, borderRadius: radius.md, overflow: 'hidden' }}>
           {width > 0 ? <EventPhoto photoId={photo.photoId} width={width} label={`Photo from ${title}`} /> : <View style={{ aspectRatio: 4 / 5 }} />}

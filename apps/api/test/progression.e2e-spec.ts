@@ -357,6 +357,35 @@ describe('progression pipeline', () => {
       expect((await overview(t, a)).character.totalXp).toBe(0);
     });
 
+    it('shows which friends finished the same quest, most recent first, respecting privacy and mutes', async () => {
+      const befriend = async (x: Athlete, y: Athlete) => {
+        await t.api().post('/api/v1/friends/requests').set(x.auth).send({ userId: y.id }).expect(201);
+        const incoming = (await t.api().get('/api/v1/friends').set(y.auth).expect(200)).body.incoming;
+        await t.api().post(`/api/v1/friends/requests/${incoming[0].id}/accept`).set(y.auth).expect(200);
+      };
+      const me = await createAthlete(t, 'Watcher', { disciplines: [{ key: 'running', isPrimary: true }] });
+      const [ana, rui, marta, hidden, stranger] = (await Promise.all(['Ana', 'Rui', 'Marta', 'Private', 'Stranger'].map((n) => createAthlete(t, n, { disciplines: [{ key: 'running', isPrimary: true }] })))) as [Athlete, Athlete, Athlete, Athlete, Athlete];
+      for (const f of [ana, rui, marta, hidden]) await befriend(me, f);
+      await t.api().patch('/api/v1/me/profile').set(hidden.auth).send({ publicRecognition: false }).expect(200);
+      // Finish order: Ana, then Rui, then Marta, then the two who must never show.
+      for (const f of [ana, rui, marta, hidden, stranger]) await log(t, f, run(0, 6, 36));
+
+      const done = async () => (await t.api().get('/api/v1/quests').set(me.auth).expect(200)).body.milestones.find((x: { key: string }) => x.key === 'milestone_first_step').friendsDone;
+      let fd = await done();
+      expect(fd.total).toBe(3);
+      expect(fd.players.map((p: { userId: string }) => p.userId)).toEqual([marta.id, rui.id, ana.id]);
+      expect(fd.players[0]).not.toHaveProperty('email');
+
+      await t.api().post('/api/v1/safety/mute').set(me.auth).send({ userId: marta.id }).expect(204);
+      fd = await done();
+      expect(fd.total).toBe(2);
+      expect(fd.players.map((p: { userId: string }) => p.userId)).toEqual([rui.id, ana.id]);
+
+      // A quest nobody finished carries an empty list, not a missing field.
+      const q = (await t.api().get('/api/v1/quests').set(me.auth).expect(200)).body;
+      expect(q.monthly.find((x: { key: string }) => x.key === 'monthly_constancy').friendsDone).toEqual({ total: 0, players: [] });
+    });
+
     it('raises a level-up event when XP crosses a level', async () => {
       const b = await createAthlete(t, 'Leveller');
       const first = await log(t, b, { typeKey: 'hiit', startedAt: ago(1, 5), durationSec: 60 * 60, metrics: {} }); // 108 XP

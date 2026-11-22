@@ -28,7 +28,8 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { type NewNotification, NotificationsService, type PendingPush } from '../notifications/notifications.service.js';
 import { toAthleteProfile, toEngineActivity, toEvidence, toMilestone } from './mappers.js';
-import { claimQuest, syncQuests } from './quest-sync.js';
+import { friendWeek, pairUp, syncFriendQuest } from './friend-quests.js';
+import { claimQuest, markDailySwapped, syncQuests } from './quest-sync.js';
 import { settleRivalries, syncChallenges, syncCollective } from './social-sync.js';
 import type { GameEvent, RecalcOutcome, RecalcTrigger, SyncContext } from './types.js';
 import { syncActivityXp, syncRecordXp, totalXp } from './xp-sync.js';
@@ -68,6 +69,33 @@ export class ProgressionService {
     return outcome;
   }
 
+  /** Claim every completed quest at once, with a single recalculation. */
+  async claimAllQuests(userId: string): Promise<RecalcOutcome & { claimed: { count: number; xp: number } }> {
+    const pending: PendingPush[] = [];
+    const outcome = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        const base = await this.loadContext(tx, userId);
+        const ready = await tx.userQuest.findMany({ where: { userId, status: 'completed' }, select: { id: true }, orderBy: { completedAt: 'asc' } });
+        let xp = 0;
+        let count = 0;
+        for (const { id } of ready) {
+          const claimed = await claimQuest(base, id);
+          if (!claimed) continue;
+          if (claimed.achievementKey) await this.grantAchievement(base, claimed.achievementKey);
+          xp += claimed.xp;
+          count++;
+        }
+        if (count === 0) throw new ConflictException('There is nothing to claim right now.');
+        const run = await this.run(tx, userId, { type: 'quest_claimed', ref: 'all' }, pending, base.events);
+        return { ...run, claimed: { count, xp } };
+      },
+      { timeout: 45_000, maxWait: 15_000 },
+    );
+    void this.notifications.push(pending);
+    return outcome;
+  }
+
   /**
    * Run a write and the recalculation it requires in one transaction.
    * If the recalculation fails, the write is rolled back with it — a stored
@@ -100,6 +128,51 @@ export class ProgressionService {
         if (claimed.achievementKey) await this.grantAchievement(base, claimed.achievementKey);
         const run = await this.run(tx, userId, { type: 'quest_claimed', ref: questId }, pending, base.events);
         return { ...run, claimed: { xp: claimed.xp, title: claimed.title } };
+      },
+      { timeout: 45_000, maxWait: 15_000 },
+    );
+    void this.notifications.push(pending);
+    return outcome;
+  }
+
+  /**
+   * Pair the athlete for this week's friend quest if they are not paired yet,
+   * so a new friendship does not wait for the next recalculation. The full
+   * recalculation runs only when a pair was actually created.
+   */
+  async ensureFriendQuest(userId: string): Promise<void> {
+    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true } });
+    if (!profile) return;
+    const week = friendWeek(todayFor(profile.utcOffsetMinutes, this.clock.now()));
+    if (await this.prisma.friendQuestMember.findUnique({ where: { periodKey_userId: { periodKey: week.periodKey, userId } } })) return;
+    const pending: PendingPush[] = [];
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        if ((await pausesFor(tx, userId, this.clock.now())).paused) return;
+        if (!(await tx.character.findUnique({ where: { userId }, select: { userId: true } }))) return;
+        const base = await this.loadContext(tx, userId);
+        if (!(await pairUp(base, week))) return;
+        pending.push(...(await this.notifications.create(base.notifications as NewNotification[], tx)));
+        await this.run(tx, userId, { type: 'friend_quest_paired' }, pending);
+      },
+      { timeout: 45_000, maxWait: 15_000 },
+    );
+    void this.notifications.push(pending);
+  }
+
+  /** Swap one of today's daily quests for another; the recalculation assigns the replacement. */
+  async swapDailyQuest(userId: string, questId: string): Promise<RecalcOutcome> {
+    const pending: PendingPush[] = [];
+    const outcome = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        const base = await this.loadContext(tx, userId);
+        const result = await markDailySwapped(base, questId);
+        if (result === 'not_found') throw new NotFoundException('Quest not found.');
+        if (result === 'not_swappable') throw new ConflictException('Only an unfinished daily quest from today can be swapped.');
+        if (result === 'limit') throw new ConflictException('You have already swapped a daily quest today.');
+        return this.run(tx, userId, { type: 'quest_swapped', ref: questId }, pending);
       },
       { timeout: 45_000, maxWait: 15_000 },
     );
@@ -203,6 +276,7 @@ export class ProgressionService {
       since,
       paused: pause.paused,
     });
+    await syncFriendQuest(ctx, { paused: pause.paused });
     await syncChallenges(ctx, since);
     await syncCollective(ctx);
     await settleRivalries(ctx);
@@ -454,6 +528,8 @@ export class ProgressionService {
       bestDailyStreak: dailyStreak((await tx.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } })).map((g) => g.dailyDate!), ctx.today).best,
     };
 
+    // Kept so the profile can show the trophies closest to being earned.
+    await tx.character.update({ where: { userId }, data: { achievementFacts: facts as unknown as Prisma.InputJsonValue } });
     const keys = newlyUnlocked(definitions.map((d) => ({ key: d.key, condition: d.condition as unknown as AchievementCondition })), facts, unlocked);
     let granted = false;
     for (const key of keys) granted = (await this.grantAchievement(ctx, key)) || granted;

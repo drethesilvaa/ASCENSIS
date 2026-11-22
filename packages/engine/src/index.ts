@@ -63,3 +63,5 @@ export * from './content/world.js';
 export * from './progression.js';
 
 export * from './edition/index.js';
+
+export * from './geo/route.js';

@@ -1,3 +1,4 @@
+import { ROUTE_ACTIVITY_TYPES, routeFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
@@ -22,6 +23,7 @@ const READ = [
   'HKQuantityTypeIdentifierDistanceWalkingRunning',
   'HKQuantityTypeIdentifierDistanceCycling',
   'HKQuantityTypeIdentifierDistanceSwimming',
+  'HKWorkoutRouteTypeIdentifier',
 ] as const;
 
 const toKm = (quantity: number, unit: string): number | null => {
@@ -47,7 +49,7 @@ const SLEEP_GAP_MS = 90 * 60_000;
 export const healthProvider: HealthProvider = {
   key: 'apple_health',
   name: 'Apple Health',
-  reads: ['Workouts', 'Sleep', 'Resting heart rate', 'Water', 'Workout heart rate and distance'],
+  reads: ['Workouts', 'Sleep', 'Resting heart rate', 'Water', 'Workout heart rate and distance', 'Workout routes (GPS)'],
 
   async availability() {
     const hk = load();
@@ -91,6 +93,16 @@ export const healthProvider: HealthProvider = {
         } catch {
           // Heart rate is optional detail; a workout without it is still a workout.
         }
+        let route: string | undefined;
+        if (ROUTE_ACTIVITY_TYPES.includes(typeKey)) {
+          try {
+            const routes = await proxy.getWorkoutRoutes();
+            const locations = routes.flatMap((r) => r.locations);
+            route = routeFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy }))) ?? undefined;
+          } catch {
+            // A route is optional detail (indoor sessions have none, and access may be declined).
+          }
+        }
         const start = new Date(w.startDate);
         workouts.push({
           externalId: w.uuid,
@@ -101,6 +113,7 @@ export const healthProvider: HealthProvider = {
           metrics,
           sourceApp: w.sourceRevision?.source?.name,
           sourceDevice: w.device?.name ?? w.sourceRevision?.productType ?? undefined,
+          route,
         });
       } finally {
         proxy.dispose();

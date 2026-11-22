@@ -120,6 +120,11 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | --- | --- | --- |
 | GET | `/quests` | `daily, weekly, monthly, milestones, events, collective` |
 | POST | `/quests/:id/claim` | Pays a completed quest once |
+| POST | `/quests/claim-all` | Pays every completed quest in one recalculation; 409 when nothing is ready |
+| GET | `/me/profile-stats` | Profile tab: 12-week chart (top 3 sports), ~6-month calendar, 4-week body map, closest trophies, shared puzzle streaks |
+| GET | `/players/:id/progress` | A friend's 12-week chart and calendar (404 for non-friends; `{shared:false}` when they hide their activity summary) |
+| GET | `/me/report?period=YYYY-MM\|YYYY` | Month or year in review, with the previous period for comparison; defaults to last month |
+| GET | `/me/invite` | Store link and message for inviting a friend |
 | GET | `/achievements` | All definitions with unlock dates |
 
 ## Social
@@ -156,7 +161,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | --- | --- | --- |
 | GET | `/notifications?unread=true` | Inbox |
 | POST | `/notifications/:id/read`, `/notifications/read-all` | |
-| GET / PUT | `/notifications/preferences` | Per category: `inApp`, `push` |
+| GET / PUT | `/notifications/preferences` | Per category: `inApp`, `push`. `reminder` (daily nudges) is on by default |
 | POST / DELETE | `/notifications/push-token` | `{ token, platform }` |
 
 ## Health integrations
@@ -165,7 +170,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | --- | --- | --- |
 | GET | `/integrations/health` | Connections, recent syncs, imported counts |
 | PUT | `/integrations/health/:provider` | `{ status, scopes? }` — `apple_health` or `health_connect` |
-| POST | `/integrations/health/sync` | `{ provider, grantedScopes?, workouts[≤500], samples[≤500] }` → `{ summary, rejectedDetails }`. Idempotent on `externalId`. |
+| POST | `/integrations/health/sync` | `{ provider, grantedScopes?, workouts[≤500], samples[≤500] }` → `{ summary, rejectedDetails }`. Idempotent on `externalId`. A workout may carry `route` (Google encoded polyline, ≤1500 points); it is stored once per session, also for sessions imported earlier. `GET /activities/:id` returns the full `route` to its owner; `GET /feed` items carry `route` with 200 m trimmed from each end, only when the athlete set `publicActivityRoutes` (default off). |
 | DELETE | `/integrations/health/:provider?purge=true` | Disconnect; optionally remove imported data and recalculate |
 
 ## Staff
