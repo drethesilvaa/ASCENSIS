@@ -2,17 +2,20 @@ import { getRace } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useApiMutation, usePlayer } from '@/api/hooks';
+import { useApiMutation, usePlayer, usePlayerProgress } from '@/api/hooks';
+import { ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { Stat } from '@/components/game';
 import { ProfileView } from '@/components/game/ProfileView';
 import { SafetyMenu } from '@/components/game/SafetyMenu';
-import { Async, Button, Card, Notice, Row, Screen, T } from '@/components/ui';
+import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 /** Another climber's profile. Friends also see their photos and journey. */
 export default function Player() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const player = usePlayer(id);
+  const isFriend = player.data?.friendship?.status === 'accepted';
+  const progress = usePlayerProgress(id, isFriend);
   const befriend = useApiMutation<void>(() => ({ path: '/friends/requests', method: 'POST', body: { userId: id } }));
   const unfriend = useApiMutation<void>(() => ({ path: `/friends/${id}`, method: 'DELETE' }));
 
@@ -51,6 +54,20 @@ export default function Player() {
             )}
             footer={!isMe ? (
               <>
+                {isFriend && progress.data?.shared ? (
+                  <View style={{ marginTop: space.lg, gap: space.md }}>
+                    {progress.data.puzzleStreak >= 2 ? (
+                      <Card>
+                        <Row gap={space.sm}>
+                          <T variant="body" style={{ flex: 1 }}>Daily puzzles with {p.name}</T>
+                          <Pill label={`${progress.data.puzzleStreak} days together`} color={colors.gold} icon="flame" />
+                        </Row>
+                      </Card>
+                    ) : null}
+                    <ProgressChart data={progress.data} title={`${p.name}'s last 12 weeks`} />
+                    <TrainingCalendar calendar={progress.data.calendar} title="Training calendar" />
+                  </View>
+                ) : null}
                 <Card style={{ marginTop: space.lg }}>
                   <T variant="label" center style={{ marginBottom: space.sm }}>Your rivalries with {p.name}</T>
                   <Row><Stat label="Won" value={headToHead.won} color={colors.gold} /><Stat label="Lost" value={headToHead.lost} /><Stat label="Drawn" value={headToHead.drawn} /></Row>

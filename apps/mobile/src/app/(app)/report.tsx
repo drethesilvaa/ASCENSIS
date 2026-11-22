@@ -1,0 +1,187 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Share, View, useWindowDimensions } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { useInvite, useReport } from '@/api/hooks';
+import type { PeriodTotals, Report } from '@/api/types';
+import { Stat } from '@/components/game';
+import { Async, Button, Card, Icon, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { formatDuration } from '@/lib/format';
+import { isReality } from '@/edition';
+import { colors, space } from '@/theme';
+
+const minutes = (m: number) => (m <= 0 ? '0 min' : formatDuration(m * 60));
+
+function label(period: string): string {
+  if (period.length === 4) return period;
+  return new Date(`${period}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function step(period: string, by: number): string {
+  if (period.length === 4) return String(Number(period) + by);
+  const [y, m] = period.split('-').map(Number) as [number, number];
+  const n = y * 12 + (m - 1) + by;
+  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
+}
+
+/** "+3 vs October" / "Same as October" — compared with the period before. */
+function change(now: number, before: number, unit: (n: number) => string, prev: string): string {
+  const d = now - before;
+  if (d === 0) return `Same as ${prev}`;
+  return `${d > 0 ? '+' : '−'}${unit(Math.abs(d))} vs ${prev}`;
+}
+
+/** A month or a year in review: totals, highlights, the comparison, and a way to share it. */
+export default function ReportScreen() {
+  const params = useLocalSearchParams<{ period?: string }>();
+  const [period, setPeriod] = useState<string | undefined>(params.period);
+  const report = useReport(period);
+  const invite = useInvite();
+
+  const share = (r: Report) => {
+    const lines = [
+      `My ${label(r.period)}${r.complete ? '' : ' so far'} on ${isReality ? 'Ascensis Reality' : 'Ascensis'}:`,
+      `${r.sessions} sessions · ${minutes(r.minutes)} · ${r.activeDays} active days`,
+      r.topDiscipline ? `Most trained: ${r.topDiscipline.name} (${minutes(r.topDiscipline.minutes)})` : null,
+      r.records.count > 0 ? `${r.records.count} personal record${r.records.count === 1 ? '' : 's'}` : null,
+      r.ranksEarned.length > 0 ? `New rank: ${r.ranksEarned.at(-1)!.name}` : null,
+      invite.data ? `\nTrain with me: ${invite.data.url}` : null,
+    ].filter(Boolean);
+    void Share.share({ message: lines.join('\n') });
+  };
+
+  return (
+    <Screen title="Review" back refreshing={report.isRefetching} onRefresh={() => void report.refetch()}>
+      <Async query={report}>
+        {(r) => {
+          const prevLabel = r.kind === 'year' ? r.previous.period : new Date(`${r.previous.period}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' });
+          // The period in progress is the latest one there is.
+          const isFuture = !r.complete;
+          return (
+            <>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Previous period" hitSlop={12} onPress={() => setPeriod(step(r.period, -1))}><Icon name="chevronLeft" color={colors.textMuted} /></Pressable>
+                <View style={{ alignItems: 'center' }}>
+                  <T variant="title">{label(r.period)}</T>
+                  <T variant="small">{r.complete ? (r.kind === 'year' ? 'Year in review' : 'Month in review') : 'So far'}</T>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Next period" hitSlop={12} disabled={isFuture} onPress={() => setPeriod(step(r.period, 1))}><Icon name="chevronRight" color={isFuture ? colors.line : colors.textMuted} /></Pressable>
+              </Row>
+              <Row gap={space.sm} style={{ justifyContent: 'center', marginTop: space.md }}>
+                <Button label="Month" small variant={r.kind === 'month' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.kind === 'month' ? r.period : `${r.period}-${r.to.slice(5, 7)}`)} />
+                <Button label="Year" small variant={r.kind === 'year' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.period.slice(0, 4))} />
+              </Row>
+
+              {r.sessions === 0 ? (
+                <Card style={{ marginTop: space.lg }}>
+                  <T variant="heading" center>A quiet {r.kind}</T>
+                  <T variant="small" center style={{ marginTop: space.xs }}>Rest is part of training. Your history is all still here.</T>
+                </Card>
+              ) : (
+                <>
+                  <Card style={{ marginTop: space.lg }} accent={colors.gold}>
+                    <Row>
+                      <Stat label="Sessions" value={r.sessions} />
+                      <Stat label="Time" value={minutes(r.minutes)} />
+                      <Stat label="Active days" value={r.activeDays} />
+                    </Row>
+                    <Row style={{ marginTop: space.md }}>
+                      <Stat label="XP" value={r.xp} color={colors.gold} />
+                      <Stat label="Records" value={r.records.count} />
+                      <Stat label="Puzzles" value={r.puzzles} />
+                    </Row>
+                    <Compare now={r} before={r.previous} prev={prevLabel} />
+                  </Card>
+
+                  {r.months ? <MonthBars months={r.months} /> : null}
+
+                  <Section title="Highlights">
+                    <Card style={{ gap: space.md }}>
+                      {r.topDiscipline ? <Highlight icon="sparkle" title={`Most trained: ${r.topDiscipline.name}`} detail={minutes(r.topDiscipline.minutes)} /> : null}
+                      {r.longestMinutes > 0 ? <Highlight icon="clock" title="Longest session" detail={minutes(r.longestMinutes)} /> : null}
+                      {r.ranksEarned.map((k) => <Highlight key={k.key} icon="crest" title={`Rank earned: ${k.name}`} />)}
+                      {r.records.top.map((rec) => <Highlight key={`${rec.label}${rec.localDate}`} icon="bolt" title={`Record: ${rec.label}`} detail={`${rec.value} ${rec.unit}`} />)}
+                      {r.achievements.length > 0 ? (
+                        <View>
+                          <Row gap={space.sm}><Icon name="trophy" size={18} color={colors.gold} /><T variant="bodyStrong">{r.achievements.length} trophies earned</T></Row>
+                          <Row gap={space.xs} style={{ flexWrap: 'wrap', marginTop: space.xs, marginLeft: 18 + space.sm }}>
+                            {r.achievements.slice(0, 8).map((a) => <Pill key={a.key} label={a.title} color={colors.gold} />)}
+                          </Row>
+                        </View>
+                      ) : null}
+                    </Card>
+                  </Section>
+
+                  <Button label="Share" icon="link" onPress={() => share(r)} style={{ marginTop: space.lg }} />
+                </>
+              )}
+              <Button label="Back to profile" variant="ghost" onPress={() => router.back()} style={{ marginTop: space.sm }} />
+            </>
+          );
+        }}
+      </Async>
+    </Screen>
+  );
+}
+
+function Compare({ now, before, prev }: { now: PeriodTotals; before: PeriodTotals; prev: string }) {
+  if (before.sessions === 0) return null;
+  return (
+    <View style={{ marginTop: space.md, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.sm, gap: 2 }}>
+      <T variant="tiny">{change(now.sessions, before.sessions, (n) => `${n} session${n === 1 ? '' : 's'}`, prev)}</T>
+      <T variant="tiny">{change(now.minutes, before.minutes, minutes, prev)}</T>
+    </View>
+  );
+}
+
+function Highlight({ icon, title, detail }: { icon: 'sparkle' | 'clock' | 'crest' | 'bolt'; title: string; detail?: string }) {
+  return (
+    <Row gap={space.sm}>
+      <Icon name={icon} size={18} color={colors.gold} />
+      <T variant="bodyStrong" style={{ flex: 1 }}>{title}</T>
+      {detail ? <T variant="small">{detail}</T> : null}
+    </Row>
+  );
+}
+
+/** Sessions per month, one series: no legend, the title names it. Tap a month for its numbers. */
+function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
+  const { width: screen } = useWindowDimensions();
+  const [picked, setPicked] = useState<number | null>(null);
+  const width = Math.min(520, screen - 4 * space.lg);
+  const height = 100;
+  const slot = width / 12;
+  const bar = slot - 6;
+  const max = Math.max(1, ...months.map((m) => m.sessions));
+  const shown = picked === null ? null : months[picked]!;
+  return (
+    <Card style={{ marginTop: space.md }} label="Sessions per month">
+      <T variant="label">Sessions per month</T>
+      <T variant="small" style={{ marginVertical: space.xs }}>
+        {shown ? `${new Date(`${shown.month}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' })}: ${shown.sessions} sessions · ${minutes(shown.minutes)}` : 'Tap a month for details'}
+      </T>
+      <View style={{ width, height, alignSelf: 'center' }}>
+        <Svg width={width} height={height}>
+          <Rect x={0} y={height - 1} width={width} height={1} fill={colors.line} />
+          {months.map((m, i) => {
+            const h = (m.sessions / max) * (height - 6);
+            if (h <= 0) return null;
+            const x = i * slot + 3;
+            const y = height - 1 - h;
+            const r = Math.min(4, bar / 2, h);
+            return <Path key={m.month} d={`M${x},${y + h} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + bar - r},${y} Q${x + bar},${y} ${x + bar},${y + r} L${x + bar},${y + h} Z`} fill={colors.gold} opacity={picked === null || picked === i ? 1 : 0.45} />;
+          })}
+        </Svg>
+        <View style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>
+          {months.map((m, i) => (
+            <Pressable key={m.month} style={{ width: slot, height }} onPress={() => setPicked(picked === i ? null : i)} accessibilityRole="button"
+              accessibilityLabel={`${new Date(`${m.month}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' })}: ${m.sessions} sessions`} />
+          ))}
+        </View>
+      </View>
+      <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+        {['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'].map((l, i) => <T key={i} variant="tiny" style={{ width: slot, textAlign: 'center' }}>{l}</T>)}
+      </Row>
+    </Card>
+  );
+}

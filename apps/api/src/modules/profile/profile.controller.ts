@@ -1,0 +1,179 @@
+import { addDays, conditionProgress, getRank, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
+import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AppLinks } from '../../common/app-links.js';
+import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { todayFor } from '../../common/dates.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { ZodPipe } from '../../common/zod.pipe.js';
+import { isBlockedBetween } from '../moderation/safety.js';
+import { cardsFor, friendIds } from '../social/players.js';
+import { bodyMap, byMonth, calendarDays, periodRange, previousPeriod, sharedStreak, totals, weeklyProgress, type StatActivity } from './stats.js';
+
+const WEEKS = 12;
+/** The calendar covers about six months. */
+const CALENDAR_DAYS = 182;
+/** The body map covers the last four weeks. */
+const BODY_DAYS = 28;
+const NEXT_TROPHIES = 3;
+
+const reportQuery = z.object({ period: z.string().regex(/^\d{4}(-\d{2})?$/).optional() });
+
+const trainingWhere = (userId: string, from: string, to: string) => ({
+  userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: from, lte: to },
+});
+const activitySelect = { localDate: true, durationSec: true, disciplineKey: true } as const;
+
+/**
+ * The profile's own statistics: progress over time, the training calendar,
+ * a body map, the trophies closest to being earned, monthly and yearly
+ * reports, and puzzle streaks shared with friends.
+ */
+@Controller()
+export class ProfileController {
+  constructor(private readonly prisma: PrismaService, private readonly links: AppLinks) {}
+
+  private async today(userId: string): Promise<string> {
+    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true } });
+    return todayFor(profile?.utcOffsetMinutes ?? 0);
+  }
+
+  private async progress(userId: string, today: string) {
+    const from = addDays(today, -Math.max(WEEKS * 7 + 7, CALENDAR_DAYS));
+    const [activities, xp] = await Promise.all([
+      this.prisma.activity.findMany({ where: trainingWhere(userId, from, today), select: activitySelect }),
+      this.prisma.xpEntry.findMany({ where: { userId, localDate: { gte: from, lte: today } }, select: { localDate: true, amount: true } }),
+    ]);
+    return {
+      today,
+      ...weeklyProgress(activities, xp, today, WEEKS),
+      calendar: { from: addDays(today, -(CALENDAR_DAYS - 1)), to: today, days: calendarDays(activities, addDays(today, -(CALENDAR_DAYS - 1)), today) },
+    };
+  }
+
+  /** Everything the Profile tab shows below the profile card. */
+  @Get('me/profile-stats')
+  async mine(@CurrentUser() user: AuthUser) {
+    const today = await this.today(user.id);
+    const [progress, sets, character, unlocked, definitions, puzzle] = await Promise.all([
+      this.progress(user.id, today),
+      this.prisma.activitySet.findMany({ where: { activity: trainingWhere(user.id, addDays(today, -(BODY_DAYS - 1)), today) }, select: { exerciseKey: true, isWarmup: true } }),
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true } }),
+      this.prisma.userAchievement.findMany({ where: { userId: user.id }, select: { key: true } }),
+      this.prisma.achievementDefinition.findMany({ where: { active: true }, select: { key: true, title: true, description: true, icon: true, category: true, condition: true } }),
+      this.puzzleFriends(user.id, today),
+    ]);
+
+    const facts = character?.achievementFacts as unknown as AchievementFacts | null;
+    const have = new Set(unlocked.map((u) => u.key));
+    const nextTrophies = facts
+      ? definitions
+        .filter((d) => !have.has(d.key))
+        .flatMap((d) => {
+          const p = conditionProgress(d.condition as unknown as AchievementCondition, facts);
+          return p && p.target > 0 ? [{ key: d.key, title: d.title, description: d.description, icon: d.icon, category: d.category, ...p }] : [];
+        })
+        // Closest first; ties go to the smaller goal.
+        .sort((a, b) => b.current / b.target - a.current / a.target || a.target - b.target)
+        .slice(0, NEXT_TROPHIES)
+      : [];
+
+    return { ...progress, body: { days: BODY_DAYS, sets: bodyMap(sets) }, nextTrophies, puzzleFriends: puzzle };
+  }
+
+  /** A friend's 12-week chart and calendar, when they share their activity summary. */
+  @Get('players/:userId/progress')
+  async theirs(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
+    if (userId !== user.id) {
+      const [friends, blocked, profile] = await Promise.all([
+        friendIds(this.prisma, user.id),
+        isBlockedBetween(this.prisma, user.id, userId),
+        this.prisma.profile.findUnique({ where: { userId }, select: { publicActivitySummary: true } }),
+      ]);
+      if (blocked || !friends.includes(userId)) throw new NotFoundException('Character not found.');
+      if (!(profile?.publicActivitySummary ?? true)) return { shared: false as const };
+    }
+    const today = await this.today(userId);
+    const [progress, myDailies, theirDailies] = await Promise.all([
+      this.progress(userId, today),
+      this.prisma.gameResult.findMany({ where: { userId: user.id, dailyDate: { not: null } }, select: { dailyDate: true } }),
+      this.prisma.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } }),
+    ]);
+    const puzzleStreak = userId === user.id ? 0 : sharedStreak(myDailies.map((d) => d.dailyDate!), theirDailies.map((d) => d.dailyDate!), await this.today(user.id));
+    return { shared: true as const, ...progress, puzzleStreak };
+  }
+
+  /**
+   * A month ("2026-10") or year ("2026") in review. Defaults to the last
+   * finished month. The current, unfinished period is allowed: it reads as
+   * "so far".
+   */
+  @Get('me/report')
+  async report(@CurrentUser() user: AuthUser, @Query(new ZodPipe(reportQuery)) query: z.infer<typeof reportQuery>) {
+    const today = await this.today(user.id);
+    const key = query.period ?? previousPeriod(today.slice(0, 7));
+    const range = periodRange(key);
+    if (!range) throw new BadRequestException('Use a month like 2026-10 or a year like 2026.');
+    if (range.from > today) throw new BadRequestException('That period has not started yet.');
+    const prev = periodRange(previousPeriod(key))!;
+    const to = range.to < today ? range.to : today;
+    const from = new Date(`${range.from}T00:00:00Z`);
+    const until = new Date(`${addDays(to, 1)}T00:00:00Z`);
+
+    const [activities, before, xp, records, achievements, character, dailies] = await Promise.all([
+      this.prisma.activity.findMany({ where: trainingWhere(user.id, range.from, to), select: activitySelect }),
+      this.prisma.activity.findMany({ where: trainingWhere(user.id, prev.from, prev.to), select: activitySelect }),
+      this.prisma.xpEntry.aggregate({ where: { userId: user.id, localDate: { gte: range.from, lte: to } }, _sum: { amount: true } }),
+      this.prisma.recordEntry.findMany({ where: { userId: user.id, isRecord: true, localDate: { gte: range.from, lte: to }, activity: { deletedAt: null, status: 'accepted' } }, orderBy: { achievedAt: 'desc' }, take: 5, select: { label: true, value: true, unit: true, localDate: true } }),
+      this.prisma.userAchievement.findMany({ where: { userId: user.id, unlockedAt: { gte: from, lt: until } }, orderBy: { unlockedAt: 'asc' }, select: { key: true, achievement: { select: { title: true, icon: true, category: true } } } }),
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true, rankKey: true, ranks: { where: { revokedAt: null, achievedAt: { gte: from, lt: until } }, orderBy: { achievedAt: 'asc' }, select: { rankKey: true } } } }),
+      this.prisma.gameResult.count({ where: { userId: user.id, dailyDate: { gte: range.from, lte: to } } }),
+    ]);
+    const recordCount = await this.prisma.recordEntry.count({ where: { userId: user.id, isRecord: true, localDate: { gte: range.from, lte: to }, activity: { deletedAt: null, status: 'accepted' } } });
+
+    return {
+      period: key,
+      kind: range.kind,
+      from: range.from,
+      to,
+      complete: range.to < today,
+      name: character?.name ?? null,
+      ...totals(activities as StatActivity[]),
+      xp: Math.round(xp._sum.amount ?? 0),
+      previous: { period: previousPeriod(key), ...totals(before as StatActivity[]) },
+      records: { count: recordCount, top: records },
+      achievements: achievements.map((a) => ({ key: a.key, title: a.achievement.title, icon: a.achievement.icon, category: a.achievement.category })),
+      ranksEarned: (character?.ranks ?? []).map((r) => ({ key: r.rankKey, name: getRank(r.rankKey)?.name ?? r.rankKey })),
+      rank: character ? { key: character.rankKey, name: getRank(character.rankKey)?.name ?? character.rankKey } : null,
+      puzzles: dailies,
+      months: range.kind === 'year' ? byMonth(activities as StatActivity[], key) : null,
+    };
+  }
+
+  /** A link to share with a friend who does not have the app yet. */
+  @Get('me/invite')
+  async invite(@CurrentUser() user: AuthUser) {
+    const character = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
+    const url = this.links.creatorStoreLink('friend');
+    const name = character?.name ?? 'me';
+    return { url, name, message: `Train with me on ${this.links.product}. Search for ${name} once you're in. ${url}` };
+  }
+
+  /** Friends with whom the athlete has done the daily puzzle at least two days running. */
+  private async puzzleFriends(userId: string, today: string) {
+    const friends = await friendIds(this.prisma, userId);
+    if (friends.length === 0) return [];
+    const since = addDays(today, -400);
+    const rows = await this.prisma.gameResult.findMany({ where: { userId: { in: [userId, ...friends] }, dailyDate: { gte: since } }, select: { userId: true, dailyDate: true } });
+    const byUser = new Map<string, string[]>();
+    for (const r of rows) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r.dailyDate!]);
+    const mine = byUser.get(userId) ?? [];
+    const streaks = friends
+      .map((id) => ({ id, days: sharedStreak(mine, byUser.get(id) ?? [], today) }))
+      .filter((s) => s.days >= 2)
+      .sort((a, b) => b.days - a.days)
+      .slice(0, 5);
+    const cards = await cardsFor(this.prisma, streaks.map((s) => s.id));
+    return streaks.flatMap((s) => (cards.get(s.id) ? [{ player: cards.get(s.id)!, days: s.days }] : []));
+  }
+}

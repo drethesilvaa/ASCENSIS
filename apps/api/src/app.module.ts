@@ -22,6 +22,7 @@ import { EditionsModule } from './modules/editions/editions.module.js';
 import { GamesModule } from './modules/games/games.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrgsModule } from './modules/orgs/orgs.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
 import { ReferralsModule } from './modules/referrals/referrals.module.js';
@@ -45,6 +46,7 @@ import { UsersModule } from './modules/users/users.module.js';
     NotificationsModule,
     OrgsModule,
     ProgressionModule,
+    ProfileModule,
     CatalogModule,
     UsersModule,
     ReferralsModule,

@@ -1,79 +1,142 @@
-import { getClass, getRace, getRank } from '@ascensis/engine';
+import { getClass, getRace, getRank, POTENTIAL_CONFIG } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { useOverview } from '@/api/hooks';
+import { Share, StyleSheet, View } from 'react-native';
+import { useInvite, useMe, useOverview, usePlayer, useProfileStats } from '@/api/hooks';
 import { EvolutionCard, RankBadge, Stat } from '@/components/game';
-import { copy } from '@/edition';
-import { Async, Card, Icon, ListItem, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { EmailVerificationNotice } from '@/components/game/EmailVerificationNotice';
+import { ProfileView } from '@/components/game/ProfileView';
+import { BodyMap, ProgressChart, TrainingCalendar } from '@/components/profile/charts';
+import { Avatar } from '@/components/art/Avatar';
+import type { PlayerCard } from '@/api/types';
+import { copy, isReality } from '@/edition';
+import { Async, Button, Card, Icon, IconButton, ListItem, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
 
+const monthKey = (date: string) => date.slice(0, 7);
+const previousMonth = (date: string) => {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+};
+const monthName = (key: string) => new Date(`${key}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' });
 
-export default function Character() {
+/**
+ * The athlete's profile: how friends see them first, then their progress
+ * over time, then the measured detail (rank, attributes, practice hours).
+ */
+export default function ProfileTab() {
+  const me = useMe();
+  const player = usePlayer(me.data?.id);
   const overview = useOverview();
+  const stats = useProfileStats();
+  const invite = useInvite();
+
+  const refresh = () => { void player.refetch(); void overview.refetch(); void stats.refetch(); };
+  const share = () => { if (invite.data) void Share.share({ message: invite.data.message }); };
 
   return (
-    <Screen bottomInset={space.md} refreshing={overview.isRefetching} onRefresh={() => void overview.refetch()} glow={getRace(overview.data?.character.raceKey ?? 'human')?.palette.glow}>
+    <Screen
+      title={copy.characterTab}
+      right={<IconButton name="gear" label="Settings" onPress={() => router.push('/settings')} />}
+      bottomInset={space.md}
+      refreshing={player.isRefetching || stats.isRefetching}
+      onRefresh={refresh}
+      glow={getRace(overview.data?.character.raceKey ?? 'human')?.palette.glow}>
+      <EmailVerificationNotice />
+      <Async query={player}>
+        {({ player: p, publicSummary, joinedWith }) => (
+          <ProfileView
+            player={p}
+            isMe
+            summary={publicSummary}
+            joinedWith={joinedWith}
+            actions={(
+              <Row gap={space.sm}>
+                <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ flex: 1 }} />
+                <Button label="Invite a friend" icon="users" variant="secondary" small disabled={!invite.data} onPress={share} style={{ flex: 1 }} />
+              </Row>
+            )}
+          />
+        )}
+      </Async>
+
+      <Section title={w.progress}>
+        <Async query={stats}>
+          {(s) => (
+            <View style={{ gap: space.md }}>
+              <ProgressChart data={s} title={w.chart} />
+              <TrainingCalendar calendar={s.calendar} title={w.calendar} />
+              <Reviews today={s.today} />
+              {s.nextTrophies.length > 0 ? <NextTrophies items={s.nextTrophies} /> : null}
+              {s.puzzleFriends.length > 0 ? <PuzzleFriends items={s.puzzleFriends} /> : null}
+              <BodyMap sets={s.body.sets} days={s.body.days} title={w.body} />
+            </View>
+          )}
+        </Async>
+      </Section>
+
       <Async query={overview}>
         {(o) => {
           const race = getRace(o.character.raceKey);
           const cls = o.character.classKey ? getClass(o.character.classKey) : null;
           const unlockedClasses = o.classes.filter((c) => c.unlocked);
-
+          const assessed = o.attributes.filter((a) => a.layer === 'core' && a.current !== null).length;
+          const toPotential = Math.max(0, POTENTIAL_CONFIG.minAssessedForBand - assessed);
           return (
             <>
-              <Card style={styles.identityCard}>
-                <View style={styles.identityCopy}>
-                  <T variant="display">{o.character.name}</T>
-                  {o.character.title ? <T variant="lore">{o.character.title}</T> : null}
-                  <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
-                    <Pill label={race?.name ?? 'Human'} color={race?.palette.primary} icon="flame" />
-                    <Pill label={cls?.name ?? 'No class yet'} color={cls?.color ?? colors.textFaint} icon="sword" />
-                    <Pill label={`Level ${o.level.level}`} color={colors.gold} />
+              <Section title={isReality ? 'Rank and power' : 'Power and rank'}>
+                <Card onPress={() => router.push('/power')} label="Power and rank">
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <RankBadge rankKey={o.character.rankKey} />
+                    <Icon name="chevronRight" size={16} color={colors.textFaint} />
                   </Row>
-                  <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{race?.tagline}</T>
-                </View>
-              </Card>
-
-              <Card style={{ marginTop: space.lg }} onPress={() => router.push('/power')} label="Power and rank">
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <RankBadge rankKey={o.character.rankKey} />
-                  <Icon name="chevronRight" size={16} color={colors.textFaint} />
-                </Row>
-                <View style={[styles.stats, { marginTop: space.md }]}>
-                  <Stat label="Overall" value={o.power.overall} />
-                  <Stat label="Physical" value={o.power.physical} />
-                  <Stat label="Potential" value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
-                </View>
-              </Card>
-
-              <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ marginTop: space.md }} />
-
-              <Section title="Attributes">
-                <Card style={{ paddingVertical: space.xs }}>
-                  <ListItem icon="bolt" title="My attributes" detail={`${o.attributes.filter((a) => a.layer === 'core' && a.current !== null).length} of ${o.attributes.filter((a) => a.layer === 'core').length} physical attributes assessed`} onPress={() => router.push('/attributes')} />
+                  <View style={[styles.stats, { marginTop: space.md }]}>
+                    <Stat label="Overall" value={o.power.overall} />
+                    <Stat label="Physical" value={o.power.physical} />
+                    <Stat label={w.potential} value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
+                  </View>
+                  {o.potential.band === 'uncharted' && toPotential > 0 ? (
+                    <Row gap={space.sm} style={{ marginTop: space.md }}>
+                      <T variant="small" style={{ flex: 1 }}>{w.potentialHint(toPotential)}</T>
+                      <Button label="Assess" small variant="secondary" onPress={() => router.push('/assessments')} />
+                    </Row>
+                  ) : null}
                 </Card>
+                <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ marginTop: space.md }} />
               </Section>
 
-              <Section title="Mastery" >
+              <Section title={w.mastery}>
                 {o.disciplineMastery.length === 0 ? (
-                  <Card><T variant="small" center>Hours of practice accumulate here, per discipline. They are never lost — not with time, and not if you change sport.</T></Card>
+                  <Card><T variant="small" center>{w.masteryEmpty}</T></Card>
                 ) : (
                   <Card style={{ paddingVertical: space.sm }}>
-                    {o.disciplineMastery.map((m) => (
-                      <Row key={m.disciplineKey} style={{ paddingVertical: space.sm }}>
-                        <Icon name="book" size={18} color={colors.textMuted} />
-                        <T variant="body" style={{ flex: 1 }}>{m.name}</T>
-                        <T variant="small">{Math.round(m.hours)} h</T>
-                        <Pill label={m.tier} color={m.hours >= 100 ? colors.gold : colors.textMuted} />
-                      </Row>
-                    ))}
+                    {o.disciplineMastery.map((m) => {
+                      const next = nextTier(m.hours);
+                      return (
+                        <View key={m.disciplineKey} style={{ paddingVertical: space.sm }}>
+                          <Row>
+                            <Icon name="book" size={18} color={colors.textMuted} />
+                            <T variant="body" style={{ flex: 1 }}>{m.name}</T>
+                            <T variant="small">{Math.round(m.hours)} h</T>
+                            <Pill label={tierName(m.tier)} color={m.hours >= 100 ? colors.gold : colors.textMuted} />
+                          </Row>
+                          {next ? (
+                            <View style={{ marginTop: space.xs, marginLeft: 18 + space.md }}>
+                              <ProgressBar value={m.hours - next.from} max={next.minHours - next.from} />
+                              <T variant="tiny" style={{ marginTop: 2 }}>{Math.ceil(next.minHours - m.hours)} h to {next.name}</T>
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
                   </Card>
                 )}
               </Section>
 
-              <Section title="Path">
+              <Section title={w.journey}>
                 <Card style={{ paddingVertical: space.xs }}>
-                  <ListItem icon="sword" title="Class" detail={cls ? `${cls.name} — ${cls.tagline}` : unlockedClasses.length ? `${unlockedClasses.length} unlocked. Choose one.` : 'Unlocked by your measured attributes.'} onPress={() => router.push('/classes')} />
+                  <ListItem icon="bolt" title="My attributes" detail={`${assessed} of ${o.attributes.filter((a) => a.layer === 'core').length} physical attributes assessed`} onPress={() => router.push('/attributes')} />
+                  <ListItem icon="sword" title={w.classLabel} detail={cls ? `${cls.name} — ${cls.tagline}` : unlockedClasses.length ? `${unlockedClasses.length} unlocked. Choose one.` : w.noClass} onPress={() => router.push('/classes')} />
                   <ListItem icon="flame" title={copy.evolutionTitle} detail={`${race?.name} · ${race?.aspect}`} onPress={() => router.push('/evolution')} />
                   <ListItem icon="ruler" title="Assessments" detail="Standardized tests that establish your attributes." onPress={() => router.push('/assessments')} />
                   <ListItem icon="crest" title="Milestones" detail="Belts, competitions and certifications." onPress={() => router.push('/milestones')} />
@@ -91,10 +154,65 @@ export default function Character() {
   );
 }
 
+/** Month so far, last month, and the year in review. */
+function Reviews({ today }: { today: string }) {
+  const thisMonth = monthKey(today);
+  const lastMonth = previousMonth(today);
+  const year = today.slice(0, 4);
+  const items: { title: string; detail: string; period: string; icon: IconName }[] = [
+    { title: `${monthName(lastMonth)} in review`, detail: 'Your highlights, ready to share', period: lastMonth, icon: 'star' },
+    { title: `${monthName(thisMonth)} so far`, detail: 'Sessions, time and records this month', period: thisMonth, icon: 'clock' },
+    { title: `${year} in review`, detail: Number(today.slice(5, 7)) >= 12 ? 'Your year, wrapped up' : 'Your year so far', period: year, icon: 'trophy' },
+  ];
+  return (
+    <Card style={{ paddingVertical: space.xs }} label={w.report}>
+      {items.map((i) => <ListItem key={i.period} icon={i.icon} title={i.title} detail={i.detail} onPress={() => router.push({ pathname: '/report', params: { period: i.period } })} />)}
+    </Card>
+  );
+}
+
+function NextTrophies({ items }: { items: { key: string; title: string; description: string; current: number; target: number }[] }) {
+  return (
+    <Card label={w.nextTrophies} onPress={() => router.push('/achievements')}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
+        <T variant="label">{w.nextTrophies}</T>
+        <Icon name="chevronRight" size={16} color={colors.textFaint} />
+      </Row>
+      <View style={{ gap: space.md }}>
+        {items.map((t) => (
+          <View key={t.key}>
+            <Row>
+              <Icon name="trophy" size={16} color={colors.gold} />
+              <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{t.title}</T>
+              <T variant="small">{t.current} / {t.target}</T>
+            </Row>
+            <T variant="tiny" style={{ marginVertical: 3 }} numberOfLines={1}>{t.description}</T>
+            <ProgressBar value={t.current} max={t.target} />
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+/** Friends doing the daily puzzle on the same days. Shown as company, never as something to lose. */
+function PuzzleFriends({ items }: { items: { player: PlayerCard; days: number }[] }) {
+  return (
+    <Card label={w.puzzleFriends} onPress={() => router.push('/games')}>
+      <T variant="label" style={{ marginBottom: space.sm }}>{w.puzzleFriends}</T>
+      <View style={{ gap: space.sm }}>
+        {items.map(({ player, days }) => (
+          <Row key={player.userId} gap={space.sm}>
+            <Avatar photoUrl={player.photoUrl} appearance={player.appearance} raceKey={player.raceKey} size={28} />
+            <T variant="body" style={{ flex: 1 }} numberOfLines={1}>You and {player.name}</T>
+            <Pill label={`${days} days together`} color={colors.gold} icon="flame" />
+          </Row>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  guideCard: { minHeight: 108, overflow: 'hidden', marginTop: space.md },
-  guideArt: { position: 'absolute', right: -4, bottom: -24 },
   stats: { flexDirection: 'row' },
-  identityCard: { padding: 0, overflow: 'hidden' },
-  identityCopy: { padding: space.lg },
 });
