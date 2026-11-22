@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * Build and upload the Ascensis apps to the App Store (TestFlight) and Google Play,
- * all at once, with a live status board.
+ * Build and upload Ascensis Reality to the App Store (TestFlight) and Google Play,
+ * both at once, with a live status board. (The fantasy edition is retired and never built.)
  *
- *   pnpm release:mobile                         both editions, iOS + Android
- *   pnpm release:mobile --edition reality       one edition
+ *   pnpm release:mobile                         iOS + Android
  *   pnpm release:mobile --platform ios          one platform
  *   pnpm release:mobile --no-submit             build only, upload later
  *   pnpm release:mobile --what-to-test "New splash and health sync"
@@ -33,7 +32,6 @@ const POLL_MS = Number(process.env.RELEASE_POLL_MS) || 30_000;
 
 /** Edition → EAS build profile and submit profile (both defined in apps/mobile/eas.json). */
 const EDITIONS = {
-  fantasy: { label: 'Ascensis', profile: 'production', submitProfile: 'production' },
   reality: { label: 'Ascensis Reality', profile: 'production-reality', submitProfile: 'production-reality' },
 };
 const STORE = { ios: 'TestFlight', android: 'Google Play' };
@@ -41,7 +39,7 @@ const STORE = { ios: 'TestFlight', android: 'Google Play' };
 // ───────────────────────── arguments ─────────────────────────
 
 function parseArgs(argv) {
-  const opts = { editions: ['fantasy', 'reality'], platforms: ['ios', 'android'], submit: true, whatToTest: null, checkOnly: false };
+  const opts = { editions: ['reality'], platforms: ['ios', 'android'], submit: true, whatToTest: null, checkOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -51,9 +49,8 @@ function parseArgs(argv) {
     };
     if (a === '--edition' || a === '-e') {
       const v = next();
-      if (v === 'both') opts.editions = ['fantasy', 'reality'];
-      else if (EDITIONS[v]) opts.editions = [v];
-      else fail(`Unknown edition "${v}". Use fantasy, reality or both.`);
+      if (EDITIONS[v]) opts.editions = [v];
+      else fail(`Unknown edition "${v}". Only reality is built; the fantasy edition is retired.`);
     } else if (a === '--platform' || a === '-p') {
       const v = next();
       if (v === 'all') opts.platforms = ['ios', 'android'];

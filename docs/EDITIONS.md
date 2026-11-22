@@ -20,10 +20,8 @@ contract do not change. Only the words and the seeded content differ.
 ```bash
 pnpm db:up            # local Postgres
 
-pnpm api:fantasy      # API on :3333, database "ascensis"
 pnpm api:reality      # API on :3334, database "ascensis_reality" (created, migrated and seeded on start)
 
-pnpm mobile:fantasy   # Expo dev server for the Fantasy app
 pnpm mobile:reality   # Expo dev server for the Reality app
 ```
 
@@ -53,9 +51,10 @@ fantasy word appears in Reality text.
 
 ## Building and deploying
 
-- **Apps (EAS):** `eas build --profile production` builds Fantasy, and
-  `eas build --profile production-reality` builds Reality. The `development-reality`
-  and `preview-reality` profiles follow the same pattern. Each has its own update channel.
+- **Apps (EAS):** only Reality is built: `production-reality`, `preview-reality` and
+  `development-reality`, each with its own update channel. The fantasy app
+  (`com.ascensis.app`) is retired: it has no build profiles, `app.config.ts` always
+  configures Reality, and `pnpm release:mobile` builds Reality only.
 - **API (Render):** `render.yaml` defines both services. The Reality service seeds its
   content on every start. Render's free plan includes only one free database, so the
   Reality database is on a paid plan in `render.yaml`. Change it if you host that

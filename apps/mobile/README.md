@@ -63,7 +63,6 @@ Most changes don't. Code-only changes (TypeScript/React, text, styles, logic) ca
 
 ```bash
 cd apps/mobile
-APP_VARIANT=fantasy npx eas-cli update --channel production --message "Fix photo upload"
 APP_VARIANT=reality npx eas-cli update --channel production-reality --message "Fix photo upload"
 ```
 
@@ -95,7 +94,6 @@ You need an Apple Developer account (paid). Run each command **in a normal termi
 
 ```bash
 cd apps/mobile
-APP_VARIANT=fantasy npx eas-cli build -p ios --profile production
 APP_VARIANT=reality npx eas-cli build -p ios --profile production-reality
 ```
 
@@ -104,7 +102,6 @@ Answer **Yes** to logging in to Apple, generating a Distribution Certificate, ge
 **b) The app record and upload key.** The first upload must also be interactive:
 
 ```bash
-APP_VARIANT=fantasy npx eas-cli submit -p ios --profile production --latest
 APP_VARIANT=reality npx eas-cli submit -p ios --profile production-reality --latest
 ```
 
@@ -158,15 +155,13 @@ Builds are uploaded to the **internal** testing track by default. Testers you ad
 
 ```bash
 cd apps/mobile
-APP_VARIANT=fantasy npx eas-cli submit -p ios     --profile production         --latest
-APP_VARIANT=fantasy npx eas-cli submit -p android --profile production         --latest
 APP_VARIANT=reality npx eas-cli submit -p ios     --profile production-reality --latest
 APP_VARIANT=reality npx eas-cli submit -p android --profile production-reality --latest
 ```
 
 Use `--id <build id>` instead of `--latest` to upload a specific build. The id is in the build's URL on expo.dev.
 
-> Always set `APP_VARIANT` to match the profile. EAS reads `app.config.ts` on your machine to find the bundle id. Without it, a Reality build would be matched against the fantasy app.
+> Only Reality is built (`com.ascensis.reality`); the fantasy edition is retired and has no build profiles. `APP_VARIANT=reality` is kept in these commands for clarity, and `app.config.ts` always configures Reality.
 
 ---
 

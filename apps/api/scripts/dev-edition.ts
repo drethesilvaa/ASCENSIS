@@ -1,7 +1,7 @@
 /**
  * Run the API locally as one edition, against that edition's own database.
  *
- *   pnpm api:fantasy   →  port 3333, database from DATABASE_URL
+ *   (fantasy edition: retired, no longer run or built)
  *   pnpm api:reality   →  port 3334, database "<name>_reality" (or REALITY_DATABASE_URL)
  *
  * With REALITY_SHARES_FANTASY_DB=true, Reality uses the Fantasy database

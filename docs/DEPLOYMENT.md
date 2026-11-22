@@ -31,8 +31,8 @@ The EAS project id is already configured in `app.json`, `eas.json`, and the exam
 For store releases (TestFlight and Google Play), the one-time store setup and the `pnpm release:mobile` script that builds and uploads both apps at once, see [`apps/mobile/README.md`](../apps/mobile/README.md).
 
 ```bash
-npx eas-cli@latest build --platform android --profile preview
-npx eas-cli@latest build --platform ios --profile preview
+npx eas-cli@latest build --platform android --profile preview-reality
+npx eas-cli@latest build --platform ios --profile preview-reality
 ```
 
 The preview Android profile produces an installable APK. The preview iOS profile produces an internal distribution build for registered devices. Store builds use the `production` profile.

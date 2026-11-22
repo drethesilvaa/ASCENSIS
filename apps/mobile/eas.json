@@ -4,42 +4,9 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "development": {
+    "development-reality": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development",
-      "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
-        "APP_VARIANT": "fantasy"
-      }
-    },
-    "preview": {
-      "distribution": "internal",
-      "channel": "preview",
-      "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
-        "APP_VARIANT": "fantasy"
-      },
-      "android": {
-        "buildType": "apk"
-      }
-    },
-    "production": {
-      "channel": "production",
-      "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
-        "APP_VARIANT": "fantasy"
-      },
-      "ios": {
-        "resourceClass": "m-medium"
-      },
-      "android": {
-        "buildType": "app-bundle"
-      }
-    },
-    "development-reality": {
-      "extends": "development",
       "channel": "development-reality",
       "env": {
         "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
@@ -47,25 +14,33 @@
       }
     },
     "preview-reality": {
-      "extends": "preview",
+      "distribution": "internal",
       "channel": "preview-reality",
       "env": {
         "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
         "APP_VARIANT": "reality"
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "production-reality": {
-      "extends": "production",
       "channel": "production-reality",
+      "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
         "APP_VARIANT": "reality",
         "EXPO_PUBLIC_REALITY_API_URL": "https://ascensis-api.onrender.com/api/v1"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "app-bundle"
       }
     }
   },
   "submit": {
-    "production": {},
     "production-reality": {
       "ios": { "ascAppId": "6836377642" },
       "android": { "track": "internal", "releaseStatus": "completed" }
