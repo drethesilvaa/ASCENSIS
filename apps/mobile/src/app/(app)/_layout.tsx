@@ -1,9 +1,11 @@
 import { Stack } from 'expo-router';
 import { PermissionsPrompt } from '@/components/game/PermissionsPrompt';
 import { Tutorial } from '@/components/game/Tutorial';
+import { usePushTapRouting } from '@/services/push';
 import { colors } from '@/theme';
 
 export default function AppLayout() {
+  usePushTapRouting();
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

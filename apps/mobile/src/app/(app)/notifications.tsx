@@ -5,29 +5,14 @@ import { useActivityTags, useApiMutation, useNotifications, useOverview } from '
 import type { NotificationItem } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, Row, Screen, T, type IconName } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
+import { notificationTarget } from '@/lib/notificationTarget';
 import { useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
-const ICON: Record<string, IconName> = { quest: 'scroll', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
+const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
 
 /** Where a notification leads. Unknown targets simply stay in the inbox. */
-function target(n: NotificationItem): Href | null {
-  const d = n.data ?? {};
-  switch (d.screen) {
-    case 'quests': return '/quests';
-    case 'power': return '/power';
-    case 'evolution': return '/evolution';
-    case 'achievements': return '/achievements';
-    case 'friends': return '/friends';
-    case 'activity-tags': return '/activity-tags';
-    case 'activity': return typeof d.activityId === 'string' ? `/activities/${d.activityId}` : null;
-    case 'rivalry': return typeof d.rivalryId === 'string' ? `/rivalries/${d.rivalryId}` : '/rivalries';
-    case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
-    case 'organisation-invitations': return '/organisation-invitations';
-    case 'guild': return typeof d.guildId === 'string' ? `/guilds/${d.guildId}` : '/guilds';
-    default: return null;
-  }
-}
+const target = (n: NotificationItem): Href | null => notificationTarget(n.data);
 
 /**
  * Ongoing states rather than events: a rekindling XP bonus and a suggested reassessment.

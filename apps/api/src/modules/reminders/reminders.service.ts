@@ -1,0 +1,144 @@
+import { addDays, dailyStreak, getEdition, isPaused, RIVALRY_METRICS, weekStart } from '@ascensis/engine';
+import { Injectable, Logger } from '@nestjs/common';
+import { todayFor } from '../../common/dates.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
+import { QUEST_SLOTS } from '../progression/quest-sync.js';
+import { rivalryScore } from '../progression/social-sync.js';
+import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RIVALRY_HOURS, type ReminderQuest, type ReminderWords } from './pick.js';
+
+const inAnyWindow = (hour: number) => Object.values(REMINDER_WINDOWS).some((w) => hour >= w.from && hour < w.to);
+
+/**
+ * Sends the daily reminders (see pick.ts) and rivalry lead changes. Runs on
+ * each scheduler tick after the athletes are refreshed, so quests, expiry and
+ * new weekly assignments are current. Each send is first written to the
+ * reminder log under a unique key, so overlapping ticks or instances never
+ * send the same nudge twice.
+ */
+@Injectable()
+export class RemindersService {
+  private readonly logger = new Logger('Reminders');
+
+  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}
+
+  async runOnce(now: Date = new Date()): Promise<{ reminders: number; rivalries: number }> {
+    const words: ReminderWords = getEdition() === 'reality' ? { one: 'goal', many: 'goals' } : { one: 'quest', many: 'quests' };
+    let reminders = 0;
+    let rivalries = 0;
+
+    // Only athletes a push can reach: no device, no reminder (they would just pile up in the inbox).
+    const users = await this.prisma.user.findMany({
+      where: { character: { isNot: null }, pushTokens: { some: {} } },
+      select: { id: true, pausedAt: true, pauseUntil: true, profile: { select: { utcOffsetMinutes: true } } },
+    });
+    for (const u of users) {
+      try {
+        if (!u.profile || isPaused(u, now)) continue;
+        const hour = localHour(now, u.profile.utcOffsetMinutes);
+        if (!inAnyWindow(hour)) continue;
+        if (await this.remind(u.id, todayFor(u.profile.utcOffsetMinutes, now), hour, words)) reminders++;
+      } catch (error) {
+        this.logger.error(`Reminder failed for ${u.id}: ${(error as Error).message}`);
+      }
+    }
+
+    try { rivalries = await this.rivalryLeads(now); }
+    catch (error) { this.logger.error(`Rivalry lead check failed: ${(error as Error).message}`); }
+    return { reminders, rivalries };
+  }
+
+  private async remind(userId: string, today: string, hour: number, words: ReminderWords): Promise<boolean> {
+    const [logs, quests, dailies] = await Promise.all([
+      this.prisma.reminderLog.findMany({ where: { userId, localDate: today }, select: { kind: true } }),
+      this.prisma.userQuest.findMany({ where: { userId, status: { in: ['active', 'completed'] } }, include: { quest: { select: { title: true, category: true, reward: true } } } }),
+      this.prisma.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } }),
+    ]);
+    const puzzle = dailyStreak(dailies.map((d) => d.dailyDate!), today);
+    const open: ReminderQuest[] = quests.map((q) => ({
+      id: q.id, title: q.quest.title, category: q.quest.category, status: q.status as 'active' | 'completed',
+      progress: q.progress, target: q.target, windowEnd: q.windowEnd, xp: (q.quest.reward as { xp?: number } | null)?.xp ?? 0,
+    }));
+
+    let lastWeek: { xp: number; sessions: number; newWeekly: number } | undefined;
+    if (isMonday(today)) {
+      const from = addDays(weekStart(today), -7);
+      const to = addDays(from, 6);
+      const [xp, sessions] = await Promise.all([
+        this.prisma.xpEntry.aggregate({ where: { userId, localDate: { gte: from, lte: to } }, _sum: { amount: true } }),
+        this.prisma.activity.count({ where: { userId, deletedAt: null, status: 'accepted', localDate: { gte: from, lte: to } } }),
+      ]);
+      lastWeek = { xp: Math.round(xp._sum.amount ?? 0), sessions, newWeekly: open.filter((q) => q.category === 'weekly' && q.status === 'active' && q.progress === 0).length };
+    }
+
+    let lastPeriod: { period: string; sessions: number; activeDays: number } | undefined;
+    if (today.endsWith('-01')) {
+      // 1 January reviews the year; every other 1st reviews the month.
+      const period = today.endsWith('-01-01') ? String(Number(today.slice(0, 4)) - 1) : addDays(today, -1).slice(0, 7);
+      const where = { userId, deletedAt: null, status: 'accepted' as const, category: { in: ['fitness', 'sport'] }, localDate: { gte: period.length === 4 ? `${period}-01-01` : `${period}-01`, lt: today } };
+      const [sessions, days] = await Promise.all([this.prisma.activity.count({ where }), this.prisma.activity.groupBy({ by: ['localDate'], where })]);
+      lastPeriod = { period, sessions, activeDays: days.length };
+    }
+
+    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, sentToday: new Set(logs.map((l) => l.kind)) }, words);
+    if (!reminder) return false;
+    if (!(await this.claim(userId, reminder.kind, today))) return false;
+    return this.send([{ userId, category: 'reminder', title: reminder.title, body: reminder.body, data: { ...reminder.data, reminder: reminder.kind } }]);
+  }
+
+  /** Tell an athlete when their rival takes the lead in a live rivalry. */
+  private async rivalryLeads(now: Date): Promise<number> {
+    const today = now.toISOString().slice(0, 10);
+    const active = await this.prisma.rivalry.findMany({
+      where: { status: 'active', startsOn: { lte: today } },
+      include: {
+        challenger: { select: { id: true, pausedAt: true, pauseUntil: true, character: { select: { name: true } }, profile: { select: { utcOffsetMinutes: true } } } },
+        opponent: { select: { id: true, pausedAt: true, pauseUntil: true, character: { select: { name: true } }, profile: { select: { utcOffsetMinutes: true } } } },
+      },
+    });
+    let sent = 0;
+    for (const r of active) {
+      const [a, b] = [await rivalryScore(this.prisma, r, r.challengerId), await rivalryScore(this.prisma, r, r.opponentId)];
+      const { leader, notify } = overtaken(r.leaderId, { a: { id: r.challengerId, score: a }, b: { id: r.opponentId, score: b } });
+      if (leader === r.leaderId) continue;
+      if (notify) {
+        const behind = notify === r.challengerId ? r.challenger : r.opponent;
+        const ahead = notify === r.challengerId ? r.opponent : r.challenger;
+        const offset = behind.profile?.utcOffsetMinutes ?? 0;
+        const hour = localHour(now, offset);
+        // Asleep: keep the old leader so the change is announced once they are awake.
+        if (hour < RIVALRY_HOURS.from || hour >= RIVALRY_HOURS.to) continue;
+        const localDate = todayFor(offset, now);
+        if (!isPaused(behind, now) && (await this.claim(notify, `rival:${r.id}`, localDate))) {
+          const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
+          const [theirs, mine] = notify === r.challengerId ? [b, a] : [a, b];
+          const daysLeft = r.endsOn ? Math.max(0, Math.round((Date.parse(r.endsOn) - Date.parse(localDate)) / 86_400_000)) : 0;
+          const name = ahead.character?.name ?? 'Your rival';
+          const score = (n: number) => `${Math.round(n * 10) / 10}${metric?.unit === '%' ? '%' : ''}`;
+          const left = daysLeft === 0 ? 'Today is the last day.' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left to answer.`;
+          if (await this.send([{ userId: notify, category: 'rivalry', title: `${name} pulled ahead`, body: `${metric?.name ?? 'Rivalry'}: ${score(theirs)} to your ${score(mine)}. ${left}`, data: { screen: 'rivalry', rivalryId: r.id }, actorId: ahead.id }])) sent++;
+        }
+      }
+      await this.prisma.rivalry.update({ where: { id: r.id }, data: { leaderId: leader } });
+    }
+    return sent;
+  }
+
+  /** Reserve this reminder in the log. False when it was already sent (by this or another instance). */
+  private async claim(userId: string, kind: string, localDate: string): Promise<boolean> {
+    try {
+      await this.prisma.reminderLog.create({ data: { userId, kind, localDate } });
+      return true;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return false;
+      throw error;
+    }
+  }
+
+  private async send(items: NewNotification[]): Promise<boolean> {
+    const pending = await this.notifications.create(items);
+    await this.notifications.push(pending);
+    return pending.length > 0;
+  }
+}

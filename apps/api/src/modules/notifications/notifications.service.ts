@@ -5,16 +5,18 @@ import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { silencedRecipients } from '../moderation/safety.js';
 
-export const NOTIFICATION_CATEGORIES = ['quest', 'challenge', 'guild', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
+export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'guild', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /**
  * Push defaults. Routine updates (quests, guild activity) stay in the in-app
- * inbox unless the athlete opts in; only things that involve another person
- * or a genuine milestone reach the lock screen by default.
+ * inbox unless the athlete opts in. Things that involve another person, a
+ * genuine milestone, or a reminder reach the lock screen by default. Reminders
+ * are capped at one per morning and one per evening (see RemindersService).
  */
 export const DEFAULT_PREFERENCES: Record<NotificationCategory, { inApp: boolean; push: boolean }> = {
   quest: { inApp: true, push: false },
+  reminder: { inApp: true, push: true },
   guild: { inApp: true, push: false },
   organisation: { inApp: true, push: true },
   challenge: { inApp: true, push: true },
@@ -105,7 +107,7 @@ export class NotificationsService {
         const tokens = await this.prisma.pushToken.findMany({ where: { userId } });
         if (tokens.length === 0) continue;
 
-        const messages = toSend.flatMap((p) => tokens.map((t) => ({ to: t.token, title: p.title, body: p.body, data: p.data ?? {}, sound: 'default' })));
+        const messages = toSend.flatMap((p) => tokens.map((t) => ({ to: t.token, title: p.title, body: p.body, data: { ...p.data, notificationId: p.notificationId }, sound: 'default' })));
         const accessToken = this.config.get('EXPO_ACCESS_TOKEN', { infer: true });
         const response = await fetch('https://exp.host/--/api/v2/push/send', {
           method: 'POST',

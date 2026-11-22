@@ -9,9 +9,10 @@ import { copy } from '@/edition';
 
 const CATEGORY: Record<string, { label: string; description: string }> = {
   quest: { label: 'Quests', description: 'A quest is complete and ready to claim.' },
+  reminder: { label: 'Reminders', description: `At most one in the evening: XP waiting to be claimed, a ${copy.questsTab.toLowerCase().replace(/s$/, '')} nearly done, or your puzzle streak. Plus a short recap on Monday mornings.` },
   challenge: { label: 'Challenges', description: 'Invitations and completed challenges.' },
   guild: { label: 'Guild and friends', description: 'New members, friend requests, workout tags and kudos.' },
-  rivalry: { label: 'Rivalries', description: 'A challenge from a rival, and results.' },
+  rivalry: { label: 'Rivalries', description: 'A challenge from a rival, when they pull ahead, and results.' },
   achievement: { label: 'Achievements', description: 'An achievement was unlocked.' },
   milestone: { label: 'Milestones', description: copy.milestoneNotice },
 };
@@ -32,7 +33,7 @@ export default function NotificationSettings() {
     <Screen title="Notification settings" back right={<Button label="Inbox" variant="ghost" small onPress={() => router.push('/notifications')} />}>
       <Section title="Stay informed" style={{ marginTop: 0 }}>
         <Card>
-          <T variant="small" style={{ marginBottom: space.sm }}>Ascensis notifies you when something has happened — never to pull you back in, and never about a day you missed.</T>
+          <T variant="small" style={{ marginBottom: space.sm }}>Ascensis tells you when something has happened, and sends a gentle reminder when there is something to gain today. Never about a day you missed, and never to train on a rest day.</T>
           {push?.status === 'registered' ? <Notice tone="success">This device will receive push notifications.</Notice> : push?.status === 'denied' ? <Notice tone="warning">Notifications are turned off for Ascensis in your device settings.</Notice> : push?.status === 'unavailable' ? <Notice tone="warning">{push.reason}</Notice> : null}
           {push?.status !== 'registered' ? <Button label="Turn on push for this device" variant="secondary" small loading={pushBusy} onPress={() => void enablePush()} style={{ alignSelf: 'flex-start' }} /> : null}
         </Card>

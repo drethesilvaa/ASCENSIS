@@ -1,7 +1,10 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
+import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { api } from '@/api/client';
+import { notificationTarget } from '@/lib/notificationTarget';
 
 export type PushState =
   | { status: 'registered' }
@@ -67,4 +70,37 @@ export async function pushAlreadyAllowed(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Open the screen a tapped push points at, and mark it read. Covers a tap
+ * that launched the app (cold start) and taps while it is running. Mount once,
+ * inside the signed-in layout.
+ */
+export function usePushTapRouting(): void {
+  useEffect(() => {
+    if (Platform.OS === 'web' || IS_EXPO_GO) return;
+    let subscription: { remove: () => void } | undefined;
+    let cancelled = false;
+    const handled = new Set<string>();
+    const open = (response: { notification: { request: { identifier: string; content: { data?: Record<string, unknown> | null } } } } | null) => {
+      if (!response) return;
+      const { identifier, content } = response.notification.request;
+      if (handled.has(identifier)) return;
+      handled.add(identifier);
+      const data = content.data ?? {};
+      if (typeof data.notificationId === 'string') void api(`/notifications/${data.notificationId}/read`, { method: 'POST' }).catch(() => undefined);
+      const href = notificationTarget(data);
+      if (href) router.push(href);
+    };
+    void loadNotifications().then(async (Notifications) => {
+      if (cancelled) return;
+      subscription = Notifications.addNotificationResponseReceivedListener(open);
+      const launch = await Notifications.getLastNotificationResponseAsync();
+      open(launch);
+      // Forget it, so a later ordinary launch does not reopen the same screen.
+      if (launch) await Notifications.clearLastNotificationResponseAsync();
+    }).catch(() => undefined);
+    return () => { cancelled = true; subscription?.remove(); };
+  }, []);
 }

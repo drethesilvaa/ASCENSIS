@@ -1,0 +1,189 @@
+import { addDays } from '@ascensis/engine';
+
+/**
+ * Daily reminders: what to nudge an athlete about, and when.
+ *
+ * Pure: the service gathers the facts, this decides. Every reminder points at
+ * something the athlete can gain today (XP waiting, a goal nearly done, a
+ * puzzle streak to extend, a fresh week). None is about a day they missed,
+ * and none asks anyone to train: rest days stay free.
+ *
+ * At most one reminder per slot per local day: one on Monday morning (the
+ * recap), and one in the evening, chosen by priority.
+ */
+
+export type ReminderKind = 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting';
+export type ReminderSlot = 'morning' | 'evening';
+
+/** Local hours (inclusive start, exclusive end) when each slot may send. */
+export const REMINDER_WINDOWS: Record<ReminderSlot, { from: number; to: number }> = {
+  morning: { from: 8, to: 11 },
+  evening: { from: 18, to: 21 },
+};
+
+/** Waking hours for rivalry lead changes. Outside them the change waits for the morning. */
+export const RIVALRY_HOURS = { from: 9, to: 21 };
+
+export const SLOT_OF: Record<ReminderKind, ReminderSlot> = {
+  monthly_report: 'morning',
+  weekly_recap: 'morning',
+  claim_expiring: 'evening',
+  almost_there: 'evening',
+  puzzle_streak: 'evening',
+  claim_waiting: 'evening',
+};
+
+/** Evening priority: rewards about to be lost first, plain "XP waiting" last. */
+const EVENING_ORDER: ReminderKind[] = ['claim_expiring', 'almost_there', 'puzzle_streak', 'claim_waiting'];
+
+/** A quest goal counts as "almost there" from this share of its target. */
+export const ALMOST_THERE_SHARE = 0.5;
+/** A puzzle streak worth protecting starts at this many days. */
+export const PUZZLE_STREAK_MIN = 3;
+
+export interface ReminderQuest {
+  id: string;
+  title: string;
+  category: string;
+  status: 'active' | 'completed';
+  progress: number;
+  target: number;
+  windowEnd: string;
+  xp: number;
+}
+
+export interface ReminderFacts {
+  /** The athlete's local date and hour. */
+  today: string;
+  hour: number;
+  /** Open quests: active or completed-but-unclaimed. */
+  quests: ReminderQuest[];
+  /** Days a completed quest stays claimable after its window closes. */
+  claimGraceDays: number;
+  puzzle: { current: number; doneToday: boolean };
+  /** Monday only: last week's totals and this week's fresh weekly quests. */
+  lastWeek?: { xp: number; sessions: number; newWeekly: number };
+  /** The 1st of the month only: last month's (or, on 1 January, last year's) totals. */
+  lastPeriod?: { period: string; sessions: number; activeDays: number };
+  /** Kinds already sent today (from the reminder log). */
+  sentToday: ReadonlySet<string>;
+}
+
+export interface Reminder {
+  kind: ReminderKind;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+}
+
+export interface ReminderWords {
+  /** "quest" or "goal". */
+  one: string;
+  /** "quests" or "goals". */
+  many: string;
+}
+
+export const localHour = (now: Date, utcOffsetMinutes: number): number => {
+  const minutes = now.getUTCHours() * 60 + now.getUTCMinutes() + utcOffsetMinutes;
+  return Math.floor((((minutes % 1440) + 1440) % 1440) / 60);
+};
+
+export const isMonday = (localDate: string): boolean => new Date(`${localDate}T12:00:00Z`).getUTCDay() === 1;
+
+const inWindow = (hour: number, slot: ReminderSlot) => hour >= REMINDER_WINDOWS[slot].from && hour < REMINDER_WINDOWS[slot].to;
+const slotUsed = (sent: ReadonlySet<string>, slot: ReminderSlot) => [...sent].some((k) => SLOT_OF[k as ReminderKind] === slot);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/** Pick the one reminder to send now, or null. */
+export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder | null {
+  const candidates = new Map<ReminderKind, Reminder>();
+
+  if (inWindow(f.hour, 'morning') && !slotUsed(f.sentToday, 'morning') && f.today.endsWith('-01') && f.lastPeriod && f.lastPeriod.sessions > 0) {
+    const { period, sessions, activeDays } = f.lastPeriod;
+    const year = period.length === 4;
+    candidates.set('monthly_report', {
+      kind: 'monthly_report',
+      title: year ? `Your ${period} in review` : 'Your month in review',
+      body: `${plural(sessions, 'session', 'sessions')} on ${plural(activeDays, 'day', 'days')}. See your highlights${year ? ' of the year' : ''} and share them.`,
+      data: { screen: 'report', period },
+    });
+  }
+
+  if (inWindow(f.hour, 'morning') && !slotUsed(f.sentToday, 'morning') && isMonday(f.today) && f.lastWeek) {
+    const { xp, sessions, newWeekly } = f.lastWeek;
+    const ready = newWeekly > 0 ? `${plural(newWeekly, `new weekly ${words.one}`, `new weekly ${words.many}`)} ${newWeekly === 1 ? 'is' : 'are'} ready.` : 'A new week starts today.';
+    candidates.set('weekly_recap', {
+      kind: 'weekly_recap',
+      title: 'Your week in review',
+      body: xp > 0 ? `Last week: ${xp} XP across ${plural(sessions, 'session', 'sessions')}. ${ready}` : `Fresh start. ${ready}`,
+      data: { screen: 'quests' },
+    });
+  }
+
+  if (inWindow(f.hour, 'evening') && !slotUsed(f.sentToday, 'evening')) {
+    const claimable = f.quests.filter((q) => q.status === 'completed');
+    // The last claimable day is windowEnd + grace; warn on the day before and on that day.
+    const expiring = claimable.filter((q) => addDays(q.windowEnd, f.claimGraceDays) <= addDays(f.today, 1));
+    const waitingXp = claimable.reduce((sum, q) => sum + q.xp, 0);
+
+    if (expiring.length > 0) {
+      const xp = expiring.reduce((sum, q) => sum + q.xp, 0);
+      candidates.set('claim_expiring', {
+        kind: 'claim_expiring',
+        title: `${xp} XP expires soon`,
+        body: expiring.length === 1 ? `Claim "${expiring[0]!.title}" before it's gone.` : `Claim ${plural(expiring.length, `finished ${words.one}`, `finished ${words.many}`)} before they're gone.`,
+        data: { screen: 'quests' },
+      });
+    }
+
+    const near = f.quests
+      .filter((q) => q.status === 'active' && q.target > 0 && q.progress / q.target >= ALMOST_THERE_SHARE && q.progress < q.target)
+      // Only goals that close today (daily) or by tomorrow (weekly, monthly): a nudge with a deadline.
+      .filter((q) => q.windowEnd <= addDays(f.today, q.category === 'daily' ? 0 : 1))
+      .sort((a, b) => b.progress / b.target - a.progress / a.target);
+    const best = near[0];
+    if (best) {
+      const left = best.target - best.progress;
+      const when = best.windowEnd === f.today ? 'tonight' : 'tomorrow';
+      candidates.set('almost_there', {
+        kind: 'almost_there',
+        title: 'Almost there',
+        body: `${Math.round((best.progress / best.target) * 100)}% of "${best.title}" done, ${fmt(left)} to go. It ends ${when}, +${best.xp} XP.`,
+        data: { screen: 'quests', questId: best.id },
+      });
+    }
+
+    if (f.puzzle.current >= PUZZLE_STREAK_MIN && !f.puzzle.doneToday) {
+      candidates.set('puzzle_streak', {
+        kind: 'puzzle_streak',
+        title: `Day ${f.puzzle.current + 1} is waiting`,
+        body: `Keep your ${f.puzzle.current}-day puzzle streak going. Today's puzzle takes a couple of minutes.`,
+        data: { screen: 'games' },
+      });
+    }
+
+    if (waitingXp > 0) {
+      candidates.set('claim_waiting', {
+        kind: 'claim_waiting',
+        title: `${waitingXp} XP waiting for you`,
+        body: claimable.length === 1 ? `"${claimable[0]!.title}" is done. Claim your reward.` : `${plural(claimable.length, `finished ${words.one}`, `finished ${words.many}`)} ready to claim.`,
+        data: { screen: 'quests' },
+      });
+    }
+  }
+
+  for (const kind of ['monthly_report', 'weekly_recap', ...EVENING_ORDER] as ReminderKind[]) {
+    const r = candidates.get(kind);
+    if (r && !f.sentToday.has(kind)) return r;
+  }
+  return null;
+}
+
+/** Who to tell about a lead change: the athlete who just fell behind, or nobody. */
+export function overtaken(previousLeader: string | null, scores: { a: { id: string; score: number }; b: { id: string; score: number } }): { leader: string | null; notify: string | null } {
+  const { a, b } = scores;
+  const leader = a.score === b.score ? null : a.score > b.score ? a.id : b.id;
+  if (leader === null || leader === previousLeader) return { leader, notify: null };
+  return { leader, notify: leader === a.id ? b.id : a.id };
+}

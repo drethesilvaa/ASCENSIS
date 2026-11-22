@@ -1,0 +1,25 @@
+import type { Href } from 'expo-router';
+
+/**
+ * Where a notification leads, from its `data`. Shared by the inbox and by
+ * taps on a push, so both open the same screen. Unknown targets return null.
+ */
+export function notificationTarget(data: Record<string, unknown> | null | undefined): Href | null {
+  const d = data ?? {};
+  switch (d.screen) {
+    case 'quests': return '/quests';
+    case 'games': return '/games';
+    case 'report': return typeof d.period === 'string' ? { pathname: '/report', params: { period: d.period } } : '/report';
+    case 'power': return '/power';
+    case 'evolution': return '/evolution';
+    case 'achievements': return '/achievements';
+    case 'friends': return '/friends';
+    case 'activity-tags': return '/activity-tags';
+    case 'activity': return typeof d.activityId === 'string' ? `/activities/${d.activityId}` : null;
+    case 'rivalry': return typeof d.rivalryId === 'string' ? `/rivalries/${d.rivalryId}` : '/rivalries';
+    case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
+    case 'organisation-invitations': return '/organisation-invitations';
+    case 'guild': return typeof d.guildId === 'string' ? `/guilds/${d.guildId}` : '/guilds';
+    default: return null;
+  }
+}
