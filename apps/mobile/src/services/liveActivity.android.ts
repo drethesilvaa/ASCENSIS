@@ -1,4 +1,5 @@
 import { Asset } from 'expo-asset';
+import { PermissionsAndroid } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { ActivityWidgetProps } from '@/widgets/activity.android';
 import { startAndroidForegroundActivity, updateAndroidForegroundActivity, stopAndroidForegroundActivity } from '../../modules/ascensis-activity';
@@ -20,21 +21,38 @@ async function logoUri(): Promise<string | undefined> {
   return logoPromise;
 }
 
+/**
+ * Android 14+ only allows the session timer's foreground service while activity
+ * recognition is granted. Asked once when a session starts; if it is refused the
+ * session still runs in the app, just without the ongoing notification.
+ */
+async function ensureActivityRecognition(): Promise<void> {
+  const permission = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION;
+  if (!permission || (await PermissionsAndroid.check(permission))) return;
+  await PermissionsAndroid.request(permission, {
+    title: 'Keep your session timer running',
+    message: 'Allow physical activity access so Ascensis can show your session timer in the notification bar while you train.',
+    buttonPositive: 'Continue',
+  }).catch(() => undefined);
+}
+
 export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
+  await ensureActivityRecognition();
+  // The foreground service does not depend on the home-screen widget, so it starts first.
+  startAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   try {
     const { startActivityWidget } = await import('@/widgets/activity.android');
     startActivityWidget({ ...props, logoUri: await logoUri() });
-    startAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   } catch {
     // Expo Go does not include the widget extension; the in-app banner remains available.
   }
 }
 
 export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
+  updateAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   try {
     const { updateActivityWidget } = await import('@/widgets/activity.android');
     updateActivityWidget({ ...props, logoUri: await logoUri() });
-    updateAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   } catch {
     // Expo Go does not include the widget extension.
   }

@@ -11,7 +11,11 @@ import android.graphics.Color
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.ascensis.app.MainActivity
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.Manifest
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 
 class ActivityForegroundService : Service() {
   companion object {
@@ -24,6 +28,11 @@ class ActivityForegroundService : Service() {
     fun intent(context: Context, action: AscensisActivityModule.Action) = Intent(context, ActivityForegroundService::class.java).apply {
       this.action = action.name
     }
+
+    /** Android 14+ refuses a health foreground service unless activity recognition is granted. */
+    fun canRun(context: Context): Boolean =
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
   }
 
   override fun onCreate() {
@@ -60,9 +69,8 @@ class ActivityForegroundService : Service() {
     val startedAt = intent?.getLongExtra(EXTRA_STARTED_AT, saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())) ?: saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())
     val setCount = intent?.getIntExtra(EXTRA_SET_COUNT, saved.getInt(EXTRA_SET_COUNT, 0)) ?: saved.getInt(EXTRA_SET_COUNT, 0)
     saved.edit().putString(EXTRA_ACTIVITY_NAME, activityName).putLong(EXTRA_STARTED_AT, startedAt).putInt(EXTRA_SET_COUNT, setCount).apply()
-    val openIntent = Intent(this, MainActivity::class.java).apply {
-      action = Intent.ACTION_VIEW
-      data = android.net.Uri.parse("ascensis://start")
+    // Brings the app back to the front, where the running session is shown.
+    val openIntent = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
       flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
     val pendingIntent = PendingIntent.getActivity(this, 1808, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -79,7 +87,13 @@ class ActivityForegroundService : Service() {
       .setCategory(Notification.CATEGORY_SERVICE)
       .setContentIntent(pendingIntent)
       .build()
-    startForeground(NOTIFICATION_ID, notification)
+    try {
+      val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    } catch (e: Exception) {
+      // Permission withdrawn or start not allowed: the session keeps running in the app without the notification.
+      stopSelf()
+    }
   }
 
   override fun onBind(intent: Intent?): IBinder? = null

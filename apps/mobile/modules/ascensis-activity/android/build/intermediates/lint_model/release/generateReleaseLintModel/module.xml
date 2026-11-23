@@ -1,0 +1,19 @@
+<lint-module
+    format="1"
+    dir="/Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android"
+    name=":ascensis-activity"
+    type="LIBRARY"
+    maven="com.ascensis:ascensis-activity:1.0.0"
+    agpVersion="9.2.1"
+    buildFolder="build"
+    bootClassPath="/Users/andresilva/Library/Android/sdk/platforms/android-37.0/android.jar:/Users/andresilva/Library/Android/sdk/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="17"
+    compileTarget="android-37.0"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="release"/>
+</lint-module>

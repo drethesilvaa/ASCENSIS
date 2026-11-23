@@ -89,7 +89,6 @@
           ]
         }
       ],
-      "./modules/ascensis-activity/app.plugin.js",
       [
         "@kingstinct/react-native-healthkit",
         {
