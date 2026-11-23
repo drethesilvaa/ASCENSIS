@@ -1,7 +1,7 @@
 import { ENGINE_VERSION } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
@@ -68,6 +68,7 @@ export default function Settings() {
       <Section title="Help">
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="info" title="App tutorial" detail="A quick tour of the app" onPress={showTutorial} />
+          <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void Linking.openURL(`${API_URL}/privacy`)} />
         </Card>
       </Section>
 

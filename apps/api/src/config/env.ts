@@ -40,6 +40,8 @@ export const envSchema = z
      */
     APP_STORE_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d+$/, 'APP_STORE_ID is the numeric Apple ID').optional()),
     APP_STORE_PROVIDER_TOKEN: optional,
+    /** The data controller named in the privacy policy (person or company that publishes the app). */
+    LEGAL_NAME: optional,
     /** Shown on the public account deletion page for people who can no longer sign in. */
     SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().optional()),
     ANDROID_PACKAGE: z.string().default('com.ascensis.reality'),

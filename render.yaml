@@ -67,8 +67,11 @@ services:
         sync: false
       - key: APP_STORE_PROVIDER_TOKEN
         sync: false
-      # Shown on /api/v1/account-deletion for people who can no longer sign in.
+      # Contact on /api/v1/privacy and /api/v1/account-deletion.
       - key: SUPPORT_EMAIL
+        sync: false
+      # The data controller named in the privacy policy (person or company publishing the app).
+      - key: LEGAL_NAME
         sync: false
       - key: ANDROID_PACKAGE
         value: com.ascensis.reality

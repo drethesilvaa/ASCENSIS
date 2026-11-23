@@ -34,3 +34,19 @@ describe('public account deletion page', () => {
     await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(401);
   });
 });
+
+describe('public privacy policy', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+  afterAll(() => t.close());
+
+  it('is served without signing in and links to account deletion', async () => {
+    const res = await t.api().get('/api/v1/privacy').expect(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('Privacy policy');
+    expect(res.text).toContain('Health data');
+    expect(res.text).toContain('href="account-deletion"');
+  });
+});
