@@ -43,7 +43,7 @@
   "submit": {
     "production-reality": {
       "ios": { "ascAppId": "6836377642" },
-      "android": { "track": "internal", "releaseStatus": "completed" }
+      "android": { "track": "alpha", "releaseStatus": "completed" }
     }
   }
 }
