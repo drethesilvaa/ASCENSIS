@@ -68,3 +68,18 @@ describe('public terms of use', () => {
     expect(privacy.text).toContain('href="terms"');
   });
 });
+
+describe('public support page', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+  afterAll(() => t.close());
+
+  it('is served without signing in and links to privacy, terms and account deletion', async () => {
+    const res = await t.api().get('/api/v1/support').expect(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('Contact us');
+    for (const href of ['privacy', 'terms', 'account-deletion']) expect(res.text).toContain(`href="${href}"`);
+  });
+});
