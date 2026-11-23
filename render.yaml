@@ -67,6 +67,9 @@ services:
         sync: false
       - key: APP_STORE_PROVIDER_TOKEN
         sync: false
+      # Shown on /api/v1/account-deletion for people who can no longer sign in.
+      - key: SUPPORT_EMAIL
+        sync: false
       - key: ANDROID_PACKAGE
         value: com.ascensis.reality
       # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.

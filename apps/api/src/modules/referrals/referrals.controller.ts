@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
 import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js';
+import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { codeSchema, findActiveInfluencer, hashReportToken, newReportToken, normaliseCode, REFERRAL_WINDOW_DAYS } from './codes.js';
@@ -15,9 +16,6 @@ const attachSchema = z.object({ code: codeSchema });
 const REPORT_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 /** Link previews and crawlers open links too; they are not people tapping. */
 const BOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|discord|slack|embedly|curl|wget/i;
-
-const escapeHtml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /**
  * Creator codes: athletes enter one at sign-up (or within a week of it), staff
@@ -119,7 +117,7 @@ export class ReferralsController {
       `<a class="button" href="${escapeHtml(playStore)}">Get it on Google Play</a>`,
     ].join('\n');
     const tip = code ? `<p>When you create your account, enter the creator code <b>${escapeHtml(code)}</b>.</p>` : '';
-    this.page(res, 200, `Get ${product}`, `${influencer ? `<p>${escapeHtml(influencer.name)} invited you to ${product}.</p>` : ''}${tip}${buttons}`, product);
+    this.page(res, 200, `Get ${this.links.product}`, `${influencer ? `<p>${escapeHtml(influencer.name)} invited you to ${product}.</p>` : ''}${tip}${buttons}`, this.links.product);
   }
 
   // ───────────── Staff ─────────────
@@ -174,7 +172,7 @@ export class ReferralsController {
       return;
     }
     const stats = await this.referrals.stats(influencer.id);
-    this.page(res, 200, `${influencer.name} · code ${influencer.code}`, this.reportBody(influencer, stats), `${escapeHtml(this.links.product)} · creator report`);
+    this.page(res, 200, `${influencer.name} · code ${influencer.code}`, this.reportBody(influencer, stats));
   }
 
   private async findOrThrow(id: string) {
@@ -207,46 +205,7 @@ ${row('Taps on your store link', `${s.linkTaps.ios + s.linkTaps.android + s.link
 <p class="small">Totals only: you never see who used your code. People who later delete their account still count for the sign-up and anything they paid. Revenue will appear here once in-app purchases launch. Updated live; times in UTC.</p>`;
   }
 
-  private page(res: Response, status: number, title: string, body: string, brand = `${escapeHtml(this.links.product)} · creator report`): void {
-    const product = escapeHtml(this.links.product);
-    res
-      .status(status)
-      .set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' })
-      .type('html')
-      .send(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>${escapeHtml(title)} · ${product}</title>
-<style>
-  :root { color-scheme: light dark; --bg: #F4F0E9; --card: #FBF9F5; --text: #2B2A27; --muted: #6E6A63; --gold: #A87945; --line: #E4DED3; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #15130F; --card: #1E1B17; --text: #EEE8DE; --muted: #B3AB9E; --gold: #C99A62; --line: #2E2A24; } }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-  main { max-width: 520px; margin: 0 auto; padding: 40px 16px; }
-  .card { background: var(--card); border-radius: 14px; padding: 24px 20px; }
-  .brand { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); font-weight: 700; }
-  h1 { font-size: 22px; margin: 8px 0 16px; }
-  h2 { font-size: 15px; margin: 24px 0 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
-  th { text-align: left; color: var(--muted); }
-  td { text-align: right; font-variant-numeric: tabular-nums; }
-  .chart { display: flex; gap: 6px; align-items: flex-end; height: 140px; }
-  .bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 11px; color: var(--muted); }
-  .fill { width: 100%; min-height: 2px; background: var(--gold); border-radius: 4px 4px 0 0; order: 1; }
-  .n { order: 0; } .w { order: 2; margin-top: 4px; }
-  .small { font-size: 13px; color: var(--muted); }
-  .button { display: block; text-align: center; padding: 13px 16px; margin-top: 12px; border-radius: 10px; background: var(--gold); color: #fff; font-weight: 600; text-decoration: none; }
-  .notice { background: var(--bg); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
-</style>
-</head>
-<body><main><div class="card">
-<div class="brand">${brand}</div>
-<h1>${escapeHtml(title)}</h1>
-${body}
-</div></main></body>
-</html>`);
+  private page(res: Response, status: number, title: string, body: string, brand = `${this.links.product} · creator report`): void {
+    sendHtmlPage(res, status, { title, brand, body, product: this.links.product });
   }
 }

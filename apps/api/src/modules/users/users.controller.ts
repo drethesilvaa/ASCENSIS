@@ -6,6 +6,7 @@ import { AllowUnverified, type AuthUser, CurrentUser } from '../../common/auth.j
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { AuthService } from '../auth/auth.service.js';
+import { deleteAccount } from './delete-account.js';
 import { photoPath } from './photo.js';
 import { ActivitiesRederiveService } from './rederive.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
@@ -138,22 +139,7 @@ export class UsersController {
   async remove(@CurrentUser() user: AuthUser, @Body(new ZodPipe(deleteSchema)) body: z.infer<typeof deleteSchema>): Promise<void> {
     const account = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     if (!(await verify(account.passwordHash, body.password).catch(() => false))) throw new UnauthorizedException('Your password is incorrect.');
-    await this.prisma.$transaction(async (tx) => {
-      // A guild cannot outlive its leader without one: hand it on or dissolve it.
-      const led = await tx.guild.findMany({ where: { leaderId: user.id }, include: { members: { where: { userId: { not: user.id } }, orderBy: { joinedAt: 'asc' }, take: 1 } } });
-      for (const guild of led) {
-        const heir = guild.members[0];
-        if (heir) {
-          await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
-          await tx.guildMember.update({ where: { userId_guildId: { userId: heir.userId, guildId: guild.id } }, data: { role: 'leader' } });
-        } else {
-          await tx.guild.delete({ where: { id: guild.id } });
-        }
-      }
-      // The creator keeps the credit for this sign-up: the Referral row stays, without the account.
-      await tx.referral.updateMany({ where: { userId: user.id }, data: { accountDeletedAt: new Date() } });
-      await tx.user.delete({ where: { id: user.id } }); // cascades to every owned row; Referral.userId becomes null
-    });
+    await deleteAccount(this.prisma, user.id);
   }
 
   private async setDisciplines(userId: string, list: z.infer<typeof disciplinesSchema>['disciplines']): Promise<void> {

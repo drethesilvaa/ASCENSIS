@@ -14,7 +14,8 @@ import { type TokenPair, TokensService } from './tokens.service.js';
 const ARGON2 = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 // Verified against when the email is unknown, so sign-in takes the same time either way.
-const DUMMY_HASH = await hash('ascensis-timing-equaliser', ARGON2);
+/** Checked when an email is unknown, so a wrong email takes as long as a wrong password. */
+export const DUMMY_HASH = await hash('ascensis-timing-equaliser', ARGON2);
 
 export interface SessionUser {
   id: string;
