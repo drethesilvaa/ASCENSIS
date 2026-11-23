@@ -1,9 +1,0 @@
-expo.modules.ascensisactivity.ascensis-activity-pngs-0 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/generated/res/pngs/release
-expo.modules.ascensisactivity.ascensis-activity-updated_navigation_xml-1 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/generated/updated_navigation_xml/release
-expo.modules.ascensisactivity.ascensis-activity-mergeReleaseResources-2 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
-expo.modules.ascensisactivity.ascensis-activity-mergeReleaseResources-3 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
-expo.modules.ascensisactivity.ascensis-activity-release-4 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/intermediates/merged_res/release/mergeReleaseResources
-expo.modules.ascensisactivity.ascensis-activity-release-5 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/build/intermediates/packaged_res/release/packageReleaseResources
-expo.modules.ascensisactivity.ascensis-activity-main-6 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/src/main/res
-expo.modules.ascensisactivity.ascensis-activity-release-7 /Users/andresilva/Documents/repos/ASCENSIS/apps/mobile/modules/ascensis-activity/android/src/release/res
-gradleHome-0 /Users/andresilva/.gradle
