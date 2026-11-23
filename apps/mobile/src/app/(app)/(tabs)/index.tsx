@@ -62,7 +62,7 @@ export default function Dashboard() {
             <>
               {/* Identity */}
               <Row style={{ marginBottom: space.lg }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.profile')} onPress={() => router.push('/profile')}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.profile')} onPress={() => router.navigate('/character')}>
                   <Avatar photoUrl={me.data?.photoUrl} sex={me.data?.profile.sex} size={44} label={t('a.dash.profilePhoto')} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
