@@ -13,6 +13,7 @@ describe('public account deletion page', () => {
     expect(res.headers['content-type']).toMatch(/text\/html/);
     expect(res.text).toContain('Delete account');
     expect(res.text).toContain('What is deleted');
+    expect(res.text).toContain('id="some-data"');
     expect(res.text).toContain('What is kept');
     expect(res.text).toContain('<form method="post"');
   });

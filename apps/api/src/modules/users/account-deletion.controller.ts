@@ -91,7 +91,19 @@ ${form.error ? `<p class="error" role="alert">${escapeHtml(form.error)}</p>` : '
 </form>
 ${help}
 
-<h2>What is deleted</h2>
+<h2 id="some-data">Delete some of your data and keep your account</h2>
+<p>In the app, sign in and:</p>
+<ul>
+  <li><b>Profile picture:</b> Settings → Profile and disciplines → remove the photo. It is deleted at once.</li>
+  <li><b>Activity photos:</b> open the activity and remove the photo. It is deleted at once.</li>
+  <li><b>Imported health data</b> (workouts, routes, heart rate, sleep, water): Settings → Health data → disconnect Apple Health or Health Connect and choose to remove what was imported. The routes, records and assessments imported from it are deleted at once.</li>
+  <li><b>Bodyweight entries:</b> open your bodyweight history and delete an entry. It is deleted at once.</li>
+  <li><b>Activities, assessments and milestones:</b> open one and delete it. It disappears from your profile, friends' feeds and your scores at once. A hidden copy stays on our servers until you delete your account.</li>
+  <li><b>Friends, reactions, workout templates and guild memberships:</b> remove them where they appear. They are deleted at once.</li>
+</ul>
+${support ? `<p class="small">To have other data deleted, email <a href="mailto:${escapeHtml(support)}?subject=${encodeURIComponent('Delete some of my data')}">${escapeHtml(support)}</a> from the address you signed up with, saying what you want removed. We reply within 30 days.</p>` : ''}
+
+<h2>What is deleted when you delete your account</h2>
 <ul>
   <li>Your account: email, password, display name, sex, birth year, height and weight.</li>
   <li>Your profile picture and every activity photo.</li>
@@ -102,7 +114,7 @@ ${help}
 </ul>
 <p>If you lead a guild, it passes to its longest-standing member, or closes if you are the only member. Organisations you own are closed.</p>
 
-<h2>What is kept</h2>
+<h2>What is kept after you delete your account</h2>
 <ul>
   <li><b>Creator code:</b> if you signed up with a creator's code, we keep an anonymous record that someone signed up with that code and when (no name, email or training data), so the creator can be paid.</li>
   <li><b>Crash reports:</b> technical error reports, without your name or email, expire after up to 90 days.</li>
