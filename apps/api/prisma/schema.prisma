@@ -290,8 +290,11 @@ model Organisation {
   ownerId   String               @db.Uuid
   name      String
   kind      String               @default("club")
+  /// Set on a creator club: anyone with the creator's code can join it, at any time.
+  influencerId String?           @unique @db.Uuid
   createdAt DateTime             @default(now())
   owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  influencer Influencer?         @relation(fields: [influencerId], references: [id], onDelete: SetNull)
   members   OrganisationMember[]
   invitations OrganisationInvitation[]
   challengeTemplates OrganisationChallengeTemplate[]
@@ -1455,6 +1458,8 @@ model CustomExercise {
   key           String
   name          String
   movementGroup String
+  /// Muscles the owner picked for the body map. Empty: the movement group's.
+  muscles       String[] @default([])
   createdAt     DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1555,6 +1560,8 @@ model Influencer {
   updatedAt       DateTime @updatedAt
 
   referrals Referral[]
+  /// The creator's own club, if they have one.
+  club      Organisation?
 }
 
 /// One account that signed up with a creator's code. Kept when the account is

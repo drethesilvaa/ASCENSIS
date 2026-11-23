@@ -115,10 +115,16 @@ export interface MyOrganisation {
 export interface OrganisationObjective { kind: string; target: number; [key: string]: unknown }
 export interface OrganisationDetail {
   organisation: { id: string; name: string; kind: string; createdAt: string };
+  /** Set on a creator club, which fans join with the creator's code. */
+  creator: { code: string; name: string; active: boolean } | null;
+  /** You signed up with the creator's code. */
+  foundingMember: boolean;
+  /** Creator-club members see the organisers only, not each other. */
+  membersHidden: boolean;
   myRole: string;
   isOwner: boolean;
   canManage: boolean;
-  members: { userId: string; role: string; joinedAt: string; isOwner: boolean; player: PlayerCard | null }[];
+  members: { userId: string; role: string; joinedAt: string; isOwner: boolean; founding: boolean; player: PlayerCard | null }[];
   templates: { id: string; title: string; description: string; objective: OrganisationObjective; rewardXp: number; createdAt: string }[];
   challenges: { id: string; title: string; startsOn: string; endsOn: string; participants: number }[];
   invitations: { id: string; userId: string; role: string; createdAt: string; player: PlayerCard | null }[];
@@ -130,6 +136,9 @@ export const useOrganisation = (id: string | undefined) => get<OrganisationDetai
 export const useOrganisationTotals = (id: string | undefined) => get<OrganisationTotals>(['organisation-totals', id], `/organisations/${id}/totals`, undefined, !!id);
 export const useCreateOrganisation = () =>
   useApiMutation<{ name: string; kind: string }, { organisation: { id: string } }>((body) => ({ path: '/organisations', method: 'POST', body }));
+/** Join a creator's club with their code. */
+export const useJoinCreatorClub = () =>
+  useApiMutation<{ code: string }, { organisationId: string; organisation: { id: string; name: string } }>((body) => ({ path: '/organisations/join', method: 'POST', body }));
 export const useInviteMember = (id: string) =>
   useApiMutation<{ userId: string; role: 'member' | 'organiser' }>((body) => ({ path: `/organisations/${id}/members`, method: 'POST', body }));
 export const useRemoveMember = (id: string) => useApiMutation<string>((userId) => ({ path: `/organisations/${id}/members/${userId}`, method: 'DELETE' }));

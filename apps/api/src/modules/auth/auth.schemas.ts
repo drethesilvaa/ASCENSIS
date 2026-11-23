@@ -14,6 +14,11 @@ export const registerSchema = z.object({
   timezone: z.string().max(64).default('UTC'),
   /** Optional creator code (influencer promo). Unknown codes are refused so a typo is not silently lost. */
   referralCode: z.union([z.literal(''), codeSchema]).nullish(),
+  /**
+   * Also join the creator's club. Off unless the person ticks it: joining shows
+   * their character name to the creator, so it is their choice, never a default.
+   */
+  joinCreatorClub: z.boolean().default(false),
 });
 
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });

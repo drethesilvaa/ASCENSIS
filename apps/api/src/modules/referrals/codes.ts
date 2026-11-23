@@ -30,5 +30,5 @@ export function markReferral(db: Pick<Tx, 'referral'>, userId: string, milestone
 export async function findActiveInfluencer(db: Pick<Tx, 'influencer'>, code: string) {
   const normalised = normaliseCode(code);
   if (!CODE.test(normalised)) return null;
-  return db.influencer.findFirst({ where: { code: normalised, active: true }, select: { id: true, code: true, name: true } });
+  return db.influencer.findFirst({ where: { code: normalised, active: true }, select: { id: true, code: true, name: true, club: { select: { id: true, name: true, ownerId: true } } } });
 }

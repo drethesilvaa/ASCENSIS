@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { MUSCLE_NAMES, MUSCLES, type Muscle } from '@ascensis/engine';
 import type { BodyRegion, CalendarDay, ProgressData } from '@/api/types';
+import { BodyFigure, heatLevel, MUSCLE_HEAT } from '@/components/game/BodyFigure';
 import { Card, Row, Segmented, T } from '@/components/ui';
 import { formatDuration } from '@/lib/format';
 import { colors, isDark, space } from '@/theme';
@@ -173,53 +175,59 @@ export function TrainingCalendar({ calendar, title }: { calendar: ProgressData['
   );
 }
 
-const REGION_NAME: Record<BodyRegion, string> = { legs: 'Legs', push: 'Chest, shoulders, triceps', pull: 'Back, biceps', core: 'Core' };
+/** For servers from before the muscle map: spread each region over its muscles. */
+const REGION_MUSCLES: Record<BodyRegion, Muscle[]> = { legs: ['quads', 'glutes', 'hamstrings', 'calves'], push: ['chest', 'shoulders', 'triceps'], pull: ['upper_back', 'biceps', 'forearms'], core: ['abs', 'lower_back'] };
+const fromRegions = (sets: Record<BodyRegion, number>) => {
+  const out = Object.fromEntries(MUSCLES.map((k) => [k, 0])) as Record<Muscle, number>;
+  for (const r of Object.keys(REGION_MUSCLES) as BodyRegion[]) for (const k of REGION_MUSCLES[r]) out[k] += sets[r] ?? 0;
+  return out;
+};
+const setsLabel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} set${n === 1 ? '' : 's'}`;
 
-/** Working sets per body region over the last four weeks, on a front and back figure. */
-export function BodyMap({ sets, days, title }: { sets: Record<BodyRegion, number>; days: number; title: string }) {
-  const max = Math.max(1, ...Object.values(sets));
-  const fill = (r: BodyRegion) => HEAT[sets[r] <= 0 ? 0 : Math.min(4, 1 + Math.floor((sets[r] / max) * 3.999))]!;
-  const total = Object.values(sets).reduce((s, n) => s + n, 0);
-  const figure = (side: 'front' | 'back') => (
-    <Svg width={88} height={170} viewBox="0 0 88 170" accessibilityLabel={`${side} of body`}>
-      {/* Head and neck stay neutral. */}
-      <Ellipse cx={44} cy={14} rx={10} ry={12} fill={colors.surfaceSunken} />
-      {/* Torso top: chest (front, push) or upper back (back, pull). */}
-      <Path d="M24,30 Q44,24 64,30 L62,62 Q44,66 26,62 Z" fill={fill(side === 'front' ? 'push' : 'pull')} />
-      {/* Arms: biceps (front, pull) or triceps (back, push). */}
-      <Path d="M22,32 L12,40 L8,86 L16,88 L22,48 Z" fill={fill(side === 'front' ? 'pull' : 'push')} />
-      <Path d="M66,32 L76,40 L80,86 L72,88 L66,48 Z" fill={fill(side === 'front' ? 'pull' : 'push')} />
-      {/* Midsection: abs (front) or lower back (back), both core. */}
-      <Path d="M27,65 Q44,69 61,65 L60,90 Q44,94 28,90 Z" fill={fill('core')} />
-      {/* Legs: quads (front) or glutes and hamstrings (back). */}
-      <Path d="M28,93 Q36,96 43,95 L41,162 L31,162 Z" fill={fill('legs')} />
-      <Path d="M60,93 Q52,96 45,95 L47,162 L57,162 Z" fill={fill('legs')} />
-    </Svg>
-  );
+/**
+ * Working sets per muscle over the last four weeks, on a front and back
+ * figure. A muscle an exercise mainly works gets a full set; one that helps
+ * gets half. Tap a muscle to see its number.
+ */
+export function BodyMap({ sets, muscles, days, title }: { sets: Record<BodyRegion, number>; muscles?: Record<Muscle, number>; days: number; title: string }) {
+  const [picked, setPicked] = useState<Muscle | null>(null);
+  const bySet = muscles ?? fromRegions(sets);
+  const max = Math.max(0, ...Object.values(bySet));
+  const fill = (k: Muscle) => (picked === k ? colors.text : MUSCLE_HEAT[heatLevel(bySet[k] ?? 0, max)]!);
+  const trained = MUSCLES.filter((k) => (bySet[k] ?? 0) > 0).sort((a, b) => bySet[b] - bySet[a]);
+  const toggle = (k: Muscle) => setPicked((p) => (p === k ? null : k));
   return (
     <Card label={title}>
       <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
         <T variant="label">{title}</T>
         <T variant="small">Last {days} days</T>
       </Row>
-      {total === 0 ? (
-        <T variant="small" center>Log a strength session with sets to see which areas you trained.</T>
+      {trained.length === 0 ? (
+        <T variant="small" center>Log a strength session with sets to see which muscles you trained.</T>
       ) : (
-        <Row style={{ alignItems: 'flex-start' }}>
-          <View style={{ alignItems: 'center' }}>{figure('front')}<T variant="tiny">Front</T></View>
-          <View style={{ alignItems: 'center' }}>{figure('back')}<T variant="tiny">Back</T></View>
-          <View style={{ flex: 1, gap: space.sm, paddingTop: space.sm }}>
-            {(Object.keys(REGION_NAME) as BodyRegion[]).map((r) => (
-              <Row key={r} gap={space.sm} align="flex-start">
-                <View style={[styles.swatch, { backgroundColor: fill(r), marginTop: 4 }]} />
-                <View style={{ flex: 1 }}>
-                  <T variant="small" color={colors.text}>{REGION_NAME[r]}</T>
-                  <T variant="tiny">{sets[r]} working set{sets[r] === 1 ? '' : 's'}</T>
-                </View>
-              </Row>
+        <>
+          <Row style={{ justifyContent: 'center', alignItems: 'flex-start' }}>
+            <View style={{ alignItems: 'center' }}><BodyFigure side="front" fill={fill} onPressMuscle={toggle} /><T variant="tiny">Front</T></View>
+            <View style={{ alignItems: 'center' }}><BodyFigure side="back" fill={fill} onPressMuscle={toggle} /><T variant="tiny">Back</T></View>
+          </Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: space.sm }}>
+            <T variant="tiny" style={{ flex: 1 }}>{picked ? `${MUSCLE_NAMES[picked]}: ${setsLabel(bySet[picked] ?? 0)}` : 'Tap a muscle.'}</T>
+            <Row gap={3}>
+              <T variant="tiny">Less</T>
+              {MUSCLE_HEAT.slice(1).map((c) => <View key={c} style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: c }} />)}
+              <T variant="tiny">More</T>
+            </Row>
+          </Row>
+          <View style={styles.muscleList}>
+            {trained.map((k) => (
+              <Pressable key={k} accessibilityRole="button" onPress={() => toggle(k)} style={styles.muscleItem}>
+                <View style={[styles.swatch, { backgroundColor: MUSCLE_HEAT[heatLevel(bySet[k], max)] }]} />
+                <T variant="small" color={picked === k ? colors.gold : colors.text} style={{ flex: 1 }}>{MUSCLE_NAMES[k]}</T>
+                <T variant="tiny">{setsLabel(bySet[k])}</T>
+              </Pressable>
             ))}
           </View>
-        </Row>
+        </>
       )}
     </Card>
   );
@@ -227,4 +235,6 @@ export function BodyMap({ sets, days, title }: { sets: Record<BodyRegion, number
 
 const styles = StyleSheet.create({
   swatch: { width: 10, height: 10, borderRadius: 3 },
+  muscleList: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, columnGap: space.md },
+  muscleItem: { width: '46%', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 4 },
 });

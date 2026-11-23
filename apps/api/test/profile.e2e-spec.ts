@@ -31,6 +31,8 @@ describe('profile statistics', () => {
     expect(s.top[0].key).toBe('running');
     expect(s.calendar.days.length).toBeGreaterThanOrEqual(2);
     expect(s.body.sets.legs).toBeGreaterThan(0);
+    // The squat lands on the legs, nowhere near the chest.
+    expect(s.body.muscles).toMatchObject({ quads: 1, glutes: 1, hamstrings: 0.5, chest: 0, biceps: 0 });
     expect(s.nextTrophies.length).toBeGreaterThan(0);
     for (const n of s.nextTrophies) expect(n.current).toBeLessThanOrEqual(n.target);
     expect(s.puzzleFriends).toEqual([expect.objectContaining({ days: 3, player: expect.objectContaining({ userId: friend.id }) })]);

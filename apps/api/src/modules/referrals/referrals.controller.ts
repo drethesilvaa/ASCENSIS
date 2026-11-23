@@ -13,6 +13,10 @@ import { type InfluencerStats, ReferralsService } from './referrals.service.js';
 const createSchema = z.object({ code: codeSchema, name: z.string().trim().min(1).max(80) });
 const updateSchema = z.object({ name: z.string().trim().min(1).max(80).optional(), active: z.boolean().optional() });
 const attachSchema = z.object({ code: codeSchema });
+/** The creator's account, by id or by the email they signed up with. */
+const clubSchema = z
+  .object({ userId: z.uuid().optional(), email: z.string().trim().toLowerCase().pipe(z.email()).optional(), name: z.string().trim().min(2).max(100).optional() })
+  .refine((b) => !!b.userId !== !!b.email, { message: 'Give the account id or its email.', path: ['email'] });
 const REPORT_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 /** Link previews and crawlers open links too; they are not people tapping. */
 const BOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|discord|slack|embedly|curl|wget/i;
@@ -33,17 +37,20 @@ export class ReferralsController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('creators/codes/:code')
-  async check(@Param('code') code: string): Promise<{ valid: boolean; code: string; name: string | null }> {
+  async check(@Param('code') code: string): Promise<{ valid: boolean; code: string; name: string | null; club: { name: string } | null }> {
     const influencer = await findActiveInfluencer(this.prisma, code);
-    return { valid: !!influencer, code: normaliseCode(code), name: influencer?.name ?? null };
+    return { valid: !!influencer, code: normaliseCode(code), name: influencer?.name ?? null, club: influencer?.club ? { name: influencer.club.name } : null };
   }
 
   /** Which creator code this account used, and whether one can still be added. */
   @Get('me/referral')
   async mine(@CurrentUser() user: AuthUser) {
-    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { createdAt: true, referral: { select: { createdAt: true, influencer: { select: { code: true, name: true } } } } } });
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { createdAt: true, referral: { select: { createdAt: true, influencer: { select: { code: true, name: true, active: true, club: { select: { id: true, name: true } } } } } } } });
     const canAdd = !row.referral && Date.now() - row.createdAt.getTime() < REFERRAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    return { code: row.referral?.influencer.code ?? null, name: row.referral?.influencer.name ?? null, referredAt: row.referral?.createdAt ?? null, canAdd };
+    // The club of the creator this account signed up with, so the app can offer to join it.
+    const club = row.referral?.influencer.active ? row.referral.influencer.club : null;
+    const member = club ? !!(await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId: club.id, userId: user.id } }, select: { userId: true } })) : false;
+    return { code: row.referral?.influencer.code ?? null, name: row.referral?.influencer.name ?? null, referredAt: row.referral?.createdAt ?? null, canAdd, club: club ? { ...club, member } : null };
   }
 
   /** Add a creator code after sign-up. Once set it cannot change, and it closes a week after sign-up. */
@@ -116,7 +123,8 @@ export class ReferralsController {
       appStore ? `<a class="button" href="${escapeHtml(appStore)}">Download on the App Store</a>` : '<p class="small">Coming soon to the App Store.</p>',
       `<a class="button" href="${escapeHtml(playStore)}">Get it on Google Play</a>`,
     ].join('\n');
-    const tip = code ? `<p>When you create your account, enter the creator code <b>${escapeHtml(code)}</b>.</p>` : '';
+    const club = influencer?.club ? ` and tick <b>Join ${escapeHtml(influencer.club.name)}</b>` : '';
+    const tip = code ? `<p>When you create your account, enter the creator code <b>${escapeHtml(code)}</b>${club}.</p>` : '';
     this.page(res, 200, `Get ${this.links.product}`, `${influencer ? `<p>${escapeHtml(influencer.name)} invited you to ${product}.</p>` : ''}${tip}${buttons}`, this.links.product);
   }
 
@@ -125,7 +133,7 @@ export class ReferralsController {
   @Roles('ADMIN')
   @Get('admin/creators')
   async list() {
-    const rows = await this.prisma.influencer.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, code: true, name: true, active: true, createdAt: true } });
+    const rows = await this.prisma.influencer.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, code: true, name: true, active: true, createdAt: true, club: { select: { id: true, name: true, ownerId: true, owner: { select: { profile: { select: { displayName: true } } } }, _count: { select: { members: true } } } } } });
     return Promise.all(rows.map(async (row) => ({ ...row, storeLink: this.links.creatorStoreLink(row.code), stats: await this.referrals.stats(row.id) })));
   }
 
@@ -145,6 +153,36 @@ export class ReferralsController {
   async update(@Param('id') id: string, @Body(new ZodPipe(updateSchema)) body: z.infer<typeof updateSchema>) {
     await this.findOrThrow(id);
     return this.prisma.influencer.update({ where: { id }, data: body, select: { id: true, code: true, name: true, active: true, createdAt: true } });
+  }
+
+  /**
+   * Give a creator their club, owned by their own account. Fans join it with the
+   * creator's code. The owner gets the Organisations plan free, as part of the deal.
+   */
+  @Roles('ADMIN')
+  @Post('admin/creators/:id/club')
+  async createClub(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(new ZodPipe(clubSchema)) body: z.infer<typeof clubSchema>) {
+    await this.findOrThrow(id);
+    const influencer = await this.prisma.influencer.findUniqueOrThrow({ where: { id }, select: { id: true, code: true, name: true, club: { select: { id: true } } } });
+    if (influencer.club) throw new ConflictException('This creator already has a club.');
+    const owner = await this.prisma.user.findUnique({ where: body.userId ? { id: body.userId } : { email: body.email! }, select: { id: true, profile: { select: { displayName: true } } } });
+    if (!owner) throw new NotFoundException('No account with that email. The creator needs to sign up first.');
+    const ownerId = owner.id;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const club = await tx.organisation.create({ data: { ownerId, name: body.name ?? `${influencer.name}'s club`, kind: 'creator', influencerId: influencer.id }, select: { id: true, name: true, kind: true, ownerId: true, influencerId: true } });
+        await tx.organisationMember.create({ data: { organisationId: club.id, userId: ownerId, role: 'organiser' } });
+        await tx.entitlement.upsert({
+          where: { userId_feature_source: { userId: ownerId, feature: 'organisations', source: 'comp' } },
+          create: { userId: ownerId, feature: 'organisations', source: 'comp', expiresAt: null, reference: `Creator club ${influencer.code}`, grantedBy: admin.id },
+          update: { expiresAt: null, reference: `Creator club ${influencer.code}`, grantedBy: admin.id },
+        });
+        return { ...club, ownerName: owner.profile?.displayName ?? null };
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('This creator already has a club.');
+      throw error;
+    }
   }
 
   /** Issue a new report link. The old one stops working. */

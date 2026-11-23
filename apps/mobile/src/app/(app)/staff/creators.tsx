@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { type Creator, useCreateCreator, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
+import { type Creator, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
 import { Async, Button, Card, EmptyState, Field, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -27,6 +27,53 @@ function Stat({ label, value }: { label: string; value: number }) {
     <View style={{ minWidth: 72, marginTop: space.sm }}>
       <T variant="numberSmall">{value}</T>
       <T variant="tiny">{label}</T>
+    </View>
+  );
+}
+
+/** The creator's club: fans join it with the code. Set up once, owned by the creator's own account. */
+function ClubSection({ creator }: { creator: Creator }) {
+  const create = useCreateCreatorClub();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const club = creator.club;
+  if (club) {
+    return (
+      <View style={{ marginTop: space.md }}>
+        <T variant="label">Club</T>
+        <Card style={{ marginTop: space.xs }}>
+          <T variant="bodyStrong">{club.name}</T>
+          <T variant="tiny">{`${club._count.members} member${club._count.members === 1 ? '' : 's'} · run by ${club.owner.profile?.displayName ?? 'the creator'} · fans join with ${creator.code}`}</T>
+        </Card>
+      </View>
+    );
+  }
+  const valid = /^\S+@\S+\.\S+$/.test(email.trim());
+  const submit = () =>
+    Alert.alert('Create the club?', `${creator.name}'s account (${email.trim()}) will own it and get the Organisations plan free. One club per creator.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Create club', onPress: () => create.mutate({ id: creator.id, email: email.trim(), ...(name.trim() ? { name: name.trim() } : {}) }, { onSuccess: () => { setOpen(false); setEmail(''); setName(''); } }) },
+    ]);
+  return (
+    <View style={{ marginTop: space.md }}>
+      <T variant="label">Club</T>
+      {open ? (
+        <View style={{ marginTop: space.sm }}>
+          <Field label="Creator's account email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" hint="The email they signed up with. They need an account first." />
+          <Field label="Club name (optional)" value={name} onChangeText={setName} placeholder={`${creator.name}'s club`} />
+          {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
+          <Row gap={space.sm}>
+            <Button label="Create club" icon="banner" small disabled={!valid} loading={create.isPending} onPress={submit} />
+            <Button label="Cancel" variant="ghost" small onPress={() => setOpen(false)} />
+          </Row>
+        </View>
+      ) : (
+        <>
+          <T variant="tiny" style={{ marginTop: space.xs }}>No club yet. A club lets {creator.name} run members-only challenges for fans who join with the code.</T>
+          <Button label="Set up club" icon="banner" variant="ghost" small onPress={() => setOpen(true)} style={{ alignSelf: 'flex-start' }} />
+        </>
+      )}
     </View>
   );
 }
@@ -73,6 +120,7 @@ function CreatorCard({ creator }: { creator: Creator }) {
         <T variant="tiny" selectable style={{ marginTop: space.xs, color: colors.text }}>{creator.storeLink}</T>
         <Button label="Share store link" icon="link" variant="ghost" small onPress={() => void Share.share({ message: creator.storeLink })} style={{ alignSelf: 'flex-start' }} />
       </View>
+      <ClubSection creator={creator} />
       {rotate.error || update.error ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{errorMessage(rotate.error ?? update.error)}</Notice></View> : null}
       {link ? <ReportLink name={creator.name} url={link} onDone={() => setLink(null)} /> : null}
       <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
@@ -100,7 +148,7 @@ export default function StaffCreators() {
 
   return (
     <Screen title="Creators" subtitle="Influencer codes and their results" back refreshing={creators.isRefetching} onRefresh={() => void creators.refetch()}>
-      <Notice>Each creator gets two links. The store link goes in their bio and posts: it opens the right store and tags the download for them in App Store Connect and Play Console. The report link is private, for them to follow their results. Followers who type the code at sign-up (or in their first week) are counted here and get a &quot;Joined with&quot; badge. Accounts deleted later still count.</Notice>
+      <Notice>Each creator gets two links. The store link goes in their bio and posts: it opens the right store and tags the download for them in App Store Connect and Play Console. The report link is private, for them to follow their results. Followers who type the code at sign-up (or in their first week) are counted here and get a &quot;Joined with&quot; badge. Accounts deleted later still count. Give a creator a club to let anyone with the code join their members-only challenges, at any time.</Notice>
 
       <Section title="New creator">
         <Card>

@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { customExerciseKey, type ExerciseDef, type ExerciseMode } from '@ascensis/engine';
+import { customExerciseKey, type ExerciseDef, type ExerciseMode, type Muscle } from '@ascensis/engine';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { api } from '@/api/client';
@@ -11,7 +11,7 @@ import { api } from '@/api/client';
  * is computed the same way on both sides, so a set logged offline is valid
  * before the exercise itself has reached the server.
  */
-export type CustomExercise = ExerciseDef & { id?: string; createdAt: string; pending?: boolean };
+export type CustomExercise = ExerciseDef & { id?: string; createdAt: string; pending?: boolean; /** Picked for the body map; empty uses the group. */ muscles?: Muscle[] };
 
 const KEY = 'ascensis.custom-exercises';
 const file = () => new File(Paths.document, 'ascensis-custom-exercises.json');
@@ -44,16 +44,20 @@ interface Remote {
   name: string;
   group: ExerciseDef['group'];
   mode: ExerciseMode;
+  muscles?: Muscle[];
   createdAt: string;
 }
-const fromRemote = (r: Remote): CustomExercise => ({ id: r.id, key: r.key, name: r.name, group: r.group, mode: r.mode, createdAt: r.createdAt });
-const upload = (e: Pick<CustomExercise, 'name' | 'group' | 'mode'>) => api<Remote>('/catalog/exercises/custom', { method: 'POST', body: { name: e.name, group: e.group, mode: e.mode } });
+const fromRemote = (r: Remote): CustomExercise => ({ id: r.id, key: r.key, name: r.name, group: r.group, mode: r.mode, muscles: r.muscles ?? [], createdAt: r.createdAt });
+const upload = (e: Pick<CustomExercise, 'name' | 'group' | 'mode' | 'muscles'>) =>
+  api<Remote>('/catalog/exercises/custom', { method: 'POST', body: { name: e.name, group: e.group, mode: e.mode, ...(e.muscles?.length ? { muscles: e.muscles } : {}) } });
 
 interface ExerciseState {
   items: CustomExercise[];
   /** Read the cache, then sync with the server (uploading anything created offline or before A11). */
   load: () => Promise<void>;
-  add: (input: { name: string; group: ExerciseDef['group']; mode: ExerciseMode }) => Promise<CustomExercise>;
+  add: (input: { name: string; group: ExerciseDef['group']; mode: ExerciseMode; muscles?: Muscle[] }) => Promise<CustomExercise>;
+  /** Rename it or change its muscles. Needs the server (the exercise must have synced); throws when offline. */
+  update: (id: string, patch: { name?: string; muscles?: Muscle[] }) => Promise<CustomExercise>;
 }
 
 export const useCustomExercises = create<ExerciseState>((set, get) => ({
@@ -80,6 +84,13 @@ export const useCustomExercises = create<ExerciseState>((set, get) => ({
       item = { ...input, key: customExerciseKey(input.group, input.mode, input.name), createdAt: new Date().toISOString(), pending: true };
     }
     const items = [...get().items.filter((e) => e.key !== item.key), item];
+    set({ items });
+    await write(items);
+    return item;
+  },
+  async update(id, patch) {
+    const item = fromRemote(await api<Remote>(`/catalog/exercises/custom/${id}`, { method: 'PATCH', body: patch }));
+    const items = get().items.map((e) => (e.id === id ? item : e));
     set({ items });
     await write(items);
     return item;

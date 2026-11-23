@@ -1,10 +1,28 @@
 import { router } from 'expo-router';
-import { useMyOrganisations } from '@/api/community';
+import { useState } from 'react';
+import { errorMessage } from '@/api/client';
+import { useJoinCreatorClub, useMyOrganisations } from '@/api/community';
 import { useOrganisationInvitations } from '@/api/hooks';
-import { Async, Button, Card, EmptyState, ListItem, Screen, Section } from '@/components/ui';
+import { Async, Button, Card, EmptyState, Field, ListItem, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
 const roleLabel = (role: string) => (role === 'organiser' ? 'Organiser' : 'Member');
+
+/** A creator's club is joined with their code, any time. */
+function JoinCreatorClub() {
+  const join = useJoinCreatorClub();
+  const [code, setCode] = useState('');
+  const valid = /^[A-Z0-9]{3,20}$/.test(code.trim());
+  return (
+    <Section title="Join a creator club">
+      <Card>
+        <T variant="small" style={{ marginBottom: space.md }}>Got a code from a creator? Use it to join their club and take part in their members-only challenges. The creator sees your character name; other members don’t.</T>
+        <Field label="Creator code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={join.error ? errorMessage(join.error) : undefined} />
+        <Button label="Join club" small disabled={!valid} loading={join.isPending} onPress={() => join.mutate({ code: code.trim() }, { onSuccess: (r) => { setCode(''); router.push(`/organisations/${r.organisationId}`); } })} style={{ alignSelf: 'flex-start' }} />
+      </Card>
+    </Section>
+  );
+}
 
 /** Clubs, schools, teams and companies you belong to. */
 export default function Organisations() {
@@ -28,7 +46,7 @@ export default function Organisations() {
       <Async query={mine}>
         {(list) =>
           list.length === 0 ? (
-            <EmptyState icon="banner" title="No organisations yet" body="Join one when an organiser invites you, or create one for your club or team." />
+            <EmptyState icon="banner" title="No organisations yet" body="Join one when an organiser invites you or with a creator’s code, or create one for your club or team." />
           ) : (
             <Section title="Yours" style={{ marginTop: 0 }}>
               <Card style={{ paddingVertical: space.xs }}>
@@ -37,7 +55,7 @@ export default function Organisations() {
                     key={m.organisationId}
                     icon="banner"
                     title={m.organisation.name}
-                    detail={`${roleLabel(m.role)} · ${m.organisation._count.members} member${m.organisation._count.members === 1 ? '' : 's'} · ${m.organisation._count.challenges} challenge${m.organisation._count.challenges === 1 ? '' : 's'}`}
+                    detail={`${m.organisation.kind === 'creator' ? 'Creator club · ' : ''}${roleLabel(m.role)} · ${m.organisation._count.members} member${m.organisation._count.members === 1 ? '' : 's'} · ${m.organisation._count.challenges} challenge${m.organisation._count.challenges === 1 ? '' : 's'}`}
                     onPress={() => router.push(`/organisations/${m.organisationId}`)}
                   />
                 ))}
@@ -46,6 +64,7 @@ export default function Organisations() {
           )
         }
       </Async>
+      <JoinCreatorClub />
     </Screen>
   );
 }

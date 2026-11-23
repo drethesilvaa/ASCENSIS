@@ -20,12 +20,12 @@ export default function DailyLeaderboard() {
       <Segmented<GameKey> value={game} onChange={setGame} options={[{ value: 'sudoku', label: 'Sudoku' }, { value: 'math', label: 'Math Sprint' }]} />
       <View style={{ marginTop: space.lg }}>
         <Async query={board}>
-          {({ entries, friends, date }) =>
-            entries.length === 0 ? (
+          {({ entries, friends, date, unranked = [] }) =>
+            entries.length === 0 && unranked.length === 0 ? (
               <EmptyState icon="trophy" title="No results yet today" body={friends === 0 ? 'Add friends to compare daily results.' : 'Be the first of your friends to finish.'} action={friends === 0 ? 'Find friends' : undefined} onAction={friends === 0 ? () => router.push('/friends') : undefined} />
             ) : (
               <>
-                <Card style={{ paddingVertical: space.xs }}>
+                {entries.length > 0 ? <Card style={{ paddingVertical: space.xs }}>
                   {entries.map((e) => (
                     <Row key={e.player.userId} style={{ paddingVertical: space.sm }}>
                       <T variant="numberSmall" color={e.rank === 1 ? colors.gold : colors.textMuted} style={{ width: 28 }}>{e.rank}</T>
@@ -36,8 +36,25 @@ export default function DailyLeaderboard() {
                       <T variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{game === 'math' ? `${e.score} correct` : mmss(e.durationSeconds)}</T>
                     </Row>
                   ))}
-                </Card>
-                <T variant="tiny" style={{ marginTop: space.sm }}>{date} · solves with hints don’t appear here.</T>
+                </Card> : null}
+                {unranked.length > 0 ? (
+                  <>
+                    <T variant="label" style={{ marginTop: space.lg, marginBottom: space.xs }}>Also finished</T>
+                    <Card style={{ paddingVertical: space.xs }}>
+                      {unranked.map((e) => (
+                        <Row key={e.player.userId} style={{ paddingVertical: space.sm }}>
+                          <T variant="numberSmall" color={colors.textMuted} style={{ width: 28 }}>–</T>
+                          <View style={{ flex: 1 }}>
+                            <T variant="bodyStrong" color={e.me ? colors.gold : colors.text}>{e.player.name}{e.me ? ' (you)' : ''}</T>
+                            <T variant="tiny">{e.reason === 'hints' ? `Used ${e.hints} hint${e.hints === 1 ? '' : 's'}` : 'Older app version, not checked'}</T>
+                          </View>
+                          <T variant="body" color={colors.textMuted} style={{ fontVariant: ['tabular-nums'] }}>{game === 'math' ? `${e.score} correct` : mmss(e.durationSeconds)}</T>
+                        </Row>
+                      ))}
+                    </Card>
+                  </>
+                ) : null}
+                <T variant="tiny" style={{ marginTop: space.sm }}>{date} · only checked solves without hints are ranked.</T>
               </>
             )
           }

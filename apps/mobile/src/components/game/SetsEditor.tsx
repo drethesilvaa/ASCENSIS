@@ -1,4 +1,4 @@
-import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
+import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type Muscle, type StrengthSet } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -7,7 +7,8 @@ import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { fetchLastSets } from '@/api/training';
 import type { TrackAKey } from '@/locales/track-a';
-import { useCustomExercises } from '@/stores/exercises';
+import { type CustomExercise, useCustomExercises } from '@/stores/exercises';
+import { MusclePicker } from '@/components/game/MusclePicker';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 
 const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
@@ -87,8 +88,34 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const [customName, setCustomName] = useState('');
   const [customGroup, setCustomGroup] = useState<ExerciseDef['group']>('full_body');
   const [customMode, setCustomMode] = useState<ExerciseMode>('load');
+  const [customMuscles, setCustomMuscles] = useState<Muscle[]>([]);
   const customExercises = useCustomExercises((s) => s.items);
   const addCustomExercise = useCustomExercises((s) => s.add);
+  const updateCustomExercise = useCustomExercises((s) => s.update);
+  /** The custom exercise being edited (name and muscles), if any. */
+  const [editing, setEditing] = useState<CustomExercise | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState(false);
+  const openEdit = (e: CustomExercise) => {
+    setEditing(e);
+    setCustomName(e.name);
+    setCustomMuscles(e.muscles ?? []);
+    setEditError(false);
+  };
+  const closeEdit = () => {
+    setEditing(null);
+    setCustomName('');
+    setCustomMuscles([]);
+  };
+  const saveEdit = () => {
+    if (!editing?.id) return;
+    setSaving(true);
+    setEditError(false);
+    updateCustomExercise(editing.id, { name: customName.trim(), muscles: customMuscles })
+      .then(closeEdit)
+      .catch(() => setEditError(true))
+      .finally(() => setSaving(false));
+  };
 
   const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
   const [lastTime, setLastTime] = useState<Record<string, string>>({});
@@ -162,7 +189,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
         );
       })}
       {rest ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest((r) => (r ? { until: Math.max(Date.now(), r.until + d * 1000), total: Math.max(15, r.total + d) } : r))} /> : null}
-      <Button label={exerciseKeys.length ? t('a.sets.addAnother') : t('a.sets.addFirst')} icon="plus" variant="secondary" onPress={() => setPicking(true)} />
+      <Button label={exerciseKeys.length ? t('a.sets.addAnother') : t('a.sets.addFirst')} icon="plus" variant="secondary" onPress={() => { if (editing) closeEdit(); setPicking(true); }} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.warmupNote')}</T> : null}
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.rpeNote')}</T> : null}
 
@@ -174,10 +201,25 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
           <View style={styles.pickerHeader}>
             <IconButton name="close" label={t('a.sets.closeBrowser')} onPress={() => setPicking(false)} />
             <T variant="title" style={{ flex: 1, textAlign: 'center' }}>{t('a.sets.exercises')}</T>
-            <IconButton name={creating ? 'chevronLeft' : 'plus'} label={creating ? t('a.sets.back') : t('a.sets.createCustom')} onPress={() => setCreating(!creating)} />
+            {editing ? (
+              <IconButton name="chevronLeft" label={t('a.sets.back')} onPress={closeEdit} />
+            ) : (
+              <IconButton name={creating ? 'chevronLeft' : 'plus'} label={creating ? t('a.sets.back') : t('a.sets.createCustom')} onPress={() => setCreating(!creating)} />
+            )}
           </View>
 
-          {creating ? (
+          {editing ? (
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl + insets.bottom }}>
+              <T variant="heading">{t('a.sets.editCustom', { name: editing.name })}</T>
+              <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>{t('a.sets.editNote')}</T>
+              <View style={styles.createBox}>
+                <Field label={t('a.sets.name')} value={customName} onChangeText={setCustomName} autoCorrect={false} />
+                <MusclePicker value={customMuscles} onChange={setCustomMuscles} />
+                {editError ? <T variant="small" color={colors.danger} style={{ marginTop: space.md }}>{t('a.sets.editOffline')}</T> : null}
+                <Button label={t('a.sets.saveChanges')} disabled={customName.trim().length < 2} loading={saving} onPress={saveEdit} style={{ marginTop: space.lg }} />
+              </View>
+            </ScrollView>
+          ) : creating ? (
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxxl + insets.bottom }}>
               <T variant="heading">{t('a.sets.createCustom')}</T>
               <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>{t('a.sets.customNote')}</T>
@@ -191,13 +233,17 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 <View style={styles.chips}>
                   {(['load', 'bodyweight', 'hold'] as const).map((mode) => <Chip key={mode} label={t(`a.sets.mode.${mode}`)} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
                 </View>
+                <View style={{ marginTop: space.lg }}>
+                  <MusclePicker value={customMuscles} onChange={setCustomMuscles} />
+                </View>
                 <Button
                   label={t('a.sets.saveAdd')}
                   disabled={!customName.trim()}
                   onPress={() => {
-                    void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode }).then((created) => {
+                    void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles }).then((created) => {
                       addSet(created.key);
                       setCustomName('');
+                      setCustomMuscles([]);
                       setCreating(false);
                       setPicking(false);
                       setSearch('');
@@ -230,6 +276,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                             <T variant="small">{t(`a.sets.focus.${e.mode}`)}</T>
                             <T variant="tiny">{e.benchmark ? t('a.sets.benchmark') : t('a.sets.strengthLog')}</T>
                           </View>
+                          {'id' in e && e.id ? <IconButton name="edit" label={t('a.sets.editCustom', { name: e.name })} onPress={() => openEdit(e as CustomExercise)} /> : null}
                           {exerciseKeys.includes(e.key) ? <Icon name="check" color={colors.success} /> : <Icon name="chevronRight" color={colors.textFaint} />}
                         </Pressable>
                       ))}

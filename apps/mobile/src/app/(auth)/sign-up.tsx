@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api as request, ApiError, errorMessage } from '@/api/client';
-import { Button, Field, Notice, Screen, T } from '@/components/ui';
+import { Button, Field, Notice, Screen, T, Toggle } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useT } from '@/lib/i18n';
 import { space } from '@/theme';
@@ -18,14 +18,16 @@ export default function SignUp() {
   const params = useLocalSearchParams<{ code?: string }>();
   const [referralCode, setReferralCode] = useState(() => (typeof params.code === 'string' ? params.code.toUpperCase() : ''));
   const code = referralCode.trim().toUpperCase();
-  const [codeCheck, setCodeCheck] = useState<{ code: string; valid: boolean; name: string | null } | null>(null);
+  const [codeCheck, setCodeCheck] = useState<{ code: string; valid: boolean; name: string | null; club: { name: string } | null } | null>(null);
+  // Off until the person turns it on: joining shows their character name to the creator.
+  const [joinClub, setJoinClub] = useState(false);
 
   // Say whose code it is (or that it is wrong) while it is typed, instead of only on submit.
   useEffect(() => {
     if (!/^[A-Z0-9]{3,20}$/.test(code)) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void request<{ valid: boolean; code: string; name: string | null }>(`/creators/codes/${encodeURIComponent(code)}`, { anonymous: true })
+      void request<{ valid: boolean; code: string; name: string | null; club: { name: string } | null }>(`/creators/codes/${encodeURIComponent(code)}`, { anonymous: true })
         .then((result) => { if (!cancelled) setCodeCheck(result); })
         .catch(() => undefined);
     }, 400);
@@ -38,7 +40,7 @@ export default function SignUp() {
     setBusy(true);
     setError(null);
     try {
-      await register({ displayName: displayName.trim(), email: email.trim(), password, ...(code ? { referralCode: code } : {}) });
+      await register({ displayName: displayName.trim(), email: email.trim(), password, ...(code ? { referralCode: code, joinCreatorClub: joinClub && !!checked?.club } : {}) });
     } catch (e) {
       setError(e);
       setBusy(false);
@@ -56,6 +58,9 @@ export default function SignUp() {
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} returnKeyType="next" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={api?.issueFor('password')} hint="At least 10 characters." onSubmitEditing={submit} returnKeyType="go" />
       <Field label="Creator code (optional)" value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint={checked?.valid ? `Code from ${checked.name}. You get a "Joined with ${checked.name}" badge on your profile.` : 'Got a code from a creator? Enter it to support them and get a badge on your profile. It can only be added in your first week.'} returnKeyType="go" onSubmitEditing={submit} />
+      {checked?.valid && checked.club ? (
+        <Toggle label={`Join ${checked.club.name}`} description={`Members-only challenges from ${checked.name}. ${checked.name} sees your character name; other members don’t.`} value={joinClub} onChange={setJoinClub} />
+      ) : null}
       <Button label="Create account" onPress={submit} loading={busy} disabled={!displayName || !email || password.length < 10 || !!codeFormatError || (!!checked && !checked.valid)} />
       <Button label="I already have an account" variant="ghost" onPress={() => router.replace('/sign-in')} style={{ marginTop: space.sm }} />
       <T variant="tiny" center style={{ marginTop: space.xl }}>Ascensis stores the training and health information you choose to log, to calculate your character&apos;s progression. You can export or delete all of it at any time from Settings. {t('auth.verifyEmail')}</T>

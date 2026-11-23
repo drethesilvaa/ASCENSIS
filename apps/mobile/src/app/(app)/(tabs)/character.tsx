@@ -70,7 +70,7 @@ export default function ProfileTab() {
               <Reviews today={s.today} />
               {s.nextTrophies.length > 0 ? <NextTrophies items={s.nextTrophies} /> : null}
               {s.puzzleFriends.length > 0 ? <PuzzleFriends items={s.puzzleFriends} /> : null}
-              <BodyMap sets={s.body.sets} days={s.body.days} title={w.body} />
+              <BodyMap sets={s.body.sets} muscles={s.body.muscles} days={s.body.days} title={w.body} />
             </View>
           )}
         </Async>

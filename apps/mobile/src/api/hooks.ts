@@ -60,7 +60,8 @@ const get = <T>(key: readonly unknown[], path: string, query?: RequestOptions['q
 
 export const useMe = () => get<Me>(['me'], '/me');
 /** The creator code this account signed up with, and whether one can still be added (first week only). */
-export const useMyReferral = () => get<{ code: string | null; name: string | null; referredAt: string | null; canAdd: boolean }>(['me', 'referral'], '/me/referral');
+export const useMyReferral = () =>
+  get<{ code: string | null; name: string | null; referredAt: string | null; canAdd: boolean; club: { id: string; name: string; member: boolean } | null }>(['me', 'referral'], '/me/referral');
 export const useOverview = (opts?: Opts<Overview>) => get<Overview>(['overview'], '/progression', undefined, opts);
 export const useAttribute = (key: string) => get<AttributeDetail>(['attribute', key], `/progression/attributes/${encodeURIComponent(key)}`);
 export const usePower = () => get<PowerDetail>(['power'], '/progression/power');

@@ -278,17 +278,20 @@ export class GamesController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { utcOffsetMinutes: true } });
     const date = q.date ?? todayFor(profile.utcOffsetMinutes, this.clock.now());
     const ids = [...(await friendIds(this.prisma, user.id)), user.id];
-    const rows = await this.prisma.gameResult.findMany({
-      // Only checked results without hints compete.
-      where: { userId: { in: ids }, gameKey, dailyDate: date, verified: true, hints: 0 },
-      select: { userId: true, durationSeconds: true, score: true, wrong: true, playedAt: true, createdAt: true },
+    const all = await this.prisma.gameResult.findMany({
+      where: { userId: { in: ids }, gameKey, dailyDate: date },
+      select: { userId: true, durationSeconds: true, score: true, wrong: true, hints: true, verified: true, playedAt: true, createdAt: true },
     });
+    // Only checked results without hints compete. The rest are listed as finished, unranked,
+    // so a friend who used a hint (or an older app) never just vanishes from the board.
+    const rows = all.filter((r) => r.verified && r.hints === 0);
+    const others = all.filter((r) => !(r.verified && r.hints === 0));
     const sorted = rows.sort((a, b) =>
       game.kind === 'sprint'
         ? (b.score ?? 0) - (a.score ?? 0) || (a.wrong ?? 0) - (b.wrong ?? 0) || (a.playedAt ?? a.createdAt).getTime() - (b.playedAt ?? b.createdAt).getTime()
         : a.durationSeconds - b.durationSeconds || (a.playedAt ?? a.createdAt).getTime() - (b.playedAt ?? b.createdAt).getTime(),
     );
-    const cards = await cardsFor(this.prisma, sorted.map((r) => r.userId));
+    const cards = await cardsFor(this.prisma, all.map((r) => r.userId));
     let rank = 0;
     let prev: string | null = null;
     const entries = sorted.flatMap((r, i) => {
@@ -300,7 +303,11 @@ export class GamesController {
       prev = key;
       return [{ rank, player, durationSeconds: r.durationSeconds, score: r.score, wrong: r.wrong, me: r.userId === user.id }];
     });
-    return { gameKey, date, level: game.dailyLevel, friends: ids.length - 1, entries };
+    const unranked = others.flatMap((r) => {
+      const player = cards.get(r.userId);
+      return player ? [{ player, durationSeconds: r.durationSeconds, score: r.score, wrong: r.wrong, hints: r.hints, reason: r.hints > 0 ? ('hints' as const) : ('unchecked' as const), me: r.userId === user.id }] : [];
+    });
+    return { gameKey, date, level: game.dailyLevel, friends: ids.length - 1, entries, unranked };
   }
 
   /** When the result was played: never in the future, and no older than the upload window. */

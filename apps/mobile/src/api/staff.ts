@@ -42,8 +42,12 @@ export const useRunScheduler = () => useApiMutation<void, SchedulerRun>(() => ({
 
 // ── Creators (influencer codes) ──
 export interface CreatorStats { signups: number; signupsLast30Days: number; verified: number; setUp: number; paidEver: number; deleted: number; activeLast30Days: number; payingNow: number; linkTaps: { ios: number; android: number; web: number }; weekly: { week: string; signups: number }[] }
-export interface Creator { id: string; code: string; name: string; active: boolean; createdAt: string; storeLink: string; stats: CreatorStats }
+export interface CreatorClub { id: string; name: string; ownerId: string; owner: { profile: { displayName: string } | null }; _count: { members: number } }
+export interface Creator { id: string; code: string; name: string; active: boolean; createdAt: string; storeLink: string; stats: CreatorStats; club: CreatorClub | null }
 export const useCreators = () => get<Creator[]>(['staff-creators'], '/admin/creators');
 export const useCreateCreator = () => useApiMutation<{ code: string; name: string }, Omit<Creator, 'stats'> & { reportUrl: string }>((body) => ({ path: '/admin/creators', method: 'POST', body }));
 export const useUpdateCreator = () => useApiMutation<{ id: string; active?: boolean; name?: string }>(({ id, ...body }) => ({ path: `/admin/creators/${id}`, method: 'PATCH', body }));
+/** Give a creator their club, owned by the account with this email. */
+export const useCreateCreatorClub = () =>
+  useApiMutation<{ id: string; email: string; name?: string }, { id: string; name: string; ownerName: string | null }>(({ id, ...body }) => ({ path: `/admin/creators/${id}/club`, method: 'POST', body }));
 export const useRotateCreatorLink = () => useApiMutation<string, { reportUrl: string }>((id) => ({ path: `/admin/creators/${id}/report-link`, method: 'POST' }));

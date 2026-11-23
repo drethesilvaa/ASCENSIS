@@ -39,7 +39,7 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone?, referralCode? }` → tokens + user. An unknown `referralCode` → 400 `REFERRAL_CODE_NOT_FOUND`. New accounts must verify their email: until then every route except `/auth/session`, `/auth/resend-verification` and `DELETE /me` answers 403 `EMAIL_NOT_VERIFIED` (refresh the token after verifying). |
+| POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone?, referralCode?, joinCreatorClub? }` → tokens + user. An unknown `referralCode` → 400 `REFERRAL_CODE_NOT_FOUND`. `joinCreatorClub: true` also joins that creator's club; it defaults to false (opt-in). New accounts must verify their email: until then every route except `/auth/session`, `/auth/resend-verification` and `DELETE /me` answers 403 `EMAIL_NOT_VERIFIED` (refresh the token after verifying). |
 | POST | `/auth/login` | **public** |
 | POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. |
 | POST | `/auth/logout` | **public**. `{ refreshToken }` |
@@ -57,8 +57,9 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | GET | `/me/export` | Everything stored about the athlete |
 | GET | `/me/event-photos` | Latest event-photo metadata for the signed-in athlete |
 | DELETE | `/me` | `{ password }`. Permanent. |
-| GET | `/me/referral` | `{ code, name, referredAt, canAdd }` — the creator code used, and whether one can still be added |
+| GET | `/me/referral` | `{ code, name, referredAt, canAdd, club }` — the creator code used, whether one can still be added, and that creator's club (`{ id, name, member }` or null) |
 | POST | `/me/referral` | `{ code }`. Once per account, within 7 days of sign-up. 400 unknown code, 409 already set, 403 window closed. |
+| POST | `/organisations/join` | `{ code }` → join a creator's club. Any account, any time, any number of clubs. 404 when no active creator club uses the code, the creator blocked you, or the minor rule applies. Joining twice is harmless. Members of a creator club see only its organisers; organisers see everyone, with `founding` (signed up with the code). |
 
 ## Character
 
@@ -121,7 +122,9 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET | `/quests` | `daily, weekly, monthly, milestones, events, collective` |
 | POST | `/quests/:id/claim` | Pays a completed quest once |
 | POST | `/quests/claim-all` | Pays every completed quest in one recalculation; 409 when nothing is ready |
-| GET | `/me/profile-stats` | Profile tab: 12-week chart (top 3 sports), ~6-month calendar, 4-week body map, closest trophies, shared puzzle streaks |
+| GET | `/me/profile-stats` | Profile tab: 12-week chart (top 3 sports), ~6-month calendar, 4-week body map, closest trophies, shared puzzle streaks. `body.muscles` gives working sets per muscle (12 muscles: a full set for each muscle an exercise mainly works, half for helpers). `body.sets` (4 regions) stays for older apps. |
+| GET, POST | `/catalog/exercises/custom` | The athlete's custom exercises. POST `{ name, group, mode, muscles? }`, where `muscles` is up to 4 muscle keys for the body map; with none, the group's muscles are used. |
+| PATCH | `/catalog/exercises/custom/:id` | `{ name?, muscles? }`. The key never changes, so past sets follow the new muscles. |
 | GET | `/players/:id/progress` | A friend's 12-week chart and calendar (404 for non-friends; `{shared:false}` when they hide their activity summary) |
 | GET | `/me/report?period=YYYY-MM\|YYYY` | Month or year in review, with the previous period for comparison; defaults to last month |
 | GET | `/me/invite` | Store link and message for inviting a friend |
@@ -188,7 +191,8 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | POST | `/admin/creators` | `{ code, name }` → creator + `storeLink` + `reportUrl` (shown once) |
 | PATCH | `/admin/creators/:id` | `{ name?, active? }`. Inactive codes are refused for new sign-ups; past ones still count. |
 | POST | `/admin/creators/:id/report-link` | New `reportUrl`; the old link stops working |
+| POST | `/admin/creators/:id/club` | `{ userId, name? }` → the creator's club (`kind: creator`), owned by that account, with the Organisations plan given free. One per creator. |
 
 ## Public
 
-`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name }`), `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).
+`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name, club }`), `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).

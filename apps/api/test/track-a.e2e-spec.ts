@@ -279,8 +279,8 @@ describe('track A — core loop', () => {
     });
 
     it('creates a custom exercise once, and logs sets against it with records but no evidence', async () => {
-      const first = await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'Cable lateral raise', group: 'push', mode: 'load' }).expect(201);
-      expect(first.body.key).toBe('custom:push:load:cable_lateral_raise');
+      const first = await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'Cable lateral raise', group: 'push', mode: 'load', muscles: ['shoulders', 'shoulders'] }).expect(201);
+      expect(first.body).toMatchObject({ key: 'custom:push:load:cable_lateral_raise', muscles: ['shoulders'] });
       const again = await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'Cable lateral raise', group: 'push', mode: 'load' }).expect(201);
       expect(again.body.id).toBe(first.body.id);
       const res = await log(t, a, lift(1, first.body.key, 12.5, 8));
@@ -291,6 +291,13 @@ describe('track A — core loop', () => {
       expect(records.map((r) => r.key)).toContain(`e1rm:${first.body.key}`);
       const list = await t.api().get('/api/v1/catalog/exercises/custom').set(a.auth).expect(200);
       expect(list.body.items).toHaveLength(1);
+      // The body map uses the muscles picked, not the whole push group.
+      const body = async () => (await t.api().get('/api/v1/me/profile-stats').set(a.auth).expect(200)).body.body.muscles;
+      expect(await body()).toMatchObject({ shoulders: 1, chest: 0, triceps: 0 });
+      await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ muscles: ['shoulders', 'upper_back'] }).expect(200);
+      expect(await body()).toMatchObject({ shoulders: 1, upper_back: 1 });
+      await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ muscles: ['wings'] }).expect(400);
+      await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({}).expect(400);
       await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'x', group: 'arms', mode: 'load' }).expect(400);
       await t.api().delete(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).expect(204);
     });

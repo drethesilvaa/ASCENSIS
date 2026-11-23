@@ -1,5 +1,6 @@
 import type {
   ActivityMetrics,
+  Muscle,
   Appearance,
   AssessmentTypeDef,
   AttributeResult,
@@ -661,6 +662,8 @@ export interface DailyBoard {
   level: string;
   friends: number;
   entries: { rank: number; player: PlayerCard; durationSeconds: number; score: number | null; wrong: number | null; me: boolean }[];
+  /** Finished, but not ranked: used a hint, or played on an app version the server cannot check. Absent from older servers. */
+  unranked?: { player: PlayerCard; durationSeconds: number; score: number | null; wrong: number | null; hints: number; reason: 'hints' | 'unchecked'; me: boolean }[];
 }
 
 // ── Billing ──
@@ -695,7 +698,7 @@ export interface ProgressData {
 export type BodyRegion = 'legs' | 'push' | 'pull' | 'core';
 export interface NextTrophy { key: string; title: string; description: string; icon: string; category: string; current: number; target: number }
 export interface ProfileStats extends ProgressData {
-  body: { days: number; sets: Record<BodyRegion, number> };
+  body: { days: number; sets: Record<BodyRegion, number>; muscles?: Record<Muscle, number> };
   nextTrophies: NextTrophy[];
   puzzleFriends: { player: PlayerCard; days: number }[];
 }

@@ -41,10 +41,17 @@ export default function OrganisationScreen() {
       <Async query={org}>
         {(o) => (
           <>
-            <Row style={{ marginBottom: space.md }}>
-              <Pill label={o.organisation.kind} />
+            <Row style={{ marginBottom: space.md, flexWrap: 'wrap' }}>
+              <Pill label={o.creator ? `Creator club · ${o.creator.name}` : o.organisation.kind} />
               <Pill label={o.isOwner ? 'Owner' : o.myRole === 'organiser' ? 'Organiser' : 'Member'} color={colors.gold} />
+              {o.foundingMember ? <Pill label="Founding member" icon="star" color={colors.gold} /> : null}
             </Row>
+
+            {o.creator && o.canManage ? (
+              <Card style={{ marginBottom: space.md }}>
+                <T variant="small">{`Fans join with your code ${o.creator.code}, from the Organisations screen or when they sign up.${o.creator.active ? '' : ' Your code is turned off, so no one new can join.'}`}</T>
+              </Card>
+            ) : null}
 
             {totals.data ? (
               <Card>
@@ -60,12 +67,12 @@ export default function OrganisationScreen() {
             <Challenges org={o} />
             {o.canManage ? <Templates org={o} /> : null}
 
-            <Section title={`Members (${o.members.length})`} action={o.canManage ? 'Invite' : undefined} onAction={() => router.push({ pathname: '/organisations/invite', params: { id } })}>
+            <Section title={o.membersHidden ? 'Organisers' : `Members (${o.members.length})`} action={o.canManage ? 'Invite' : undefined} onAction={() => router.push({ pathname: '/organisations/invite', params: { id } })}>
               {remove.error ? <Notice tone="danger">{errorMessage(remove.error)}</Notice> : null}
               <Card style={{ paddingVertical: space.xs }}>
                 {o.members.map((m) => {
                   const removable = o.canManage && !m.isOwner && m.userId !== me.data?.id;
-                  const right = m.isOwner ? <Pill label="Owner" color={colors.gold} /> : m.role === 'organiser' ? <Pill label="Organiser" /> : null;
+                  const right = m.isOwner ? <Pill label="Owner" color={colors.gold} /> : m.role === 'organiser' ? <Pill label="Organiser" /> : m.founding ? <Pill label="Founding" icon="star" /> : null;
                   return m.player ? (
                     <PlayerRow
                       key={m.userId}
@@ -80,6 +87,7 @@ export default function OrganisationScreen() {
                   ) : null;
                 })}
               </Card>
+              {o.membersHidden ? <T variant="tiny" center style={{ marginTop: space.sm }}>Club members don’t see each other. Only the organisers can.</T> : null}
             </Section>
 
             {o.canManage && o.invitations.length > 0 ? (
@@ -104,7 +112,7 @@ export default function OrganisationScreen() {
               <Button
                 label="Leave organisation"
                 variant="ghost"
-                onPress={() => Alert.alert(`Leave ${o.organisation.name}?`, 'You stop counting toward its challenges and totals. An organiser can invite you again.', [
+                onPress={() => Alert.alert(`Leave ${o.organisation.name}?`, o.creator ? `You stop counting toward its challenges and totals. You can join again with the code ${o.creator.code}.` : 'You stop counting toward its challenges and totals. An organiser can invite you again.', [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Leave', style: 'destructive', onPress: () => me.data && remove.mutate(me.data.id, { onSuccess: () => router.back() }) },
                 ])}

@@ -145,6 +145,15 @@ describe('mind games', () => {
     const board = (await t.api().get('/api/v1/games/sudoku/daily').set(ana.auth).expect(200)).body;
     expect(board).toMatchObject({ gameKey: 'sudoku', date: today, friends: 1 });
     expect(board.entries.map((e: { player: { userId: string }; rank: number; me: boolean }) => [e.player.userId, e.rank, e.me])).toEqual([[ben.id, 1, false], [ana.id, 2, true]]);
+    expect(board.unranked).toEqual([]);
+
+    // A friend who used a hint is not ranked, but is still shown as finished.
+    const di = await createAthlete(t, 'Di');
+    await t.prisma.friendship.create({ data: { requesterId: ana.id, addresseeId: di.id, status: 'accepted' } });
+    await sudoku(di, { level: 'medium', daily: today, puzzle: daily.puzzle, solution: daily.solution, moves: movesFor(daily.puzzle, daily.solution, 2500, 1) }, 201);
+    const withHints = (await t.api().get('/api/v1/games/sudoku/daily').set(ana.auth).expect(200)).body;
+    expect(withHints.entries.map((e: { player: { userId: string } }) => e.player.userId)).toEqual([ben.id, ana.id]);
+    expect(withHints.unranked).toEqual([expect.objectContaining({ player: expect.objectContaining({ userId: di.id }), hints: 1, reason: 'hints', me: false })]);
 
     // The daily sprint, ranked by score.
     const seed = dailySeed('math', today);

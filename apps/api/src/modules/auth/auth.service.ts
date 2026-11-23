@@ -61,6 +61,8 @@ export class AuthService {
         passwordHash: await hash(dto.password, ARGON2),
         emailVerificationRequired: true,
         ...(influencer ? { referral: { create: { influencerId: influencer.id, accountCreatedAt: new Date() } } } : {}),
+        // A brand-new account has no blocks yet, so there is nothing to check before joining.
+        ...(influencer?.club && dto.joinCreatorClub ? { organisationMemberships: { create: { organisationId: influencer.club.id } } } : {}),
         profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone } },
       },
     });

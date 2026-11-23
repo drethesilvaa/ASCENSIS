@@ -1,18 +1,24 @@
-import { customExerciseKey, EXERCISE_GROUPS, EXERCISE_MODES } from '@ascensis/engine';
+import { customExerciseKey, EXERCISE_GROUPS, EXERCISE_MODES, MAX_CUSTOM_MUSCLES, MUSCLES } from '@ascensis/engine';
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 
+/** The muscles it works, for the body map. Duplicates are dropped. */
+const muscles = z.array(z.enum(MUSCLES)).max(MAX_CUSTOM_MUSCLES).transform((list) => [...new Set(list)]);
 const createSchema = z
   .object({
     name: z.string().trim().min(2).max(60),
     group: z.enum(EXERCISE_GROUPS),
     mode: z.enum(EXERCISE_MODES),
+    muscles: muscles.optional(),
   })
   .strict();
-const renameSchema = z.object({ name: z.string().trim().min(2).max(60) }).strict();
+const updateSchema = z
+  .object({ name: z.string().trim().min(2).max(60).optional(), muscles: muscles.optional() })
+  .strict()
+  .refine((b) => b.name !== undefined || b.muscles !== undefined, { message: 'Nothing to change.' });
 
 /**
  * Custom exercises (A11, report F09). The key encodes the movement group and
@@ -37,18 +43,18 @@ export class CustomExercisesController {
     if (byName) return view(byName);
     const row = await this.prisma.customExercise.upsert({
       where: { userId_key: { userId: user.id, key } },
-      create: { userId: user.id, key, name: body.name, movementGroup: body.group },
+      create: { userId: user.id, key, name: body.name, movementGroup: body.group, muscles: body.muscles ?? [] },
       update: {},
     });
     return view(row);
   }
 
-  /** Renaming keeps the key, so past sets stay linked. */
+  /** Rename it or change its muscles. The key stays, so past sets stay linked (and move on the body map). */
   @Patch(':id')
-  async rename(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(renameSchema)) body: z.infer<typeof renameSchema>) {
+  async update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(updateSchema)) body: z.infer<typeof updateSchema>) {
     const row = await this.prisma.customExercise.findFirst({ where: { id, userId: user.id } });
     if (!row) throw new NotFoundException('Exercise not found.');
-    return view(await this.prisma.customExercise.update({ where: { id }, data: { name: body.name } }));
+    return view(await this.prisma.customExercise.update({ where: { id }, data: { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.muscles !== undefined ? { muscles: body.muscles } : {}) } }));
   }
 
   /** Removes it from the picker; logged sets keep their key and records. */
@@ -60,7 +66,7 @@ export class CustomExercisesController {
   }
 }
 
-function view(row: { id: string; key: string; name: string; movementGroup: string; createdAt: Date }) {
+function view(row: { id: string; key: string; name: string; movementGroup: string; muscles: string[]; createdAt: Date }) {
   const mode = row.key.split(':')[2] ?? 'load';
-  return { id: row.id, key: row.key, name: row.name, group: row.movementGroup, mode, createdAt: row.createdAt };
+  return { id: row.id, key: row.key, name: row.name, group: row.movementGroup, mode, muscles: row.muscles, createdAt: row.createdAt };
 }

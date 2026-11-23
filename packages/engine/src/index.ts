@@ -18,6 +18,7 @@ export * from './config/attributes.js';
 export * from './config/disciplines.js';
 export * from './config/activities.js';
 export * from './config/exercises.js';
+export * from './config/muscles.js';
 export * from './config/xp.js';
 export * from './config/power.js';
 export * from './config/ranks.js';

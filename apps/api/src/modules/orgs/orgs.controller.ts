@@ -1,5 +1,6 @@
 import { addDays } from '@ascensis/engine';
 import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -13,10 +14,12 @@ import { assertNotBlocked } from '../moderation/safety.js';
 import { cardsFor } from '../social/players.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
 import { RequiresFeature, subscriptionRequired } from '../billing/requires-feature.js';
+import { codeSchema, findActiveInfluencer } from '../referrals/codes.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
 const templateSchema = z.object({ title: z.string().trim().min(3).max(60), description: z.string().trim().max(400).default(''), objective: objectiveSchema, rewardXp: z.number().int().min(0).max(50).default(0) });
+const joinSchema = z.object({ code: codeSchema });
 const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number().int().min(1).max(31) });
 
 const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -63,6 +66,35 @@ export class OrgsController {
     return invitation;
   }
 
+  /**
+   * Join a creator's club with their code. Anyone can, at any time and in as many
+   * clubs as they like: the code is the key, not how the account was first made.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('join')
+  async join(@CurrentUser() user: AuthUser, @Body(new ZodPipe(joinSchema)) body: z.infer<typeof joinSchema>) {
+    const club = (await findActiveInfluencer(this.prisma, body.code))?.club;
+    const notFound = 'No creator club uses that code.';
+    if (!club) throw new NotFoundException(notFound);
+    await assertNotBlocked(this.prisma, user.id, club.ownerId, notFound);
+    // Same rule as invitations: an adult who hides from minors is not reachable by one.
+    const [mine, owner] = await Promise.all([
+      this.prisma.profile.findUnique({ where: { userId: user.id }, select: { birthYear: true } }),
+      this.prisma.profile.findUnique({ where: { userId: club.ownerId }, select: { birthYear: true, hideFromMinors: true } }),
+    ]);
+    const year = new Date().getUTCFullYear();
+    const minor = (birthYear: number | null | undefined) => birthYear !== null && birthYear !== undefined && year - birthYear < 18;
+    if (minor(mine?.birthYear) && !minor(owner?.birthYear) && owner?.hideFromMinors) throw new NotFoundException(notFound);
+    const membership = await this.prisma.organisationMember.upsert({
+      where: { organisationId_userId: { organisationId: club.id, userId: user.id } },
+      create: { organisationId: club.id, userId: user.id },
+      update: {},
+      select: { organisationId: true, role: true, joinedAt: true },
+    });
+    return { ...membership, organisation: { id: club.id, name: club.name } };
+  }
+
   @Get('invitations')
   async invitations(@CurrentUser() user: AuthUser) {
     return this.prisma.organisationInvitation.findMany({ where: { userId: user.id, acceptedAt: null, declinedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true, role: true, createdAt: true, organisation: { select: { id: true, name: true, kind: true } } } });
@@ -94,21 +126,30 @@ export class OrgsController {
   @Get(':id')
   async detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const me = await this.member(id, user.id);
-    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, kind: true, ownerId: true, createdAt: true } });
+    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, kind: true, ownerId: true, createdAt: true, influencer: { select: { id: true, code: true, name: true, active: true } } } });
     const organiser = organisation.ownerId === user.id || me.role === 'organiser';
-    const [members, templates, challenges, invitations] = await Promise.all([
-      this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true, joinedAt: true } }),
+    const creator = organisation.influencer;
+    // A creator club is a public figure's audience: members see the organisers, not each other.
+    const memberWhere = creator && !organiser ? { organisationId: id, OR: [{ role: 'organiser' }, { userId: organisation.ownerId }] } : { organisationId: id };
+    const [members, templates, challenges, invitations, founders] = await Promise.all([
+      this.prisma.organisationMember.findMany({ where: memberWhere, orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true, joinedAt: true } }),
       this.prisma.organisationChallengeTemplate.findMany({ where: { organisationId: id, active: true }, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, description: true, objective: true, rewardXp: true, createdAt: true } }),
       this.prisma.challenge.findMany({ where: { organisationId: id }, orderBy: { startsOn: 'desc' }, take: 20, select: { id: true, title: true, startsOn: true, endsOn: true, _count: { select: { participants: true } } } }),
       organiser ? this.prisma.organisationInvitation.findMany({ where: { organisationId: id, acceptedAt: null, declinedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true, userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
+      // Founding members: they signed up with the creator's code, then joined the club.
+      creator ? this.prisma.referral.findMany({ where: { influencerId: creator.id, user: { organisationMemberships: { some: { organisationId: id } } } }, select: { userId: true } }) : Promise.resolve([]),
     ]);
+    const founding = new Set(founders.map((f) => f.userId));
     const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId)]);
     return {
       organisation: { id: organisation.id, name: organisation.name, kind: organisation.kind, createdAt: organisation.createdAt },
+      creator: creator ? { code: creator.code, name: creator.name, active: creator.active } : null,
+      foundingMember: founding.has(user.id),
+      membersHidden: !!creator && !organiser,
       myRole: me.role,
       isOwner: organisation.ownerId === user.id,
       canManage: organiser,
-      members: members.map((m) => ({ ...m, isOwner: m.userId === organisation.ownerId, player: cards.get(m.userId) ?? null })),
+      members: members.map((m) => ({ ...m, isOwner: m.userId === organisation.ownerId, founding: founding.has(m.userId), player: cards.get(m.userId) ?? null })),
       templates,
       challenges: challenges.map(({ _count, ...c }) => ({ ...c, participants: _count.participants })),
       invitations: invitations.map((i) => ({ ...i, player: cards.get(i.userId) ?? null })),

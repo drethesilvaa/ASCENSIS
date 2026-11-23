@@ -12,7 +12,7 @@ interface AuthState {
   user: SessionUser | null;
   bootstrap: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  register: (input: { email: string; password: string; displayName: string; referralCode?: string }) => Promise<void>;
+  register: (input: { email: string; password: string; displayName: string; referralCode?: string; joinCreatorClub?: boolean }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }

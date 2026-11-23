@@ -1,4 +1,4 @@
-import { addDays, conditionProgress, getRank, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
+import { addDays, conditionProgress, getRank, muscleSets, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
 import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
@@ -55,13 +55,14 @@ export class ProfileController {
   @Get('me/profile-stats')
   async mine(@CurrentUser() user: AuthUser) {
     const today = await this.today(user.id);
-    const [progress, sets, character, unlocked, definitions, puzzle] = await Promise.all([
+    const [progress, sets, character, unlocked, definitions, puzzle, custom] = await Promise.all([
       this.progress(user.id, today),
       this.prisma.activitySet.findMany({ where: { activity: trainingWhere(user.id, addDays(today, -(BODY_DAYS - 1)), today) }, select: { exerciseKey: true, isWarmup: true } }),
       this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true } }),
       this.prisma.userAchievement.findMany({ where: { userId: user.id }, select: { key: true } }),
       this.prisma.achievementDefinition.findMany({ where: { active: true }, select: { key: true, title: true, description: true, icon: true, category: true, condition: true } }),
       this.puzzleFriends(user.id, today),
+      this.prisma.customExercise.findMany({ where: { userId: user.id }, select: { key: true, muscles: true } }),
     ]);
 
     const facts = character?.achievementFacts as unknown as AchievementFacts | null;
@@ -78,7 +79,9 @@ export class ProfileController {
         .slice(0, NEXT_TROPHIES)
       : [];
 
-    return { ...progress, body: { days: BODY_DAYS, sets: bodyMap(sets) }, nextTrophies, puzzleFriends: puzzle };
+    // `sets` (four regions) is kept for app versions from before the muscle map.
+    const muscles = muscleSets(sets, new Map(custom.map((c) => [c.key, c.muscles])));
+    return { ...progress, body: { days: BODY_DAYS, sets: bodyMap(sets), muscles }, nextTrophies, puzzleFriends: puzzle };
   }
 
   /** A friend's 12-week chart and calendar, when they share their activity summary. */

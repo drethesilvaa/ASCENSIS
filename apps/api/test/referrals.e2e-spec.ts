@@ -19,7 +19,7 @@ describe('creator codes', () => {
     const reportPath = new URL(created.body.reportUrl).pathname;
     expect(await t.prisma.influencer.count({ where: { reportTokenHash: reportPath.split('/').pop() } })).toBe(0); // stored hashed
 
-    await t.api().get('/api/v1/creators/codes/maria').expect(200).expect(({ body }) => expect(body).toEqual({ valid: true, code: 'MARIA', name: 'Maria Runs' }));
+    await t.api().get('/api/v1/creators/codes/maria').expect(200).expect(({ body }) => expect(body).toEqual({ valid: true, code: 'MARIA', name: 'Maria Runs', club: null }));
     await t.api().get('/api/v1/creators/codes/nobody').expect(200).expect(({ body }) => expect(body.valid).toBe(false));
 
     const follower = await signUp('follower1@example.test', 'Maria').expect(201);
