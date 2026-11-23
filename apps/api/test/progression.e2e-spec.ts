@@ -39,6 +39,12 @@ describe('progression pipeline', () => {
       await t.api().patch('/api/v1/character').set(a.auth).send({ title: 'Apex Ascendant' }).expect(400);
     });
 
+    it('saves every appearance choice the editor offers, including presentation', async () => {
+      const res = await t.api().patch('/api/v1/character').set(a.auth).send({ appearance: { presentation: 'feminine', hairStyle: 'long' } }).expect(200);
+      expect(res.body.appearance).toMatchObject({ presentation: 'feminine', hairStyle: 'long' });
+      await t.api().patch('/api/v1/character').set(a.auth).send({ appearance: { presentation: 'robot' } }).expect(400);
+    });
+
     it('requires a character before activities can be logged', async () => {
       const { registerAthlete } = await import('./helpers.js');
       const fresh = await registerAthlete(t, 'Nochar');

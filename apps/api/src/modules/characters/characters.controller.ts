@@ -27,7 +27,7 @@ const name = z
   .regex(/^[\p{L}\p{N}][\p{L}\p{N} '-]*$/u, 'Use letters, numbers, spaces, apostrophes and hyphens.');
 
 const appearance = z.object({
-  build: z.string(), skinTone: z.string(), hairStyle: z.string(), hairColor: z.string(), eyeColor: z.string(), outfit: z.string(), accentColor: z.string(), sigil: z.string(),
+  presentation: z.string(), build: z.string(), skinTone: z.string(), hairStyle: z.string(), hairColor: z.string(), eyeColor: z.string(), outfit: z.string(), accentColor: z.string(), sigil: z.string(),
 });
 
 const createSchema = z.object({ name, appearance: appearance.partial().default({}), universeKey: z.string().max(40).optional() });
