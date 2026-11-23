@@ -48,6 +48,7 @@ export default function ProfileTab() {
           <ProfileView
             player={p}
             isMe
+            sex={me.data?.profile.sex}
             summary={publicSummary}
             joinedWith={joinedWith}
             actions={(

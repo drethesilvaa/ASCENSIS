@@ -26,13 +26,15 @@ type Tab = 'photos' | 'activities' | 'journey';
  * top, actions below, then a photo grid and their journey. Used for your own
  * profile and for other players, so both look the same.
  */
-export function ProfileView({ player: p, isMe, summary, actions, footer, joinedWith }: {
+export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith }: {
   player: PlayerCard;
   isMe: boolean;
   /** The creator whose code this athlete joined with, shown as a badge. */
   joinedWith?: { code: string; name: string } | null;
   /** Present when the viewer may see the journey: it is you, or an accepted friend. */
   summary: PublicJourneySummary | null;
+  /** Your own sex, for your placeholder picture. Never sent for other athletes. */
+  sex?: 'male' | 'female' | 'unspecified';
   actions: ReactNode;
   footer?: ReactNode;
 }) {
@@ -47,7 +49,7 @@ export function ProfileView({ player: p, isMe, summary, actions, footer, joinedW
       <Row align="center" gap={space.lg}>
         <View style={{ width: 92, height: 92 }}>
           <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 3, borderColor: p.rankColor ?? colors.gold }}>
-            <ProfilePhoto photoUrl={p.photoUrl} width={92} height={92} label={isMe ? 'Your profile photo' : `${p.name}'s profile photo`} />
+            <ProfilePhoto photoUrl={p.photoUrl} sex={isMe ? sex : undefined} width={92} height={92} label={isMe ? 'Your profile photo' : `${p.name}'s profile photo`} />
           </View>
           {/* One badge, chosen by the athlete, pinned to the avatar's bottom-right edge. */}
           <BadgeButton
