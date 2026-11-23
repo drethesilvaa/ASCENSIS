@@ -38,7 +38,7 @@ export class PrivacyPolicyController {
       product: this.links.product,
       index: true,
       body: `<p class="small">Last updated ${UPDATED}</p>
-<p>${product} turns your real training into a game: your workouts build a character, ranks and quests. This policy explains what data the app collects, why, who it is shared with and the choices you have.</p>
+<p>${product} turns your real training into a game: your workouts build a character, ranks and quests. This policy explains what data the app collects, why, who it is shared with and the choices you have. Using the app is also governed by our <a href="terms">terms of use</a>.</p>
 <p>${product} is provided by ${who} ("we"), the data controller. Contact us at ${contact}.</p>
 
 <h2>The short version</h2>

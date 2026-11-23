@@ -51,3 +51,20 @@ describe('public privacy policy', () => {
     expect(res.text).toContain('href="account-deletion"');
   });
 });
+
+describe('public terms of use', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+  afterAll(() => t.close());
+
+  it('is served without signing in and links to the privacy policy', async () => {
+    const res = await t.api().get('/api/v1/terms').expect(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('Terms of use');
+    expect(res.text).toContain('href="privacy"');
+    const privacy = await t.api().get('/api/v1/privacy').expect(200);
+    expect(privacy.text).toContain('href="terms"');
+  });
+});

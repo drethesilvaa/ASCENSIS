@@ -69,6 +69,7 @@ export default function Settings() {
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="info" title="App tutorial" detail="A quick tour of the app" onPress={showTutorial} />
           <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void Linking.openURL(`${API_URL}/privacy`)} />
+          <ListItem icon="scroll" title="Terms of use" detail="The rules for using Ascensis" onPress={() => void Linking.openURL(`${API_URL}/terms`)} />
         </Card>
       </Section>
 
