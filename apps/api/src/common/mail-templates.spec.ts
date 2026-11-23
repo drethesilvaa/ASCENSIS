@@ -6,7 +6,7 @@ const URL = 'https://api.example/api/v1/links/reset-password?token=abc_DEF-12345
 describe('email templates', () => {
   const all = [
     verifyEmailMessage({ product: 'Ascensis', name: 'Ana', url: URL }),
-    resetPasswordMessage({ product: 'Ascensis Reality', name: null, url: URL }),
+    resetPasswordMessage({ product: 'Ascensis', name: null, url: URL }),
     coachInviteMessage({ product: 'Ascensis', name: 'Ana', coachName: 'Bruno', discipline: 'Running', url: URL }),
   ];
 
@@ -25,7 +25,7 @@ describe('email templates', () => {
   it('greets by name when known', () => {
     expect(all[0]!.text).toContain('Hi Ana,');
     expect(all[1]!.text).toContain('Hi,');
-    expect(all[1]!.subject).toBe('Reset your Ascensis Reality password');
+    expect(all[1]!.subject).toBe('Reset your Ascensis password');
     expect(all[2]!.subject).toBe('Bruno invited you to be your Running coach');
   });
 

@@ -17,8 +17,9 @@ export const LINK_ACTIONS: readonly LinkAction[] = ['verify-email', 'reset-passw
 export class AppLinks {
   constructor(private readonly config: ConfigService<Env, true>) {}
 
+  /** The name people see in emails and on web pages. Every edition is just "Ascensis". */
   get product(): string {
-    return this.config.get('EDITION', { infer: true }) === 'reality' ? 'Ascensis Reality' : 'Ascensis';
+    return 'Ascensis';
   }
 
   get scheme(): string {
