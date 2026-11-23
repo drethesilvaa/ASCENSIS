@@ -55,7 +55,7 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM
-        value: Ascensis Reality <no-reply@ascensis-mail.svidadev.com>
+        value: Ascensis <no-reply@ascensis-mail.svidadev.com>
       # Email links point to this API's https address. Leave empty to use Render's own address (RENDER_EXTERNAL_URL);
       # set it if the API sits behind a custom domain.
       - key: PUBLIC_API_URL
