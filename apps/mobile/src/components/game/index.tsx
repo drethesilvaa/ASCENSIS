@@ -13,6 +13,7 @@ import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, forma
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
 import { className, raceName, rankName } from '@/lib/names';
+import { trMaybe } from '@/lib/i18n';
 export { EventPhoto } from './EventPhoto';
 
 /**
@@ -56,7 +57,7 @@ export function EvolutionCard({ raceKey, evolutions, style }: { raceKey: string;
 
 export function XpBar({ level, compact }: { level: LevelInfo; compact?: boolean }) {
   return (
-    <View accessibilityLabel={`Level ${level.level}. ${level.xpIntoLevel} of ${level.xpForNextLevel} experience to the next level.`}>
+    <View accessibilityLabel={trMaybe(`Level ${level.level}. ${level.xpIntoLevel} of ${level.xpForNextLevel} experience to the next level.`)}>
       <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
         <T variant={compact ? 'label' : 'heading'}>Level {level.level}</T>
         <T variant="tiny">{level.xpForNextLevel > 0 ? `${formatNumber(level.xpIntoLevel)} / ${formatNumber(level.xpForNextLevel)} XP` : 'Maximum level'}</T>
@@ -99,7 +100,7 @@ export function AttributeBar({ attribute, onPress, color = colors.gold }: { attr
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}, ${confidenceLabel[attribute.confidenceLevel]}`}
+      accessibilityLabel={trMaybe(`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}, ${confidenceLabel[attribute.confidenceLevel]}`)}
       onPress={onPress}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}>
       {body}
@@ -119,7 +120,7 @@ export function AttributeRing({ attribute, onPress, color = colors.gold }: { att
   const body = (
     <View style={{ width: 82, alignItems: 'center' }}>
       <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`}>
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} accessibilityLabel={trMaybe(`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`)}>
           <Circle cx={size / 2} cy={size / 2} r={radiusValue} stroke={colors.line} strokeWidth={stroke} fill="none" />
           <Circle cx={size / 2} cy={size / 2} r={radiusValue} stroke={assessed ? color : colors.lineStrong} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - progress)} fill="none" rotation={-90} origin={`${size / 2}, ${size / 2}`} />
         </Svg>
@@ -132,7 +133,7 @@ export function AttributeRing({ attribute, onPress, color = colors.gold }: { att
     </View>
   );
   if (!onPress) return body;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`} onPress={onPress} style={({ pressed }) => [pressed ? { opacity: 0.7 } : null]}>{body}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`)} onPress={onPress} style={({ pressed }) => [pressed ? { opacity: 0.7 } : null]}>{body}</Pressable>;
 }
 
 export function RequirementList({ requirements }: { requirements: RequirementCheck[] }) {
@@ -237,7 +238,7 @@ const FACE = 22;
 function FriendsDone({ players, total }: { players: PlayerCard[]; total: number }) {
   const line = friendsDoneLine(players, total);
   return (
-    <View style={styles.friendsDone} accessible accessibilityLabel={line}>
+    <View style={styles.friendsDone} accessible accessibilityLabel={trMaybe(line)}>
       <View style={{ flexDirection: 'row' }}>
         {players.map((p, i) => (
           <View key={p.userId} style={[styles.face, { marginLeft: i === 0 ? 0 : -FACE / 3, zIndex: players.length - i }]}>
@@ -293,7 +294,7 @@ export function ActivityRow({ activity, showDate = true }: { activity: Activity;
   const flagged = activity.status === 'flagged';
   const units = useUnits();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${type?.name ?? activity.typeKey}, ${activitySummary(activity, units)}`} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${type?.name ?? activity.typeKey}, ${activitySummary(activity, units)}`)} onPress={() => router.push(`/activities/${activity.id}`)} style={({ pressed }) => [styles.activity, pressed ? { opacity: 0.7 } : null]}>
       <View style={[styles.activityIcon, flagged ? { borderColor: colors.warning } : null]}>
         <Icon name={activityIcon(activity.typeKey)} size={19} color={flagged ? colors.warning : colors.textMuted} />
       </View>
@@ -317,7 +318,7 @@ export function ActivityRow({ activity, showDate = true }: { activity: Activity;
 export function PlayerRow({ player, right, onPress, position, highlight }: { player: PlayerCard; right?: React.ReactNode; onPress?: () => void; position?: number; highlight?: boolean }) {
   const go = onPress ?? (() => router.push(`/players/${player.userId}`));
   return (
-    <Pressable accessibilityRole={containerRole} accessibilityLabel={`${player.name}, ${rankName(player.rankKey, player.rankName)}, level ${player.level}`} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
+    <Pressable accessibilityRole={containerRole} accessibilityLabel={trMaybe(`${player.name}, ${rankName(player.rankKey, player.rankName)}, level ${player.level}`)} onPress={go} style={({ pressed }) => [styles.player, highlight ? { backgroundColor: colors.goldSoft, borderRadius: radius.md } : null, pressed ? { opacity: 0.7 } : null]}>
       {position !== undefined ? <T variant="numberSmall" color={position <= 3 ? colors.gold : colors.textMuted} style={{ width: 30, textAlign: 'center' }}>{position}</T> : null}
       <Avatar photoUrl={player.photoUrl} appearance={player.appearance} raceKey={player.raceKey} size={40} />
       <View style={{ flex: 1 }}>
@@ -354,7 +355,7 @@ export function Stat({ label, value, color = colors.text, onPress, hint }: { lab
       {hint ? <T variant="tiny" center>{hint}</T> : null}
     </View>
   );
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={{ flex: 1 }}>{body}</Pressable> : body;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${label}: ${value}`)} onPress={onPress} style={{ flex: 1 }}>{body}</Pressable> : body;
 }
 
 export { formatClock };

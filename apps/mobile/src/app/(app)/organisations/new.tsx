@@ -5,6 +5,7 @@ import { useCreateOrganisation } from '@/api/community';
 import { PaidGate } from '@/components/billing/PaidGate';
 import { Button, Chip, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const KINDS = [
   { value: 'club', label: 'Club' },
@@ -32,7 +33,7 @@ function NewOrganisationScreen() {
       back
       footer={<Button label="Create" disabled={!valid} loading={create.isPending} onPress={() => create.mutate({ name: name.trim(), kind }, { onSuccess: ({ organisation }) => router.replace(`/organisations/${organisation.id}`) })} />}>
       {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
-      <Field label="Name" value={name} onChangeText={setName} maxLength={100} placeholder="North Star Running Club" />
+      <Field label="Name" value={name} onChangeText={setName} maxLength={100} placeholder={trMaybe('North Star Running Club')} />
       <Section title="Type" style={{ marginTop: 0 }}>
         <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
           {KINDS.map((k) => <Chip key={k.value} label={k.label} selected={kind === k.value} onPress={() => setKind(k.value)} />)}

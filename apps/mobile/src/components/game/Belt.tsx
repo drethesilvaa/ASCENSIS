@@ -2,6 +2,7 @@ import { getDiscipline, gradeLabel, ladderStep, maxStripesFor } from '@ascensis/
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { ClipPath, Defs, G, Rect } from 'react-native-svg';
 import { colors } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * A belt as it is worn: the colour, the bar near the end and the stripes or
@@ -27,7 +28,7 @@ export function Belt({ disciplineKey, stepKey, stripes = 0, width = 220, style }
   const id = `belt-${disciplineKey}-${stepKey}-${width}`;
 
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label} style={style}>
+    <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(label)} style={style}>
       <Svg width={width} height={h}>
         <Defs>
           <ClipPath id={id}>

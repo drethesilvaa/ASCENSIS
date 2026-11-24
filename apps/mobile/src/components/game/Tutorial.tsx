@@ -7,6 +7,7 @@ import { Button, Icon, motion, ProgressBar, Row, T, useLinger, type IconName } f
 import { copy, isReality } from '@/edition';
 import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /** Bump the suffix to show the tutorial to everyone again after it changes. */
 const SEEN_KEY = 'ascensis.tutorial-seen.v1';
@@ -232,13 +233,13 @@ function Steps({ visible, onFinish: finish }: { visible: boolean; onFinish: () =
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="label">{`${step.chapter} · ${index + 1} of ${STEPS.length}`}</T>
             {!last ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={finish} hitSlop={12}>
+              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Skip tutorial')} onPress={finish} hitSlop={12}>
                 <T variant="small" color={colors.textMuted}>Skip</T>
               </Pressable>
             ) : null}
           </Row>
 
-          <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint={last ? 'Closes the tutorial' : 'Shows the next step'} onPress={next} style={styles.body}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(spoken)} accessibilityHint={trMaybe(last ? 'Closes the tutorial' : 'Shows the next step')} onPress={next} style={styles.body}>
             {/* Each step slides in from the side it comes from. */}
             <Animated.View key={index} entering={(direction > 0 ? FadeInRight : FadeInLeft).duration(260)} style={{ alignItems: 'center', alignSelf: 'stretch' }}>
             <View style={styles.iconBubble}>

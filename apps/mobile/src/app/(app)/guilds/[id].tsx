@@ -12,6 +12,7 @@ import { Async, Button, Card, EmptyState, Field, Icon, IconButton, ListItem, Not
 import { formatDate, formatNumber, formatTime, relativeTime } from '@/lib/format';
 import { useAuth } from '@/stores/auth';
 import { colors, radius, space } from '@/theme';
+import { trMaybe, dateLocale } from '@/lib/i18n';
 
 type Tab = 'week' | 'feed' | 'members' | 'events';
 const TABS: { value: Tab; label: string }[] = [
@@ -161,7 +162,7 @@ function JoinPanel({ d }: { d: GuildDetail }) {
             <Button label="Join with code" onPress={() => join.mutate()} loading={join.isPending} />
           ) : (
             <>
-              <Field label="Message (optional)" value={message} onChangeText={setMessage} maxLength={200} placeholder="Say hello, or what you train" />
+              <Field label="Message (optional)" value={message} onChangeText={setMessage} maxLength={200} placeholder={trMaybe('Say hello, or what you train')} />
               <Button label="Ask to join" variant="secondary" onPress={() => ask.mutate()} loading={ask.isPending} />
             </>
           )}
@@ -322,7 +323,7 @@ function DuelView({ duel, manager, onAccept, onDecline, onCancel, busy }: { duel
           {duel.status === 'active' ? <T variant="number" color={lead >= 0 ? colors.gold : colors.text}>{formatNumber(duel.us.score)}</T> : null}
         </View>
         <T variant="label">vs</T>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${duel.them.name}`} onPress={() => router.push(`/guilds/${duel.them.id}`)} style={{ alignItems: 'center', flex: 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${duel.them.name}`)} onPress={() => router.push(`/guilds/${duel.them.id}`)} style={{ alignItems: 'center', flex: 1 }}>
           <GuildEmblem emblem={duel.them.emblem} photoUrl={duel.them.photoUrl} frame={duel.them.frame} size={48} />
           <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{duel.them.name}</T>
           {duel.status === 'active' ? <T variant="number" color={lead < 0 ? colors.gold : colors.text}>{formatNumber(duel.them.score)}</T> : null}
@@ -520,7 +521,7 @@ function ManageSheet({ d, m, onClose }: { d: GuildDetail; m: GuildMemberView; on
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={trMaybe('Close')} />
         <View style={styles.sheet}>
           <Row style={{ marginBottom: space.sm }}>
             <Avatar photoUrl={m.player.photoUrl} appearance={m.player.appearance} raceKey={m.player.raceKey} size={40} />
@@ -576,7 +577,7 @@ function EventCard({ e }: { e: GuildEventView }) {
     <Card style={{ marginBottom: space.sm, opacity: e.past ? 0.75 : 1 }} accent={e.imGoing && !e.past ? colors.gold : undefined}>
       <Row align="flex-start">
         <View style={{ alignItems: 'center', width: 44 }}>
-          <T variant="label">{new Date(e.startsAt).toLocaleDateString(undefined, { weekday: 'short' })}</T>
+          <T variant="label">{new Date(e.startsAt).toLocaleDateString(dateLocale(), { weekday: 'short' })}</T>
           <T variant="heading">{new Date(e.startsAt).getDate()}</T>
         </View>
         <View style={{ flex: 1 }}>

@@ -2,14 +2,15 @@ import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { GlassView } from 'expo-glass-effect';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FLOATING_BAR_GAP, floatingGlassBar, TAB_BAR_HEIGHT, TabBarOverlapContext, useTabAttention, type TabRoute } from '@/components/nav/tabBar';
-import { Icon, motion, type IconName } from '@/components/ui';
+import { Icon, motion, type IconName, Text } from '@/components/ui';
 import { colors, scheme, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { copy } from '@/edition';
+import { trMaybe } from '@/lib/i18n';
 
 const TABS: Record<TabRoute, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
@@ -63,7 +64,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       <Pressable
         key={route.key}
         accessibilityRole="tab"
-        accessibilityLabel={needsAttention ? `${tab.label}, something waiting` : tab.label}
+        accessibilityLabel={trMaybe(needsAttention ? `${tab.label}, something waiting` : tab.label)}
         accessibilityState={{ selected: focused }}
         onPress={() => navigateToTab(route.key)}
         style={styles.tab}>
@@ -86,11 +87,11 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       {!liveActivity ? (
         <Animated.View pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ scale: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }, { translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
           <View style={styles.actionRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Start a live activity" onPress={() => { setActionOpen(false); router.push('/start'); }} style={styles.actionChoice}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Start a live activity')} onPress={() => { setActionOpen(false); router.push('/start'); }} style={styles.actionChoice}>
             <Text style={styles.actionTitle}>Start live</Text>
             <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={22} color={colors.textInverse} /></View>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Log a completed activity" onPress={() => { setActionOpen(false); router.push('/log'); }} style={styles.actionChoice}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Log a completed activity')} onPress={() => { setActionOpen(false); router.push('/log'); }} style={styles.actionChoice}>
             <Text style={styles.actionTitle}>Log</Text>
             <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={22} color={colors.textInverse} /></View>
           </Pressable>
@@ -100,7 +101,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       {item('index')}
       {item('quests')}
       <View style={styles.tab}>
-        <Pressable accessibilityRole="button" accessibilityLabel={liveActivity ? 'Return to active activity' : actionOpen ? 'Close activity actions' : 'Open activity actions'} onPress={() => liveActivity ? router.push('/start') : setActionOpen((open) => !open)} style={({ pressed }) => [styles.log, liveActivity ? { backgroundColor: colors.gold } : null, pressed ? { transform: [{ scale: 0.95 }] } : null]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(liveActivity ? 'Return to active activity' : actionOpen ? 'Close activity actions' : 'Open activity actions')} onPress={() => liveActivity ? router.push('/start') : setActionOpen((open) => !open)} style={({ pressed }) => [styles.log, liveActivity ? { backgroundColor: colors.gold } : null, pressed ? { transform: [{ scale: 0.95 }] } : null]}>
           <Icon name={liveActivity ? 'clock' : actionOpen ? 'close' : 'plus'} size={26} color={liveActivity ? colors.bg : colors.textInverse} strokeWidth={2.2} />
         </Pressable>
       </View>

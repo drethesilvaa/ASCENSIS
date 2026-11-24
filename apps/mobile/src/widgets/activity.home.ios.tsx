@@ -11,10 +11,10 @@ const ActivityHomeWidget = (props: ActivityWidgetProps, _environment: WidgetEnvi
         {props.logoUri ? <Image uiImage={props.logoUri} size={34} /> : <Image systemName="mountain.2.fill" size={28} color="#F2C97F" />}
         <VStack alignment="leading" spacing={2}>
           <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#EEEAF2')]}>{props.activityName.toUpperCase()}</Text>
-          <Text modifiers={[font({ weight: 'bold', size: 24 }), foregroundStyle('#EEEAF2')]}>LIVE</Text>
+          <Text modifiers={[font({ weight: 'bold', size: 24 }), foregroundStyle('#EEEAF2')]}>{props.liveLabel ?? 'LIVE'}</Text>
         </VStack>
       </HStack>
-      <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#B1A9BD')]}>{props.setCount} SETS</Text>
+      <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#B1A9BD')]}>{props.setCount} {props.setsLabel ?? 'SETS'}</Text>
     </VStack>
   );
 };

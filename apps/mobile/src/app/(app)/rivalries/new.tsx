@@ -9,6 +9,7 @@ import type { PlayerCard, RivalryView } from '@/api/types';
 import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const DURATIONS = [7, 14, 28];
 
@@ -59,7 +60,7 @@ export default function NewRivalry() {
           </Card>
         ) : (
           <>
-            <Field label="Find a climber" value={q} onChangeText={setQ} placeholder="Character name" autoCorrect={false} style={{ marginTop: space.md }} />
+            <Field label="Find a climber" value={q} onChangeText={setQ} placeholder={trMaybe('Character name')} autoCorrect={false} style={{ marginTop: space.md }} />
             {candidates.length > 0 ? (
               <Card style={{ paddingVertical: space.xs }}>{candidates.slice(0, 8).map((p) => <PlayerRow key={p.userId} player={p} onPress={() => setPicked(p)} right={<Icon name="plus" size={18} color={colors.gold} />} />)}</Card>
             ) : (
@@ -91,7 +92,7 @@ export default function NewRivalry() {
       </Section>
 
       <Section title="A word (optional)">
-        <Field label="Message" value={message} onChangeText={setMessage} maxLength={200} placeholder="To the first ridge?" />
+        <Field label="Message" value={message} onChangeText={setMessage} maxLength={200} placeholder={trMaybe('To the first ridge?')} />
       </Section>
     </Screen>
   );

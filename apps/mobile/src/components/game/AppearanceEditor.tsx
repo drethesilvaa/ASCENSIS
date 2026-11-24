@@ -2,6 +2,7 @@ import { APPEARANCE_OPTIONS, type Appearance } from '@ascensis/engine';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Chip, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const LABELS: Record<keyof Appearance, string> = {
   presentation: 'Presentation',
@@ -33,7 +34,7 @@ export function AppearanceEditor({ value, onChange }: { value: Appearance; onCha
                   <Pressable
                     key={o.key}
                     accessibilityRole="button"
-                    accessibilityLabel={`${LABELS[field]}: ${o.name}`}
+                    accessibilityLabel={trMaybe(`${LABELS[field]}: ${o.name}`)}
                     accessibilityState={{ selected: value[field] === o.key }}
                     onPress={() => onChange({ ...value, [field]: o.key })}
                     style={[styles.swatchWrap, value[field] === o.key ? { borderColor: colors.gold } : null]}>

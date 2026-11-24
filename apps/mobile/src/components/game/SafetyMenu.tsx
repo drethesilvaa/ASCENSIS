@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/client';
 import { REPORT_CATEGORIES, useBlock, useMute, useReport, useSafety, useUnmute, type ReportCategory } from '@/api/community';
 import { Button, Field, IconButton, ListItem, Notice, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 type Sheet = 'menu' | 'report' | 'reported' | null;
 
@@ -51,7 +52,7 @@ export function SafetyMenu({ userId, name }: { userId: string; name: string }) {
       <IconButton name="more" label={`More options for ${name}`} onPress={() => setSheet('menu')} />
       <Modal transparent animationType="fade" visible={sheet !== null} onRequestClose={close} statusBarTranslucent>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={trMaybe('Close')} />
           <View style={styles.sheet}>
             {sheet === 'menu' ? (
               <>
@@ -74,7 +75,7 @@ export function SafetyMenu({ userId, name }: { userId: string; name: string }) {
                     <T variant="tiny">{c.detail}</T>
                   </Pressable>
                 ))}
-                <Field label="Details (optional)" value={details} onChangeText={setDetails} maxLength={2000} multiline placeholder="What happened, and where?" style={{ minHeight: 80, paddingTop: space.md, textAlignVertical: 'top' }} />
+                <Field label="Details (optional)" value={details} onChangeText={setDetails} maxLength={2000} multiline placeholder={trMaybe('What happened, and where?')} style={{ minHeight: 80, paddingTop: space.md, textAlignVertical: 'top' }} />
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: alsoBlock }} onPress={() => setAlsoBlock(!alsoBlock)} style={{ marginBottom: space.md }}>
                   <Row gap={space.sm}>
                     <View style={[styles.box, alsoBlock ? styles.boxOn : null]} />

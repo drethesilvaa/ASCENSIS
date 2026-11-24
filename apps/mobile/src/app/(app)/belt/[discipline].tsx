@@ -6,6 +6,7 @@ import { Belt } from '@/components/game/Belt';
 import { Async, Button, Card, EmptyState, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -96,7 +97,7 @@ function Journey({ item }: { item: BeltJourney }) {
             <T variant="heading" style={{ marginTop: space.sm }}>{t.name}</T>
             <T variant="small">{`${formatDate(t.from, false)} – ${t.to ? formatDate(t.to, false) : 'now'}`}</T>
             {t.marks.map((m) => (
-              <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`${m.label}, edit or remove`} onPress={() => router.push({ pathname: '/milestones/[id]', params: { id: m.id } })}>
+              <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={trMaybe(`${m.label}, edit or remove`)} onPress={() => router.push({ pathname: '/milestones/[id]', params: { id: m.id } })}>
                 <Row style={{ marginTop: space.sm }} align="center">
                   <View style={{ flex: 1 }}>
                     <T variant="small">{m.label}</T>

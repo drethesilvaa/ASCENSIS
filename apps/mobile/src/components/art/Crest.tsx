@@ -4,6 +4,7 @@ import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { colors } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const RANK_ARTWORK: Record<string, ImageSourcePropType> = {
   dormant: require('@/assets/art/ranks/dormant.png'),
@@ -28,7 +29,7 @@ export const RankCrest = memo(function RankCrest({ rankKey, size = 56, dim }: { 
   const tier = rank?.tier ?? 1;
   const chevrons = Math.min(4, Math.ceil(tier / 2));
   return (
-    <Svg width={size} height={size} viewBox="0 0 64 64" accessibilityLabel={`${rank?.name ?? 'Rank'} crest`}>
+    <Svg width={size} height={size} viewBox="0 0 64 64" accessibilityLabel={trMaybe(`${rank?.name ?? 'Rank'} crest`)}>
       <Path d="M32 5 54 13v17c0 14-9 24-22 29C19 54 10 44 10 30V13L32 5Z" fill={`${color}1F`} stroke={color} strokeWidth={2} strokeLinejoin="round" />
       <Path d="M32 10 49 16.5v13.5c0 11-7 19.5-17 23.5-10-4-17-12.5-17-23.5V16.5L32 10Z" fill="none" stroke={color} strokeWidth={0.8} opacity={0.5} />
       {Array.from({ length: chevrons }, (_, i) => {
@@ -54,7 +55,7 @@ export const RankBadge = memo(function RankBadge({ rankKey, size = 112, dim }: {
         source={source}
         style={{ width: size, height: size, opacity: dim ? 0.45 : 1 }}
         resizeMode="contain"
-        accessibilityLabel={`${getRank(rankKey)?.name ?? 'Rank'} artwork`}
+        accessibilityLabel={trMaybe(`${getRank(rankKey)?.name ?? 'Rank'} artwork`)}
       />
     </View>
   );

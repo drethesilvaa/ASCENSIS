@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
+import { type Lang, toLang } from '../../common/i18n.js';
 import { resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { findActiveInfluencer, markReferral } from '../referrals/codes.js';
@@ -49,7 +50,7 @@ export class AuthService {
     private readonly links: AppLinks,
   ) {}
 
-  async register(dto: RegisterDto, userAgent?: string): Promise<RegisterResult> {
+  async register(dto: RegisterDto, userAgent?: string, language: Lang = 'en'): Promise<RegisterResult> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
     if (existing) throw new ConflictException('An account with this email already exists.');
     const influencer = dto.referralCode ? await findActiveInfluencer(this.prisma, dto.referralCode) : null;
@@ -63,7 +64,7 @@ export class AuthService {
         ...(influencer ? { referral: { create: { influencerId: influencer.id, accountCreatedAt: new Date() } } } : {}),
         // A brand-new account has no blocks yet, so there is nothing to check before joining.
         ...(influencer?.club && dto.joinCreatorClub ? { organisationMemberships: { create: { organisationId: influencer.club.id } } } : {}),
-        profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone } },
+        profile: { create: { displayName: dto.displayName, utcOffsetMinutes: dto.utcOffsetMinutes, timezone: dto.timezone, language } },
       },
     });
     const verificationEmailSent = await this.issueVerificationEmail(user.id, user.email);
@@ -102,19 +103,19 @@ export class AuthService {
   }
 
   async requestPasswordReset(email: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, profile: { select: { displayName: true } } } });
+    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, profile: { select: { displayName: true, language: true } } } });
     // Keep this endpoint indistinguishable for unknown addresses, and for failed deliveries: both answer
     // right after the one lookup, and the token and email are produced off the response path, so the
     // response time does not reveal whether the address has an account.
     if (!user) return;
-    void this.sendPasswordReset(user.id, email, user.profile?.displayName).catch((error: unknown) => {
+    void this.sendPasswordReset(user.id, email, user.profile?.displayName, toLang(user.profile?.language)).catch((error: unknown) => {
       this.logger.error(`Password reset email could not be prepared: ${error instanceof Error ? error.name : 'unknown error'}`);
     });
   }
 
-  private async sendPasswordReset(userId: string, email: string, name: string | undefined): Promise<void> {
+  private async sendPasswordReset(userId: string, email: string, name: string | undefined, lang: Lang): Promise<void> {
     const raw = await this.issueToken('passwordResetToken', userId, 60 * 60 * 1000);
-    const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw) });
+    const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw, lang), lang });
     await this.mail.send({ to: email, ...message });
   }
 
@@ -184,8 +185,9 @@ export class AuthService {
 
   private async issueVerificationEmail(userId: string, email: string): Promise<boolean> {
     const raw = await this.issueToken('emailVerificationToken', userId, 24 * 60 * 60 * 1000);
-    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { displayName: true } });
-    const message = verifyEmailMessage({ product: this.links.product, name: profile?.displayName, url: this.links.emailLink('verify-email', raw) });
+    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { displayName: true, language: true } });
+    const lang = toLang(profile?.language);
+    const message = verifyEmailMessage({ product: this.links.product, name: profile?.displayName, url: this.links.emailLink('verify-email', raw, lang), lang });
     return this.mail.send({ to: email, ...message });
   }
 }

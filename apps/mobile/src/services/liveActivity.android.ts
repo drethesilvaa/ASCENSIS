@@ -4,6 +4,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type { ActivityWidgetProps } from '@/widgets/activity.android';
 import { startAndroidForegroundActivity, updateAndroidForegroundActivity, stopAndroidForegroundActivity } from '../../modules/ascensis-activity';
 
+import { tr } from '@/lib/i18n';
+
+/** Widget text in the app's language (the widget itself cannot translate). */
+const labels = () => ({ liveLabel: tr('LIVE'), setsLabel: tr('SETS') });
+
 const logoAsset = require('@/assets/images/icon.png');
 let logoPromise: Promise<string | undefined> | null = null;
 
@@ -30,29 +35,29 @@ async function ensureActivityRecognition(): Promise<void> {
   const permission = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION;
   if (!permission || (await PermissionsAndroid.check(permission))) return;
   await PermissionsAndroid.request(permission, {
-    title: 'Keep your session timer running',
-    message: 'Allow physical activity access so Ascensis can show your session timer in the notification bar while you train.',
-    buttonPositive: 'Continue',
+    title: tr('Keep your session timer running'),
+    message: tr('Allow physical activity access so Ascensis can show your session timer in the notification bar while you train.'),
+    buttonPositive: tr('Continue'),
   }).catch(() => undefined);
 }
 
-export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
+export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'setsLabel'>) {
   await ensureActivityRecognition();
   // The foreground service does not depend on the home-screen widget, so it starts first.
   startAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   try {
     const { startActivityWidget } = await import('@/widgets/activity.android');
-    startActivityWidget({ ...props, logoUri: await logoUri() });
+    startActivityWidget({ ...props, ...labels(), logoUri: await logoUri() });
   } catch {
     // Expo Go does not include the widget extension; the in-app banner remains available.
   }
 }
 
-export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri'>) {
+export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'setsLabel'>) {
   updateAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
   try {
     const { updateActivityWidget } = await import('@/widgets/activity.android');
-    updateActivityWidget({ ...props, logoUri: await logoUri() });
+    updateActivityWidget({ ...props, ...labels(), logoUri: await logoUri() });
   } catch {
     // Expo Go does not include the widget extension.
   }

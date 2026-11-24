@@ -11,6 +11,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { bracketName } from '@/lib/names';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { colors, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -79,14 +80,14 @@ export default function Leaderboards() {
       ) : null}
 
       <Row gap={space.sm} style={{ marginTop: space.md }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Measure: ${MEASURES[metric].name}. Change`} onPress={() => setSheet('measure')} style={[styles.picker, { flex: 1 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Measure: ${MEASURES[metric].name}. Change`)} onPress={() => setSheet('measure')} style={[styles.picker, { flex: 1 }]}>
           <View style={{ flex: 1 }}>
             <T variant="tiny">Ranked by</T>
             <T variant="bodyStrong" numberOfLines={1}>{MEASURES[metric].name}</T>
           </View>
           <Icon name="chevronDown" size={16} color={colors.textMuted} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={changed ? `Filters, ${changed} changed` : 'Filters'} onPress={() => setSheet('filters')} style={styles.picker}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(changed ? `Filters, ${changed} changed` : 'Filters')} onPress={() => setSheet('filters')} style={styles.picker}>
           <Icon name="search" size={16} color={changed ? colors.gold : colors.textMuted} />
           <T variant="bodyStrong" color={changed ? colors.gold : colors.text}>{changed ? `Filters · ${changed}` : 'Filters'}</T>
         </Pressable>
@@ -283,7 +284,7 @@ function Podium({ b, top }: { b: Leaderboard; top: LeaderboardEntry[] }) {
         const medal = MEDALS[place - 1] ?? colors.textMuted;
         const size = place === 1 ? 68 : 54;
         return (
-          <Pressable key={e.player.userId} accessibilityRole="button" accessibilityLabel={`Place ${place}, ${e.player.name}, ${valueText(b, e.value)}`} onPress={() => router.push(`/players/${e.player.userId}`)} style={{ flex: 1, alignItems: 'center' }}>
+          <Pressable key={e.player.userId} accessibilityRole="button" accessibilityLabel={trMaybe(`Place ${place}, ${e.player.name}, ${valueText(b, e.value)}`)} onPress={() => router.push(`/players/${e.player.userId}`)} style={{ flex: 1, alignItems: 'center' }}>
             <View style={{ borderRadius: size, borderWidth: 3, borderColor: medal, padding: 2 }}>
               <Avatar photoUrl={e.player.photoUrl} appearance={e.player.appearance} raceKey={e.player.raceKey} size={size} />
             </View>
@@ -307,11 +308,11 @@ function Sheet({ title, children, footer, onClose }: { title: string; children: 
   return (
     <Modal transparent animationType="slide" visible onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={trMaybe('Close')} onPress={onClose} />
         <View style={[styles.sheet, { paddingBottom: Math.max(space.lg, insets.bottom + space.sm) }]}>
           <Row style={{ marginBottom: space.md }}>
             <T variant="title" style={{ flex: 1 }}>{title}</T>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}><Icon name="close" size={20} color={colors.textMuted} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close')} onPress={onClose} hitSlop={12}><Icon name="close" size={20} color={colors.textMuted} /></Pressable>
           </Row>
           <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>{children}</ScrollView>
           {footer ? <View style={{ marginTop: space.md }}>{footer}</View> : null}

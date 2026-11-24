@@ -10,6 +10,7 @@ import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { RouteOutline } from './RouteMap';
+import { trMaybe } from '@/lib/i18n';
 
 /** One shared session, as a profile or the friends feed shows it. */
 export interface PostItem {
@@ -48,7 +49,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   return (
     <Card style={{ marginBottom: space.sm }} onPress={onPress}>
       {player ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${player.name}`} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
           <Row>
             <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
             <View style={{ flex: 1 }}>

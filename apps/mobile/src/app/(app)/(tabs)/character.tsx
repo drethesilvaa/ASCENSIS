@@ -14,13 +14,14 @@ import { copy, isReality } from '@/edition';
 import { Async, Button, Card, Icon, IconButton, ListItem, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
+import { dateLocale } from '@/lib/i18n';
 
 const monthKey = (date: string) => date.slice(0, 7);
 const previousMonth = (date: string) => {
   const [y, m] = date.split('-').map(Number) as [number, number];
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 };
-const monthName = (key: string) => new Date(`${key}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' });
+const monthName = (key: string) => new Date(`${key}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' });
 
 /**
  * The athlete's profile: how friends see them first, then their progress

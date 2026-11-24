@@ -7,7 +7,7 @@ import type { NotificationItem } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, type IconName, motion, Row, Screen, T } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
 import { notificationTarget } from '@/lib/notificationTarget';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
@@ -85,7 +85,7 @@ export default function NotificationsInbox() {
                   <Pressable
                     key={n.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${n.title}. ${n.body}`}
+                    accessibilityLabel={trMaybe(`${n.title}. ${n.body}`)}
                     onPress={() => {
                       if (!n.readAt) read.mutate(n.id);
                       if (href) router.push(href);

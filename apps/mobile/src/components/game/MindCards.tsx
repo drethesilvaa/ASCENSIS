@@ -5,7 +5,7 @@ import type { GamesOverview } from '@/api/types';
 import { MIND_BADGE } from '@/components/art/ProgressionBadge';
 import { Card, Icon, ProgressBar, Row, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 
 /** The Mind traits' colours, shared with the games hub. */
 export const TRAIT_COLOR: Record<string, string> = { logic: colors.lume, quickness: colors.gold, focus: colors.success };
@@ -103,7 +103,7 @@ function MindScoreCard({ data }: { data: GamesOverview }) {
       <View style={{ flex: 1 }} />
       <View style={{ marginTop: space.sm, gap: space.xs }}>
         {data.traits.map((t) => (
-          <View key={t.key} accessible accessibilityLabel={`${t.name} ${t.current !== null ? Math.round(t.current) : 'not set'}`}>
+          <View key={t.key} accessible accessibilityLabel={trMaybe(`${t.name} ${t.current !== null ? Math.round(t.current) : 'not set'}`)}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T variant="tiny">{SHORT[t.key] ?? t.name}</T>
               <T variant="tiny" color={colors.text}>{t.current !== null ? Math.round(t.current) : '-'}</T>

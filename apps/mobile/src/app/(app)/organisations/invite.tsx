@@ -7,6 +7,7 @@ import type { PlayerCard } from '@/api/types';
 import { PlayerRow } from '@/components/game';
 import { Button, Card, Field, Icon, Notice, Screen, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /** Organisers invite athletes by character name. The athlete accepts or declines. */
 export default function InviteMember() {
@@ -26,7 +27,7 @@ export default function InviteMember() {
       <Segmented value={role} onChange={setRole} options={[{ value: 'member', label: 'Member' }, { value: 'organiser', label: 'Organiser' }]} />
       <T variant="tiny" style={{ marginTop: space.xs, marginBottom: space.lg }}>{role === 'organiser' ? 'Organisers can invite and remove members, run challenges and export the roster.' : 'Members take part in challenges and see group totals.'}</T>
 
-      <Field label="Search by character name" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="At least 2 letters" />
+      <Field label="Search by character name" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder={trMaybe('At least 2 letters')} />
       {(search.data?.players ?? []).length > 0 ? (
         <Card style={{ paddingVertical: space.xs }}>
           {search.data!.players.map((p) => {

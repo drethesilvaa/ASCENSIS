@@ -4,6 +4,7 @@ import { type ComponentType, useMemo, useRef, useState } from 'react';
 import { Platform, TurboModuleRegistry, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, isDark, radius } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 type MapsLib = typeof import('react-native-maps');
 
@@ -60,7 +61,7 @@ export function RouteMap({ route, height = 220, interactive = true, label = 'Rou
   const dot = (color: string) => <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: color, borderWidth: 2, borderColor: '#FFFFFF' }} />;
 
   return (
-    <View accessible accessibilityLabel={label} style={{ height, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+    <View accessible accessibilityLabel={trMaybe(label)} style={{ height, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
       <MapView
         ref={ref}
         style={{ flex: 1 }}
@@ -118,7 +119,7 @@ export function RouteOutline({ route, height = 140, width, label = 'Route outlin
   return (
     <View
       accessible
-      accessibilityLabel={label}
+      accessibilityLabel={trMaybe(label)}
       onLayout={width ? undefined : (e) => setMeasured(e.nativeEvent.layout.width)}
       style={{ height, width, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
       {path ? (

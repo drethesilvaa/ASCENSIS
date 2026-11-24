@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeOutUp, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
-import { Icon } from '@/components/ui';
+import { Icon, Text } from '@/components/ui';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { useRewards, type Reward } from '@/stores/rewards';
 import { colors, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const SHOWN_MS = 1900;
 
@@ -44,7 +45,7 @@ function Toast({ reward }: { reward: Reward }) {
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - spin.value) * -90}deg` }, { scale: 0.6 + spin.value * 0.4 }] }));
 
   return (
-    <Animated.View entering={ZoomIn.springify().damping(13).stiffness(240)} exiting={FadeOutUp.duration(260)} style={styles.toast} accessibilityLiveRegion="polite" accessibilityLabel={`${reward.xp} XP claimed. ${reward.label}`}>
+    <Animated.View entering={ZoomIn.springify().damping(13).stiffness(240)} exiting={FadeOutUp.duration(260)} style={styles.toast} accessibilityLiveRegion="polite" accessibilityLabel={trMaybe(`${reward.xp} XP claimed. ${reward.label}`)}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, glowStyle]} />
       <Animated.View style={[styles.icon, iconStyle]}>
         <Icon name="sparkle" size={18} color={colors.textInverse} />

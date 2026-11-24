@@ -7,6 +7,10 @@ export type ActivityWidgetProps = {
   startedAt: number;
   setCount: number;
   logoUri?: string;
+  /** Labels in the app's language: the widget runs in its own process and cannot translate. */
+  liveLabel?: string;
+  setsLabel?: string;
+  progressLabel?: string;
 };
 
 function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnvironment) {
@@ -25,12 +29,12 @@ function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnv
         <Text modifiers={[font({ weight: 'bold', size: 12 }), foregroundStyle(text)]}>{props.activityName.toUpperCase()}</Text>
         <HStack spacing={8}>
           {timer}
-          <Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>LIVE</Text>
+          <Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>{props.liveLabel ?? 'LIVE'}</Text>
         </HStack>
       </VStack>
     </HStack>
   );
-  const sets = <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle(text)]}>{props.setCount} SETS</Text>;
+  const sets = <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle(text)]}>{props.setCount} {props.setsLabel ?? 'SETS'}</Text>;
 
   return {
     banner: <VStack modifiers={[containerBackground('#0B0D14', 'widget'), padding({ all: 12 })]}>{summary}{sets}</VStack>,
@@ -39,8 +43,8 @@ function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnv
     compactTrailing: timer,
     minimal: logo,
     expandedLeading: logo,
-    expandedTrailing: <VStack alignment="trailing" spacing={2}>{timer}<Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>LIVE</Text></VStack>,
-    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#0B0D14')]}>{sets}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>SESSION IN PROGRESS</Text></HStack>,
+    expandedTrailing: <VStack alignment="trailing" spacing={2}>{timer}<Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>{props.liveLabel ?? 'LIVE'}</Text></VStack>,
+    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#0B0D14')]}>{sets}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>{props.progressLabel ?? 'SESSION IN PROGRESS'}</Text></HStack>,
   };
 }
 

@@ -7,6 +7,7 @@ import type { GuildDetail } from '@/api/types';
 import { ChoiceChips, COUNTRIES, EmblemPicker, FocusPicker, GuildEmblem } from '@/components/game/Guild';
 import { Button, Field, Notice, Screen, T, Toggle } from '@/components/ui';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} '-]*$/u;
 
@@ -41,7 +42,7 @@ export default function NewGuild() {
       {create.error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
       <Field label="Name" value={name} onChangeText={setName} maxLength={32} error={issues?.issueFor('name') ?? nameIssue} hint="Shown on leaderboards. It cannot be changed later." />
       <Field label="Tag" value={tag} onChangeText={(v) => setTag(v.replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase())} autoCapitalize="characters" hint="2–5 letters or digits, shown beside members' names." error={issues?.issueFor('tag') ?? tagIssue} />
-      <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline placeholder="When you train, what you're working toward, who's welcome" style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
+      <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline placeholder={trMaybe('When you train, what you\'re working toward, who\'s welcome')} style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
       <FocusPicker value={focus} onChange={setFocus} />
       <ChoiceChips label="Where you are (optional)" options={COUNTRIES} value={country} onChange={setCountry} />
       <EmblemPicker sigil={sigil} color={color} onSigil={setSigil} onColor={setColor} />

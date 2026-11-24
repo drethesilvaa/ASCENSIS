@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { getLocale } from '@/lib/i18n';
 import { deleteSecret, getSecret, setSecret } from './storage';
 
 /**
@@ -93,6 +94,8 @@ async function raw(path: string, init: RequestInit, token: string | null): Promi
       ...init,
       headers: {
         accept: 'application/json',
+        // Error messages and server-built text come back in the app's language.
+        'accept-language': getLocale() === 'pt' ? 'pt-PT' : 'en',
         ...(init.body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...init.headers,

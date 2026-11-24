@@ -9,12 +9,13 @@ import { Async, Button, Card, Icon, Pill, Row, Screen, Section, T } from '@/comp
 import { formatDuration } from '@/lib/format';
 import { isReality } from '@/edition';
 import { colors, space } from '@/theme';
+import { trMaybe, dateLocale } from '@/lib/i18n';
 
 const minutes = (m: number) => (m <= 0 ? '0 min' : formatDuration(m * 60));
 
 function label(period: string): string {
   if (period.length === 4) return period;
-  return new Date(`${period}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return new Date(`${period}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
 }
 
 function step(period: string, by: number): string {
@@ -54,18 +55,18 @@ export default function ReportScreen() {
     <Screen title="Review" back refreshing={report.isRefetching} onRefresh={() => void report.refetch()}>
       <Async query={report}>
         {(r) => {
-          const prevLabel = r.kind === 'year' ? r.previous.period : new Date(`${r.previous.period}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' });
+          const prevLabel = r.kind === 'year' ? r.previous.period : new Date(`${r.previous.period}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' });
           // The period in progress is the latest one there is.
           const isFuture = !r.complete;
           return (
             <>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Previous period" hitSlop={12} onPress={() => setPeriod(step(r.period, -1))}><Icon name="chevronLeft" color={colors.textMuted} /></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Previous period')} hitSlop={12} onPress={() => setPeriod(step(r.period, -1))}><Icon name="chevronLeft" color={colors.textMuted} /></Pressable>
                 <View style={{ alignItems: 'center' }}>
                   <T variant="title">{label(r.period)}</T>
                   <T variant="small">{r.complete ? (r.kind === 'year' ? 'Year in review' : 'Month in review') : 'So far'}</T>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Next period" hitSlop={12} disabled={isFuture} onPress={() => setPeriod(step(r.period, 1))}><Icon name="chevronRight" color={isFuture ? colors.line : colors.textMuted} /></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Next period')} hitSlop={12} disabled={isFuture} onPress={() => setPeriod(step(r.period, 1))}><Icon name="chevronRight" color={isFuture ? colors.line : colors.textMuted} /></Pressable>
               </Row>
               <Row gap={space.sm} style={{ justifyContent: 'center', marginTop: space.md }}>
                 <Button label="Month" small variant={r.kind === 'month' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.kind === 'month' ? r.period : `${r.period}-${r.to.slice(5, 7)}`)} />
@@ -158,7 +159,7 @@ function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
     <Card style={{ marginTop: space.md }} label="Sessions per month">
       <T variant="label">Sessions per month</T>
       <T variant="small" style={{ marginVertical: space.xs }}>
-        {shown ? `${new Date(`${shown.month}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' })}: ${shown.sessions} sessions · ${minutes(shown.minutes)}` : 'Tap a month for details'}
+        {shown ? `${new Date(`${shown.month}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' })}: ${shown.sessions} sessions · ${minutes(shown.minutes)}` : 'Tap a month for details'}
       </T>
       <View style={{ width, height, alignSelf: 'center' }}>
         <Svg width={width} height={height}>
@@ -175,7 +176,7 @@ function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
         <View style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>
           {months.map((m, i) => (
             <Pressable key={m.month} style={{ width: slot, height }} onPress={() => setPicked(picked === i ? null : i)} accessibilityRole="button"
-              accessibilityLabel={`${new Date(`${m.month}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long' })}: ${m.sessions} sessions`} />
+              accessibilityLabel={`${new Date(`${m.month}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' })}: ${m.sessions} sessions`} />
           ))}
         </View>
       </View>

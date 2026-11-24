@@ -9,6 +9,7 @@ import { PaidGate } from '@/components/billing/PaidGate';
 import { Belt } from '@/components/game/Belt';
 import { Button, Card, Chip, DateField, Field, Icon, Notice, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -80,7 +81,7 @@ function PromoteScreen() {
         {step ? <T variant="heading" style={{ marginBottom: space.md }}>{gradeLabel(discipline, step, stripes)}</T> : null}
         <DateField label="Date of the promotion" value={date} onChange={setDate} />
         {date > today() ? <T variant="tiny" color={colors.danger}>The date cannot be in the future.</T> : null}
-        <Field label="Notes (optional)" value={details} onChangeText={setDetails} maxLength={500} multiline placeholder="Promoted at the end-of-term grading." style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
+        <Field label="Notes (optional)" value={details} onChangeText={setDetails} maxLength={500} multiline placeholder={trMaybe('Promoted at the end-of-term grading.')} style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
       </Section>
       <Notice>{`Your promotion is verified at once and counts in full. To award a belt you need your own black belt on record in ${discipline.name}; a stripe or degree must be below your own grade.`}</Notice>
     </Screen>

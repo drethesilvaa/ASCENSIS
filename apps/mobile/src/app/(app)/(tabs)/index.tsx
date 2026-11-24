@@ -1,5 +1,5 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
@@ -135,7 +135,7 @@ export default function Dashboard() {
                   </Row>
                   <Row align="flex-end" gap={space.sm} style={{ height: 64 }}>
                     {(daily.data?.days ?? []).map((d) => (
-                      <View key={d.date} style={{ flex: 1, alignItems: 'center' }} accessibilityLabel={`${d.date}: ${d.xp} experience, ${d.sessions} sessions`}>
+                      <View key={d.date} style={{ flex: 1, alignItems: 'center' }} accessibilityLabel={trMaybe(`${d.date}: ${d.xp} experience, ${d.sessions} sessions`)}>
                         <View style={{ width: '70%', height: Math.max(3, (d.xp / maxXp) * 40), borderRadius: 3, backgroundColor: d.date === o.today ? colors.gold : d.xp > 0 ? colors.textFaint : colors.line }} />
                         <T variant="tiny" color={d.date === o.today ? colors.gold : colors.textFaint} style={{ marginTop: 4 }}>{WEEKDAYS[new Date(`${d.date}T12:00:00`).getDay()]}</T>
                       </View>
@@ -190,7 +190,7 @@ export default function Dashboard() {
                       snapToInterval={questCardWidth + space.md}
                       snapToAlignment="start"
                       contentContainerStyle={{ gap: space.md, paddingRight: space.lg }}
-                      accessibilityLabel={`${shownQuests.length} active quests`}>
+                      accessibilityLabel={trMaybe(`${shownQuests.length} active quests`)}>
                       {shownQuests.map((q) => (
                         // A claimed quest fades out and the next one slides into its place.
                         <Appear key={q.id} enter={false} style={{ width: questCardWidth }}>
@@ -305,7 +305,7 @@ function TodayCard({ sessionsToday, xpToday, goal, goalsLoading, onClaim, claimi
       {goalsLoading ? null : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={goal ? `${t('a.dash.nextGoal')}: ${goal.title}` : t('a.dash.questsDone')}
+          accessibilityLabel={trMaybe(goal ? `${t('a.dash.nextGoal')}: ${goal.title}` : t('a.dash.questsDone'))}
           onPress={() => router.push('/quests')}
           style={({ pressed }) => ({ marginTop: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
           {goal ? (
@@ -370,7 +370,7 @@ function RankCard({ o }: { o: Overview }) {
           <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}><CountUp value={o.level.xpIntoLevel} format={formatNumber} />/{formatNumber(o.level.xpForNextLevel)} XP</T>
         </Pressable>
         <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={copy.evolutionTitle} onPress={() => router.push('/evolution')} style={({ pressed }) => ({ flex: 1, paddingLeft: space.md, opacity: pressed ? 0.7 : 1 })}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(copy.evolutionTitle)} onPress={() => router.push('/evolution')} style={({ pressed }) => ({ flex: 1, paddingLeft: space.md, opacity: pressed ? 0.7 : 1 })}>
           <T variant="label">{copy.evolutionTitle}</T>
           <T variant="bodyStrong" numberOfLines={1} style={{ marginTop: space.xs }}>{race?.name}</T>
           <T variant="tiny" numberOfLines={1} color={ready ? colors.lume : colors.textMuted}>{ready ? t('a.dash.profileReady', { name: ready.name }) : race?.aspect}</T>

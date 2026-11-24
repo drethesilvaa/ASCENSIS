@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, View } from 'react-native';
 import { useActivityPhoto } from '@/api/hooks';
 import { clampPhotoRatio, PHOTO_RATIO } from '@/services/photo';
 import { colors, radius } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * An activity photo. With a `height` it fills that box (cropping as needed);
@@ -15,7 +16,7 @@ export function EventPhoto({ photoId, width, height, label, square }: { photoId:
   const uri = photo.data ? `data:${photo.data.mimeType};base64,${photo.data.data}` : null;
   const boxHeight = height ?? Math.round(width / (ratio ?? PHOTO_RATIO.min));
   return (
-    <View accessible accessibilityLabel={label} style={{ width, height: boxHeight, borderRadius: square ? 2 : radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+    <View accessible accessibilityLabel={trMaybe(label)} style={{ width, height: boxHeight, borderRadius: square ? 2 : radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
       {uri ? (
         <Image
           source={{ uri }}

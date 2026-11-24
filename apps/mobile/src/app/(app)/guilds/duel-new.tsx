@@ -7,6 +7,7 @@ import type { GuildSummary } from '@/api/types';
 import { GuildEmblem, GuildListCard } from '@/components/game/Guild';
 import { Async, Button, Card, EmptyState, Field, Icon, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * Challenge another guild. Guilds from your own league come first: similar
@@ -56,7 +57,7 @@ export default function NewDuel() {
 
   return (
     <Screen title="Challenge a guild" subtitle={`Both guilds need at least ${minMembers} members.`} back>
-      <Field label="Search" value={q} onChangeText={setQ} placeholder="Guild name or tag" autoCorrect={false} />
+      <Field label="Search" value={q} onChangeText={setQ} placeholder={trMaybe('Guild name or tag')} autoCorrect={false} />
       {sameLeague.length && q.trim().length < 2 ? (
         <Section title={`In your league · ${league.data?.league.name ?? ''}`} style={{ marginTop: 0 }}>
           {sameLeague.map((g) => <GuildListCard key={g.id} g={g} right={<Button small label="Pick" onPress={() => setTarget(g)} />} />)}

@@ -1,6 +1,7 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import type { Request, Response } from 'express';
+import { requestLang, trFor } from './i18n.js';
 import { reportServerError } from './monitoring.js';
 
 interface ErrorBody {
@@ -50,6 +51,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         this.logger.error(`${request.method} ${request.url} → unhandled: ${err?.message ?? exception}`, err?.stack);
         body = { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong on our side. Nothing was lost. Try again.' };
       }
+    }
+    // Messages are written in English; the athlete reads them in the app's language.
+    const lang = requestLang(request);
+    if (lang !== 'en') {
+      body.message = trFor(lang, body.message);
+      if (Array.isArray(body.issues)) body.issues = body.issues.map((i: unknown) => (i && typeof i === 'object' && typeof (i as { message?: unknown }).message === 'string' ? { ...i, message: trFor(lang, (i as { message: string }).message) } : i));
     }
     response.status(body.statusCode).json(body);
   }

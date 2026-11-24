@@ -5,8 +5,10 @@
  * HTML version (inline styles only, so Gmail and Outlook keep it) and a plain
  * text version. Each one has a heading, a greeting, a button whose link is also
  * written out in full, how long the link lasts, and a line for people who did
- * not ask for the email. Every value is escaped.
+ * not ask for the email. Every value is escaped. Content is written in English
+ * and rendered in the recipient's language (`lang`).
  */
+import { type Lang, trFor } from './i18n.js';
 
 export interface RenderedEmail {
   subject: string;
@@ -28,6 +30,8 @@ export interface EmailContent {
   /** Why they got it, and what to do if it was not them. */
   footnote: string;
   product: string;
+  /** Recipient's language; English when unknown. */
+  lang?: Lang;
 }
 
 const escapeHtml = (value: string): string =>
@@ -36,14 +40,27 @@ const escapeHtml = (value: string): string =>
 const COLORS = { bg: '#F4F0E9', card: '#FBF9F5', text: '#2B2A27', muted: '#6E6A63', faint: '#8A8379', gold: '#A87945', line: '#D8D0C5' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-export function renderEmail(c: EmailContent): RenderedEmail {
-  if (!/^https:\/\/|^http:\/\/localhost/.test(c.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
-  const greeting = c.name?.trim() ? `Hi ${c.name.trim()},` : 'Hi,';
+export function renderEmail(content: EmailContent): RenderedEmail {
+  if (!/^https:\/\/|^http:\/\/localhost/.test(content.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
+  const lang = content.lang ?? 'en';
+  const t = (text: string) => trFor(lang, text);
+  const c = {
+    ...content,
+    subject: t(content.subject),
+    preheader: t(content.preheader),
+    heading: t(content.heading),
+    paragraphs: content.paragraphs.map(t),
+    action: { ...content.action, label: t(content.action.label) },
+    expiry: t(content.expiry),
+    footnote: t(content.footnote),
+  };
+  const greeting = t(c.name?.trim() ? `Hi ${c.name.trim()},` : 'Hi,');
+  const fallback = t('If the button does not work, copy this link into your browser:');
   const e = escapeHtml;
   const url = e(c.action.url);
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${lang === 'pt' ? 'pt-PT' : 'en'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -65,7 +82,7 @@ ${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT
 </td></tr></table>
 </td></tr>
 <tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(c.expiry)}</td></tr>
-<tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">If the button does not work, copy this link into your browser:<br><a href="${url}" target="_blank" style="color:${COLORS.gold};word-break:break-all;">${url}</a></td></tr>
+<tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(fallback)}<br><a href="${url}" target="_blank" style="color:${COLORS.gold};word-break:break-all;">${url}</a></td></tr>
 <tr><td style="padding:24px 28px 0;"><div style="border-top:1px solid ${COLORS.line};font-size:0;line-height:0;">&nbsp;</div></td></tr>
 <tr><td style="padding:16px 28px 28px;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.faint};">${e(c.footnote)}</td></tr>
 </table>
@@ -92,8 +109,9 @@ ${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT
   return { subject: c.subject, html, text };
 }
 
-export function verifyEmailMessage(p: { product: string; name?: string | null; url: string }): RenderedEmail {
+export function verifyEmailMessage(p: { product: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
+    lang: p.lang,
     product: p.product,
     subject: `Verify your ${p.product} email`,
     preheader: 'Confirm your email address to finish setting up your account.',
@@ -106,8 +124,9 @@ export function verifyEmailMessage(p: { product: string; name?: string | null; u
   });
 }
 
-export function resetPasswordMessage(p: { product: string; name?: string | null; url: string }): RenderedEmail {
+export function resetPasswordMessage(p: { product: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
+    lang: p.lang,
     product: p.product,
     subject: `Reset your ${p.product} password`,
     preheader: 'Choose a new password for your account.',
@@ -120,8 +139,9 @@ export function resetPasswordMessage(p: { product: string; name?: string | null;
   });
 }
 
-export function coachInviteMessage(p: { product: string; name?: string | null; coachName: string; discipline: string; url: string }): RenderedEmail {
+export function coachInviteMessage(p: { product: string; name?: string | null; coachName: string; discipline: string; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
+    lang: p.lang,
     product: p.product,
     subject: `${p.coachName} invited you to be your ${p.discipline} coach`,
     preheader: 'Accept to let your coach attest your results.',

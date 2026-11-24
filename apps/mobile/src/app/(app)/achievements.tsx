@@ -6,6 +6,7 @@ import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Async, Card, Field, hasIcon, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
 
@@ -15,7 +16,7 @@ export default function Achievements() {
   const [filter, setFilter] = useState<'all' | 'owned'>('all');
   return (
     <Screen title="Achievements" back refreshing={achievements.isRefetching} onRefresh={() => void achievements.refetch()}>
-      <Field label="Search achievements" value={query} onChangeText={setQuery} placeholder="Search by name or category" autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
+      <Field label="Search achievements" value={query} onChangeText={setQuery} placeholder={trMaybe('Search by name or category')} autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
       <View style={{ marginBottom: space.md }}>
         <Segmented<'all' | 'owned'> value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'owned', label: 'Owned only' }]} />
       </View>

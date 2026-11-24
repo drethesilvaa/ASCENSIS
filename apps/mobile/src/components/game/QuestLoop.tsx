@@ -7,6 +7,7 @@ import { Button, Card, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame } 
 import { copy } from '@/edition';
 import { colors, space } from '@/theme';
 import { formatProgress, hoursUntilReset } from './index';
+import { trMaybe } from '@/lib/i18n';
 
 const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const weekdayOf = (date: string) => WEEKDAY[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
@@ -68,7 +69,7 @@ export function StampCard({ quest, today, onClaim, claiming }: { quest: Quest & 
         </View>
         <BonusAction quest={quest} onClaim={onClaim} claiming={claiming} />
       </Row>
-      <View style={styles.stamps} accessible accessibilityLabel={`${stamped} of 7 days stamped this week; ${quest.target} needed.`}>
+      <View style={styles.stamps} accessible accessibilityLabel={trMaybe(`${stamped} of 7 days stamped this week; ${quest.target} needed.`)}>
         {quest.days.map((d) => {
           const isToday = d.date === today;
           const future = d.date > today;

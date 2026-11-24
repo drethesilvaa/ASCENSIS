@@ -9,6 +9,7 @@ import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatMonth } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
 const COLUMNS = 3;
@@ -193,7 +194,7 @@ function BadgeArt({ item, size }: { item: BadgeItem; size: number }) {
 
 function Total({ value, label }: { value: number; label: string }) {
   return (
-    <View style={{ alignItems: 'center' }} accessible accessibilityLabel={`${label}: ${value}`}>
+    <View style={{ alignItems: 'center' }} accessible accessibilityLabel={trMaybe(`${label}: ${value}`)}>
       <T variant="numberSmall">{value}</T>
       <T variant="tiny">{label}</T>
     </View>
@@ -206,7 +207,7 @@ function Grid({ children }: { children: ReactNode }) {
 
 function Tile({ title, caption, dim, onPress, children }: { title: string; caption: string; dim?: boolean; onPress: () => void; children: ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${caption}`} onPress={onPress} style={({ pressed }) => ({ width: `${100 / COLUMNS}%`, alignItems: 'center', paddingHorizontal: space.xs, opacity: pressed ? 0.7 : dim ? 0.6 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${title}, ${caption}`)} onPress={onPress} style={({ pressed }) => ({ width: `${100 / COLUMNS}%`, alignItems: 'center', paddingHorizontal: space.xs, opacity: pressed ? 0.7 : dim ? 0.6 : 1 })}>
       {children}
       <T variant="small" color={dim ? colors.textMuted : colors.text} center numberOfLines={2} style={{ marginTop: space.sm }}>{title}</T>
       <T variant="tiny" center>{caption}</T>
@@ -218,7 +219,7 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
   const locked = selected?.kind === 'achievement' && !selected.item.unlockedAt;
   return (
     <Modal visible={!!selected} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close trophy" onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close trophy')} onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
         {selected ? (
           <Pressable onPress={() => undefined} style={{ width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.xl, alignItems: 'center' }}>
             {selected.kind === 'badge' ? (

@@ -4,6 +4,7 @@ import { errorMessage } from '@/api/client';
 import { type Creator, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
 import { Async, Button, Card, EmptyState, Field, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const CODE = /^[A-Z0-9]{3,20}$/;
 
@@ -152,8 +153,8 @@ export default function StaffCreators() {
 
       <Section title="New creator">
         <Card>
-          <Field label="Name" value={name} onChangeText={setName} placeholder="Maria Runs" autoCorrect={false} />
-          <Field label="Code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder="MARIA" autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint="What followers type. Letters and digits, 3–20." />
+          <Field label="Name" value={name} onChangeText={setName} placeholder={trMaybe('Maria Runs')} autoCorrect={false} />
+          <Field label="Code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder={trMaybe('MARIA')} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint="What followers type. Letters and digits, 3–20." />
           {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
           <Button label="Create creator" icon="plus" loading={create.isPending} disabled={!name.trim() || !CODE.test(normalised)} onPress={submit} style={{ marginTop: space.sm }} />
         </Card>

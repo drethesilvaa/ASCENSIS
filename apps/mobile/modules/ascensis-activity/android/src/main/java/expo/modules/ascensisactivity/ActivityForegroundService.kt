@@ -39,8 +39,8 @@ class ActivityForegroundService : Service() {
     super.onCreate()
     val manager = getSystemService(NotificationManager::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Live activity", NotificationManager.IMPORTANCE_LOW).apply {
-        description = "Persistent timer for an active Ascensis session"
+      manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.ascensis_activity_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+        description = getString(R.string.ascensis_activity_channel_description)
         setShowBadge(false)
         enableLights(false)
         enableVibration(false)
@@ -65,7 +65,7 @@ class ActivityForegroundService : Service() {
 
   private fun showNotification(intent: Intent?) {
     val saved = getSharedPreferences("ascensis_activity", MODE_PRIVATE)
-    val activityName = intent?.getStringExtra(EXTRA_ACTIVITY_NAME) ?: saved.getString(EXTRA_ACTIVITY_NAME, "Activity") ?: "Activity"
+    val activityName = intent?.getStringExtra(EXTRA_ACTIVITY_NAME) ?: saved.getString(EXTRA_ACTIVITY_NAME, getString(R.string.ascensis_activity_default_name)) ?: getString(R.string.ascensis_activity_default_name)
     val startedAt = intent?.getLongExtra(EXTRA_STARTED_AT, saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())) ?: saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())
     val setCount = intent?.getIntExtra(EXTRA_SET_COUNT, saved.getInt(EXTRA_SET_COUNT, 0)) ?: saved.getInt(EXTRA_SET_COUNT, 0)
     saved.edit().putString(EXTRA_ACTIVITY_NAME, activityName).putLong(EXTRA_STARTED_AT, startedAt).putInt(EXTRA_SET_COUNT, setCount).apply()
@@ -77,8 +77,8 @@ class ActivityForegroundService : Service() {
     val notification = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(applicationInfo.icon)
       .setColor(Color.rgb(168, 121, 69))
-      .setContentTitle("${activityName.uppercase()}  •  LIVE")
-      .setContentText("$setCount SETS  •  Return to session")
+      .setContentTitle(getString(R.string.ascensis_activity_title, activityName.uppercase()))
+      .setContentText(getString(R.string.ascensis_activity_text, setCount))
       .setWhen(startedAt)
       .setUsesChronometer(true)
       .setChronometerCountDown(false)

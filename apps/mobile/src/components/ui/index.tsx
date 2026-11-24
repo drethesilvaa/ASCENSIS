@@ -12,7 +12,7 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   Switch,
-  Text,
+  Text as RNText,
   TextInput,
   type StyleProp,
   type TextInputProps,
@@ -27,6 +27,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideI
 import { useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
+import { localizeChildren, trMaybe } from '@/lib/i18n';
 import { colors, HIT, isDark, radius, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
@@ -147,6 +148,11 @@ export function Appear({ children, style, enter = true, index = 0 }: { children:
 
 // ───────────────────────── Text ─────────────────────────
 
+/** Every piece of text in these primitives goes through the dictionary, so screens can pass plain English. */
+export function Text(props: TextProps) {
+  return <RNText {...props}>{localizeChildren(props.children)}</RNText>;
+}
+
 export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean }) {
   return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color } : null, center ? { textAlign: 'center' } : null, style]} />;
 }
@@ -212,7 +218,7 @@ function LiveActivityBanner() {
   const minutes = Math.floor(elapsed / 60);
   const seconds = elapsed % 60;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={pausedAt ? 'Return to paused activity' : 'Return to active activity'} onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(pausedAt ? 'Return to paused activity' : 'Return to active activity')} onPress={() => router.push('/start')} style={[styles.liveBanner, { paddingTop: insets.top, height: insets.top + LIVE_BANNER_HEIGHT }]}>
       <AscensisLogo size={24} />
       <Text style={styles.liveLabel}>{pausedAt ? 'PAUSED' : 'ACTIVE'}</Text>
       <Text style={styles.liveType} numberOfLines={1}>{type?.name ?? 'Activity'}</Text>
@@ -263,7 +269,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
     title || back || right ? (
       <View style={styles.header}>
         {back ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={back === 'close' ? 'Close' : 'Back'} hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.headerButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(back === 'close' ? 'Close' : 'Back')} hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.headerButton}>
             <Icon name={back === 'close' ? 'close' : 'chevronLeft'} color={colors.textMuted} />
           </Pressable>
         ) : null}
@@ -315,7 +321,7 @@ function PressableCard({ body, onPress, label, children }: { body: StyleProp<Vie
   return (
     <AnimatedPressable
       accessibilityRole={containerRole}
-      accessibilityLabel={label}
+      accessibilityLabel={trMaybe(label)}
       onPressIn={() => { setPressed(true); press.onPressIn(); }}
       onPressOut={() => { setPressed(false); press.onPressOut(); }}
       onPress={() => {
@@ -371,7 +377,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
   return (
     <AnimatedPressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={trMaybe(label)}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
       onPressIn={() => { setPressed(true); press.onPressIn(); }}
@@ -405,7 +411,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
 
 export function IconButton({ name, onPress, label, color = colors.textMuted, badge }: { name: IconName; onPress: () => void; label: string; color?: string; badge?: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={() => { tap(); onPress(); }} style={styles.headerButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} hitSlop={8} onPress={() => { tap(); onPress(); }} style={styles.headerButton}>
       <Icon name={name} color={color} />
       {badge ? (
         <Animated.View entering={motion.pop} exiting={motion.exit} style={styles.badgeDot}>
@@ -424,10 +430,11 @@ export function Field({ label, error, hint, style, ...rest }: TextInputProps & {
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={trMaybe(label)}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.gold}
         {...rest}
+        placeholder={trMaybe(rest.placeholder)}
         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
         style={[styles.input, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
@@ -515,13 +522,13 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={`Opens the device ${mode} picker`} onPress={() => setOpen(true)} style={[styles.input, { justifyContent: 'center' }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} accessibilityHint={trMaybe(`Opens the device ${mode} picker`)} onPress={() => setOpen(true)} style={[styles.input, { justifyContent: 'center' }]}>
         <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
       </Pressable>
       {mounted && Platform.OS === 'ios' ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
           <View style={styles.pickerOverlay}>
-            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={trMaybe('Close')} onPress={() => setOpen(false)} />
             <Animated.View entering={sheetIn}>
               <View style={styles.pickerSheet}>
                 <SheetTitle kind={mode === 'time' ? 'Time' : 'Date'} label={label} />
@@ -551,13 +558,13 @@ function TimeWheelField({ label, value, onChange, placeholder }: { label: string
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: value || 'Not set' }} accessibilityHint="Opens the time picker" onPress={() => { tap(); setDraft(parse(value)); setOpen(true); }} style={[styles.input, { justifyContent: 'center' }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} accessibilityValue={{ text: value || trMaybe('Not set') }} accessibilityHint={trMaybe('Opens the time picker')} onPress={() => { tap(); setDraft(parse(value)); setOpen(true); }} style={[styles.input, { justifyContent: 'center' }]}>
         <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
       </Pressable>
       {mounted ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
           <View style={styles.pickerOverlay}>
-            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={trMaybe('Close')} onPress={() => setOpen(false)} />
             <View style={styles.pickerSheet}>
               <SheetTitle kind="Time" label={label} />
               <View style={{ alignSelf: 'stretch' }}>
@@ -610,7 +617,7 @@ export function NumberField({ label, value, onChange, unit, error, hint, decimal
       value={text}
       error={error}
       hint={hint}
-      placeholder={placeholder}
+      placeholder={trMaybe(placeholder)}
       keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
       inputMode={decimals ? 'decimal' : 'numeric'}
       onChangeText={apply}
@@ -624,7 +631,7 @@ export function NumberField({ label, value, onChange, unit, error, hint, decimal
       <View style={{ flex: 1 }}>{field}</View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isNegative ? 'Make positive' : 'Make negative'}
+        accessibilityLabel={trMaybe(isNegative ? 'Make positive' : 'Make negative')}
         onPress={() => { tap(); apply(isNegative ? text.slice(1) : `-${text}`); }}
         style={[styles.input, styles.signToggle, isNegative ? { borderColor: colors.goldDeep } : null]}>
         <Text style={[styles.signToggleText, isNegative ? { color: colors.gold } : null]}>±</Text>
@@ -659,7 +666,7 @@ function WheelColumn({ count, value, onChange, format, label }: { count: number;
       <ScrollView
         ref={ref as never}
         onLayout={() => ref.current?.scrollTo({ y: startY, animated: false })}
-        accessibilityLabel={label}
+        accessibilityLabel={trMaybe(label)}
         style={{ height: WHEEL_ROW * WHEEL_VISIBLE, alignSelf: 'stretch' }}
         contentContainerStyle={{ paddingVertical: WHEEL_ROW * Math.floor(WHEEL_VISIBLE / 2) }}
         contentOffset={{ x: 0, y: startY }}
@@ -726,7 +733,7 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: shown || 'Not set' }} accessibilityHint="Opens the time picker" onPress={openSheet} style={[styles.input, { justifyContent: 'center' }, error ? { borderColor: colors.danger } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} accessibilityValue={{ text: shown || trMaybe('Not set') }} accessibilityHint={trMaybe('Opens the time picker')} onPress={openSheet} style={[styles.input, { justifyContent: 'center' }, error ? { borderColor: colors.danger } : null]}>
         <T variant="body" color={shown ? colors.text : colors.textMuted}>{shown || 'Tap to set'}</T>
       </Pressable>
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
@@ -735,7 +742,7 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
           {/* The backdrop is a sibling of the sheet, not its parent: a Pressable
               wrapping the wheels claims the touch before their scroll views can. */}
           <View style={styles.pickerOverlay}>
-            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={trMaybe('Close')} onPress={() => setOpen(false)} />
             {/* No Reanimated entering here: a layout animation around scroll views inside a native Modal leaves the wheels dead on some devices. */}
             <View style={styles.pickerSheet}>
               <SheetTitle kind="Duration" label={label} />
@@ -761,7 +768,7 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={trMaybe(label)}
       accessibilityState={{ selected: !!selected }}
       disabled={!onPress}
       onPress={() => { tap(); onPress?.(); }}
@@ -793,7 +800,7 @@ export function Segmented<V extends string>({ options, value, onChange }: { opti
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.dot ? `${o.label}, something waiting` : o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active && segment === 0 ? styles.segmentActive : null]}>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={trMaybe(o.dot ? `${o.label}, something waiting` : o.label)} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active && segment === 0 ? styles.segmentActive : null]}>
             <View style={styles.segmentInner}>
               <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
               {o.dot ? <Animated.View entering={motion.pop} exiting={motion.exit} style={styles.segmentDot} /> : null}
@@ -812,7 +819,7 @@ export function Toggle({ label, description, value, onChange }: { label: string;
         <T variant="body">{label}</T>
         {description ? <T variant="small">{description}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.gold, false: colors.lineStrong }} thumbColor={value ? colors.text : colors.textMuted} />
+      <Switch accessibilityLabel={trMaybe(label)} value={value} onValueChange={onChange} trackColor={{ true: colors.gold, false: colors.lineStrong }} thumbColor={value ? colors.text : colors.textMuted} />
     </Row>
   );
 }
@@ -848,7 +855,7 @@ export function Pill({ label, color = colors.textMuted, icon }: { label: string;
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <View style={styles.state} accessibilityRole="progressbar" accessibilityLabel={label}>
+    <View style={styles.state} accessibilityRole="progressbar" accessibilityLabel={trMaybe(label)}>
       <ActivityIndicator color={colors.textMuted} />
       <T variant="small" style={{ marginTop: space.md }}>{label}</T>
     </View>

@@ -1,5 +1,5 @@
 import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type Muscle, type StrengthSet } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useScreenInsets } from '@/lib/screenInsets';
@@ -65,7 +65,7 @@ function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: s
   return (
     <View style={{ flex }}>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={trMaybe(label)}
         value={text}
         onChangeText={(t) => {
           const cleaned = t.replace(',', '.').replace(decimal ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 6);
@@ -73,7 +73,7 @@ function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: s
           onChange(cleaned);
         }}
         keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
-        placeholder="0"
+        placeholder={trMaybe('0')}
         placeholderTextColor={colors.textFaint}
         selectionColor={colors.gold}
         style={[styles.cell, missing ? { borderColor: colors.warning } : null]}
@@ -220,7 +220,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 <Row key={index} gap={space.sm} align="flex-start" style={{ marginBottom: space.sm }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={set.isWarmup ? t('a.sets.warmupSet') : t('a.sets.workingSet')}
+                    accessibilityLabel={trMaybe(set.isWarmup ? t('a.sets.warmupSet') : t('a.sets.workingSet'))}
                     onPress={() => update(index, { isWarmup: !set.isWarmup })}
                     style={[styles.setIndex, set.isWarmup ? { borderColor: colors.textFaint } : null]}>
                     <T variant="tiny" color={set.isWarmup ? colors.textFaint : colors.gold}>{set.isWarmup ? 'W' : sets.slice(0, index + 1).filter((s) => s.exerciseKey === key && !s.isWarmup).length}</T>

@@ -27,9 +27,9 @@ export class AppLinks {
   }
 
   /** The https link put in an email. */
-  emailLink(action: LinkAction, token: string): string {
+  emailLink(action: LinkAction, token: string, lang: 'en' | 'pt' = 'en'): string {
     const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
-    return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}`;
+    return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}${lang === 'pt' ? '&lang=pt' : ''}`;
   }
 
   /** A creator's private report page. The token is the only key to it. */

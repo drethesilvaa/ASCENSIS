@@ -3,6 +3,7 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { hasIcon, Icon, type IconName } from '@/components/ui';
 import { colors } from '@/theme';
 import { ACHIEVEMENT_ART } from './achievementArt';
+import { trMaybe } from '@/lib/i18n';
 
 type Shape = 'scallop' | 'hexagon' | 'burst' | 'octagon' | 'sun' | 'rosette';
 type Palette = { top: string; bottom: string; rim: string; ink: string };
@@ -111,7 +112,7 @@ export function TrophyMedal({ kind, category, icon, size, locked = false, label,
   const art = kind === 'achievement' && artKey ? ACHIEVEMENT_ART[artKey] : undefined;
   if (art) {
     return (
-      <View accessible accessibilityRole="image" accessibilityLabel={locked ? `${label}, locked` : label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(locked ? `${label}, locked` : label)} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         {/* Locked: the medallion's silhouette in the surface colour, with a lock, like the vector medals. */}
         <Image source={art} style={{ position: 'absolute', width: size, height: size }} tintColor={locked ? colors.surfaceRaised : undefined} accessibilityIgnoresInvertColors />
         {locked ? <Icon name="lock" size={size * 0.36} color={colors.textFaint} strokeWidth={size > 80 ? 1.8 : 2} /> : null}
@@ -125,7 +126,7 @@ export function TrophyMedal({ kind, category, icon, size, locked = false, label,
   const rim = locked ? colors.lineStrong : palette.rim;
   const ink = locked ? colors.textFaint : palette.ink;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={locked ? `${label}, locked` : label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(locked ? `${label}, locked` : label)} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="0.4" y2="1">

@@ -8,6 +8,7 @@ import { accentColor, Emblem } from '@/components/art/Crest';
 import { Card, Chip, Icon, Pill, Row, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 // ───────────────────────── Emblem with its banner frame ─────────────────────────
 
@@ -60,7 +61,7 @@ export function EmblemPicker({ sigil, color, onSigil, onColor }: { sigil: string
       <T variant="label" style={{ marginBottom: space.sm }}>Sigil</T>
       <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.md }}>
         {APPEARANCE_OPTIONS.sigil.map((s) => (
-          <Pressable key={s.key} accessibilityRole="button" accessibilityLabel={`Sigil: ${s.name}`} accessibilityState={{ selected: sigil === s.key }} onPress={() => onSigil(s.key)} hitSlop={4}
+          <Pressable key={s.key} accessibilityRole="button" accessibilityLabel={trMaybe(`Sigil: ${s.name}`)} accessibilityState={{ selected: sigil === s.key }} onPress={() => onSigil(s.key)} hitSlop={4}
             style={{ borderRadius: 26, borderWidth: 2, borderColor: sigil === s.key ? colors.text : 'transparent', padding: 2 }}>
             <Emblem sigil={s.key} color={color} size={44} />
           </Pressable>
@@ -69,7 +70,7 @@ export function EmblemPicker({ sigil, color, onSigil, onColor }: { sigil: string
       <T variant="label" style={{ marginBottom: space.sm }}>Colour</T>
       <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.lg }}>
         {APPEARANCE_OPTIONS.accentColor.map((c) => (
-          <Pressable key={c.key} accessibilityRole="button" accessibilityLabel={`Colour: ${c.name}`} accessibilityState={{ selected: color === c.key }} onPress={() => onColor(c.key)}
+          <Pressable key={c.key} accessibilityRole="button" accessibilityLabel={trMaybe(`Colour: ${c.name}`)} accessibilityState={{ selected: color === c.key }} onPress={() => onColor(c.key)}
             style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: color === c.key ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.color }} />
           </Pressable>

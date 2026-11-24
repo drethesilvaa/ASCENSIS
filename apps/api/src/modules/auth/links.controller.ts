@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { type Lang, requestLang, trFor } from '../../common/i18n.js';
 import { Public } from '../../common/auth.js';
 import { AppLinks, LINK_ACTIONS, type LinkAction } from '../../common/app-links.js';
 import { AuthService } from './auth.service.js';
@@ -31,30 +32,33 @@ export class LinksController {
 
   @Public()
   @Get(':action')
-  open(@Param('action') action: string, @Query('token') token: string | undefined, @Res() res: Response): void {
+  open(@Req() req: Request, @Param('action') action: string, @Query('token') token: string | undefined, @Res() res: Response): void {
+    const lang = requestLang(req);
+    const t = (text: string) => escapeHtml(trFor(lang, text));
     if (!LINK_ACTIONS.includes(action as LinkAction) || !token || !TOKEN.test(token)) {
-      this.page(res, 404, 'Link not valid', '<p>This link is incomplete or not valid. Open the most recent email we sent you, or request a new one from the app.</p>');
+      this.page(res, 404, trFor(lang, 'Link not valid'), `<p>${t('This link is incomplete or not valid. Open the most recent email we sent you, or request a new one from the app.')}</p>`, undefined, lang);
       return;
     }
     const a = action as LinkAction;
     const app = escapeHtml(this.links.appLink(a, token));
     const copy = COPY[a];
     const verifyHere = a === 'verify-email'
-      ? `<form method="post" action="verify-email"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="secondary">Verify here instead</button></form>`
+      ? `<form method="post" action="verify-email${lang === 'pt' ? '?lang=pt' : ''}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="secondary">${t('Verify here instead')}</button></form>`
       : '';
     const desktop = a === 'reset-password'
-      ? '<p class="small">Reading this on a computer? Open the email on the phone where the app is installed and tap the link there.</p>'
+      ? `<p class="small">${t('Reading this on a computer? Open the email on the phone where the app is installed and tap the link there.')}</p>`
       : '';
     this.page(
       res,
       200,
-      copy.title,
-      `<p>${escapeHtml(copy.body)}</p>
-<a class="button" href="${app}">${escapeHtml(copy.open)}</a>
+      trFor(lang, copy.title),
+      `<p>${t(copy.body)}</p>
+<a class="button" href="${app}">${t(copy.open)}</a>
 ${verifyHere}
-<p class="small">If nothing happens, make sure ${escapeHtml(this.links.product)} is installed and up to date, then tap the button.</p>
+<p class="small">${escapeHtml(trFor(lang, `If nothing happens, make sure ${this.links.product} is installed and up to date, then tap the button.`))}</p>
 ${desktop}`,
       app,
+      lang,
     );
   }
 
@@ -63,25 +67,26 @@ ${desktop}`,
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(200)
   @Post('verify-email')
-  async verifyHere(@Body() body: { token?: unknown }, @Res() res: Response): Promise<void> {
+  async verifyHere(@Req() req: Request, @Body() body: { token?: unknown }, @Res() res: Response): Promise<void> {
+    const lang = requestLang(req);
     const token = typeof body?.token === 'string' ? body.token : '';
     try {
       if (!TOKEN.test(token)) throw new Error('invalid');
       await this.auth.verifyEmail(token);
-      this.page(res, 200, 'Email verified', `<p>Your email is verified. You can go back to ${escapeHtml(this.links.product)}.</p>`);
+      this.page(res, 200, trFor(lang, 'Email verified'), `<p>${escapeHtml(trFor(lang, `Your email is verified. You can go back to ${this.links.product}.`))}</p>`, undefined, lang);
     } catch {
-      this.page(res, 400, 'Link expired', '<p>This verification link is invalid or has expired. Request a new one from the app.</p>');
+      this.page(res, 400, trFor(lang, 'Link expired'), `<p>${escapeHtml(trFor(lang, 'This verification link is invalid or has expired. Request a new one from the app.'))}</p>`, undefined, lang);
     }
   }
 
-  private page(res: Response, status: number, title: string, body: string, openUrl?: string): void {
+  private page(res: Response, status: number, title: string, body: string, openUrl?: string, lang: Lang = 'en'): void {
     const product = escapeHtml(this.links.product);
     res
       .status(status)
       .set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' })
       .type('html')
       .send(`<!doctype html>
-<html lang="en">
+<html lang="${lang === 'pt' ? 'pt-PT' : 'en'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

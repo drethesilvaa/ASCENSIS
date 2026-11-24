@@ -1,9 +1,9 @@
 import { ACTIVITY_TYPES } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T } from '@/components/ui';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveActivity';
@@ -25,7 +25,7 @@ function clock(seconds: number): string {
 function sessionDate(timestamp: number | null): string | undefined {
   if (!timestamp) return undefined;
   const date = new Date(timestamp);
-  return `${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · Started ${date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  return `${date.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric' })} · Started ${date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 function SlideToFinish({ onFinish }: { onFinish: () => void }) {
@@ -114,7 +114,7 @@ export default function StartActivity() {
   useEffect(() => {
     if (!startedAt) return;
     // The widget counts from a start instant; shift it by the paused time so it shows active time.
-    const push = () => void updateLiveActivity({ activityName: paused ? `${typeName} (paused)` : typeName, startedAt: Date.now() - activeSeconds({ startedAt, pausedAt, pausedMs }) * 1000, setCount: sets.length });
+    const push = () => void updateLiveActivity({ activityName: paused ? `${tr(typeName)} (${tr('paused')})` : tr(typeName), startedAt: Date.now() - activeSeconds({ startedAt, pausedAt, pausedMs }) * 1000, setCount: sets.length });
     push();
     if (paused) return;
     const timer = setInterval(push, 1000);
@@ -178,7 +178,7 @@ export default function StartActivity() {
             {types.length === 0 ? <T variant="small" style={{ marginTop: space.sm }}>{t('a.start.noMatch', { search })}</T> : null}
             {!needle ? <Button label={showAll ? t('a.start.showFewer') : t('a.start.showAll', { count: TIMED_TYPES.length })} variant="ghost" small icon={showAll ? 'close' : 'chevronDown'} onPress={() => setShowAll(!showAll)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
           </Section>
-          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: typeName, startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
+          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
           <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>{t('a.start.beginNote')}</T>
         </>
       ) : (

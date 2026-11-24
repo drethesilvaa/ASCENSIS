@@ -22,6 +22,7 @@ const profileSchema = z.object({
   bodyweightKg: z.number().min(30).max(300).nullish(),
   utcOffsetMinutes: z.number().int().min(-720).max(840).optional(),
   timezone: z.string().max(64).optional(),
+  language: z.enum(['en', 'pt']).optional(),
   units: z.enum(['metric', 'imperial']).optional(),
   leaderboardVisible: z.boolean().optional(),
   publicActivitySummary: z.boolean().optional(),

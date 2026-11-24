@@ -10,6 +10,7 @@ import { ChoiceChips, COUNTRIES, EmblemPicker, FocusPicker, GuildEmblem, LANGUAG
 import { Async, Button, Chip, Field, Icon, Notice, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { pickProfilePhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /** Leaders shape the guild: look, who can join, what it trains for, its note and chat. Name and tag stay as founded. Officers can change the photo and the note. */
 export default function EditGuild() {
@@ -59,8 +60,8 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
 
       <Section title="About" style={{ marginTop: 0 }}>
         <Field label="Description" value={description} onChangeText={setDescription} maxLength={400} multiline style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
-        <Field label="Pinned note" value={pinned} onChangeText={setPinned} maxLength={280} multiline placeholder="Long run Sunday 8am at the park gates" hint="Shown at the top of the guild. Officers can change it too." style={{ minHeight: 56, paddingTop: space.md, textAlignVertical: 'top' }} />
-        <Field label="Group chat link (optional)" value={chatUrl} onChangeText={setChatUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://chat.whatsapp.com/…" hint="Only members see it." error={issues?.issueFor('chatUrl') ?? chatIssue} />
+        <Field label="Pinned note" value={pinned} onChangeText={setPinned} maxLength={280} multiline placeholder={trMaybe('Long run Sunday 8am at the park gates')} hint="Shown at the top of the guild. Officers can change it too." style={{ minHeight: 56, paddingTop: space.md, textAlignVertical: 'top' }} />
+        <Field label="Group chat link (optional)" value={chatUrl} onChangeText={setChatUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder={trMaybe('https://chat.whatsapp.com/…')} hint="Only members see it." error={issues?.issueFor('chatUrl') ?? chatIssue} />
         <Toggle label="Open to anyone" description={isOpen ? 'Anyone can join straight away.' : 'People join with your invite code, or ask and you accept.'} value={isOpen} onChange={setIsOpen} />
       </Section>
 
@@ -76,7 +77,7 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
         <T variant="label" style={{ marginBottom: space.sm }}>Banner frame</T>
         <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.lg }}>
           {(detail.unlocks?.frames ?? [{ key: 'plain', name: 'Plain', level: 1, unlocked: true }]).map((f) => (
-            <Pressable key={f.key} disabled={!f.unlocked} onPress={() => setFrame(f.key)} accessibilityRole="button" accessibilityLabel={f.unlocked ? `Frame: ${f.name}` : `${f.name} frame, unlocks at level ${f.level}`} accessibilityState={{ selected: frame === f.key, disabled: !f.unlocked }}
+            <Pressable key={f.key} disabled={!f.unlocked} onPress={() => setFrame(f.key)} accessibilityRole="button" accessibilityLabel={trMaybe(f.unlocked ? `Frame: ${f.name}` : `${f.name} frame, unlocks at level ${f.level}`)} accessibilityState={{ selected: frame === f.key, disabled: !f.unlocked }}
               style={{ alignItems: 'center', width: 68, opacity: f.unlocked ? 1 : 0.45 }}>
               <View style={{ borderRadius: 32, borderWidth: 2, borderColor: frame === f.key ? colors.text : 'transparent', padding: 2 }}>
                 <GuildEmblem emblem={{ sigil, color }} photoUrl={g.photoUrl} frame={f.key} size={52} />

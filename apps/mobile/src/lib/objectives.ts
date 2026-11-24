@@ -1,4 +1,5 @@
 import { getActivityType, getDiscipline, type ActivityFilter, type QuestObjective } from '@ascensis/engine';
+import { dateLocale } from './i18n/state';
 
 function filterText(filter: ActivityFilter | undefined, fallback: string): string {
   if (!filter) return fallback;
@@ -31,7 +32,7 @@ export function describeObjective(objective: QuestObjective): string {
     case 'personal_record':
       return `${objective.target} personal record${objective.target === 1 ? '' : 's'}`;
     case 'step_days':
-      return objective.target === 1 ? `${objective.steps.toLocaleString('en-US')} steps` : `${objective.steps.toLocaleString('en-US')} steps on ${objective.target} days`;
+      return objective.target === 1 ? `${objective.steps.toLocaleString(dateLocale())} steps` : `${objective.steps.toLocaleString(dateLocale())} steps on ${objective.target} days`;
     case 'daily_set':
       return 'Every daily finished';
     case 'daily_days':

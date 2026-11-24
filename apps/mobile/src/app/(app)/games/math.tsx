@@ -9,6 +9,7 @@ import { Button, Card, Icon, Loading, Notice, ProgressBar, Row, Screen, T } from
 import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGate';
 import { saveSlot, useGameSaves, type MathSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 const SPRINT_MS = MATH_SPRINT.seconds * 1000;
@@ -250,7 +251,7 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
                 key={k}
                 onPress={() => key(k)}
                 accessibilityRole="button"
-                accessibilityLabel={k === 'del' ? 'Delete' : k === 'ok' ? 'Submit answer' : k}
+                accessibilityLabel={trMaybe(k === 'del' ? 'Delete' : k === 'ok' ? 'Submit answer' : k)}
                 style={({ pressed }) => [styles.key, k === 'ok' ? { backgroundColor: colors.goldSoft } : null, pressed ? { opacity: 0.6 } : null]}>
                 {k === 'del' ? <Icon name="backspace" size={26} color={colors.text} />
                   : k === 'ok' ? <Icon name="check" size={26} color={colors.gold} strokeWidth={2.2} />

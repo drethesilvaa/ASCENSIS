@@ -6,6 +6,9 @@ export type ActivityWidgetProps = {
   startedAt: number;
   setCount: number;
   logoUri?: string;
+  /** Labels in the app's language: the widget runs in its own process and cannot translate. */
+  liveLabel?: string;
+  setsLabel?: string;
 };
 
 const ActivityWidget = (props: ActivityWidgetProps) => {
@@ -18,10 +21,10 @@ const ActivityWidget = (props: ActivityWidgetProps) => {
           <Text>{props.activityName.toUpperCase()}</Text>
           {/* Widget snapshots are static: elapsed time is read when the snapshot is taken. Kept inline because 'widget' functions are serialised on their own. */}
           {/* eslint-disable-next-line react-hooks/purity */}
-          <Text>{Math.floor((Date.now() - props.startedAt) / 1000 / 60)}:{String(Math.floor((Date.now() - props.startedAt) / 1000) % 60).padStart(2, '0')}  LIVE</Text>
+          <Text>{Math.floor((Date.now() - props.startedAt) / 1000 / 60)}:{String(Math.floor((Date.now() - props.startedAt) / 1000) % 60).padStart(2, '0')}  {props.liveLabel ?? 'LIVE'}</Text>
         </Column>
       </Row>
-      <Text>{props.setCount} SETS</Text>
+      <Text>{props.setCount} {props.setsLabel ?? 'SETS'}</Text>
     </Column>
   );
 };

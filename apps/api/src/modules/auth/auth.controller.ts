@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AllowUnverified, type AuthUser, CurrentUser, Public } from '../../common/auth.js';
+import { toLang } from '../../common/i18n.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema, requestResetSchema, resetPasswordSchema, tokenSchema } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
@@ -16,8 +17,9 @@ export class AuthController {
   @Public()
   @Throttle(AUTH_LIMIT)
   @Post('register')
-  register(@Body(new ZodPipe(registerSchema)) body: RegisterDto, @Headers('user-agent') userAgent?: string) {
-    return this.auth.register(body, userAgent);
+  register(@Body(new ZodPipe(registerSchema)) body: RegisterDto, @Headers('user-agent') userAgent?: string, @Headers('accept-language') language?: string) {
+    // The new profile starts in the app's language, so the verification email is already in it.
+    return this.auth.register(body, userAgent, toLang(language));
   }
 
   @Public()

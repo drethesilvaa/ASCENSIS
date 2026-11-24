@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { useQueuedMutation } from '@/api/training';
 import { useState } from 'react';
@@ -125,7 +125,7 @@ export default function Quests() {
                       snapToInterval={questCardWidth + space.md}
                       snapToAlignment="start"
                       contentContainerStyle={{ gap: space.md, paddingRight: space.lg }}
-                      accessibilityLabel={`${list.length} ${tab} ${list.length === 1 ? copy.questWord : copy.questsWord}`}>
+                      accessibilityLabel={trMaybe(`${list.length} ${tab} ${list.length === 1 ? copy.questWord : copy.questsWord}`)}>
                       {list.map((quest) => (
                         <View key={quest.id} style={{ width: questCardWidth }}>
                           <QuestCard

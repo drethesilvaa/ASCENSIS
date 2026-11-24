@@ -380,6 +380,8 @@ model Profile {
   /// Offset of the athlete's local time from UTC, in minutes. Defines "today".
   utcOffsetMinutes        Int       @default(0)
   timezone                String    @default("UTC")
+  /// App language (en | pt): push notifications and emails sent outside a request use it.
+  language                String    @default("en")
   units                   String    @default("metric")
   /// When false the athlete is never listed on a leaderboard.
   leaderboardVisible      Boolean   @default(true)

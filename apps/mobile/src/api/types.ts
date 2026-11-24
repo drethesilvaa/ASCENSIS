@@ -55,6 +55,8 @@ export interface Profile {
   bodyweightKg: number | null;
   utcOffsetMinutes: number;
   timezone: string;
+  /** The app language the server writes push notifications and emails in. */
+  language?: string;
   units: 'metric' | 'imperial';
   leaderboardVisible: boolean;
   /** Guild mates see your workouts in the guild feed. */

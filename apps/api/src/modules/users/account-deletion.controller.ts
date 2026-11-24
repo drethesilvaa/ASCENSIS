@@ -1,13 +1,15 @@
-import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { verify } from '@node-rs/argon2';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AppLinks } from '../../common/app-links.js';
 import { Public } from '../../common/auth.js';
 import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
 import { PrismaService } from '../../common/prisma.service.js';
+import { type Lang, requestLang } from '../../common/i18n.js';
 import type { Env } from '../../config/env.js';
+import { accountDeletedPt, accountDeletionPt } from './pages.pt.js';
 import { email as emailSchema } from '../auth/auth.schemas.js';
 import { DUMMY_HASH } from '../auth/auth.service.js';
 import { deleteAccount } from './delete-account.js';
@@ -29,27 +31,33 @@ export class AccountDeletionController {
 
   @Public()
   @Get()
-  show(@Res() res: Response): void {
-    this.render(res, 200);
+  show(@Req() req: Request, @Res() res: Response): void {
+    this.render(res, 200, {}, requestLang(req));
   }
 
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(200)
   @Post()
-  async submit(@Body() body: Form, @Res() res: Response): Promise<void> {
+  async submit(@Req() req: Request, @Body() body: Form, @Res() res: Response): Promise<void> {
+    const lang = requestLang(req);
+    const pt = lang === 'pt';
     const parsed = emailSchema.safeParse(body?.email);
     const password = typeof body?.password === 'string' ? body.password : '';
     const typedEmail = typeof body?.email === 'string' ? body.email.slice(0, 254) : '';
-    if (body?.confirm !== 'yes') return this.render(res, 400, { error: 'Tick the box to confirm that you want to delete your account.', email: typedEmail });
-    if (!parsed.success || !password || password.length > 128) return this.render(res, 400, { error: 'Enter the email and password of your account.', email: typedEmail });
+    if (body?.confirm !== 'yes') return this.render(res, 400, { error: pt ? 'Marca a caixa para confirmares que queres eliminar a tua conta.' : 'Tick the box to confirm that you want to delete your account.', email: typedEmail }, lang);
+    if (!parsed.success || !password || password.length > 128) return this.render(res, 400, { error: pt ? 'Introduz o email e a palavra-passe da tua conta.' : 'Enter the email and password of your account.', email: typedEmail }, lang);
 
     const user = await this.prisma.user.findUnique({ where: { email: parsed.data }, select: { id: true, passwordHash: true } });
     const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
-    if (!user || !ok) return this.render(res, 401, { error: 'Email or password is incorrect.', email: typedEmail });
+    if (!user || !ok) return this.render(res, 401, { error: pt ? 'O email ou a palavra-passe estão incorretos.' : 'Email or password is incorrect.', email: typedEmail }, lang);
 
     await deleteAccount(this.prisma, user.id);
     const product = this.links.product;
+    if (pt) {
+      sendHtmlPage(res, 200, { title: 'A tua conta foi eliminada', brand: product, product, lang: 'pt', body: accountDeletedPt(escapeHtml(product)) });
+      return;
+    }
     sendHtmlPage(res, 200, {
       title: 'Your account has been deleted',
       brand: product,
@@ -60,9 +68,20 @@ export class AccountDeletionController {
     });
   }
 
-  private render(res: Response, status: number, form: { error?: string; email?: string } = {}): void {
+  private render(res: Response, status: number, form: { error?: string; email?: string } = {}, lang: Lang = 'en'): void {
     const product = escapeHtml(this.links.product);
     const support = this.config.get('SUPPORT_EMAIL', { infer: true });
+    if (lang === 'pt') {
+      sendHtmlPage(res, status, {
+        title: `Eliminar a tua conta ${this.links.product}`,
+        brand: this.links.product,
+        product: this.links.product,
+        index: true,
+        lang: 'pt',
+        body: accountDeletionPt({ product, support: support ? escapeHtml(support) : null, error: form.error ? escapeHtml(form.error) : undefined, email: escapeHtml(form.email ?? '') }),
+      });
+      return;
+    }
     const help = support
       ? `<p class="small">Forgot your password or can't sign in? Email <a href="mailto:${escapeHtml(support)}?subject=${encodeURIComponent('Delete my account')}">${escapeHtml(support)}</a> from the address you signed up with, and we will delete your account within 30 days.</p>`
       : `<p class="small">Forgot your password? Open the app, tap <b>Forgot password</b> on the sign-in screen, then come back here.</p>`;

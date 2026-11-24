@@ -5,8 +5,9 @@ import { errorMessage } from '@/api/client';
 import { type StaffAssessment, useReviewActivity, useReviewAssessment, useVerificationQueue, useVerifyAssessment, useVerifyMilestone } from '@/api/staff';
 import { Async, Button, Card, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { trMaybe, dateLocale } from '@/lib/i18n';
 
-const date = (iso: string) => new Date(iso).toLocaleDateString();
+const date = (iso: string) => new Date(iso).toLocaleDateString(dateLocale());
 const assessmentName = (key: string) => getAssessmentType(key)?.name ?? key;
 
 export default function StaffVerification() {
@@ -36,7 +37,7 @@ export default function StaffVerification() {
     <Screen title="Result verification" subtitle="Flagged results and unverified milestones" back refreshing={queue.isRefetching} onRefresh={() => void queue.refetch()}>
       <Notice tone="warning">Verify only with third-party evidence (official results, federation records, a timing system). A verified result counts in full and is treated as a competition result.</Notice>
       <View style={{ height: space.lg }} />
-      <Field label="Athlete email (optional)" value={draft} onChangeText={setDraft} autoCapitalize="none" keyboardType="email-address" placeholder="Everyone" hint="Narrow the lists to one athlete and see all of their unverified results." onSubmitEditing={() => setEmail(draft.trim())} returnKeyType="search" />
+      <Field label="Athlete email (optional)" value={draft} onChangeText={setDraft} autoCapitalize="none" keyboardType="email-address" placeholder={trMaybe('Everyone')} hint="Narrow the lists to one athlete and see all of their unverified results." onSubmitEditing={() => setEmail(draft.trim())} returnKeyType="search" />
       <Row gap={space.sm}>
         <Button label="Search" small variant="secondary" onPress={() => setEmail(draft.trim())} style={{ flex: 1 }} />
         {email ? <Button label="Show everyone" small variant="ghost" onPress={() => { setDraft(''); setEmail(''); }} style={{ flex: 1 }} /> : null}

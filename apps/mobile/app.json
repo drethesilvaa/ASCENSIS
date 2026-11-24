@@ -13,7 +13,12 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health."
+        "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
+        "CFBundleAllowMixedLocalizations": true,
+        "CFBundleLocalizations": [
+          "en",
+          "pt"
+        ]
       }
     },
     "android": {
@@ -79,7 +84,9 @@
               "displayName": "Ascensis live activity",
               "description": "See your active Ascensis session at a glance.",
               "ios": {
-                "supportedFamilies": ["systemMedium"],
+                "supportedFamilies": [
+                  "systemMedium"
+                ],
                 "initialLayout": "./src/widgets/activity.home.ios.tsx"
               },
               "android": {
@@ -127,6 +134,9 @@
     },
     "updates": {
       "url": "https://u.expo.dev/f6b33fa5-eab1-4ceb-930d-104bd202485f"
+    },
+    "locales": {
+      "pt": "./locales/pt.json"
     }
   }
 }

@@ -6,6 +6,7 @@ import { type ContentKind, useRetireContent, useSaveContent, useStaffContent } f
 import { Async, Button, Chip, Field, Notice, Screen, T, Toggle } from '@/components/ui';
 import { contentKind, toBody, toForm, type FieldSpec } from '@/lib/staffContent';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const KEY = /^[a-z0-9_]{3,60}$/;
 const multiline = { multiline: true, style: { minHeight: 96, paddingTop: space.md, textAlignVertical: 'top' as const } };
@@ -75,7 +76,7 @@ function Editor({ kind, row }: { kind: ContentKind; row?: Record<string, unknown
       ) : null}
       {row && !row.active ? <Notice tone="warning">This entry is retired. Turn on Active and save to bring it back.</Notice> : null}
 
-      {row ? null : <Field label="Key" value={key} onChangeText={(v) => setKey(v.toLowerCase())} autoCapitalize="none" autoCorrect={false} placeholder="first_snow_trial" hint="Permanent id. Lowercase letters, digits and underscores. Saving with an existing key overwrites that entry." error={errorFor('key')} />}
+      {row ? null : <Field label="Key" value={key} onChangeText={(v) => setKey(v.toLowerCase())} autoCapitalize="none" autoCorrect={false} placeholder={trMaybe('first_snow_trial')} hint="Permanent id. Lowercase letters, digits and underscores. Saving with an existing key overwrites that entry." error={errorFor('key')} />}
       {spec.fields.map(input)}
 
       {row?.active ? (

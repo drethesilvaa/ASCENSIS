@@ -12,6 +12,7 @@ import { Button, Card, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * The Social tab, most personal first: what is waiting on you, the contests
@@ -50,7 +51,7 @@ export default function Realm() {
           <Card style={{ paddingHorizontal: 0 }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.lg }}>
               {friends.data.friends.slice(0, 12).map(({ player }) => <FriendBubble key={player.userId} player={player} />)}
-              <Pressable accessibilityRole="button" accessibilityLabel="Find friends" onPress={() => router.push('/friends')} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
+              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Find friends')} onPress={() => router.push('/friends')} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
                 <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised }}>
                   <Icon name="plus" color={colors.textMuted} />
                 </View>
@@ -78,7 +79,7 @@ export default function Realm() {
         <Section title={guild.data.guilds.length > 1 ? 'Guilds' : 'Guild'}>
           <Card style={{ paddingVertical: space.xs }}>
             {guild.data.guilds.map((g, i) => (
-              <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`Guild ${g.name}`} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
+              <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={trMaybe(`Guild ${g.name}`)} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
                 <Row>
                   <GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={36} />
                   <View style={{ flex: 1 }}>
@@ -138,7 +139,7 @@ function Explore({ icon, title, detail, onPress }: { icon: IconName; title: stri
 
 function FriendBubble({ player }: { player: PlayerCard }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${player.name}`} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={({ pressed }) => ({ alignItems: 'center', width: 60, opacity: pressed ? 0.7 : 1 })}>
       <Avatar photoUrl={player.photoUrl} size={52} label={`${player.name}'s profile photo`} />
       <T variant="tiny" center numberOfLines={1} style={{ marginTop: space.xs, width: 60 }}>{player.name}</T>
     </Pressable>
@@ -170,7 +171,7 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
         {error ? <View style={{ paddingTop: space.sm }}><Notice tone="danger">{errorMessage(error)}</Notice></View> : null}
         {friendRequests.map((r) => (
           <Row key={r.id} style={{ paddingVertical: space.sm }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Open ${r.player.name}`} onPress={() => router.push(`/players/${r.player.userId}`)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${r.player.name}`)} onPress={() => router.push(`/players/${r.player.userId}`)}>
               <Avatar photoUrl={r.player.photoUrl} size={36} label={`${r.player.name}'s profile photo`} />
             </Pressable>
             <View style={{ flex: 1 }}>
@@ -186,7 +187,7 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
         ) : null}
         {rivalries.map((r) => (
           <Row key={r.id} style={{ paddingVertical: space.sm }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Open rivalry with ${r.rival?.name ?? 'rival'}`} onPress={() => router.push(`/rivalries/${r.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open rivalry with ${r.rival?.name ?? 'rival'}`)} onPress={() => router.push(`/rivalries/${r.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
               <Icon name="swords" color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong" numberOfLines={1}>{`${r.rival?.name ?? 'Someone'} challenged you`}</T>
@@ -199,7 +200,7 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
         ))}
         {invitations.map((c) => (
           <Row key={c.id} style={{ paddingVertical: space.sm }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Open challenge ${c.title}`} onPress={() => router.push(`/challenges/${c.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open challenge ${c.title}`)} onPress={() => router.push(`/challenges/${c.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
               <Icon name="flag" color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong" numberOfLines={1}>{c.title}</T>

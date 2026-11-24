@@ -19,6 +19,7 @@ import { SharingBanner, ShareSection } from './SharingHelper';
 import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
+import { trMaybe } from '@/lib/i18n';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -77,7 +78,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
           {joinedWith ? <Pill label={`Joined with ${joinedWith.name}`} color={colors.gold} icon="star" /> : null}
           {(organisations ?? []).map((o) => (
-            <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={`Open ${o.name}`} onPress={() => router.push(`/organisations/${o.id}`)}>
+            <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${o.name}`)} onPress={() => router.push(`/organisations/${o.id}`)}>
               <Pill label={o.name} color={o.kind === 'creator' ? colors.gold : colors.textMuted} icon={o.kind === 'creator' ? 'star' : 'users'} />
             </Pressable>
           ))}
@@ -157,7 +158,7 @@ function BadgeButton({ badge, size, style, onPress }: { badge: BadgeOption; size
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View ${badge.name} badge`}
+      accessibilityLabel={trMaybe(`View ${badge.name} badge`)}
       onPress={onPress}
       hitSlop={6}
       style={({ pressed }) => [{ alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 }, style]}
@@ -184,7 +185,7 @@ function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: bo
   return (
     <Modal visible animationType="fade" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close badge preview" onPress={close} hitSlop={12} style={{ position: 'absolute', top: insets.top + space.sm, right: space.lg, padding: space.sm, zIndex: 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close badge preview')} onPress={close} hitSlop={12} style={{ position: 'absolute', top: insets.top + space.sm, right: space.lg, padding: space.sm, zIndex: 1 }}>
           <Icon name="close" size={24} color={colors.text} />
         </Pressable>
         <ProgressionBadge kind={current.kind} badgeKey={current.key} size={240} label={current.name} />
@@ -202,7 +203,7 @@ function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: bo
                     key={b.kind}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
-                    accessibilityLabel={`${b.name} badge`}
+                    accessibilityLabel={trMaybe(`${b.name} badge`)}
                     onPress={() => setSelected(b.kind)}
                     style={{ alignItems: 'center', padding: space.sm, borderRadius: radius.lg, borderWidth: 2, borderColor: active ? colors.gold : colors.line, backgroundColor: active ? colors.surfaceRaised : colors.surface, width: 112 }}
                   >
@@ -243,7 +244,7 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
           <T variant="heading">Trophies</T>
           <T variant="tiny">{trophies.earned} earned</T>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={isMe ? 'Open your trophy room' : `Open ${name}'s trophy room`} hitSlop={12} onPress={open}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(isMe ? 'Open your trophy room' : `Open ${name}'s trophy room`)} hitSlop={12} onPress={open}>
           <T variant="small" color={colors.gold}>View all</T>
         </Pressable>
       </Row>
@@ -268,7 +269,7 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
 
 function Count({ value, label }: { value: number | null; label: string }) {
   return (
-    <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={`${label}: ${value ?? 'hidden'}`}>
+    <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={trMaybe(`${label}: ${value ?? 'hidden'}`)}>
       <T variant="numberSmall">{value !== null ? formatNumber(value) : '-'}</T>
       <T variant="tiny">{label}</T>
     </View>
@@ -309,7 +310,7 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
       {tile > 0
         ? summary.photos.map((photo) => (
-          <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={`Open photo from ${formatDate(photo.activity.startedAt, false)}`} onPress={() => onOpen(photo)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={trMaybe(`Open photo from ${formatDate(photo.activity.startedAt, false)}`)} onPress={() => onOpen(photo)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <EventPhoto photoId={photo.photoId} width={tile} height={Math.round(tile * 4 / 3)} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
           </Pressable>
         ))
@@ -370,7 +371,7 @@ function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null
   const title = a ? a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey : '';
   return (
     <Modal visible={!!photo} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close photo" onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.lg }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close photo')} onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.lg }}>
         {photo && a ? (
           <Pressable onPress={() => undefined} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', width: size, maxHeight: height - space.xl * 3 }}>
             <ScrollView bounces={false}>

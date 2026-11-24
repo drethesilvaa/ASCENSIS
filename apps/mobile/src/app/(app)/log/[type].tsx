@@ -1,6 +1,6 @@
 import { getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -456,7 +456,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
               <View style={{ flex: 1 }}><NumberField label={t('a.form.maxHr')} unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /></View>
             </Row>
           ) : null}
-          {!imported && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder="5:10, 5:05, 5:12" hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
+          {!imported && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder={trMaybe('5:10, 5:05, 5:12')} hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
           {!imported && has('elevation') ? <NumberField label={t('a.form.elevation')} unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
           {!imported && has('power') ? <NumberField label={t('a.form.power20')} unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint={t('a.form.powerHint')} /> : null}
           {canTag ? <TagFriendsPicker selected={tagged} onChange={setTagged} /> : null}

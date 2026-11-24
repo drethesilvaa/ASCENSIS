@@ -1,6 +1,7 @@
 import { getClass } from '@ascensis/engine';
 import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { trMaybe } from '@/lib/i18n';
 
 type BadgeKind = 'profile' | 'class';
 
@@ -39,7 +40,7 @@ export function ProgressionBadge({ kind, badgeKey, size, label }: { kind: BadgeK
   const art = (kind === 'profile' ? PROFILE_BADGES : CLASS_BADGES)[badgeKey];
   if (!art) return kind === 'class' && getClass(badgeKey) ? <DrawnClassBadge classKey={badgeKey} size={size} label={label} /> : null;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`${label} badge`} style={{ width: size, height: size }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(`${label} badge`)} style={{ width: size, height: size }}>
       <Image source={art.source} style={{ width: size, height: size }} />
     </View>
   );
@@ -55,7 +56,7 @@ const EMBLEMS: Record<string, string> = {
 function DrawnClassBadge({ classKey, size, label }: { classKey: string; size: number; label: string }) {
   const color = getClass(classKey)?.color ?? '#888888';
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`${label} badge`} style={{ width: size, height: size }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(`${label} badge`)} style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Circle cx={12} cy={12} r={11.2} fill={color} />
         <Circle cx={12} cy={12} r={9.4} fill="none" stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.6} />

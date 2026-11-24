@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from '@/api/client';
 import { PROOF_KINDS, useAddProof, useRequestReview, type ProofKind } from '@/api/community';
 import { Button, Card, Chip, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const isUrl = (value: string) => /^https?:\/\/\S+\.\S+/i.test(value.trim());
 
@@ -49,7 +50,7 @@ export default function RequestReview() {
       {error ? <Notice tone="danger">{error}</Notice> : null}
 
       <Section title="What should we know?">
-        <Field label="Your explanation" value={reason} onChangeText={setReason} maxLength={500} multiline placeholder="It was a race with official timing. Here is the result page." style={{ minHeight: 96, paddingTop: space.md, textAlignVertical: 'top' }} hint={`${reason.trim().length}/500 · at least 3 characters`} />
+        <Field label="Your explanation" value={reason} onChangeText={setReason} maxLength={500} multiline placeholder={trMaybe('It was a race with official timing. Here is the result page.')} style={{ minHeight: 96, paddingTop: space.md, textAlignVertical: 'top' }} hint={`${reason.trim().length}/500 · at least 3 characters`} />
       </Section>
 
       <Section title="Proof (optional)">
@@ -58,8 +59,8 @@ export default function RequestReview() {
           <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.md }}>
             {PROOF_KINDS.map((k) => <Chip key={k.value} label={k.label} selected={kind === k.value} onPress={() => setKind(k.value)} />)}
           </Row>
-          <Field label="Link" value={uri} onChangeText={setUri} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://" error={proofGiven && !isUrl(uri) ? 'Enter a full link starting with https://' : undefined} />
-          <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={1000} placeholder="Bib 412, second wave" />
+          <Field label="Link" value={uri} onChangeText={setUri} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder={trMaybe('https://')} error={proofGiven && !isUrl(uri) ? 'Enter a full link starting with https://' : undefined} />
+          <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={1000} placeholder={trMaybe('Bib 412, second wave')} />
         </Card>
       </Section>
     </Screen>

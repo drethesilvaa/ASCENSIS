@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 import { colors } from '@/theme';
 import { T } from '@/components/ui';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * Minimal line chart for a value over time. Draws up to two series (e.g.
@@ -28,7 +29,7 @@ export function LineChart({ series, height = 120, min, max, label }: { series: {
   const y = (v: number) => H - pad - ((v - lo) / span) * (H - pad * 2);
 
   return (
-    <View accessibilityLabel={label ?? 'Chart'} accessibilityRole="image">
+    <View accessibilityLabel={trMaybe(label ?? 'Chart')} accessibilityRole="image">
       <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         {[0.25, 0.5, 0.75].map((f) => <Line key={f} x1={pad} x2={W - pad} y1={pad + f * (H - pad * 2)} y2={pad + f * (H - pad * 2)} stroke={colors.line} strokeWidth={1} />)}
         {series.map((s, k) => {

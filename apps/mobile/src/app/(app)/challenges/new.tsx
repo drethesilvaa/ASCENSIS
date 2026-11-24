@@ -8,6 +8,7 @@ import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, NumberField, Screen, Section, Segmented, T } from '@/components/ui';
 import { OBJECTIVE_TEMPLATES } from '@/lib/objectives';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 type Scope = 'individual' | 'friends' | 'guild';
 const DURATIONS = [7, 14, 21, 28];
@@ -54,7 +55,7 @@ function NewChallengeScreen() {
       ) : null}
 
       <View style={{ height: space.lg }} />
-      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder="Twenty before the snow" error={apiError?.issueFor('title')} />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder={trMaybe('Twenty before the snow')} error={apiError?.issueFor('title')} />
       <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
 
       <T variant="label" style={{ marginBottom: space.sm }}>Goal</T>

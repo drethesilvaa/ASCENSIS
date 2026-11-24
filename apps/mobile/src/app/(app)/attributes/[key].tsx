@@ -1,5 +1,5 @@
 import { isLadderAssessment } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -146,7 +146,7 @@ export default function AttributeDetail() {
                   <Card style={{ paddingVertical: space.sm }}>
                     {removeResult.error ? <Notice tone="danger">{errorMessage(removeResult.error)}</Notice> : null}
                     {evidence.slice(0, 20).map((e) => (
-                      <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.typeName}, ${formatAssessmentValue(e.rawValue, e.unit, units)}. Options`} onPress={() => resultActions(e, formatDate(e.measuredAt, false))}>
+                      <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={trMaybe(`${e.typeName}, ${formatAssessmentValue(e.rawValue, e.unit, units)}. Options`)} onPress={() => resultActions(e, formatDate(e.measuredAt, false))}>
                       <Row style={{ paddingVertical: space.sm }} align="flex-start">
                         <Icon name={e.usedForCurrent ? 'check' : 'clock'} size={16} color={e.usedForCurrent ? colors.success : colors.textFaint} />
                         <View style={{ flex: 1 }}>

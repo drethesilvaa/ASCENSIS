@@ -11,6 +11,7 @@ import { Button, Card, Chip, DateField, Field, Icon, Notice, ProgressBar, Row, S
 import { formatDate } from '@/lib/format';
 import { competitionLabel, dayToIso, KINDS, kindMeta, MEDALS, RESULT_TYPES, resultComplete, slug, todayKey, validDay, type MilestoneKind } from '@/lib/milestones';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 type Step = 'kind' | 'discipline' | 'details' | 'date' | 'review' | 'done';
 const FLOW: Step[] = ['kind', 'discipline', 'details', 'date', 'review'];
@@ -168,6 +169,18 @@ export default function RecordMilestone() {
       {step === 'details' && kind === 'belt' && discipline ? (
         <>
           {belt ? <Belt disciplineKey={disciplineKey} stepKey={belt} stripes={stripes} width={240} style={{ alignSelf: 'center', marginBottom: space.md }} /> : null}
+          {/* The marks sit with the preview, so they are seen before the list scrolls away. */}
+          {belt && maxMarks > 0 ? (
+            <>
+              <T variant="label" style={{ marginBottom: space.sm }}>{markWord === 'degree' ? 'How many degrees?' : markWord === 'dan' ? 'Which dan grade?' : 'How many stripes?'}</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>
+                {Array.from({ length: maxMarks + 1 }, (_, i) => (
+                  <Chip key={i} selected={stripes === i} onPress={() => setStripes(i)}
+                    label={markWord === 'dan' ? gradeLabel(discipline, belt, i).replace(/^.*, /, '') : i === 0 ? `No ${markWord}s` : `${i} ${markWord}${i > 1 ? 's' : ''}`} />
+                ))}
+              </View>
+            </>
+          ) : null}
           {journey?.current ? <T variant="small" color={colors.textMuted} style={{ marginBottom: space.md }}>{`Your current belt: ${journey.current.label}.`}</T> : null}
           {[{ title: offered.youth.length ? 'Adult belts' : null, steps: offered.adult }, { title: 'Youth belts (under 16)', steps: offered.youth }].filter((g) => g.steps.length).map((g) => (
             <View key={g.title ?? 'adult'} style={{ marginBottom: space.md }}>
@@ -183,23 +196,12 @@ export default function RecordMilestone() {
               ))}
             </View>
           ))}
-          {belt && maxMarks > 0 ? (
-            <>
-              <T variant="label" style={{ marginBottom: space.sm }}>{markWord === 'degree' ? 'How many degrees?' : markWord === 'dan' ? 'Which dan grade?' : 'How many stripes?'}</T>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                {Array.from({ length: maxMarks + 1 }, (_, i) => (
-                  <Chip key={i} selected={stripes === i} onPress={() => setStripes(i)}
-                    label={markWord === 'dan' ? gradeLabel(discipline, belt, i).replace(/^.*, /, '') : i === 0 ? `No ${markWord}s` : `${i} ${markWord}${i > 1 ? 's' : ''}`} />
-                ))}
-              </View>
-            </>
-          ) : null}
         </>
       ) : null}
 
       {step === 'details' && kind === 'competition' ? (
         <>
-          <Field label="Event" value={event} onChangeText={setEvent} placeholder="Lisbon Open, City half marathon…" maxLength={100} autoFocus />
+          <Field label="Event" value={event} onChangeText={setEvent} placeholder={trMaybe('Lisbon Open, City half marathon…')} maxLength={100} autoFocus />
           <T variant="label" style={{ marginBottom: space.sm }}>Result</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md }}>
             {RESULT_TYPES.map((r) => <Chip key={r.key} label={r.label} selected={result.type === r.key} onPress={() => setResult({ type: r.key, value: r.key === 'medal' ? 'gold' : '', category: result.category })} />)}
@@ -212,17 +214,17 @@ export default function RecordMilestone() {
             <Field label={result.type === 'place' ? 'Place' : result.type === 'time' ? 'Time' : 'Result'} value={result.value ?? ''} onChangeText={(value) => setResult({ ...result, value })}
               placeholder={RESULT_TYPES.find((r) => r.key === result.type)?.placeholder} keyboardType={result.type === 'place' ? 'number-pad' : 'default'} maxLength={40} />
           ) : null}
-          <Field label="Category (optional)" value={result.category ?? ''} onChangeText={(category) => setResult({ ...result, category })} placeholder="Blue belt, -76 kg · Men 30–34" maxLength={80} />
+          <Field label="Category (optional)" value={result.category ?? ''} onChangeText={(category) => setResult({ ...result, category })} placeholder={trMaybe('Blue belt, -76 kg · Men 30–34')} maxLength={80} />
         </>
       ) : null}
 
       {step === 'details' && kind === 'certification' ? (
-        <Field label="Certification" value={label} onChangeText={setLabel} placeholder="Level 2 coach, First aid…" maxLength={120} autoFocus />
+        <Field label="Certification" value={label} onChangeText={setLabel} placeholder={trMaybe('Level 2 coach, First aid…')} maxLength={120} autoFocus />
       ) : null}
 
       {step === 'date' ? (
         <>
-          <DateField label="Date" value={day} onChange={setDay} placeholder="Choose a date" />
+          <DateField label="Date" value={day} onChange={setDay} placeholder={trMaybe('Choose a date')} />
           <T variant="small" color={colors.textMuted}>
             {kind === 'belt' ? 'Use the day you were promoted, even if it was years ago. Your journey is built from these dates.' : 'The day of the event or when it was awarded.'}
           </T>

@@ -10,6 +10,7 @@ import { applyHint, enter, hintsLeft, isGiven, newSudokuState, notesOf, toggleNo
 import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGate';
 import { saveSlot, useGameSaves, type SudokuSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 
@@ -190,7 +191,7 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
           <Button label="Resume" onPress={() => setPaused(false)} style={{ marginTop: space.md }} />
         </Card>
       ) : (
-        <View style={[styles.board, { width: cell * 9 + 4, alignSelf: 'center' }]} accessibilityLabel="Sudoku board">
+        <View style={[styles.board, { width: cell * 9 + 4, alignSelf: 'center' }]} accessibilityLabel={trMaybe('Sudoku board')}>
           {[...s.board].map((ch, i) => {
             const r = Math.floor(i / 9);
             const c = i % 9;
@@ -262,7 +263,7 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
               // All nine placed: marked with a check, but still clearly readable and tappable.
               const done = placed[d]! >= 9 && !notesMode;
               return (
-                <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={notesMode ? `Note ${d}` : done ? `Enter ${d}, all nine placed` : `Enter ${d}`} style={[styles.key, { width: cell * 0.95, height: cell * 1.15, borderColor: notesMode ? colors.lume : 'transparent' }, done ? { backgroundColor: colors.successSoft } : null]}>
+                <Pressable key={d} onPress={() => press(d)} accessibilityRole="button" accessibilityLabel={trMaybe(notesMode ? `Note ${d}` : done ? `Enter ${d}, all nine placed` : `Enter ${d}`)} style={[styles.key, { width: cell * 0.95, height: cell * 1.15, borderColor: notesMode ? colors.lume : 'transparent' }, done ? { backgroundColor: colors.successSoft } : null]}>
                   <T style={{ fontSize: notesMode ? 16 : 22, fontFamily: fonts.bodySemiBold, color: notesMode ? colors.lume : done ? colors.success : colors.text }}>{d}</T>
                   {done ? <View style={{ position: 'absolute', top: 3, right: 3 }}><Icon name="check" size={11} color={colors.success} strokeWidth={2.4} /></View> : null}
                 </Pressable>

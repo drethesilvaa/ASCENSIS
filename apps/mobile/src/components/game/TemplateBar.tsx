@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useCreateTemplate, useDeleteTemplate, useTemplates, useUseTemplate, type WorkoutTemplate } from '@/api/training';
 import { Button, Chip, Field, IconButton, Notice, Row, T } from '@/components/ui';
-import { useT } from '@/lib/i18n';
+import { useT, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 /** Template payload → editable sets. */
@@ -74,7 +74,7 @@ export function TemplateBar({ typeKey, sets, onApply }: { typeKey: string; sets:
         saving ? (
           <View style={{ marginTop: space.md }}>
             {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
-            <Field label={t('a.tpl.name')} value={name} onChangeText={setName} placeholder="Push day" autoFocus />
+            <Field label={t('a.tpl.name')} value={name} onChangeText={setName} placeholder={trMaybe('Push day')} autoFocus />
             <Row gap={space.sm}>
               <Button label={t('a.common.cancel')} variant="ghost" small onPress={() => setSaving(false)} />
               <Button

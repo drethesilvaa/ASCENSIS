@@ -9,6 +9,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
+import { toLang } from '../../common/i18n.js';
 import { coachInviteMessage } from '../../common/mail-templates.js';
 import { assertNotBlocked } from '../moderation/safety.js';
 import { cardsFor } from '../social/players.js';
@@ -41,7 +42,7 @@ export class CoachController {
   async invite(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
     if (coach.id === body.athleteId) throw new ConflictException('A coach invitation must target another athlete.');
     if (!getDiscipline(body.disciplineKey)) throw new BadRequestException('Unknown discipline.');
-    const athlete = await this.prisma.user.findUnique({ where: { id: body.athleteId }, select: { id: true, email: true, profile: { select: { displayName: true } } } });
+    const athlete = await this.prisma.user.findUnique({ where: { id: body.athleteId }, select: { id: true, email: true, profile: { select: { displayName: true, language: true } } } });
     if (!athlete) throw new NotFoundException('Athlete not found.');
     await assertNotBlocked(this.prisma, coach.id, athlete.id);
     const open = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, status: { in: ['pending', 'accepted', 'verified'] } }, select: { status: true, expiresAt: true } });
@@ -50,10 +51,11 @@ export class CoachController {
     const attestation = await this.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: athlete.id, disciplineKey: body.disciplineKey, note: body.note, inviteTokenHash: hashToken(raw), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, select: { id: true, disciplineKey: true, status: true, expiresAt: true } });
     this.logger.log(`Coach invitation created id=${attestation.id} for athlete=${athlete.id}`);
     const coachProfile = await this.prisma.profile.findUnique({ where: { userId: coach.id }, select: { displayName: true } });
-    const url = this.links.emailLink('coach-invite', raw);
+    const athleteLang = toLang(athlete.profile?.language);
+    const url = this.links.emailLink('coach-invite', raw, athleteLang);
     const emailed = await this.mail.send({
       to: athlete.email,
-      ...coachInviteMessage({ product: this.links.product, name: athlete.profile?.displayName, coachName: coachProfile?.displayName ?? 'A coach', discipline: getDiscipline(body.disciplineKey)?.name ?? body.disciplineKey, url }),
+      ...coachInviteMessage({ product: this.links.product, name: athlete.profile?.displayName, coachName: coachProfile?.displayName ?? 'A coach', discipline: getDiscipline(body.disciplineKey)?.name ?? body.disciplineKey, url, lang: athleteLang }),
     });
     return { attestation, inviteToken: raw, inviteUrl: url, emailed, next: emailed ? 'The athlete has been emailed a link. They must accept it before you can attest results.' : 'The email could not be sent. Send this one-time link to the athlete. They must accept it before you can attest results.' };
   }

@@ -6,6 +6,7 @@ import { useCreateCommunityChallenge } from '@/api/staff';
 import { Button, Chip, Field, Notice, NumberField, Screen, T } from '@/components/ui';
 import { OBJECTIVE_TEMPLATES } from '@/lib/objectives';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const DURATIONS = [7, 14, 21, 28, 31];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,7 +39,7 @@ export default function StaffChallenges() {
       {create.data ? <Notice tone="success" title={`“${create.data.title}” is live`}>{`Runs ${create.data.startsOn} to ${create.data.endsOn}.`}</Notice> : null}
       {create.error ? <Notice tone="danger" title={errorMessage(create.error)}>{apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : 'Nothing was created.'}</Notice> : null}
 
-      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder="The long thaw" error={apiError?.issueFor('title')} />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder={trMaybe('The long thaw')} error={apiError?.issueFor('title')} />
       <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
 
       <T variant="label" style={{ marginBottom: space.sm }}>Goal</T>
@@ -53,7 +54,7 @@ export default function StaffChallenges() {
 
       <NumberField label="Target" unit={template.unit} value={target} onChange={setTarget} decimals={false} error={apiError?.issueFor('objective')} hint="The server rejects targets above the healthy limits and tells you why." />
       <NumberField label="Reward" unit="XP" value={rewardXp} onChange={setRewardXp} decimals={false} error={apiError?.issueFor('rewardXp')} />
-      <Field label="Starts on (optional)" value={startsOn} onChangeText={setStartsOn} placeholder="YYYY-MM-DD, today if empty" autoCapitalize="none" error={badDate ? 'Use the format YYYY-MM-DD.' : apiError?.issueFor('startsOn')} />
+      <Field label="Starts on (optional)" value={startsOn} onChangeText={setStartsOn} placeholder={trMaybe('YYYY-MM-DD, today if empty')} autoCapitalize="none" error={badDate ? 'Use the format YYYY-MM-DD.' : apiError?.issueFor('startsOn')} />
 
       <T variant="label" style={{ marginBottom: space.sm }}>Realm</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>

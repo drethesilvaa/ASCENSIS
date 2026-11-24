@@ -7,14 +7,14 @@ export const escapeHtml = (value: string): string =>
  * Sends a small standalone web page (creator links and reports, account deletion).
  * `title` and `brand` are escaped here; `body` is HTML the caller has already escaped.
  */
-export function sendHtmlPage(res: Response, status: number, page: { title: string; brand: string; body: string; product: string; index?: boolean }): void {
+export function sendHtmlPage(res: Response, status: number, page: { title: string; brand: string; body: string; product: string; index?: boolean; lang?: 'en' | 'pt' }): void {
   const product = escapeHtml(page.product);
   res
     .status(status)
     .set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...(page.index ? {} : { 'X-Robots-Tag': 'noindex' }) })
     .type('html')
     .send(`<!doctype html>
-<html lang="en">
+<html lang="${page.lang === 'pt' ? 'pt-PT' : 'en'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

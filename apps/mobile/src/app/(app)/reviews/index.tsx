@@ -7,6 +7,7 @@ import { PROOF_KINDS, useAddProof, useMyReviews, type MyReview, type ProofKind }
 import { Async, Button, Card, Chip, EmptyState, Field, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const STATUS: Record<MyReview['status'], { label: string; color: string }> = {
   pending: { label: 'Waiting', color: colors.warning },
@@ -83,7 +84,7 @@ function AddProof({ reviewId, onDone }: { reviewId: string; onDone: () => void }
       <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.sm }}>
         {PROOF_KINDS.map((k) => <Chip key={k.value} label={k.label} selected={kind === k.value} onPress={() => setKind(k.value)} />)}
       </Row>
-      <Field label="Link" value={uri} onChangeText={setUri} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://" error={uri && !valid ? 'Enter a full link starting with https://' : undefined} />
+      <Field label="Link" value={uri} onChangeText={setUri} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder={trMaybe('https://')} error={uri && !valid ? 'Enter a full link starting with https://' : undefined} />
       {add.error ? <Notice tone="danger">{errorMessage(add.error)}</Notice> : null}
       <Row>
         <Button label="Cancel" variant="ghost" small onPress={onDone} style={{ flex: 1 }} />

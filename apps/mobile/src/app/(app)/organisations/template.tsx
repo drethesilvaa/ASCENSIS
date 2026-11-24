@@ -5,6 +5,7 @@ import { useCreateTemplate, type OrganisationObjective } from '@/api/community';
 import { Button, Chip, Field, Notice, NumberField, Row, Screen, Section, T } from '@/components/ui';
 import { OBJECTIVE_TEMPLATES } from '@/lib/objectives';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /** A reusable organisation challenge. Launched later with a start date and length. */
 export default function NewTemplate() {
@@ -28,7 +29,7 @@ export default function NewTemplate() {
   return (
     <Screen title="New challenge template" back footer={<Button label="Save template" disabled={!valid} loading={create.isPending} onPress={save} />}>
       {create.error ? <Notice tone="danger" title={errorMessage(create.error)}>{apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : 'Nothing was saved.'}</Notice> : null}
-      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder="Spring mileage" />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder={trMaybe('Spring mileage')} />
       <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
 
       <Section title="Goal for each member" style={{ marginTop: 0 }}>

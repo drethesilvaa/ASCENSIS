@@ -10,6 +10,7 @@ import { PlayerRow } from '@/components/game';
 import { Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { PaidGate } from '@/components/billing/PaidGate';
+import { trMaybe } from '@/lib/i18n';
 
 /** A coach invites an athlete they coach, for one discipline. */
 function InviteAthleteScreen() {
@@ -51,7 +52,7 @@ function InviteAthleteScreen() {
           </Card>
         ) : (
           <>
-            <Field label="Search by character name" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="At least 2 letters" />
+            <Field label="Search by character name" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder={trMaybe('At least 2 letters')} />
             {(search.data?.players ?? []).length > 0 ? (
               <Card style={{ paddingVertical: space.xs }}>
                 {search.data!.players.map((p) => <PlayerRow key={p.userId} player={p} onPress={() => setAthlete(p)} right={<Icon name="plus" size={18} color={colors.textFaint} />} />)}
@@ -71,7 +72,7 @@ function InviteAthleteScreen() {
 
       <Section title="3. Note (optional)">
         <View>
-          <Field label="A line for the athlete" value={note} onChangeText={setNote} maxLength={500} placeholder="Your coach at North Star Running Club" />
+          <Field label="A line for the athlete" value={note} onChangeText={setNote} maxLength={500} placeholder={trMaybe('Your coach at North Star Running Club')} />
         </View>
       </Section>
     </Screen>

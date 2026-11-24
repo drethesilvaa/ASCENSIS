@@ -68,3 +68,5 @@ export * from './progression.js';
 export * from './edition/index.js';
 
 export * from './geo/route.js';
+
+export * from './i18n/index.js';

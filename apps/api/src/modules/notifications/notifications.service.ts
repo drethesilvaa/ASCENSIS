@@ -4,6 +4,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { silencedRecipients } from '../moderation/safety.js';
+import { toLang, trFor } from '../../common/i18n.js';
 
 export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'guild', 'cheer', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -108,8 +109,10 @@ export class NotificationsService {
         if (toSend.length === 0) continue;
         const tokens = await this.prisma.pushToken.findMany({ where: { userId } });
         if (tokens.length === 0) continue;
+        // Pushes go out in the athlete's app language. The inbox copy stays in English and the app translates it on screen.
+        const lang = toLang((await this.prisma.profile.findUnique({ where: { userId }, select: { language: true } }))?.language);
 
-        const messages = toSend.flatMap((p) => tokens.map((t) => ({ to: t.token, title: p.title, body: p.body, data: { ...p.data, notificationId: p.notificationId }, sound: 'default' })));
+        const messages = toSend.flatMap((p) => tokens.map((t) => ({ to: t.token, title: trFor(lang, p.title), body: trFor(lang, p.body), data: { ...p.data, notificationId: p.notificationId }, sound: 'default' })));
         const accessToken = this.config.get('EXPO_ACCESS_TOKEN', { infer: true });
         const response = await fetch('https://exp.host/--/api/v2/push/send', {
           method: 'POST',

@@ -6,6 +6,7 @@ import { Button, Card, Icon, Row, T } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
 import { mmss } from '@/lib/games';
 import { colors, space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /** A daily puzzle result in the friends feed: who, which daily, and the time (Sudoku) or score (Math Sprint). */
 export function DailyPost({ item }: { item: DailyFeedItem }) {
@@ -19,7 +20,7 @@ export function DailyPost({ item }: { item: DailyFeedItem }) {
 
   return (
     <Card style={{ marginBottom: space.sm }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${player.name}`} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
         <Row>
           <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
           <View style={{ flex: 1 }}>

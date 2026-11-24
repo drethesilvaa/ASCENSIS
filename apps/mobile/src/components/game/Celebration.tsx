@@ -13,6 +13,7 @@ import { isLoss, useCelebrations } from '@/stores/celebrations';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { colors, isDark, space } from '@/theme';
 import { copy, isReality } from '@/edition';
+import { trMaybe } from '@/lib/i18n';
 
 interface Scene {
   eyebrow: string;
@@ -149,7 +150,7 @@ export function CelebrationHost() {
           style={StyleSheet.absoluteFill}
           onPress={dismiss}
           accessibilityRole={containerRole}
-          accessibilityLabel={`${s.eyebrow}: ${s.title}. Tap to continue.`}
+          accessibilityLabel={trMaybe(`${s.eyebrow}: ${s.title}. Tap to continue.`)}
         />
         <Animated.View entering={FadeIn.duration(250)} style={styles.center}>
           <View style={styles.artWrap}>

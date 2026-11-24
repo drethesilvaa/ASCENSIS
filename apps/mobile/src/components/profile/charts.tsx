@@ -7,6 +7,7 @@ import { BodyFigure, heatLevel, MUSCLE_HEAT } from '@/components/game/BodyFigure
 import { Card, Row, Segmented, T } from '@/components/ui';
 import { formatDuration } from '@/lib/format';
 import { colors, isDark, space } from '@/theme';
+import { trMaybe, dateLocale } from '@/lib/i18n';
 
 /**
  * Categorical slots for the top three sports, in fixed order (validated for
@@ -17,7 +18,7 @@ const SERIES = isDark ? ['#3987e5', '#d95926', '#199e70'] : ['#2a78d6', '#eb6834
 const OTHER = colors.lineStrong;
 const GAP = 2;
 
-const monthDay = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const monthDay = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 const minutesLabel = (m: number) => (m <= 0 ? '0 min' : formatDuration(m * 60));
 
 type Metric = 'time' | 'xp';
@@ -87,7 +88,7 @@ export function ProgressChart({ data, title }: { data: ProgressData; title: stri
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
           {weeks.map((wk, i) => (
             <Pressable key={wk.weekStart} style={{ width: slot, height }} onPress={() => setPicked(picked === i ? null : i)}
-              accessibilityRole="button" accessibilityLabel={`Week of ${monthDay(wk.weekStart)}: ${minutesLabel(wk.minutes)}, ${wk.sessions} sessions, ${wk.xp} XP`} />
+              accessibilityRole="button" accessibilityLabel={trMaybe(`Week of ${monthDay(wk.weekStart)}: ${minutesLabel(wk.minutes)}, ${wk.sessions} sessions, ${wk.xp} XP`)} />
           ))}
         </View>
       </View>

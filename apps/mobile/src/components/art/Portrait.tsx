@@ -3,6 +3,7 @@ import { memo } from 'react';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { View } from 'react-native';
 import { colors } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const OUTFITS: Record<string, { base: string; shade: string; trim: string }> = {
   trail: { base: '#4E6B70', shade: '#2C3F43', trim: '#9FC2C4' },
@@ -84,7 +85,7 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
   // Generated/vector avatars are paused. Keep the component as a neutral
   // layout placeholder until the user uploads a real profile photo.
   const placeholderHeight = round ? size : Math.round(size * 1.2);
-  if (!CHARACTER_ART_ENABLED) return <View accessible accessibilityLabel="No profile photo" style={{ width: size, height: placeholderHeight, borderRadius: round ? size / 2 : 16, backgroundColor: colors.surfaceSunken }} />;
+  if (!CHARACTER_ART_ENABLED) return <View accessible accessibilityLabel={trMaybe('No profile photo')} style={{ width: size, height: placeholderHeight, borderRadius: round ? size / 2 : 16, backgroundColor: colors.surfaceSunken }} />;
 
   const a: Appearance = normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(appearance ?? {}) });
   const race = getRace(raceKey);
@@ -110,7 +111,7 @@ export const Portrait = memo(function Portrait({ appearance, raceKey = 'human', 
   const id = `${raceKey}-${size}-${round ? 'r' : 'f'}`;
 
   return (
-    <Svg width={size} height={height} viewBox={round ? '20 14 160 160' : '0 0 200 240'} accessibilityLabel={`${race?.name ?? 'Character'} portrait`}>
+    <Svg width={size} height={height} viewBox={round ? '20 14 160 160' : '0 0 200 240'} accessibilityLabel={trMaybe(`${race?.name ?? 'Character'} portrait`)}>
       <Defs>
         <LinearGradient id={`bg-${id}`} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={colors.surfaceRaised} />

@@ -10,6 +10,7 @@ import { Button, Card, Icon, Loading, Notice, Pill, Row, Screen, T, type IconNam
 import { formatDate } from '@/lib/format';
 import { buy, manageSubscriptions, plansFor, purchasesAvailable, restore } from '@/services/purchases';
 import { colors, space } from '@/theme';
+import { getLocale } from '@/lib/i18n';
 
 export interface PlanInfo {
   title: string;
@@ -228,8 +229,8 @@ export function PurchaseLinks({ manage = false }: { manage?: boolean }) {
       <Row style={{ justifyContent: 'center', marginTop: space.sm, flexWrap: 'wrap' }} gap={space.md}>
         {available ? <Button small variant="ghost" label="Restore purchases" loading={busy} disabled={busy} onPress={() => void restoreAccess()} /> : null}
         {available && manage ? <Button small variant="ghost" label="Manage subscriptions" onPress={() => void manageSubscriptions()} /> : null}
-        <Button small variant="ghost" label="Terms of use" onPress={() => void Linking.openURL(`${API_URL}/terms`)} />
-        <Button small variant="ghost" label="Privacy policy" onPress={() => void Linking.openURL(`${API_URL}/privacy`)} />
+        <Button small variant="ghost" label="Terms of use" onPress={() => void Linking.openURL(`${API_URL}/terms${getLocale() === 'pt' ? '?lang=pt' : ''}`)} />
+        <Button small variant="ghost" label="Privacy policy" onPress={() => void Linking.openURL(`${API_URL}/privacy${getLocale() === 'pt' ? '?lang=pt' : ''}`)} />
       </Row>
     </View>
   );

@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/client';
 import { useApiMutation } from '@/api/hooks';
 import { Button, Chip, DateField, Field, Notice, Row, Screen, Section, T, TimeField } from '@/components/ui';
 import { space } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 const DURATIONS = [30, 45, 60, 90, 120];
 /** The usual group sessions first; any training type is allowed. */
@@ -38,7 +39,7 @@ export default function NewGuildEvent() {
       back
       footer={<Button label="Plan session" disabled={title.trim().length < 3 || inPast} loading={create.isPending} onPress={() => create.mutate({ title: title.trim(), typeKey, startsAt: startsAt.toISOString(), durationMin: duration, location: location.trim(), note: note.trim() }, { onSuccess: () => router.back() })} />}>
       {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
-      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder="Sunday long run" />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder={trMaybe('Sunday long run')} />
       <Row gap={space.md} align="flex-start">
         <View style={{ flex: 1 }}><DateField label="Day" value={date} onChange={setDate} /></View>
         <View style={{ flex: 1 }}><TimeField label="Start" value={time} onChange={setTime} /></View>
@@ -55,8 +56,8 @@ export default function NewGuildEvent() {
         </ScrollView>
       </Section>
       <Section title="Details">
-        <Field label="Where (optional)" value={location} onChangeText={setLocation} maxLength={80} placeholder="Park gates, north entrance" hint="Only guild members see it. Keep it to a public meeting point." />
-        <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={280} multiline placeholder="Easy pace, 10 km, coffee after" style={{ minHeight: 64, paddingTop: space.md, textAlignVertical: 'top' }} />
+        <Field label="Where (optional)" value={location} onChangeText={setLocation} maxLength={80} placeholder={trMaybe('Park gates, north entrance')} hint="Only guild members see it. Keep it to a public meeting point." />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={280} multiline placeholder={trMaybe('Easy pace, 10 km, coffee after')} style={{ minHeight: 64, paddingTop: space.md, textAlignVertical: 'top' }} />
       </Section>
     </Screen>
   );

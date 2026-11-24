@@ -1,5 +1,7 @@
 // Must stay first: settles the edition before any name is read.
 import '@/edition';
+// Then the language, so text built when a module loads is in the right one.
+import '@/lib/i18n';
 // Crash reporting starts before anything else can throw.
 import { restoreAnalyticsConsent, trackScreen, withMonitoring } from '@/services/monitoring';
 // Defines the background health sync task; must load on every launch, including background ones.
@@ -28,7 +30,6 @@ import { setPurchasesUser } from '@/services/purchases';
 import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { reloadApp } from '@/theme/scheme';
-import { useT } from '@/lib/i18n';
 import { startReviewClock } from '@/services/review';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
@@ -44,7 +45,6 @@ if (themePreference === 'system') {
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootLayout() {
-  const { locale } = useT();
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
@@ -122,7 +122,7 @@ function RootLayout() {
   const verified = signedIn && !user.mustVerifyEmail;
   const setUp = verified && user.onboarded && user.hasCharacter;
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg, direction: 'ltr' }}>
       <QueryClientProvider client={queryClient}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>

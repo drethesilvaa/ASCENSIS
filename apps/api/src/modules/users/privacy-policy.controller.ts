@@ -1,10 +1,12 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AppLinks } from '../../common/app-links.js';
 import { Public } from '../../common/auth.js';
 import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
+import { requestLang } from '../../common/i18n.js';
 import type { Env } from '../../config/env.js';
+import { privacyPolicyPt } from './privacy-policy.pt.js';
 
 /** Bump when the text below changes in substance. */
 const UPDATED = '23 November 2026';
@@ -23,7 +25,7 @@ export class PrivacyPolicyController {
 
   @Public()
   @Get()
-  show(@Res() res: Response): void {
+  show(@Req() req: Request, @Res() res: Response): void {
     const product = escapeHtml(this.links.product);
     const legalName = this.config.get('LEGAL_NAME', { infer: true });
     const support = this.config.get('SUPPORT_EMAIL', { infer: true });
@@ -31,6 +33,13 @@ export class PrivacyPolicyController {
     const contact = support
       ? `<a href="mailto:${escapeHtml(support)}">${escapeHtml(support)}</a>`
       : 'the developer contact shown on the App Store or Google Play listing';
+
+    if (requestLang(req) === 'pt') {
+      const whoPt = legalName ? escapeHtml(legalName) : `o programador do ${product}`;
+      const contactPt = support ? contact : 'o contacto do programador indicado na App Store ou no Google Play';
+      sendHtmlPage(res, 200, { title: 'Política de privacidade', brand: this.links.product, product: this.links.product, index: true, lang: 'pt', body: privacyPolicyPt({ product, who: whoPt, contact: contactPt }) });
+      return;
+    }
 
     sendHtmlPage(res, 200, {
       title: 'Privacy policy',

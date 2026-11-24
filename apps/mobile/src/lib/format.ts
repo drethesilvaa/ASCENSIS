@@ -1,7 +1,9 @@
 /** Formatting helpers. Units follow the athlete's preference where one exists. */
 import { KG_PER_LB, KM_PER_MI, type UnitPrefs } from '@ascensis/engine';
+import { dateLocale, getLocale, tr as translateLabel } from '@/lib/i18n';
 
-export const formatNumber = (n: number): string => n.toLocaleString('en-US');
+/** Thousands separators in the app's language: 12,345 in English, 12 345 in Portuguese. */
+export const formatNumber = (n: number): string => n.toLocaleString(dateLocale());
 
 export function formatDuration(seconds: number): string {
   const s = Math.round(seconds);
@@ -27,8 +29,9 @@ export function formatPace(distanceKm: number, seconds: number, units?: Pick<Uni
   return units?.distance === 'mi' ? `${formatClock((seconds / distanceKm) * KM_PER_MI)} /mi` : `${formatClock(seconds / distanceKm)} /km`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const pt = getLocale() === 'pt';
+const MONTHS = pt ? ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = pt ? ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "Tue 10 Nov" from an ISO instant (device local time) or a YYYY-MM-DD date. */
 export function formatDate(iso: string, withWeekday = true): string {
@@ -47,12 +50,12 @@ export function formatTime(iso: string): string {
 export function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const minutes = Math.round(diff / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return pt ? 'agora mesmo' : 'just now';
+  if (minutes < 60) return pt ? `há ${minutes} min` : `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return pt ? `há ${hours} h` : `${hours}h ago`;
   const days = Math.round(hours / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return pt ? `há ${days} d` : `${days}d ago`;
   return formatDate(iso, false);
 }
 
@@ -77,7 +80,7 @@ export function formatAssessmentValue(value: number, unit: string, units?: Pick<
     case 'cm':
       return `${Math.round(value * 10) / 10} cm`;
     case 'reps':
-      return `${Math.round(value)} reps`;
+      return `${Math.round(value)} ${pt ? 'rep.' : 'reps'}`;
     case 'bpm':
       return `${Math.round(value)} bpm`;
     case 'ms':
@@ -89,7 +92,7 @@ export function formatAssessmentValue(value: number, unit: string, units?: Pick<
     case 'pct':
       return `${Math.round(value * 10) / 10}%`;
     case 'level':
-      return `Level ${value}`;
+      return `${pt ? 'Nível' : 'Level'} ${value}`;
     default:
       return String(Math.round(value * 1000) / 1000);
   }
@@ -110,6 +113,8 @@ export const sourceLabel: Record<string, string> = {
   manual_activity: 'Logged activity',
   self_reported: 'Self-reported',
 };
+// Shown as-is by some screens: give them the app's language up front.
+if (pt) for (const key of Object.keys(sourceLabel)) sourceLabel[key] = translateLabel(sourceLabel[key]!);
 
 /** "Jul 2026", the way a medal is dated. */
 export function formatMonth(iso: string): string {

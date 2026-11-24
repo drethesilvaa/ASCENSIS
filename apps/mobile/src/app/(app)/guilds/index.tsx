@@ -9,6 +9,7 @@ import { Async, Button, Card, Chip, EmptyState, Field, Icon, Notice, ProgressBar
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
+import { trMaybe } from '@/lib/i18n';
 
 type Tab = 'discover' | 'leagues' | 'fame';
 
@@ -86,7 +87,7 @@ function Discover({ hideSuggestions }: { hideSuggestions: boolean }) {
 
   return (
     <>
-      <Field label="Search" value={q} onChangeText={setQ} placeholder="Guild name or tag" autoCorrect={false} hint={q.trim().length === 1 ? 'Type at least two letters.' : undefined} style={{ marginTop: space.lg }} />
+      <Field label="Search" value={q} onChangeText={setQ} placeholder={trMaybe('Guild name or tag')} autoCorrect={false} hint={q.trim().length === 1 ? 'Type at least two letters.' : undefined} style={{ marginTop: space.lg }} />
       <Row gap={space.xs} style={{ marginBottom: space.md, flexWrap: 'wrap' }}>
         <Chip label={activeFilters ? `Filters · ${activeFilters}` : 'Filters'} icon="search" selected={filters} onPress={() => setFilters(!filters)} />
         <Chip label="Open to join" selected={openOnly} onPress={() => setOpenOnly(!openOnly)} />

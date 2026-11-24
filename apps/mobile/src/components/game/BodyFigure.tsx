@@ -1,6 +1,7 @@
 import type { Muscle } from '@ascensis/engine';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import { colors, isDark } from '@/theme';
+import { trMaybe } from '@/lib/i18n';
 
 /**
  * A front and a back figure with one shape per muscle, drawn on a 100×200
@@ -69,7 +70,7 @@ export function BodyFigure({
   const shapes = side === 'front' ? FRONT : BACK;
   const neutral = isDark ? colors.surfaceSunken : colors.line;
   return (
-    <Svg width={width} height={width * 2} viewBox="0 0 100 200" accessibilityLabel={`${side} of body`}>
+    <Svg width={width} height={width * 2} viewBox="0 0 100 200" accessibilityLabel={trMaybe(`${side} of body`)}>
       {/* Head, neck, hands, hips, knees and feet stay neutral. */}
       <Ellipse cx={50} cy={16} rx={10} ry={12} fill={neutral} />
       <Path d="M45,27 L55,27 L56,34 L44,34 Z" fill={neutral} />

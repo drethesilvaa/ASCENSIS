@@ -1,10 +1,12 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AppLinks } from '../../common/app-links.js';
 import { Public } from '../../common/auth.js';
 import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
+import { requestLang } from '../../common/i18n.js';
 import type { Env } from '../../config/env.js';
+import { supportPt } from './pages.pt.js';
 
 /** The public support page (the App Store's required Support URL). */
 @Controller('support')
@@ -16,9 +18,13 @@ export class SupportController {
 
   @Public()
   @Get()
-  show(@Res() res: Response): void {
+  show(@Req() req: Request, @Res() res: Response): void {
     const product = escapeHtml(this.links.product);
     const support = this.config.get('SUPPORT_EMAIL', { infer: true });
+    if (requestLang(req) === 'pt') {
+      sendHtmlPage(res, 200, { title: `Suporte ${this.links.product}`, brand: this.links.product, product: this.links.product, index: true, lang: 'pt', body: supportPt({ product, support: support ? escapeHtml(support) : null }) });
+      return;
+    }
     const contact = support
       ? `<p>Email <a href="mailto:${escapeHtml(support)}">${escapeHtml(support)}</a>. Tell us the email you signed up with and what happened, with a screenshot if you can. We usually reply within two working days.</p>`
       : `<p>Use the developer contact shown on the App Store or Google Play listing. Tell us the email you signed up with and what happened, with a screenshot if you can.</p>`;
