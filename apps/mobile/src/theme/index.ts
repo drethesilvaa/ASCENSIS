@@ -2,71 +2,72 @@ import { type TextStyle } from 'react-native';
 import { scheme } from './scheme';
 
 /**
- * Ascensis design tokens: "minimal premium".
+ * Ascensis design tokens: "minimal premium", drawn from the logo.
  *
- * Warm off-whites, muted nature accents and editorial type. Surfaces are
+ * Night navy, lavender and dusk-violet mountains, and the gold of the ring
+ * and trail. Gold is the primary accent, violet (`lume`) the second. Surfaces are
  * separated by tone, not by borders; type does the work of hierarchy.
  * Colour still means something: rank, race, confidence, state, and is
  * never decoration. The fantasy lives in the art and the words, not in
  * ornament.
  */
 const light = {
-  bg: '#F4F0E9',
-  bgDeep: '#E7E0D5',
-  surface: '#FBF9F5',
-  surfaceRaised: '#F0EBE3',
-  surfaceSunken: '#E8E1D8',
-  line: '#D8D0C5',
-  lineStrong: '#B8AEA0',
+  bg: '#F5F3F7',
+  bgDeep: '#E9E5EE',
+  surface: '#FCFBFD',
+  surfaceRaised: '#F0EDF4',
+  surfaceSunken: '#E6E2EC',
+  line: '#DAD4E2',
+  lineStrong: '#B5ADC2',
 
-  text: '#2B2A27',
-  textMuted: '#6E6A63',
-  textFaint: '#8A8379',
-  textInverse: '#FBF9F5',
+  text: '#1B1A24',
+  textMuted: '#5E586C',
+  textFaint: '#857E92',
+  textInverse: '#FCFBFD',
 
-  gold: '#A87945',
-  goldDeep: '#7D5B35',
-  goldSoft: 'rgba(168,121,69,0.14)',
-  lume: '#718B9B',
-  lumeSoft: 'rgba(113,139,155,0.14)',
+  gold: '#A67A2E',
+  goldDeep: '#7E5A1C',
+  goldSoft: 'rgba(166,122,46,0.14)',
+  lume: '#746081',
+  lumeSoft: 'rgba(116,96,129,0.14)',
 
-  success: '#4E8065',
-  successSoft: 'rgba(78,128,101,0.14)',
-  warning: '#A66F36',
-  warningSoft: 'rgba(166,111,54,0.14)',
-  danger: '#B25E54',
-  dangerSoft: 'rgba(178,94,84,0.14)',
+  success: '#3F7D5F',
+  successSoft: 'rgba(63,125,95,0.14)',
+  warning: '#A5652A',
+  warningSoft: 'rgba(165,101,42,0.14)',
+  danger: '#B0504A',
+  dangerSoft: 'rgba(176,80,74,0.14)',
 
-  overlay: 'rgba(43,42,39,0.58)',
+  overlay: 'rgba(27,26,36,0.58)',
 };
 
-/** The same palette inverted: warm charcoal surfaces, parchment text, and accents lifted so they keep their contrast. */
+/** The logo's own ground: night-navy surfaces, lavender-white text, ring gold and peak lavender as accents. */
 const dark: Record<keyof typeof light, string> = {
-  bg: '#15130F',
-  bgDeep: '#0E0D0A',
-  surface: '#1E1B17',
-  surfaceRaised: '#28241E',
-  surfaceSunken: '#110F0C',
-  line: '#353029',
-  lineStrong: '#4D463B',
+  bg: '#0B0D14',
+  bgDeep: '#07090E',
+  surface: '#15141D',
+  surfaceRaised: '#1E1C28',
+  surfaceSunken: '#090B10',
+  line: '#2A2735',
+  lineStrong: '#3E3A4C',
 
-  text: '#EEE8DE',
-  textMuted: '#B3AB9E',
-  textFaint: '#8C8478',
-  textInverse: '#15130F',
+  text: '#EEEAF2',
+  textMuted: '#B1A9BD',
+  textFaint: '#857D93',
+  textInverse: '#0B0D14',
 
-  gold: '#C99A62',
-  goldDeep: '#DDB27C',
-  goldSoft: 'rgba(201,154,98,0.18)',
-  lume: '#93ADBD',
-  lumeSoft: 'rgba(147,173,189,0.18)',
+  gold: '#F2C97F',
+  goldDeep: '#D4AA62',
+  goldSoft: 'rgba(242,201,127,0.16)',
+  lume: '#B7A6C3',
+  lumeSoft: 'rgba(183,166,195,0.16)',
 
-  success: '#73A88A',
-  successSoft: 'rgba(115,168,138,0.18)',
-  warning: '#CF9558',
-  warningSoft: 'rgba(207,149,88,0.18)',
-  danger: '#D9847A',
-  dangerSoft: 'rgba(217,132,122,0.18)',
+  success: '#7DB394',
+  successSoft: 'rgba(125,179,148,0.18)',
+  warning: '#E0A15E',
+  warningSoft: 'rgba(224,161,94,0.18)',
+  danger: '#E08A80',
+  dangerSoft: 'rgba(224,138,128,0.18)',
 
   overlay: 'rgba(0,0,0,0.66)',
 };

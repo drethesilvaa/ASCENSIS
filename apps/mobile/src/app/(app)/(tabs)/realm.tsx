@@ -141,9 +141,10 @@ function FriendBubble({ player }: { player: PlayerCard }) {
 }
 
 /**
- * Everything another person is waiting on you for. Friend requests can be
- * answered right here; the rest open where they can be read first. Hidden
- * when there is nothing.
+ * Everything another person is waiting on you for. Friend requests, rivalry
+ * challenges and challenge invites can be answered right here (tap the row to
+ * read the details first); tagged workouts open their own screen. Hidden when
+ * there is nothing.
  */
 function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts }: {
   friendRequests: { id: string; player: PlayerCard }[];
@@ -152,13 +153,16 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
   taggedWorkouts: number;
 }) {
   const respond = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/friends/requests/${id}/${decision}`, method: 'POST' }));
+  const answerRivalry = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/rivalries/${id}/${decision}`, method: 'POST' }));
+  const answerChallenge = useApiMutation<{ id: string; decision: 'join' | 'leave' }>(({ id, decision }) => ({ path: `/challenges/${id}/${decision}`, method: 'POST' }));
+  const error = respond.error ?? answerRivalry.error ?? answerChallenge.error;
   const total = friendRequests.length + rivalries.length + invitations.length + taggedWorkouts;
   if (total === 0) return null;
 
   return (
     <Section title="Waiting for you" style={{ marginTop: space.sm }}>
       <Card style={{ paddingVertical: space.xs }}>
-        {respond.error ? <View style={{ paddingTop: space.sm }}><Notice tone="danger">{errorMessage(respond.error)}</Notice></View> : null}
+        {error ? <View style={{ paddingTop: space.sm }}><Notice tone="danger">{errorMessage(error)}</Notice></View> : null}
         {friendRequests.map((r) => (
           <Row key={r.id} style={{ paddingVertical: space.sm }}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Open ${r.player.name}`} onPress={() => router.push(`/players/${r.player.userId}`)}>
@@ -176,10 +180,30 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
           <ListItem icon="users" color={colors.gold} title={taggedWorkouts === 1 ? 'A friend tagged you in a workout' : `${taggedWorkouts} tagged workouts`} detail="Add it to your log?" onPress={() => router.push('/activity-tags')} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
         ) : null}
         {rivalries.map((r) => (
-          <ListItem key={r.id} icon="swords" color={colors.gold} title={`${r.rival?.name ?? 'Someone'} challenged you`} detail={`${r.metricName} · ${r.durationDays} days`} onPress={() => router.push(`/rivalries/${r.id}`)} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
+          <Row key={r.id} style={{ paddingVertical: space.sm }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Open rivalry with ${r.rival?.name ?? 'rival'}`} onPress={() => router.push(`/rivalries/${r.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
+              <Icon name="swords" color={colors.gold} />
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong" numberOfLines={1}>{`${r.rival?.name ?? 'Someone'} challenged you`}</T>
+                <T variant="tiny" numberOfLines={1}>{`${r.metricName} · ${r.durationDays} days`}</T>
+              </View>
+            </Pressable>
+            <Button label="Decline" variant="ghost" small disabled={answerRivalry.isPending} onPress={() => answerRivalry.mutate({ id: r.id, decision: 'decline' })} />
+            <Button label="Accept" small disabled={answerRivalry.isPending} loading={answerRivalry.isPending && answerRivalry.variables?.id === r.id && answerRivalry.variables.decision === 'accept'} onPress={() => answerRivalry.mutate({ id: r.id, decision: 'accept' })} />
+          </Row>
         ))}
         {invitations.map((c) => (
-          <ListItem key={c.id} icon="flag" color={colors.gold} title={c.title} detail={`Challenge invite · ${c.participants} taking part`} onPress={() => router.push(`/challenges/${c.id}`)} right={<Icon name="chevronRight" size={16} color={colors.textFaint} />} />
+          <Row key={c.id} style={{ paddingVertical: space.sm }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Open challenge ${c.title}`} onPress={() => router.push(`/challenges/${c.id}`)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}>
+              <Icon name="flag" color={colors.gold} />
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong" numberOfLines={1}>{c.title}</T>
+                <T variant="tiny" numberOfLines={1}>{`Challenge invite · ${c.participants} taking part`}</T>
+              </View>
+            </Pressable>
+            <Button label="Decline" variant="ghost" small disabled={answerChallenge.isPending} onPress={() => answerChallenge.mutate({ id: c.id, decision: 'leave' })} />
+            <Button label="Accept" small disabled={answerChallenge.isPending} loading={answerChallenge.isPending && answerChallenge.variables?.id === c.id && answerChallenge.variables.decision === 'join'} onPress={() => answerChallenge.mutate({ id: c.id, decision: 'join' })} />
+          </Row>
         ))}
       </Card>
     </Section>

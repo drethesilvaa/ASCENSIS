@@ -21,6 +21,7 @@ import {
   View,
   type ViewStyle,
   Modal,
+  TurboModuleRegistry,
 } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useScreenInsets } from '@/lib/screenInsets';
@@ -472,13 +473,14 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
     return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
   }
 
-  // An OTA refresh cannot add native code to an already-installed APK. Older
-  // development/preview binaries therefore have no RNCDatePicker module even
-  // though the JavaScript dependency is present. Do not load the package until
-  // the binary confirms that its native module exists.
-  if (!NativeModules.RNCDatePicker) {
-    return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
-  }
+  // An OTA refresh cannot add native code to an installed binary, so a build
+  // without the picker gets the JS wheel (time) or typed entry (date) instead.
+  // On the new architecture the Android picker is a TurboModule (not on
+  // NativeModules) and iOS has no module at all, only the RNDateTimePicker view.
+  const fallback = mode === 'time'
+    ? <TimeWheelField label={label} value={value} onChange={onChange} placeholder={placeholder} />
+    : <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+  if (Platform.OS === 'android' && !(TurboModuleRegistry.get('RNCDatePicker') || NativeModules.RNCDatePicker)) return fallback;
 
   // Keep older development/preview binaries usable while they are being
   // replaced with a build that contains the native date-picker module.
@@ -488,9 +490,9 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
     const datePickerModule = require('@react-native-community/datetimepicker') as { default?: DatePickerComponent };
     DateTimePicker = datePickerModule.default ?? null;
   } catch {
-    return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+    return fallback;
   }
-  if (!DateTimePicker) return <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} />;
+  if (!DateTimePicker) return fallback;
 
   const Picker = DateTimePicker;
   const picker = <Picker value={selected} mode={mode} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={handleChange} />;
@@ -512,6 +514,42 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
           </Pressable>
         </Modal>
       ) : open ? picker : null}
+    </View>
+  );
+}
+
+/** Hours and minutes on two wheels, for binaries without the native picker. Reports "HH:MM". */
+function TimeWheelField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) {
+  const [open, setOpen] = useState(false);
+  const mounted = useLinger(open);
+  const parse = (v: string) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
+    return m ? { h: Math.min(23, Number(m[1])), m: Math.min(59, Number(m[2])) } : { h: 12, m: 0 };
+  };
+  const [draft, setDraft] = useState(parse(value));
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: value || 'Not set' }} accessibilityHint="Opens the time picker" onPress={() => { tap(); setDraft(parse(value)); setOpen(true); }} style={[styles.input, { justifyContent: 'center' }]}>
+        <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
+      </Pressable>
+      {mounted ? (
+        <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
+          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
+              <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
+              <View style={{ alignSelf: 'stretch' }}>
+                <View pointerEvents="none" style={styles.wheelBand} />
+                <Row gap={space.sm} align="flex-start">
+                  <WheelColumn label="hour" count={24} value={draft.h} onChange={(h) => setDraft((d) => ({ ...d, h }))} format={pad2} />
+                  <WheelColumn label="min" count={60} value={draft.m} onChange={(m) => setDraft((d) => ({ ...d, m }))} format={pad2} />
+                </Row>
+              </View>
+              <Button label="Done" onPress={() => { onChange(`${pad2(draft.h)}:${pad2(draft.m)}`); setOpen(false); }} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -599,7 +637,10 @@ function WheelColumn({ count, value, onChange, format, label }: { count: number;
         decelerationRate="fast"
         nestedScrollEnabled
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
-        onScrollEndDrag={(e) => { if (Platform.OS !== 'ios') settle(e.nativeEvent.contentOffset.y); }}>
+        onScrollEndDrag={(e) => {
+          // iOS sends no momentum end when the finger lifts without a flick, so settle here then.
+          if (Platform.OS !== 'ios' || Math.abs(e.nativeEvent.velocity?.y ?? 0) < 0.05) settle(e.nativeEvent.contentOffset.y);
+        }}>
         {Array.from({ length: count }, (_, i) => (
           <View key={i} style={{ height: WHEEL_ROW, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={[styles.wheelText, i === value ? { color: colors.text, fontWeight: '600' } : null]}>{format(i)}</Text>
@@ -658,7 +699,7 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
       {mounted ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
           <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
-            <Animated.View entering={sheetIn}>
+            {/* No Reanimated entering here: a layout animation around scroll views inside a native Modal leaves the wheels dead on some devices. */}
             <Pressable style={styles.pickerSheet} onPress={() => undefined}>
               <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
               <View style={{ alignSelf: 'stretch' }}>
@@ -672,7 +713,6 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
               </View>
               <Button label="Done" onPress={commit} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
             </Pressable>
-            </Animated.View>
           </Pressable>
         </Modal>
       ) : null}

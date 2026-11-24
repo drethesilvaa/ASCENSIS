@@ -9,7 +9,7 @@ import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hoo
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
-import { SetsEditor } from '@/components/game/SetsEditor';
+import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
@@ -179,6 +179,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     const splitsParsed = has('splits') ? parseSplits(splits) : [];
     if (splitsParsed === null) return setLocalError(t('a.form.errSplits'));
     if (type.requiresDuration && resolved.duration <= 0) return setLocalError(t('a.form.errDuration'));
+    if (has('sets') && sets.some((s) => !isSetFilled(s))) return setLocalError(t('a.form.errEmptySets'));
 
     const metrics: Record<string, unknown> = {};
     const put = (key: string, value: unknown) => {
@@ -194,7 +195,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (has('power')) put('avgPowerW', avgPowerW);
     if (has('rounds')) put('rounds', rounds);
     if (has('splits') && splitsParsed.length) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
-    if (has('sets') && sets.length) put('sets', sets.filter((s) => s.reps > 0 || (s.holdSec ?? 0) > 0));
+    if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
     if (has('steps')) put('steps', steps);
@@ -305,9 +306,13 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
       title={existing ? t('a.form.editTitle', { name: type.name.toLowerCase() }) : type.verb}
       back="close"
       glow={false}
-      footer={<Button label={existing ? t('a.form.saveChanges') : t('a.form.logIt')} onPress={() => void submit()} loading={mutation.isPending} />}>
+      footer={
+        <View>
+          {localError ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{localError}</Notice></View> : null}
+          <Button label={existing ? t('a.form.saveChanges') : t('a.form.logIt')} onPress={() => void submit()} loading={mutation.isPending} />
+        </View>
+      }>
       {imported ? <Notice title={t('a.form.importedTitle')}>{t('a.form.importedBody', { source: sourceAppName(existing?.sourceApp) ?? t('a.form.yourHealthApp') })}</Notice> : null}
-      {localError ? <Notice tone="danger">{localError}</Notice> : null}
       {mutation.error && !duplicate && !(mutation.error instanceof ApiError && mutation.error.isNetwork && !existing) ? (
         <Notice tone="danger" title={errorMessage(mutation.error)}>
           {apiError?.issues.length ? <View>{apiError.issues.map((i, k) => <T key={k} variant="small" color={colors.text}>• {i.message}</T>)}</View> : t('a.common.nothingSaved')}

@@ -10,10 +10,51 @@ import type { TrackAKey } from '@/locales/track-a';
 import { type CustomExercise, useCustomExercises } from '@/stores/exercises';
 import { MusclePicker } from '@/components/game/MusclePicker';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
+import { getSecret, setSecret } from '@/api/storage';
 
 const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
 
-function Cell({ label, value, onChange, decimal, flex = 1 }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean; flex?: number }) {
+/** A set counts once it has reps, or seconds for a hold. Empty sets are never saved. */
+export const isSetFilled = (s: StrengthSet) => (s.holdSec != null ? s.holdSec > 0 : s.reps > 0);
+
+/**
+ * Reads a set count and reps typed into a custom exercise name, so
+ * "Push ups x15" becomes "Push ups" with one set of 15, and "Dips 3x10"
+ * three sets of 10. Anything else is left as typed.
+ */
+export function parseNameSets(raw: string): { name: string; sets: number; reps: number } | null {
+  const m = raw.trim().match(/^(.*?)[\s,:-]*(?:(\d{1,2})\s*[x×*]\s*(\d{1,3})|[x×*]\s*(\d{1,3})|(\d{1,3})\s*(?:reps?|x))$/i);
+  const name = m?.[1]?.trim();
+  if (!m || !name) return null;
+  const sets = m[2] ? Number(m[2]) : 1;
+  const reps = Number(m[3] ?? m[4] ?? m[5]);
+  if (!(sets > 0 && sets <= 20 && reps > 0)) return null;
+  return { name, sets, reps };
+}
+
+const GUIDE_KEY = 'ascensis.setsGuideSeen';
+
+/** The three steps of logging strength work. Shown until dismissed, then a tap away. */
+function SetsGuide({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  return (
+    <View style={styles.guide}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T variant="heading" style={{ flex: 1 }}>{t('a.sets.guideTitle')}</T>
+        <IconButton name="close" label={t('a.sets.guideDone')} onPress={onClose} color={colors.textFaint} />
+      </Row>
+      {(['a.sets.guide1', 'a.sets.guide2', 'a.sets.guide3'] as const).map((key, i) => (
+        <Row key={key} gap={space.sm} align="flex-start" style={{ marginTop: space.sm }}>
+          <View style={styles.guideStep}><T variant="tiny" color={colors.gold}>{i + 1}</T></View>
+          <T variant="small" style={{ flex: 1 }}>{t(key)}</T>
+        </Row>
+      ))}
+      <Button label={t('a.sets.guideDone')} variant="ghost" small onPress={onClose} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+    </View>
+  );
+}
+
+function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean; flex?: number; missing?: boolean }) {
   // Keep what is being typed ("102." must stay "102.") and follow outside changes (copied sets, unit switch).
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -35,7 +76,7 @@ function Cell({ label, value, onChange, decimal, flex = 1 }: { label: string; va
         placeholder="0"
         placeholderTextColor={colors.textFaint}
         selectionColor={colors.gold}
-        style={styles.cell}
+        style={[styles.cell, missing ? { borderColor: colors.warning } : null]}
       />
       <T variant="tiny" center>{label}</T>
     </View>
@@ -119,6 +160,16 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
 
   const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
   const [lastTime, setLastTime] = useState<Record<string, string>>({});
+  // First-time guide: open until dismissed once, then reopened from "How it works".
+  const [guide, setGuide] = useState(false);
+  useEffect(() => {
+    void getSecret(GUIDE_KEY).then((seen) => { if (!seen) setGuide(true); }).catch(() => undefined);
+  }, []);
+  const closeGuide = () => {
+    setGuide(false);
+    void setSecret(GUIDE_KEY, '1').catch(() => undefined);
+  };
+  const parsedName = parseNameSets(customName);
   const exerciseKeys = [...new Set(sets.map((s) => s.exerciseKey))];
   const update = (index: number, patch: Partial<StrengthSet>) => onChange(sets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   const addSet = (exerciseKey: string) => {
@@ -151,7 +202,11 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
 
   return (
     <View style={{ marginBottom: space.lg }}>
-      <T variant="label" style={{ marginBottom: space.sm }}>{t('a.sets.title')}</T>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
+        <T variant="label">{t('a.sets.title')}</T>
+        {!guide ? <Button label={t('a.sets.guideOpen')} icon="book" variant="ghost" small onPress={() => setGuide(true)} /> : null}
+      </Row>
+      {guide ? <SetsGuide onClose={closeGuide} /> : null}
       {exerciseKeys.map((key) => {
         const exercise = getExercise(key) ?? customExercises.find((e) => e.key === key);
         return (
@@ -171,10 +226,10 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                     <T variant="tiny" color={set.isWarmup ? colors.textFaint : colors.gold}>{set.isWarmup ? 'W' : sets.slice(0, index + 1).filter((s) => s.exerciseKey === key && !s.isWarmup).length}</T>
                   </Pressable>
                   {exercise?.mode === 'hold' ? (
-                    <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} />
+                    <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} missing={!isSetFilled(set)} />
                   ) : (
                     <>
-                      <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} />
+                      <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} missing={!isSetFilled(set)} />
                       <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
                     </>
                   )}
@@ -183,6 +238,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 </Row>
               ),
             )}
+            {sets.some((s) => s.exerciseKey === key && !isSetFilled(s)) ? <T variant="tiny" color={colors.warning} style={{ marginBottom: space.xs }}>{exercise?.mode === 'hold' ? t('a.sets.emptyHold') : t('a.sets.emptyReps')}</T> : null}
             {lastTime[key] ? <T variant="tiny" style={{ marginBottom: space.xs }}>{t('a.sets.prefilled', { date: lastTime[key] })}</T> : null}
             <Button label={t('a.sets.addSet')} icon="plus" variant="ghost" small onPress={() => addSet(key)} style={{ alignSelf: 'flex-start' }} />
           </View>
@@ -225,6 +281,9 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
               <T variant="small" style={{ marginTop: space.xs, marginBottom: space.lg }}>{t('a.sets.customNote')}</T>
               <View style={styles.createBox}>
                 <Field label={t('a.sets.name')} value={customName} onChangeText={setCustomName} placeholder={t('a.sets.namePlaceholder')} autoCorrect={false} />
+                <T variant="tiny" color={parsedName && customMode !== 'hold' ? colors.gold : colors.textMuted} style={{ marginTop: -space.xs, marginBottom: space.md }}>
+                  {parsedName && customMode !== 'hold' ? t('a.sets.nameParsed', { name: parsedName.name, sets: parsedName.sets, reps: parsedName.reps }) : t('a.sets.nameOnly')}
+                </T>
                 <T variant="label" style={{ marginBottom: space.sm }}>{t('a.sets.category')}</T>
                 <View style={styles.chips}>
                   {(['legs', 'push', 'pull', 'core', 'olympic', 'full_body'] as const).map((group) => <Chip key={group} label={GROUP_LABEL[group] ? t(GROUP_LABEL[group]) : group} selected={customGroup === group} onPress={() => setCustomGroup(group)} />)}
@@ -240,8 +299,10 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                   label={t('a.sets.saveAdd')}
                   disabled={!customName.trim()}
                   onPress={() => {
-                    void addCustomExercise({ name: customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles }).then((created) => {
-                      addSet(created.key);
+                    const parsed = customMode !== 'hold' ? parsedName : null;
+                    void addCustomExercise({ name: parsed?.name ?? customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles }).then((created) => {
+                      if (parsed) onChange([...sets, ...Array.from({ length: parsed.sets }, () => ({ exerciseKey: created.key, reps: parsed.reps, weightKg: 0, holdSec: null, isWarmup: false }))]);
+                      else addSet(created.key);
                       setCustomName('');
                       setCustomMuscles([]);
                       setCreating(false);
@@ -258,7 +319,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 112 + insets.bottom }}>
                 {groups.map((group) => (
                   <View key={group} style={{ marginBottom: space.lg }}>
-                    <T variant="label" style={{ marginBottom: space.sm }}>{GROUP_LABEL[group] ?? group}</T>
+                    <T variant="label" style={{ marginBottom: space.sm }}>{GROUP_LABEL[group] ? t(GROUP_LABEL[group]) : group}</T>
                     <View style={styles.exerciseList}>
                       {options.filter((e) => e.group === group).map((e) => (
                         <Pressable
@@ -314,4 +375,6 @@ const styles = StyleSheet.create({
   searchDock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.surface },
   createBox: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.lg, backgroundColor: colors.surface },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  guide: { borderWidth: 1, borderColor: colors.goldDeep, borderRadius: radius.md, padding: space.md, marginBottom: space.md, backgroundColor: colors.surface },
+  guideStep: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: colors.goldDeep, alignItems: 'center', justifyContent: 'center' },
 });

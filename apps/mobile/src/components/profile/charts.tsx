@@ -119,7 +119,7 @@ function roundedTop(x: number, y: number, w: number, h: number, r: number): stri
 }
 
 /** One hue, light to dark: no training, then four steps of time. */
-const GOLD_RGB = isDark ? '201,154,98' : '168,121,69';
+const GOLD_RGB = isDark ? '242,201,127' : '166,122,46';
 const HEAT = [colors.surfaceSunken, `rgba(${GOLD_RGB},0.28)`, `rgba(${GOLD_RGB},0.5)`, `rgba(${GOLD_RGB},0.75)`, colors.gold];
 const heatStep = (m: number) => (m <= 0 ? 0 : m < 20 ? 1 : m < 45 ? 2 : m < 90 ? 3 : 4);
 

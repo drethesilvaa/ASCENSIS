@@ -6,15 +6,15 @@ import type { ActivityWidgetProps } from './activity.ios';
 const ActivityHomeWidget = (props: ActivityWidgetProps, _environment: WidgetEnvironment) => {
   'widget';
   return (
-    <VStack modifiers={[containerBackground('#F4F0E9', 'widget'), padding({ all: 16 })]}>
+    <VStack modifiers={[containerBackground('#0B0D14', 'widget'), padding({ all: 16 })]}>
       <HStack spacing={10}>
-        {props.logoUri ? <Image uiImage={props.logoUri} size={34} /> : <Image systemName="mountain.2.fill" size={28} color="#A87945" />}
+        {props.logoUri ? <Image uiImage={props.logoUri} size={34} /> : <Image systemName="mountain.2.fill" size={28} color="#F2C97F" />}
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#2B2A27')]}>{props.activityName.toUpperCase()}</Text>
-          <Text modifiers={[font({ weight: 'bold', size: 24 }), foregroundStyle('#2B2A27')]}>LIVE</Text>
+          <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#EEEAF2')]}>{props.activityName.toUpperCase()}</Text>
+          <Text modifiers={[font({ weight: 'bold', size: 24 }), foregroundStyle('#EEEAF2')]}>LIVE</Text>
         </VStack>
       </HStack>
-      <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#6E6A63')]}>{props.setCount} SETS</Text>
+      <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle('#B1A9BD')]}>{props.setCount} SETS</Text>
     </VStack>
   );
 };
