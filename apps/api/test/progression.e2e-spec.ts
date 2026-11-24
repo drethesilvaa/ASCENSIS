@@ -210,7 +210,9 @@ describe('progression pipeline', () => {
       expect(attr(o, 'endurance')!.current).toBeNull(); // lifting grants no endurance
 
       const removed = (await t.api().delete(`/api/v1/activities/${better.activity.id}`).set(a.auth).expect(200)).body;
-      expect(removed.progress.xp.gained).toBe(-(72 + 30));
+      // The session, the record, and the A Line Crossed trophy (50 XP) the record earned.
+      expect(removed.progress.xp.gained).toBe(-(72 + 30 + 50));
+      expect(await t.prisma.userAchievement.count({ where: { userId: a.id, key: 'first_record' } })).toBe(0);
       const after = (await t.api().get('/api/v1/progression/records').set(a.auth).expect(200)).body;
       expect(after.bests.find((b: { key: string }) => b.key === 'e1rm:back_squat').value).toBe(116.7);
       expect(after.recent).toHaveLength(0);

@@ -16,6 +16,7 @@ import {
   isoWeekKey,
   getActivityType,
   newlyUnlocked,
+  noLongerEarned,
   dailyStreak,
   RANKS,
   XP_RULES_VERSION,
@@ -429,6 +430,7 @@ export class ProgressionService {
       // Only reachable when evidence a rank rested on was removed or rejected.
       await tx.rankHistory.updateMany({ where: { characterId: character.id, tier: { gt: rankDef.tier }, revokedAt: null }, data: { revokedAt: now } });
       events.push({ type: 'rank_revised', payload: { from: character.rankKey, to: rankDef.key, name: rankDef.name, reason: 'Evidence this rank rested on was removed.' } });
+      ctx.notifications.push({ userId, category: 'milestone', title: `Rank recalculated: ${rankDef.name}`, body: `You were ${getRank(character.rankKey)?.name ?? character.rankKey}. A result your rank rested on was deleted, changed or rejected.`, data: { screen: 'power' } });
     }
 
     const previous = character.snapshot as unknown as ProgressionResult | null;
@@ -493,12 +495,16 @@ export class ProgressionService {
     };
   }
 
-  /** Unlock every achievement whose condition is now met. Returns true if any was granted. */
+  /**
+   * Unlock every achievement whose condition is now met, and take back any
+   * (with its XP) that rested on something since deleted or edited: an
+   * activity, an assessment, a belt (see noLongerEarned). Returns true if
+   * anything changed, so the caller recomputes with the new XP total.
+   */
   private async syncAchievements(ctx: SyncContext, result: ProgressionResult, raceKey: string, rediscoveryActive: boolean): Promise<boolean> {
     const { tx, userId } = ctx;
     const definitions = await tx.achievementDefinition.findMany({ where: { active: true } });
     const unlocked = new Set((await tx.userAchievement.findMany({ where: { userId }, select: { key: true } })).map((u) => u.key));
-    if (definitions.every((d) => unlocked.has(d.key))) return false;
 
     const trainingSessions = ctx.activities.filter((a) => a.validationStatus === 'accepted' && getActivityType(a.typeKey)?.isTraining);
     const trainingWeeks = new Set(trainingSessions.map((a) => isoWeekKey(a.localDate)));
@@ -554,9 +560,25 @@ export class ProgressionService {
 
     // Kept so the profile can show the trophies closest to being earned.
     await tx.character.update({ where: { userId }, data: { achievementFacts: facts as unknown as Prisma.InputJsonValue } });
-    const keys = newlyUnlocked(definitions.map((d) => ({ key: d.key, condition: d.condition as unknown as AchievementCondition })), facts, unlocked);
+    const conditions = definitions.map((d) => ({ key: d.key, condition: d.condition as unknown as AchievementCondition }));
+    // A record deleted or edited after it earned a trophy (a test entry, a mistake): the trophy and its XP go too.
+    const revoked = noLongerEarned(conditions, facts, unlocked);
+    if (revoked.length) {
+      await tx.userAchievement.deleteMany({ where: { userId, key: { in: revoked } } });
+      const xpBack = await tx.xpEntry.findMany({ where: { userId, sourceType: 'achievement', sourceId: { in: revoked } }, select: { sourceId: true, amount: true } });
+      await tx.xpEntry.deleteMany({ where: { userId, sourceType: 'achievement', sourceId: { in: revoked } } });
+      for (const key of revoked) {
+        unlocked.delete(key);
+        const def = definitions.find((d) => d.key === key)!;
+        const xp = xpBack.find((x) => x.sourceId === key)?.amount ?? 0;
+        const reason = 'What it was earned on was deleted or changed.';
+        ctx.events.push({ type: 'achievement_removed', payload: { key, title: def.title, description: def.description, icon: def.icon, xp, reason } });
+        ctx.notifications.push({ userId, category: 'achievement', title: 'Achievement removed', body: xp ? `${def.title} (−${xp} XP). ${reason}` : `${def.title}. ${reason}`, data: { screen: 'achievements', key } });
+      }
+    }
+    const keys = newlyUnlocked(conditions, facts, unlocked);
     let granted = false;
     for (const key of keys) granted = (await this.grantAchievement(ctx, key)) || granted;
-    return granted;
+    return granted || revoked.length > 0;
   }
 }

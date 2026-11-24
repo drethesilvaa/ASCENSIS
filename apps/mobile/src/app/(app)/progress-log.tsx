@@ -102,6 +102,7 @@ function describe(e: ProgressionEventRow): { icon: IconName; title: string; body
     case 'evolved': return { icon: 'flame', title: `${copy.historyEvolved}: ${s('name') ?? ''}`, body: s('tagline'), color: colors.lume };
     case 'evolution_available': return { icon: 'flame', title: copy.evolutionAvailableEyebrow, body: s('name'), color: colors.lume };
     case 'achievement_unlocked': return { icon: hasIcon(s('icon') ?? '') ? (s('icon') as IconName) : 'trophy', title: s('title') ?? 'Achievement unlocked', body: s('description'), color: colors.gold };
+    case 'achievement_removed': return { icon: hasIcon(s('icon') ?? '') ? (s('icon') as IconName) : 'trophy', title: `Achievement removed: ${s('title') ?? ''}`, body: [Number(s('xp') ?? 0) ? `−${s('xp')} XP` : null, s('reason')].filter(Boolean).join('. '), color: colors.textMuted };
     case 'class_unlocked': return { icon: 'sword', title: `Class unlocked: ${s('name') ?? ''}`, body: s('tagline'), color: colors.lume };
     case 'personal_record': return { icon: 'bolt', title: `Personal record: ${s('label') ?? ''}`, body: s('value') ? `${s('value')} ${s('unit') ?? ''}` : undefined, color: colors.gold };
     case 'quest_completed': return { icon: 'scroll', title: `Quest completed${s('title') ? `: ${s('title')}` : ''}`, color: colors.success };

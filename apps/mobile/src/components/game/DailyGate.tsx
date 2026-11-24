@@ -21,7 +21,9 @@ type Done = { durationSeconds: number; score: number | null; hints: number } | '
  * this screen must not swap its result card for this one.
  */
 export function DailyGate({ gameKey, daily, slot, title, children }: { gameKey: GameKey; daily?: string; slot: string; title: string; children: ReactNode }) {
-  const games = useGames();
+  // Always fetch on opening: the Games list has usually just loaded this, and without a new fetch
+  // isFetchedAfterMount never turns true, so the gate would wait on its spinner forever.
+  const games = useGames({ refetchOnMount: 'always' });
   const outbox = useOutbox((s) => s.items);
   const removeSave = useGameSaves((s) => s.remove);
   const [decision, setDecision] = useState<'play' | Done | null>(daily ? null : 'play');

@@ -71,6 +71,7 @@ model User {
   guildEventRsvps       GuildEventRsvp[]
   guildCheersSent       GuildCheer[]     @relation("CheerFrom")
   guildCheersReceived   GuildCheer[]     @relation("CheerTo")
+  leaderboardSnapshots  LeaderboardSnapshot[]
   collectiveContribs    CollectiveContribution[]
   friendshipsSent       Friendship[]             @relation("FriendshipRequester")
   activityTagsSent      ActivityTag[]            @relation("ActivityTagger")
@@ -319,6 +320,7 @@ model OrganisationChallengeTemplate {
   active         Boolean      @default(true)
   createdAt      DateTime     @default(now())
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
   @@index([organisationId, active])
 }
 
@@ -345,6 +347,7 @@ model OrganisationInvitation {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   user           User         @relation("OrganisationInviteRecipient", fields: [userId], references: [id], onDelete: Cascade)
   invitedBy      User         @relation("OrganisationInviteSender", fields: [invitedById], references: [id], onDelete: Cascade)
+
   @@index([userId, acceptedAt])
   @@index([organisationId, userId, acceptedAt, declinedAt])
 }
@@ -1081,6 +1084,8 @@ model Guild {
   tag         String   @unique
   description String   @default("")
   emblem      Json
+  /// Id of the guild's uploaded photo (GuildPhoto). When set it is shown inside the frame instead of the sigil.
+  photoId         String?   @db.Uuid
   /// Banner frame drawn around the emblem; unlocked by guild level (GUILD_FRAMES).
   frame       String   @default("plain")
   leaderId    String   @db.Uuid
@@ -1124,11 +1129,26 @@ model Guild {
   events       GuildEvent[]
   cheers       GuildCheer[]
   log          GuildLog[]
+  photo         GuildPhoto?
   organisation Organisation? @relation(fields: [organisationId], references: [id], onDelete: SetNull)
 
   @@index([xp(sort: Desc)])
   @@index([leagueTier])
   @@index([organisationId])
+}
+
+/// A guild's photo, uploaded by its leader or an officer. Kept apart from Guild so guild queries never load the bytes.
+model GuildPhoto {
+  id           String   @id @default(uuid()) @db.Uuid
+  guildId      String   @unique @db.Uuid
+  /// JPEG bytes with metadata (EXIF, GPS) stripped.
+  data         Bytes
+  mimeType     String
+  byteSize     Int
+  uploadedById String?  @db.Uuid
+  createdAt    DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 }
 
 /// Asking to join an invitation-only guild. Leaders and officers accept or decline.
@@ -1780,4 +1800,21 @@ model Referral {
   user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([influencerId, createdAt])
+}
+
+/// Where an athlete stood on a board the first time they looked at it in a week,
+/// so the next week can show "up 3 since last week". Only ever read back by its owner.
+model LeaderboardSnapshot {
+  userId    String   @db.Uuid
+  /// metric|universe|scope|guild|bracket|age|discipline|belt
+  boardKey  String
+  weekStart String
+  position  Int
+  total     Int
+  value     Float
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, boardKey, weekStart])
 }

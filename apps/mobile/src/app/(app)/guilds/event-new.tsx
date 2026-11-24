@@ -1,7 +1,7 @@
 import { ACTIVITY_TYPES } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation } from '@/api/hooks';
 import { Button, Chip, DateField, Field, Notice, Row, Screen, Section, T, TimeField } from '@/components/ui';
@@ -39,9 +39,9 @@ export default function NewGuildEvent() {
       footer={<Button label="Plan session" disabled={title.trim().length < 3 || inPast} loading={create.isPending} onPress={() => create.mutate({ title: title.trim(), typeKey, startsAt: startsAt.toISOString(), durationMin: duration, location: location.trim(), note: note.trim() }, { onSuccess: () => router.back() })} />}>
       {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
       <Field label="Title" value={title} onChangeText={setTitle} maxLength={60} placeholder="Sunday long run" />
-      <Row gap={space.md}>
-        <Row style={{ flex: 1 }}><DateField label="Day" value={date} onChange={setDate} /></Row>
-        <Row style={{ flex: 1 }}><TimeField label="Start" value={time} onChange={setTime} /></Row>
+      <Row gap={space.md} align="flex-start">
+        <View style={{ flex: 1 }}><DateField label="Day" value={date} onChange={setDate} /></View>
+        <View style={{ flex: 1 }}><TimeField label="Start" value={time} onChange={setTime} /></View>
       </Row>
       {inPast ? <T variant="tiny" style={{ marginBottom: space.md }}>Pick a time that has not passed.</T> : null}
       <Section title="Length" style={{ marginTop: 0 }}>

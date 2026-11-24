@@ -47,13 +47,14 @@ export default function ProfileTab() {
       glow={getRace(overview.data?.character.raceKey ?? 'human')?.palette.glow}>
       <EmailVerificationNotice />
       <Async query={player}>
-        {({ player: p, publicSummary, joinedWith }) => (
+        {({ player: p, publicSummary, joinedWith, organisations }) => (
           <ProfileView
             player={p}
             isMe
             sex={me.data?.profile.sex}
             summary={publicSummary}
             joinedWith={joinedWith}
+            organisations={organisations}
             actions={(
               <Row gap={space.sm}>
                 <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ flex: 1 }} />

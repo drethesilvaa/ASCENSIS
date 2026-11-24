@@ -208,7 +208,7 @@ function ClubGuilds({ org }: { org: OrganisationDetail }) {
               key={g.id}
               title={`${i + 1}. ${g.name} [${g.tag}]`}
               detail={`Level ${g.level} · ${g.members} members · ${formatNumber(g.weekScore)} XP per member this week${g.isOpen ? '' : ' · invite only'}`}
-              right={<GuildEmblem emblem={g.emblem} frame={g.frame} size={32} />}
+              right={<GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={32} />}
               onPress={() => router.push(`/guilds/${g.id}`)}
             />
           ))}

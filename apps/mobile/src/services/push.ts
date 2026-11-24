@@ -46,13 +46,15 @@ export async function registerForPush(): Promise<PushState> {
 
   try {
     const Notifications = await loadNotifications();
+    // Android 13+ shows the permission dialog only once the app has a notification channel:
+    // without one, requestPermissionsAsync returns "denied" and nothing appears on screen.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', { name: 'Ascensis', importance: Notifications.AndroidImportance.DEFAULT, lightColor: '#D9B76A' });
+    }
     const current = await Notifications.getPermissionsAsync();
     const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
     if (!permission.granted) return { status: 'denied' };
 
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', { name: 'Ascensis', importance: Notifications.AndroidImportance.DEFAULT, lightColor: '#D9B76A' });
-    }
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
     await api('/notifications/push-token', { method: 'POST', body: { token, platform: Platform.OS } });
     return { status: 'registered' };

@@ -5,7 +5,7 @@ import { CORE_ATTRIBUTES } from '../src/config/attributes.js';
 import { RANKS } from '../src/config/ranks.js';
 import { RACES } from '../src/config/races.js';
 import { XP_RULES } from '../src/config/xp.js';
-import { conditionMet, DEFAULT_ACHIEVEMENTS, newlyUnlocked, type AchievementFacts } from '../src/content/achievements.js';
+import { conditionMet, DEFAULT_ACHIEVEMENTS, newlyUnlocked, noLongerEarned, type AchievementFacts } from '../src/content/achievements.js';
 import { correctedImportType, correctedPlatformType, sourceAppName } from '../src/activities/sourceApps.js';
 import { DEFAULT_QUESTS } from '../src/content/quests.js';
 import { DEFAULT_HEROES, DEFAULT_LORE, DEFAULT_UNIVERSES } from '../src/content/world.js';
@@ -455,6 +455,22 @@ describe('achievements and world content', () => {
     const active = { ...facts, activeWeeks: 4, guildMember: true, level: 10 };
     expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, active, new Set())).toEqual(expect.arrayContaining(['four_weeks', 'banner', 'level_10']));
     expect(newlyUnlocked(DEFAULT_ACHIEVEMENTS, active, new Set(['four_weeks', 'banner', 'level_10']))).toEqual([]);
+  });
+
+  it('takes back trophies whose records were deleted or changed, but keeps time-based ones', () => {
+    const active = { ...facts, activitiesLogged: 1, trainingSessions: 1, activeWeeks: 4, level: 10, beltMarks: 1, beltPromotions: 1, verifiedBelts: 1, guildMember: true };
+    const earned = new Set([...newlyUnlocked(DEFAULT_ACHIEVEMENTS, active, new Set()), 'belt_hundred_hours']);
+    expect([...earned]).toEqual(expect.arrayContaining(['first_stripe', 'belt_promotion', 'belt_verified', 'four_weeks', 'level_10', 'banner']));
+    // Everything deleted and the guild left: record-based trophies go; the guild and belt-hours ones stay.
+    const gone = noLongerEarned(DEFAULT_ACHIEVEMENTS, facts, earned);
+    expect(gone).toEqual(expect.arrayContaining(['first_stripe', 'belt_promotion', 'belt_verified', 'four_weeks', 'level_10']));
+    expect(gone).not.toContain('banner');
+    expect(gone).not.toContain('belt_hundred_hours');
+    // Rank rests on peak power, which falls only when its evidence goes, so a rank trophy follows it.
+    const rankKey = DEFAULT_ACHIEVEMENTS.find((d) => d.condition.kind === 'rank_tier')!.key;
+    expect(noLongerEarned(DEFAULT_ACHIEVEMENTS, facts, new Set([rankKey]))).toEqual([rankKey]);
+    // Nothing deleted: nothing is taken back.
+    expect(noLongerEarned(DEFAULT_ACHIEVEMENTS, active, earned).filter((k) => k !== 'belt_hundred_hours')).toEqual([]);
   });
 
   it('first session, first test and fifty sessions unlock from the facts, not from a quest claim', () => {

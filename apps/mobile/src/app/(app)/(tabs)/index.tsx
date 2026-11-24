@@ -10,6 +10,7 @@ import { ActivityRow, EvolutionCard, QuestCard } from '@/components/game';
 import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
+import { BeltReminderCard } from '@/components/game/BeltReminderCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
 import { Appear, Async, Button, Card, CountUp, EmptyState, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
@@ -119,6 +120,7 @@ export default function Dashboard() {
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <WellbeingCard />
+              <BeltReminderCard />
             </>
           );
           const weekBlock = (

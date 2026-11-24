@@ -1,7 +1,9 @@
 import { APPEARANCE_OPTIONS, GUILD_FOCUS, MAX_GUILD_FOCUS } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, View } from 'react-native';
 import type { GuildEmblem as EmblemValue, GuildRole, GuildSummary } from '@/api/types';
+import { photoUri } from '@/components/art/Avatar';
 import { accentColor, Emblem } from '@/components/art/Crest';
 import { Card, Chip, Icon, Pill, Row, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -12,10 +14,13 @@ import { colors, space } from '@/theme';
 /**
  * A guild's emblem inside the banner frame it unlocked. Frames only add rings
  * and small marks outside the emblem, so every size keeps the same footprint
- * (the outer box is always `size`).
+ * (the outer box is always `size`). An uploaded guild photo takes the sigil's
+ * place inside the frame; if it fails to load, the sigil shows instead.
  */
-export function GuildEmblem({ emblem, frame = 'plain', size = 48 }: { emblem: EmblemValue; frame?: string; size?: number }) {
+export function GuildEmblem({ emblem, photoUrl, frame = 'plain', size = 48 }: { emblem: EmblemValue; photoUrl?: string | null; frame?: string; size?: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
   const c = accentColor(emblem.color);
+  const showPhoto = !!photoUrl && failed !== photoUrl;
   const inner = frame === 'plain' ? size : Math.round(size * 0.8);
   const ring = (inset: number, style: 'solid' | 'dashed' = 'solid', color = c, width = 1.5) => (
     <View pointerEvents="none" style={{ position: 'absolute', top: inset, left: inset, right: inset, bottom: inset, borderRadius: size, borderWidth: width, borderColor: color, borderStyle: style }} />
@@ -27,7 +32,12 @@ export function GuildEmblem({ emblem, frame = 'plain', size = 48 }: { emblem: Em
       {frame === 'double' ? <>{ring(0)}{ring(size * 0.05, 'solid', c, 1)}</> : null}
       {frame === 'notched' ? ring(0, 'dashed', c, 2) : null}
       {frame === 'laurel' || frame === 'crown' ? ring(0, 'solid', colors.gold, 2) : null}
-      <Emblem sigil={emblem.sigil} color={emblem.color} size={inner} />
+      {showPhoto ? (
+        <Image source={{ uri: photoUri(photoUrl) }} onError={() => setFailed(photoUrl)} resizeMode="cover"
+          style={{ width: inner, height: inner, borderRadius: inner / 2, borderWidth: 2, borderColor: c, backgroundColor: colors.surfaceRaised }} />
+      ) : (
+        <Emblem sigil={emblem.sigil} color={emblem.color} size={inner} />
+      )}
       {frame === 'laurel' ? (
         <>
           <View style={{ position: 'absolute', left: -mark * 0.15, bottom: size * 0.08, transform: [{ rotate: '-35deg' }] }}><Icon name="leaf" size={mark} color={colors.gold} /></View>
@@ -148,7 +158,7 @@ export function GuildListCard({ g, position, right, detail }: { g: GuildSummary;
     <Card onPress={() => router.push(`/guilds/${g.id}`)} style={{ marginBottom: space.sm }} label={`${g.name}, ${facts}`}>
       <Row align="flex-start">
         {position !== undefined ? <T variant="numberSmall" color={position <= 3 ? colors.gold : colors.textMuted} style={{ width: 28, textAlign: 'center', marginTop: space.sm }}>{position}</T> : null}
-        <GuildEmblem emblem={g.emblem} frame={g.frame} size={44} />
+        <GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={44} />
         <View style={{ flex: 1 }}>
           <T variant="heading" numberOfLines={1}>{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
           <T variant="tiny" numberOfLines={1}>{detail ?? facts}</T>

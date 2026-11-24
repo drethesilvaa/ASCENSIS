@@ -9,7 +9,7 @@ import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
 import { Belt } from '@/components/game/Belt';
 import { Button, containerRole, hasIcon, Icon, T, useLinger, type IconName } from '@/components/ui';
-import { useCelebrations } from '@/stores/celebrations';
+import { isLoss, useCelebrations } from '@/stores/celebrations';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { colors, isDark, space } from '@/theme';
 import { copy, isReality } from '@/edition';
@@ -59,6 +59,28 @@ function scene(event: GameEvent): Scene {
         art: <Belt disciplineKey={String(p.disciplineKey)} stepKey={String(p.stepKey)} stripes={Number(p.stripes ?? 0)} width={240} />,
       };
     }
+    case 'rank_revised': {
+      const from = getRank(String(p.from));
+      const to = getRank(String(p.to));
+      return {
+        eyebrow: 'Rank recalculated',
+        title: to?.name ?? String(p.name ?? ''),
+        body: `You were ${from?.name ?? String(p.from ?? '')}. A result your rank rested on was deleted, changed or rejected. Log it again and the rank comes back.`,
+        color: colors.textMuted,
+        art: <RankBadge rankKey={String(p.to)} size={130} />,
+      };
+    }
+    case 'achievement_removed': {
+      const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
+      const xp = Number(p.xp ?? 0);
+      return {
+        eyebrow: 'Achievement removed',
+        title: String(p.title),
+        body: `${xp ? `−${xp} XP. ` : ''}What it was earned on was deleted or changed. Earn it again and it comes back.`,
+        color: colors.textMuted,
+        art: <Icon name={icon} size={80} color={colors.textFaint} strokeWidth={1.2} />,
+      };
+    }
     case 'rediscovery_started':
       return { eyebrow: copy.rekindleEyebrow, title: String(p.name ?? 'Welcome back'), body: copy.rekindleBody, color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
     default:
@@ -101,7 +123,7 @@ export function CelebrationHost() {
     const closing = current;
     const last = remaining <= 1;
     dismissOne();
-    if (!closing) return;
+    if (!closing || isLoss(closing.type)) return;
     void noteGoodMoment().then(() => { if (last) askForReviewAfter(closing.type === 'belt_promoted' ? 'belt_promoted' : 'celebration', 900); });
   };
 
@@ -113,7 +135,7 @@ export function CelebrationHost() {
     opacity.value = 0;
     scale.value = withSequence(withSpring(1.08, { damping: 9, stiffness: 120 }), withSpring(1, { damping: 14 }));
     opacity.value = withDelay(120, withTiming(1, { duration: 420 }));
-    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    if (Platform.OS !== 'web') void Haptics.notificationAsync(isLoss(current.type) ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   }, [current, scale, opacity]);
   const artStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const textStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: (1 - opacity.value) * 12 }] }));
@@ -131,7 +153,7 @@ export function CelebrationHost() {
         />
         <Animated.View entering={FadeIn.duration(250)} style={styles.center}>
           <View style={styles.artWrap}>
-            <Rays color={s.color} />
+            {isLoss(shown.type) ? null : <Rays color={s.color} />}
             <Animated.View style={artStyle}>{s.art}</Animated.View>
           </View>
           <Animated.View style={[{ alignItems: 'center' }, textStyle]}>

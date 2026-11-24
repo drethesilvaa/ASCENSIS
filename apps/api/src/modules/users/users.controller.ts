@@ -115,6 +115,7 @@ export class UsersController {
       this.prisma.powerSnapshot.findMany({ where }),
       this.prisma.calculationRun.findMany({ where }),
     ]);
+    const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
     const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
       this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
       this.prisma.guildJoinRequest.findMany({ where, include: { guild: { select: { name: true } } } }),
@@ -128,7 +129,8 @@ export class UsersController {
       profile,
       photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: Buffer.from(photo.data).toString('base64') } : null,
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
-      guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived } };
+      guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived },
+      leaderboardPositions: leaderboardSnapshots };
   }
 
   @Get('event-photos')

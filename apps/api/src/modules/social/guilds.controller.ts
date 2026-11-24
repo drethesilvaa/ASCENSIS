@@ -16,7 +16,7 @@ import {
   MAX_GUILD_FOCUS,
   questWindow,
 } from '@ascensis/engine';
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -29,6 +29,7 @@ import { NotificationsService, type NewNotification } from '../notifications/not
 import { ProgressionService } from '../progression/progression.service.js';
 import { toEngineQuest } from '../progression/quest-sync.js';
 import { guildLevel, SOCIAL_REWARDS } from '../progression/social-sync.js';
+import { decodePhoto, guildPhotoPath, photoUploadSchema } from '../users/photo.js';
 import { photoActivity } from './friends.controller.js';
 import { activeGoalKeys, guildGoalTarget, guildWeekStats, hiddenFromMinor, logGuild, sessionsPerMemberWeek, utcToday, weekOf } from './guild-rules.js';
 import { cardsFor } from './players.js';
@@ -94,7 +95,7 @@ type GuildRow = NonNullable<Awaited<ReturnType<PrismaService['guild']['findUniqu
 function publicGuild(g: GuildRow, members: number) {
   const league = getGuildLeague(g.leagueTier);
   return {
-    id: g.id, name: g.name, tag: g.tag, description: g.description, emblem: g.emblem, frame: g.frame, isOpen: g.isOpen,
+    id: g.id, name: g.name, tag: g.tag, description: g.description, emblem: g.emblem, photoUrl: guildPhotoPath(g.photoId), frame: g.frame, isOpen: g.isOpen,
     level: g.level, xp: g.xp, members, memberLimit: guildMemberCap(g.level), full: members >= guildMemberCap(g.level),
     focus: g.focus, country: g.country, language: g.language,
     league: { tier: league.tier, key: league.key, name: league.name },
@@ -341,7 +342,7 @@ export class GuildsController {
       },
       duel: duel ? {
         id: duel.id, status: duel.status, startsOn: duel.startsOn, endsOn: duel.endsOn, incoming: duel.opponentId === id,
-        rival: (() => { const r = duel.challengerId === id ? duel.opponent : duel.challenger; return { id: r.id, name: r.name, tag: r.tag, emblem: r.emblem, frame: r.frame }; })(),
+        rival: (() => { const r = duel.challengerId === id ? duel.opponent : duel.challenger; return { id: r.id, name: r.name, tag: r.tag, emblem: r.emblem, photoUrl: guildPhotoPath(r.photoId), frame: r.frame }; })(),
       } : null,
       nextEvent: nextEvent ? { id: nextEvent.id, title: nextEvent.title, startsAt: nextEvent.startsAt, going: nextEvent._count.rsvps } : null,
       members: guild.members
@@ -458,6 +459,31 @@ export class GuildsController {
     const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: guild.id }, actorId: userId }]);
     void this.notifications.push(pending);
     await this.progression.recalculate(userId, { type: 'guild_joined', ref: guild.id });
+  }
+
+  /** Set or replace the guild photo (leader or officer). It is shown inside the banner frame instead of the sigil; the old URL stops working. */
+  @Put(':id/photo')
+  async uploadPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(photoUploadSchema)) body: z.infer<typeof photoUploadSchema>) {
+    await this.requireRole(user.id, id, ['leader', 'officer']);
+    const { bytes } = decodePhoto(body.data);
+    const photo = await this.prisma.$transaction(async (tx) => {
+      await tx.guildPhoto.deleteMany({ where: { guildId: id } });
+      const created = await tx.guildPhoto.create({ data: { guildId: id, data: new Uint8Array(bytes), mimeType: 'image/jpeg', byteSize: bytes.length, uploadedById: user.id }, select: { id: true } });
+      await tx.guild.update({ where: { id }, data: { photoId: created.id } });
+      return created;
+    });
+    return { photoUrl: guildPhotoPath(photo.id) };
+  }
+
+  /** Remove the guild photo (leader or officer); the sigil shows again. */
+  @HttpCode(204)
+  @Delete(':id/photo')
+  async removePhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.requireRole(user.id, id, ['leader', 'officer']);
+    await this.prisma.$transaction([
+      this.prisma.guildPhoto.deleteMany({ where: { guildId: id } }),
+      this.prisma.guild.update({ where: { id }, data: { photoId: null } }),
+    ]);
   }
 
   @Post(':id/join')

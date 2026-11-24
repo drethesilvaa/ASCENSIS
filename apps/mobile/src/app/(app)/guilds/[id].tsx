@@ -32,7 +32,7 @@ export default function GuildDetailScreen() {
     <Screen
       title={g?.name ?? 'Guild'}
       back
-      right={guild.data?.myRole === 'leader' ? <IconButton name="edit" label="Edit guild" onPress={() => router.push({ pathname: '/guilds/edit', params: { id } })} /> : undefined}
+      right={guild.data?.myRole === 'leader' || guild.data?.myRole === 'officer' ? <IconButton name="edit" label="Edit guild" onPress={() => router.push({ pathname: '/guilds/edit', params: { id } })} /> : undefined}
       refreshing={guild.isRefetching}
       onRefresh={() => void guild.refetch()}>
       <Async query={guild}>
@@ -78,7 +78,7 @@ function Hero({ d }: { d: GuildDetail }) {
   };
   return (
     <Card style={{ alignItems: 'center' }}>
-      <GuildEmblem emblem={g.emblem} frame={g.frame} size={92} />
+      <GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={92} />
       <T variant="title" center style={{ marginTop: space.sm }}>{g.name}</T>
       <Row gap={space.xs} style={{ marginTop: space.xs, flexWrap: 'wrap', justifyContent: 'center' }}>
         <Pill label={`[${g.tag}]`} color={colors.lume} />
@@ -317,13 +317,13 @@ function DuelView({ duel, manager, onAccept, onDecline, onCancel, busy }: { duel
     <Card accent={duel.status === 'active' ? (lead >= 0 ? colors.gold : colors.danger) : undefined}>
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ alignItems: 'center', flex: 1 }}>
-          <GuildEmblem emblem={duel.us.emblem} frame={duel.us.frame} size={48} />
+          <GuildEmblem emblem={duel.us.emblem} photoUrl={duel.us.photoUrl} frame={duel.us.frame} size={48} />
           <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{duel.us.name}</T>
           {duel.status === 'active' ? <T variant="number" color={lead >= 0 ? colors.gold : colors.text}>{formatNumber(duel.us.score)}</T> : null}
         </View>
         <T variant="label">vs</T>
         <Pressable accessibilityRole="button" accessibilityLabel={`Open ${duel.them.name}`} onPress={() => router.push(`/guilds/${duel.them.id}`)} style={{ alignItems: 'center', flex: 1 }}>
-          <GuildEmblem emblem={duel.them.emblem} frame={duel.them.frame} size={48} />
+          <GuildEmblem emblem={duel.them.emblem} photoUrl={duel.them.photoUrl} frame={duel.them.frame} size={48} />
           <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{duel.them.name}</T>
           {duel.status === 'active' ? <T variant="number" color={lead < 0 ? colors.gold : colors.text}>{formatNumber(duel.them.score)}</T> : null}
         </Pressable>

@@ -166,3 +166,52 @@ export async function rescoreBelts(tx: Tx, userId: string): Promise<number> {
 
 /** Ladder disciplines, for validation. */
 export const LADDER_DISCIPLINES = DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => d.key) as [string, ...string[]];
+
+export interface UpdateGradeInput {
+  userId: string;
+  discipline: DisciplineDef;
+  milestone: Milestone;
+  achievedAt?: Date;
+  federation?: string | null;
+  details?: string | null;
+}
+
+/**
+ * Edit a self-reported belt entry's date and notes. The grade itself is not
+ * edited (remove and record again). A new date is checked against the federation
+ * rules and the rest of the history again, and the Technical Mastery evidence moves with it.
+ */
+export async function updateGrade(tx: Tx, input: UpdateGradeInput): Promise<{ milestone: Milestone; issues: GradeIssue[] }> {
+  const { discipline, userId, milestone } = input;
+  const ladder = discipline.milestoneLadder;
+  const data = (milestone.data ?? {}) as Record<string, unknown> & { stripes?: number };
+  const achievedAt = input.achievedAt ?? milestone.achievedAt;
+  const federation = input.federation === undefined ? data.federation : input.federation || undefined;
+  const details = input.details === undefined ? data.details : input.details || undefined;
+
+  const profile = await tx.profile.findUniqueOrThrow({ where: { userId } });
+  const rows = await tx.milestone.findMany({ where: { userId, disciplineKey: discipline.key, kind: 'belt', deletedAt: null, id: { not: milestone.id } }, include: { assessments: { select: { status: true } } } });
+  const candidate: GradeRecord = { stepKey: milestone.key, stripes: data.stripes ?? 0, achievedAt: achievedAt.toISOString(), byCoach: false };
+  const issues = checkGrade(discipline, candidate, rows.map(toGradeRecord), { birthYear: profile.birthYear, byCoach: false });
+  const flagged = issues.some((i) => i.severity === 'flag');
+
+  const updated = await tx.milestone.update({
+    where: { id: milestone.id },
+    data: { achievedAt, data: json({ ...data, federation, details, issues: issues.map(({ code, severity }) => ({ code, severity })) }) },
+  });
+
+  const level = ladderLevel(discipline, milestone.key, data.stripes ?? 0);
+  if (ladder && level !== null) {
+    const scored = scoreAssessment(ladder.assessmentType, level, { profile: toAthleteProfile(profile), source: 'self_reported' });
+    await tx.assessment.updateMany({
+      where: { milestoneId: milestone.id, deletedAt: null },
+      data: {
+        measuredAt: achievedAt,
+        localDate: localDateFor(achievedAt, profile.utcOffsetMinutes),
+        status: flagged ? 'flagged' : scored.status,
+        note: `${milestone.label}${federation ? ` · ${federation}` : ''}`,
+      },
+    });
+  }
+  return { milestone: updated, issues };
+}

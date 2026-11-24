@@ -4,20 +4,21 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useMyOrganisations } from '@/api/community';
-import { useApiMutation, useGuild } from '@/api/hooks';
+import { useApiMutation, useGuild, useRemoveGuildPhoto, useUploadGuildPhoto } from '@/api/hooks';
 import type { GuildDetail } from '@/api/types';
 import { ChoiceChips, COUNTRIES, EmblemPicker, FocusPicker, GuildEmblem, LANGUAGES } from '@/components/game/Guild';
 import { Async, Button, Chip, Field, Icon, Notice, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { pickProfilePhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 
-/** Leaders shape the guild: look, who can join, what it trains for, its note and chat. Name and tag stay as founded. */
+/** Leaders shape the guild: look, who can join, what it trains for, its note and chat. Name and tag stay as founded. Officers can change the photo and the note. */
 export default function EditGuild() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const guild = useGuild(id);
   return (
     <Screen title="Edit guild" back>
       <Async query={guild}>
-        {(d) => (d.guild && d.myRole === 'leader' ? <Form id={id} detail={d} /> : d.guild && d.myRole === 'officer' ? <PinOnly id={id} detail={d} /> : <Notice tone="warning">Only the guild leader can edit the guild.</Notice>)}
+        {(d) => (d.guild && d.myRole === 'leader' ? <Form id={id} detail={d} /> : d.guild && d.myRole === 'officer' ? <PinOnly id={id} detail={d} /> : <Notice tone="warning">Only the guild leader and officers can edit the guild.</Notice>)}
       </Async>
     </Screen>
   );
@@ -50,7 +51,7 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
   return (
     <>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <GuildEmblem emblem={{ sigil, color }} frame={frame} size={92} />
+        <GuildPhotoEditor id={id} photoUrl={g.photoUrl ?? null} emblem={{ sigil, color }} frame={frame} />
         <T variant="title" style={{ marginTop: space.sm }}>{`${g.name} [${g.tag}]`}</T>
         <T variant="tiny">The name and tag cannot be changed.</T>
       </View>
@@ -70,6 +71,7 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
       </Section>
 
       <Section title="Emblem">
+        {g.photoUrl ? <T variant="small" style={{ marginBottom: space.sm }}>The guild photo is shown instead of the sigil. Remove the photo to show the sigil again; its colour still tints the frame.</T> : null}
         <EmblemPicker sigil={sigil} color={color} onSigil={setSigil} onColor={setColor} />
         <T variant="label" style={{ marginBottom: space.sm }}>Banner frame</T>
         <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.lg }}>
@@ -77,7 +79,7 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
             <Pressable key={f.key} disabled={!f.unlocked} onPress={() => setFrame(f.key)} accessibilityRole="button" accessibilityLabel={f.unlocked ? `Frame: ${f.name}` : `${f.name} frame, unlocks at level ${f.level}`} accessibilityState={{ selected: frame === f.key, disabled: !f.unlocked }}
               style={{ alignItems: 'center', width: 68, opacity: f.unlocked ? 1 : 0.45 }}>
               <View style={{ borderRadius: 32, borderWidth: 2, borderColor: frame === f.key ? colors.text : 'transparent', padding: 2 }}>
-                <GuildEmblem emblem={{ sigil, color }} frame={f.key} size={52} />
+                <GuildEmblem emblem={{ sigil, color }} photoUrl={g.photoUrl} frame={f.key} size={52} />
               </View>
               <T variant="tiny" center numberOfLines={1}>{f.unlocked ? f.name : `Level ${f.level}`}</T>
               {!f.unlocked ? <View style={{ position: 'absolute', top: 2, right: 6 }}><Icon name="lock" size={12} color={colors.textMuted} /></View> : null}
@@ -104,12 +106,62 @@ function Form({ id, detail }: { id: string; detail: GuildDetail }) {
 /** Officers can change the pinned note and nothing else. */
 function PinOnly({ id, detail }: { id: string; detail: GuildDetail }) {
   const save = useApiMutation<Record<string, unknown>>((body) => ({ path: `/guilds/${id}`, method: 'PATCH', body }));
-  const [pinned, setPinned] = useState(detail.guild!.pinnedMessage ?? '');
+  const g = detail.guild!;
+  const [pinned, setPinned] = useState(g.pinnedMessage ?? '');
   return (
     <>
+      <View style={{ alignItems: 'center', marginBottom: space.lg }}>
+        <GuildPhotoEditor id={id} photoUrl={g.photoUrl ?? null} emblem={g.emblem} frame={g.frame ?? 'plain'} />
+      </View>
       {save.error ? <Notice tone="danger">{errorMessage(save.error)}</Notice> : null}
       <Field label="Pinned note" value={pinned} onChangeText={setPinned} maxLength={280} multiline hint="Shown at the top of the guild." style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
       <Button label="Save note" loading={save.isPending} onPress={() => save.mutate({ pinnedMessage: pinned.trim() }, { onSuccess: () => router.back() })} />
     </>
+  );
+}
+
+/**
+ * The guild photo, saved as soon as it is chosen (separate from the form).
+ * Leaders and officers can set it; it replaces the sigil inside the frame.
+ */
+function GuildPhotoEditor({ id, photoUrl, emblem, frame }: { id: string; photoUrl: string | null; emblem: { sigil: string; color: string }; frame: string }) {
+  const upload = useUploadGuildPhoto(id);
+  const remove = useRemoveGuildPhoto(id);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const busy = upload.isPending || remove.isPending;
+
+  const choose = async () => {
+    setProblem(null);
+    try {
+      const picked = await pickProfilePhoto();
+      if (!picked) return;
+      setPreview(picked.uri);
+      await upload.mutateAsync(picked.base64);
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setPreview(null);
+    }
+  };
+  const clear = async () => {
+    setProblem(null);
+    try {
+      await remove.mutateAsync();
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  };
+
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <GuildEmblem emblem={emblem} photoUrl={preview ?? photoUrl} frame={frame} size={92} />
+      <Row gap={space.sm} style={{ marginTop: space.md }}>
+        <Button label={photoUrl ? 'Change photo' : 'Add a guild photo'} icon="plus" variant="secondary" onPress={() => void choose()} loading={upload.isPending} disabled={busy} />
+        {photoUrl ? <Button label="Remove" variant="ghost" onPress={() => void clear()} loading={remove.isPending} disabled={busy} /> : null}
+      </Row>
+      <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>Optional. Anyone browsing guilds sees it in place of the sigil. Location data is removed from the photo.</T>
+      {problem ? <Notice tone="danger">{problem}</Notice> : null}
+    </View>
   );
 }

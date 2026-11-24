@@ -180,6 +180,30 @@ export function newlyUnlocked(
 }
 
 /**
+ * Conditions that can fall without the athlete deleting or changing anything,
+ * so a trophy earned on them stays earned:
+ * - established attributes: confidence fades with time off (rank does not:
+ *   it rests on peak power, which falls only when its evidence is removed);
+ * - hours at the current belt: a real promotion resets them;
+ * - guild membership: leaving a guild does not undo having joined one;
+ * - rediscovery: a bonus window that ends by itself;
+ * - granted: given by a quest reward, never by evaluation.
+ * Every other condition rests on records the athlete can delete or edit
+ * (activities, assessments, belts, records, XP, the rank they built), so when it stops being met
+ * the trophy was earned on something that is no longer there, and it goes.
+ */
+const KEPT_KINDS: ReadonlySet<AchievementCondition['kind']> = new Set(['established_attributes', 'belt_mat_hours', 'guild_member', 'rediscovery_started', 'granted']);
+
+/** Unlocked achievements to take back: conditions no longer met, outside KEPT_KINDS. */
+export function noLongerEarned(
+  definitions: readonly Pick<AchievementDefinition, 'key' | 'condition'>[],
+  facts: AchievementFacts,
+  unlocked: ReadonlySet<string>,
+): string[] {
+  return definitions.filter((d) => unlocked.has(d.key) && !KEPT_KINDS.has(d.condition.kind) && !conditionMet(d.condition, facts)).map((d) => d.key);
+}
+
+/**
  * How far an athlete is towards an achievement: `current` of `target`, or
  * null for conditions that are not a count (granted, yes/no ones). Used to
  * show the trophies closest to being earned.

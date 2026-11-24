@@ -51,7 +51,7 @@ function MyGuildCard({ g }: { g: MyGuild }) {
   return (
     <Card onPress={() => router.push(`/guilds/${g.id}`)} accent={colors.goldDeep} style={{ marginBottom: space.sm }} label={`${g.name}, open guild`}>
       <Row>
-        <GuildEmblem emblem={g.emblem} frame={g.frame} size={44} />
+        <GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={44} />
         <View style={{ flex: 1 }}>
           <T variant="heading" numberOfLines={1}>{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
           <T variant="tiny">Level {g.level} · {g.members} member{g.members === 1 ? '' : 's'} · {roleLabel(g.myRole)}</T>

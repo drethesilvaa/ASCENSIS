@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { trackProgressEvents, trackWrite } from '@/services/monitoring';
 import { api, ApiError, type RequestOptions } from './client';
 import type {
@@ -88,6 +88,10 @@ export const useInvite = () => get<{ url: string; name: string; message: string 
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
 export const useAssessmentCatalog = () => get<{ types: (AssessmentTypeDef & { latest: Assessment | null })[] }>(['assessment-catalog'], '/assessments/catalog');
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');
+export interface MilestoneWriteResponse { milestone: Milestone; issues: { code: string; severity: 'flag' | 'note'; message: string }[]; progress?: Progress }
+export const useCreateMilestone = () => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: '/milestones', method: 'POST', body }));
+export const useUpdateMilestone = (id: string) => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: `/milestones/${id}`, method: 'PATCH', body }));
+export const useDeleteMilestone = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/milestones/${id}`, method: 'DELETE' }));
 export const useCharacterHistory = () =>
   get<{ createdAt: string; evolutions: { id: string; from: string; to: string; reattunement: boolean; createdAt: string }[]; ranks: { id: string; name: string; tier: number; achievedAt: string; revokedAt: string | null }[]; classes: { id: string; name: string; selectedAt: string; endedAt: string | null }[] }>(['character-history'], '/character/history');
 export const useTitles = () => get<{ current: string | null; titles: { title: string; source: string }[] }>(['titles'], '/character/titles');
@@ -116,7 +120,7 @@ export const useFriends = () =>
   get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends');
 export const usePlayerSearch = (q: string) => get<{ players: PlayerCard[] }>(['players', q], '/players/search', { q }, { enabled: q.trim().length >= 2 });
 export const usePlayer = (id: string | undefined) =>
-  get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null; joinedWith?: { code: string; name: string } | null }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
+  get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null; joinedWith?: { code: string; name: string } | null; organisations?: { id: string; name: string; kind: string }[] }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
 /** Friends' recent sessions, newest first; `limit` per page, loading more on demand. */
 export const useFeed = (limit = 20) =>
   useInfiniteQuery<FeedPage, Error>({
@@ -139,11 +143,12 @@ export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry
 export const useEntitlements = () => get<Entitlements>(['entitlements'], '/me/entitlements');
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
 export const useChallenge = (id: string | undefined) => get<ChallengeDetail>(['challenge', id], `/challenges/${id}`, undefined, { enabled: !!id });
-export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string; belt?: string }) =>
-  get<Leaderboard>(['leaderboard', params], '/leaderboards', params);
+export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string; belt?: string }, enabled = true) =>
+  // Keeps the last board on screen while a new filter loads, so the layout does not jump.
+  get<Leaderboard>(['leaderboard', params], '/leaderboards', params, { enabled, placeholderData: keepPreviousData });
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
-export const useGames = () => get<GamesOverview>(['games'], '/games');
+export const useGames = (opts?: Opts<GamesOverview>) => get<GamesOverview>(['games'], '/games', undefined, opts);
 export const useDailyBoard = (gameKey: string) => get<DailyBoard>(['games', 'daily', gameKey], `/games/${gameKey}/daily`);
 export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
 export const useNotifications = () => get<{ items: NotificationItem[]; unread: number }>(['notifications'], '/notifications');
@@ -189,6 +194,8 @@ export const useUpdateActivity = (id: string) => useApiMutation<Record<string, u
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
 export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
 export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
+export const useUploadGuildPhoto = (guildId: string) => useApiMutation<string, { photoUrl: string }>((data) => ({ path: `/guilds/${guildId}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
+export const useRemoveGuildPhoto = (guildId: string) => useApiMutation<void>(() => ({ path: `/guilds/${guildId}/photo`, method: 'DELETE' }));
 export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/photo', method: 'DELETE' }));
 export const useUploadActivityPhoto = () => useApiMutation<{ id: string; data: string; caption?: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photos`, method: 'POST', body: { mimeType: 'image/jpeg', data: input.data, caption: input.caption } }));
 export const useReplaceActivityPhoto = () => useApiMutation<{ id: string; data: string }, { photo: ActivityPhoto }>((input) => ({ path: `/activities/${input.id}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data: input.data } }));

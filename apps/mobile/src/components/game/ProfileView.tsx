@@ -27,11 +27,13 @@ type Tab = 'photos' | 'activities' | 'journey';
  * top, actions below, then a photo grid and their journey. Used for your own
  * profile and for other players, so both look the same.
  */
-export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith }: {
+export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith, organisations }: {
   player: PlayerCard;
   isMe: boolean;
   /** The creator whose code this athlete joined with, shown as a badge. */
   joinedWith?: { code: string; name: string } | null;
+  /** Your own organisations and clubs. The API sends them on your own profile only. */
+  organisations?: { id: string; name: string; kind: string }[];
   /** Present when the viewer may see the journey: it is you, or an accepted friend. */
   summary: PublicJourneySummary | null;
   /** Your own sex, for your placeholder picture. Never sent for other athletes. */
@@ -74,6 +76,11 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           <Pill label={`${rankName(p.rankKey, p.rankName)} · Lv ${p.level}`} color={p.rankColor} icon="crest" />
           {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
           {joinedWith ? <Pill label={`Joined with ${joinedWith.name}`} color={colors.gold} icon="star" /> : null}
+          {(organisations ?? []).map((o) => (
+            <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={`Open ${o.name}`} onPress={() => router.push(`/organisations/${o.id}`)}>
+              <Pill label={o.name} color={o.kind === 'creator' ? colors.gold : colors.textMuted} icon={o.kind === 'creator' ? 'star' : 'users'} />
+            </Pressable>
+          ))}
         </Row>
         {(p.belts ?? []).map((b) => (
           <Row key={b.disciplineKey} gap={space.sm} style={{ marginTop: space.sm }}>

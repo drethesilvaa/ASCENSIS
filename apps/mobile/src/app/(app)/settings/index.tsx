@@ -1,15 +1,96 @@
 import { ENGINE_VERSION } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Linking, Platform, Pressable, TextInput, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
-import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useTutorial } from '@/stores/tutorial';
-import { colors, setThemePreference, space, themePreference, type ThemePreference } from '@/theme';
+import { colors, radius, setThemePreference, space, themePreference, type ThemePreference } from '@/theme';
+
+/** A setting the search can find. `where` is the screen it lives on, shown under the title. */
+interface SettingEntry {
+  id: string;
+  title: string;
+  where: string;
+  icon: IconName;
+  /** Other words people use for it. */
+  keywords?: string;
+  staff?: boolean;
+  go: () => void;
+}
+
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Every setting a person might look for, including the ones inside the
+ * sub-screens, so "units" or "cheers" lands on the right screen in one tap.
+ */
+function settingsIndex(actions: { theme: () => void; password: () => void; signOut: () => void; deleteAccount: () => void; tutorial: () => void }): SettingEntry[] {
+  const go = (path: Parameters<typeof router.push>[0]) => () => router.push(path);
+  const web = (path: string) => () => void Linking.openURL(`${API_URL}${path}`);
+  const health = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
+  return [
+    { id: 'profile', title: 'Profile and disciplines', where: 'You', icon: 'helm', keywords: 'name character photo picture avatar birth year age height bodyweight weight sex experience sports disciplines email', go: go('/profile/edit') },
+    { id: 'training', title: 'Training preferences', where: 'You', icon: 'ruler', keywords: 'rest days', go: go('/training-preferences') },
+    { id: 'units', title: 'Units', where: 'Training preferences', icon: 'ruler', keywords: 'metric imperial kg lb kilograms pounds km miles metres yards pool length distance weight', go: go('/training-preferences') },
+    { id: 'sleep', title: 'Sleep target', where: 'Training preferences', icon: 'moon', keywords: 'hours night shift work', go: go('/training-preferences') },
+    { id: 'bodyweight', title: 'Hide bodyweight views', where: 'Training preferences', icon: 'ruler', keywords: 'weight scale weigh-in history', go: go('/training-preferences') },
+    { id: 'pause', title: 'Pause', where: 'Training preferences', icon: 'anchor', keywords: 'time out injury illness pregnancy postpartum holiday break hold progress', go: go('/pause') },
+    { id: 'adaptive', title: 'Adaptive athlete', where: 'Training preferences', icon: 'ruler', keywords: 'wheelchair seated para disability handcycling boccia', go: go('/training-preferences') },
+    { id: 'age', title: 'Age grading', where: 'Training preferences', icon: 'ruler', keywords: 'age masters veteran older', go: go('/training-preferences') },
+    { id: 'health', title: 'Health data', where: 'You', icon: 'link', keywords: `${health} apple health connect google fit watch garmin sync import steps sleep heart routes`, go: go('/settings/integrations') },
+    { id: 'notifications', title: 'Notifications', where: 'You', icon: 'bell', keywords: 'push alerts inbox reminders sound quests challenges rivalries milestones achievements', go: go('/settings/notifications') },
+    { id: 'cheers', title: 'Cheer notifications', where: 'Notifications', icon: 'bell', keywords: 'guild cheer', go: go('/settings/notifications') },
+    { id: 'reminders', title: 'Reminders', where: 'Notifications', icon: 'bell', keywords: 'nudge daily reminder', go: go('/settings/notifications') },
+    { id: 'privacy', title: 'Privacy', where: 'You', icon: 'lock', keywords: 'visibility search public private hide', go: go('/settings/privacy') },
+    { id: 'leaderboards', title: 'Appear on leaderboards and in search', where: 'Privacy', icon: 'lock', keywords: 'ranking visible hidden find me', go: go('/settings/privacy') },
+    { id: 'sharing', title: 'What friends can see', where: 'Privacy', icon: 'lock', keywords: 'share recent activities personal records achievements evolutions journey summary route maps event photos age bracket', go: go('/settings/privacy') },
+    { id: 'guild-feed', title: 'Show my workouts to my guilds', where: 'Privacy', icon: 'lock', keywords: 'guild feed kudos', go: go('/settings/privacy') },
+    { id: 'guild-cheers', title: 'Let guild mates cheer me on', where: 'Privacy', icon: 'lock', keywords: 'guild cheers', go: go('/settings/privacy') },
+    { id: 'analytics', title: 'Share usage analytics', where: 'Privacy', icon: 'lock', keywords: 'tracking telemetry', go: go('/settings/privacy') },
+    { id: 'blocked', title: 'Blocked and muted', where: 'Privacy', icon: 'lock', keywords: 'block mute unblock unmute people', go: go('/settings/blocked') },
+    { id: 'reviews', title: 'Result reviews', where: 'You', icon: 'flag', keywords: 'held proof verification video evidence', go: go('/reviews') },
+    { id: 'import', title: 'Import workout history', where: 'You', icon: 'refresh', keywords: 'fitnotes hevy strong csv transfer', go: go('/settings/import') },
+    { id: 'data', title: 'Your data', where: 'You', icon: 'scroll', keywords: 'export download backup gdpr copy', go: go('/settings/data') },
+    { id: 'plans', title: 'Plans', where: 'You', icon: 'star', keywords: 'subscription billing payment coach organisations purchase restore upgrade', go: go('/plans') },
+    { id: 'creator', title: 'Creator code', where: 'You', icon: 'star', keywords: 'influencer referral code club', go: go('/organisations') },
+    { id: 'theme', title: 'Theme', where: 'Appearance', icon: 'sun', keywords: 'dark mode light mode appearance colours system', go: actions.theme },
+    { id: 'tutorial', title: 'App tutorial', where: 'Help', icon: 'info', keywords: 'tour guide how to start', go: actions.tutorial },
+    { id: 'support', title: 'Help and support', where: 'Help', icon: 'info', keywords: 'contact faq questions problem bug email', go: web('/support') },
+    { id: 'privacy-policy', title: 'Privacy policy', where: 'Help', icon: 'scroll', keywords: 'legal', go: web('/privacy') },
+    { id: 'terms', title: 'Terms of use', where: 'Help', icon: 'scroll', keywords: 'legal conditions rules', go: web('/terms') },
+    { id: 'password', title: 'Change password', where: 'Account', icon: 'lock', keywords: 'login security', go: actions.password },
+    { id: 'sign-out', title: 'Sign out', where: 'Account', icon: 'close', keywords: 'log out logout leave', go: actions.signOut },
+    { id: 'delete', title: 'Delete account', where: 'Account', icon: 'trash', keywords: 'remove close erase', go: actions.deleteAccount },
+    { id: 'staff-reviews', title: 'Review queue', where: 'Staff', icon: 'warning', staff: true, go: go('/staff/reviews') },
+    { id: 'staff-verification', title: 'Result verification', where: 'Staff', icon: 'check', staff: true, go: go('/staff/verification') },
+    { id: 'staff-content', title: 'World content', where: 'Staff', icon: 'scroll', keywords: 'quests lore heroes realms', staff: true, go: go('/staff/content') },
+    { id: 'staff-challenges', title: 'Community challenge', where: 'Staff', icon: 'trophy', staff: true, go: go('/staff/challenges') },
+    { id: 'staff-scheduler', title: 'Scheduler', where: 'Staff', icon: 'refresh', staff: true, go: go('/staff/scheduler') },
+    { id: 'staff-creators', title: 'Creators', where: 'Staff', icon: 'star', keywords: 'influencer codes', staff: true, go: go('/staff/creators') },
+  ];
+}
+
+/** Every word typed must appear somewhere in the entry; titles that start with the query come first. */
+function searchSettings(entries: SettingEntry[], query: string): SettingEntry[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return entries
+    .map((e) => {
+      const title = fold(e.title);
+      const haystack = `${title} ${fold(e.where)} ${fold(e.keywords ?? '')}`;
+      if (!words.every((w) => haystack.includes(w))) return null;
+      const score = title.startsWith(words[0]!) ? 0 : words.every((w) => title.includes(w)) ? 1 : 2;
+      return { e, score };
+    })
+    .filter((r): r is { e: SettingEntry; score: number } => r !== null)
+    .sort((a, b) => a.score - b.score)
+    .map((r) => r.e);
+}
 
 export default function Settings() {
   const me = useMe();
@@ -25,6 +106,18 @@ export default function Settings() {
   const [changing, setChanging] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
+  const [query, setQuery] = useState('');
+
+  const index = useMemo(() => settingsIndex({
+    // Settings on this screen open in place once the search is cleared.
+    theme: () => setQuery(''),
+    password: () => { setQuery(''); setChanging(true); },
+    signOut: () => void signOut(),
+    deleteAccount: () => { setQuery(''); setDeleting(true); },
+    tutorial: showTutorial,
+  }), [signOut, showTutorial]);
+  const searching = query.trim().length > 0;
+  const results = searchSettings(index.filter((e) => !e.staff || me.data?.role === 'ADMIN'), query);
 
   const deleteAccount = async () => {
     setDeleteError(null);
@@ -38,6 +131,39 @@ export default function Settings() {
 
   return (
     <Screen title="Settings" back>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, marginBottom: space.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceRaised }}>
+        <Icon name="search" size={18} color={colors.textMuted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search settings"
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.gold}
+          accessibilityLabel="Search settings"
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          onSubmitEditing={() => { const first = results[0]; if (first && first.id !== 'sign-out' && first.id !== 'delete') first.go(); }}
+          clearButtonMode="never"
+          style={{ flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm }}
+        />
+        {query ? (
+          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={12}>
+            <Icon name="close" size={16} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {searching ? (
+        results.length ? (
+          <Card style={{ paddingVertical: space.xs }}>
+            {results.map((e) => <ListItem key={e.id} icon={e.icon} title={e.title} detail={e.where} destructive={e.id === 'delete'} onPress={e.go} />)}
+          </Card>
+        ) : (
+          <EmptyState icon="search" title="No setting matches" body={`Nothing found for “${query.trim()}”. Try another word, like “units”, “dark mode” or “export”.`} />
+        )
+      ) : (
+      <>
       <Section title="You" style={{ marginTop: 0 }}>
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="helm" title="Profile and disciplines" detail={me.data ? `${me.data.profile.displayName} · ${me.data.email}` : undefined} onPress={() => router.push('/profile/edit')} />
@@ -144,6 +270,9 @@ export default function Settings() {
           )}
         </Card>
       </Section>
+
+      </>
+      )}
 
       <T variant="tiny" center style={{ marginTop: space.xl }}>Ascensis · rules v{ENGINE_VERSION}</T>
       <T variant="tiny" center>{API_URL}</T>

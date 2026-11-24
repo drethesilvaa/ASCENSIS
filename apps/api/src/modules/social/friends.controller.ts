@@ -222,6 +222,11 @@ export class FriendsController {
       this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true, referral: { select: { influencer: { select: { code: true, name: true } } } } } }),
     ]);
     const connected = userId === user.id || friendship?.status === 'accepted';
+    // Your own organisations and clubs, on your own profile only: they can be a school or an
+    // employer, and creator clubs keep their member lists private, so nobody else sees them here.
+    const organisations = userId === user.id
+      ? (await this.prisma.organisationMember.findMany({ where: { userId }, orderBy: { joinedAt: 'asc' }, select: { organisation: { select: { id: true, name: true, kind: true } } } })).map((m) => m.organisation)
+      : [];
     const publicSummary = connected
       ? await this.publicSummary(userId, user.id, user.id === userId ? null : friendship, profile?.utcOffsetMinutes ?? 0, account?.createdAt ?? new Date(), disciplines, history?.evolutions ?? [], history?.ranks ?? [], {
         activity: profile?.publicActivitySummary ?? true,
@@ -239,6 +244,7 @@ export class FriendsController {
       publicSummary,
       /** The creator whose code this athlete joined with: a small badge, their perk for entering it. */
       joinedWith: account?.referral?.influencer ?? null,
+      organisations,
     };
   }
 

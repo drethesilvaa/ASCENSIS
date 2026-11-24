@@ -271,6 +271,30 @@ describe('social systems', () => {
       expect(carlaView.me.note).toMatch(/provisional/);
     });
 
+    it('shows who is around you, the gap to the next place and movement since an earlier week', async () => {
+      const board = (await t.api().get('/api/v1/leaderboards?metric=overall_power').set(ana.auth).expect(200)).body;
+      expect(board.total).toBeGreaterThanOrEqual(board.me.position);
+      expect(board.around.some((e: { isMe: boolean }) => e.isMe)).toBe(true);
+      expect(board.around.length).toBeLessThanOrEqual(5);
+      if (board.me.position === 1) expect(board.me.next).toBeNull();
+      else expect(board.me.next.gap).toBeGreaterThanOrEqual(0);
+      // First look this week: stored, nothing to compare with yet.
+      expect(board.me.movement).toBeNull();
+      const snap = await t.prisma.leaderboardSnapshot.findFirstOrThrow({ where: { userId: ana.id } });
+      expect(snap.position).toBe(board.me.position);
+      // An earlier week where Ana stood four places lower.
+      await t.prisma.leaderboardSnapshot.create({ data: { ...snap, weekStart: '2020-01-06', position: snap.position + 4, createdAt: undefined } });
+      const later = (await t.api().get('/api/v1/leaderboards?metric=overall_power').set(ana.auth).expect(200)).body;
+      expect(later.me.movement).toEqual({ places: 4, since: '2020-01-06' });
+
+      const weekly = (await t.api().get('/api/v1/leaderboards?metric=weekly_xp').set(ana.auth).expect(200)).body;
+      expect(weekly.weekEnds).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(weekly.me.movement).toBeNull();
+      // Your own positions come with your data export.
+      const exported = (await t.api().get('/api/v1/me/export').set(ana.auth).expect(200)).body;
+      expect(exported.leaderboardPositions.length).toBeGreaterThanOrEqual(2);
+    });
+
     it('offers progress, discipline and legacy boards, and friends scope', async () => {
       const weekly = (await t.api().get('/api/v1/leaderboards?metric=weekly_xp').set(ana.auth).expect(200)).body;
       expect(weekly.entries.length).toBeGreaterThan(0);

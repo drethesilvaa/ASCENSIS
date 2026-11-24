@@ -415,6 +415,8 @@ export interface GuildSummary {
   tag: string;
   description: string;
   emblem: GuildEmblem;
+  /** Uploaded guild photo (`/guild-photos/:id`); shown inside the frame instead of the sigil. Older API builds omit it. */
+  photoUrl?: string | null;
   /** Banner frame around the emblem, unlocked by level. Older API builds omit it. */
   frame?: string;
   isOpen: boolean;
@@ -493,7 +495,7 @@ export interface GuildDetail {
     streakNeeded: number; streakOn: boolean; myXp: number; cheersLeft: number;
   };
   league?: GuildLeagueRef & { ranked: boolean; position: number | null; of: number; promote: number; relegate: number; minMembers: number };
-  duel?: { id: string; status: 'pending' | 'active'; startsOn: string | null; endsOn: string | null; incoming: boolean; rival: { id: string; name: string; tag: string; emblem: GuildEmblem; frame: string } } | null;
+  duel?: { id: string; status: 'pending' | 'active'; startsOn: string | null; endsOn: string | null; incoming: boolean; rival: { id: string; name: string; tag: string; emblem: GuildEmblem; photoUrl?: string | null; frame: string } } | null;
   nextEvent?: { id: string; title: string; startsAt: string; going: number } | null;
   members: GuildMemberView[];
   quests: GuildQuest[];
@@ -518,7 +520,7 @@ export interface GuildFeedPage { items: GuildFeedItem[]; nextCursor: string | nu
 
 export interface GuildJoinRequestView { message: string; createdAt: string; player: PlayerCard }
 
-export interface GuildDuelSide { id: string; name: string; tag: string; emblem: GuildEmblem; frame: string; score: number }
+export interface GuildDuelSide { id: string; name: string; tag: string; emblem: GuildEmblem; photoUrl?: string | null; frame: string; score: number }
 export interface GuildDuelView {
   id: string;
   status: 'pending' | 'active' | 'declined' | 'cancelled' | 'completed';
@@ -628,9 +630,20 @@ export interface Leaderboard {
   belt?: string | null;
   belts?: { key: string; name: string }[] | null;
   total: number;
-  entries: { position: number; value: number; isMe: boolean; player: PlayerCard }[];
-  me: { position: number | null; value: number | null; percentile: number | null; bracket: string; ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null; note: string | null };
+  entries: LeaderboardEntry[];
+  /** You and up to two athletes either side. Older API builds omit it. */
+  around?: LeaderboardEntry[];
+  /** Weekly board: the local date (a Sunday) after which it resets. */
+  weekEnds?: string | null;
+  me: {
+    position: number | null; value: number | null; percentile: number | null; bracket: string; ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null; note: string | null;
+    /** The athlete one place above, and the gap to them. */
+    next?: { position: number; gap: number; player: PlayerCard | null } | null;
+    /** Places gained (positive) or lost since an earlier week. */
+    movement?: { places: number; since: string } | null;
+  };
 }
+export interface LeaderboardEntry { position: number; value: number; isMe: boolean; player: PlayerCard }
 
 export interface Hero {
   key: string;
@@ -738,8 +751,21 @@ export interface Milestone {
   label: string;
   achievedAt: string;
   verification: string;
-  data: { stripes?: number; federation?: string; details?: string } | null;
+  data: {
+    stripes?: number;
+    federation?: string;
+    details?: string;
+    /** Competitions: the event and the structured result. */
+    event?: string;
+    result?: CompetitionResult;
+    /** Belts: federation-rule notes from when it was recorded or last edited. */
+    issues?: { code: string; severity: 'flag' | 'note' }[];
+    coachId?: string;
+  } | null;
 }
+
+export type CompetitionResultType = 'place' | 'time' | 'medal' | 'finished' | 'other';
+export interface CompetitionResult { type: CompetitionResultType; value?: string; category?: string }
 
 /** GET /games: the games catalogue with the athlete's Mind traits, bests, daily puzzles and streak. */
 export interface GameLevelSummary {

@@ -34,9 +34,9 @@ export default function NewDuel() {
         {send.error ? <Notice tone="danger">{errorMessage(send.error)}</Notice> : null}
         <Card style={{ alignItems: 'center' }}>
           <Row gap={space.xl}>
-            {guild.data?.guild ? <GuildEmblem emblem={guild.data.guild.emblem} frame={guild.data.guild.frame} size={64} /> : null}
+            {guild.data?.guild ? <GuildEmblem emblem={guild.data.guild.emblem} photoUrl={guild.data.guild.photoUrl} frame={guild.data.guild.frame} size={64} /> : null}
             <Icon name="swords" color={colors.gold} size={28} />
-            <GuildEmblem emblem={target.emblem} frame={target.frame} size={64} />
+            <GuildEmblem emblem={target.emblem} photoUrl={target.photoUrl} frame={target.frame} size={64} />
           </Row>
           <T variant="title" center style={{ marginTop: space.md }}>{guild.data?.guild?.name} vs {target.name}</T>
           <T variant="small" center style={{ marginTop: space.xs }}>Their leaders and officers can accept or decline within three days. It starts the day after they accept.</T>

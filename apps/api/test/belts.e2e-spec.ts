@@ -28,6 +28,26 @@ describe('belt journey', () => {
     expect(card.player.belts).toEqual([expect.objectContaining({ disciplineKey: 'bjj', stepKey: 'blue', stripes: 2 })]);
   });
 
+  it('takes back a belt trophy and its XP when the belt behind it is deleted', async () => {
+    const a = await createAthlete(t, 'Tester');
+    const stripe = (await belt(t, a, 'white', 1, ago(10))).body;
+    const unlocked = () => t.prisma.userAchievement.count({ where: { userId: a.id, key: 'first_stripe' } });
+    const trophyXp = () => t.prisma.xpEntry.count({ where: { userId: a.id, sourceType: 'achievement', sourceId: 'first_stripe' } });
+    expect(await unlocked()).toBe(1);
+    expect(await trophyXp()).toBe(1);
+
+    const removed = (await t.api().delete(`/api/v1/milestones/${stripe.milestone.id}`).set(a.auth).expect(200)).body;
+    expect(removed.progress.events).toContainEqual(expect.objectContaining({ type: 'achievement_removed', payload: expect.objectContaining({ key: 'first_stripe', xp: 40 }) }));
+    expect(await t.prisma.notification.count({ where: { userId: a.id, title: 'Achievement removed' } })).toBe(1);
+    expect(await unlocked()).toBe(0);
+    expect(await trophyXp()).toBe(0);
+    expect(await t.prisma.xpEntry.count({ where: { userId: a.id, sourceType: 'milestone' } })).toBe(0);
+
+    // Recording it again earns it again.
+    await belt(t, a, 'white', 1, ago(5));
+    expect(await unlocked()).toBe(1);
+  });
+
   it('records black belt degrees and rejects marks a belt cannot carry', async () => {
     const a = await createAthlete(t, 'Professor');
     await belt(t, a, 'black', 0, ago(3000));

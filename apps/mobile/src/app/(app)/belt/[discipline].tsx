@@ -1,10 +1,9 @@
 import { formatMonths, getDiscipline, gradeLabel, maxStripesFor, marksFor } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Share, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { useBelts, useRecordBelt, type BeltJourney } from '@/api/belts';
+import { Pressable, Share, View } from 'react-native';
+import { useBelts, type BeltJourney } from '@/api/belts';
 import { Belt } from '@/components/game/Belt';
-import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { Async, Button, Card, EmptyState, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -25,20 +24,16 @@ function status(m: { verified: boolean; flagged: boolean; coachName?: string | n
 
 function Journey({ item }: { item: BeltJourney }) {
   const discipline = getDiscipline(item.disciplineKey)!;
-  const record = useRecordBelt();
   const current = item.current!;
   const outlook = item.outlook;
   const marks = marksFor(discipline, current.stepKey);
   const canMark = current.stripes < maxStripesFor(discipline, current.stepKey);
-  const nextMark = gradeLabel(discipline, current.stepKey, current.stripes + 1);
   const markWord = marks === 'dan' ? 'dan grade' : marks;
   const rules = item.rulesSource ?? 'federation';
 
-  const addMark = () =>
-    Alert.alert(`Add a ${markWord}?`, `This records ${nextMark}, dated today.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Record', onPress: () => record.mutate({ disciplineKey: item.disciplineKey, key: current.stepKey, stripes: current.stripes + 1, achievedAt: new Date().toISOString() }) },
-    ]);
+  // Both open the same short flow, with the belt filled in and the date asked.
+  const addMark = () => router.push({ pathname: '/milestones/record', params: { kind: 'belt', discipline: item.disciplineKey, step: current.stepKey, stripes: String(current.stripes + 1) } });
+  const promote = () => router.push({ pathname: '/milestones/record', params: { kind: 'belt', discipline: item.disciplineKey } });
 
   const share = () => {
     const lines = [`${current.label} · ${item.disciplineName}`, `${formatMonths(outlook?.monthsAtBelt ?? 0)} at this belt, ${item.matHoursAtBelt} mat hours since my last promotion.`];
@@ -52,8 +47,6 @@ function Journey({ item }: { item: BeltJourney }) {
 
   return (
     <>
-      {record.error ? <Notice tone="danger">{errorMessage(record.error)}</Notice> : null}
-      {record.data?.issues.length ? <Notice tone="warning">{record.data.issues.map((i) => i.message).join('\n')}</Notice> : null}
       {item.youthTransitionDue ? (
         <Notice tone="info" title="Time for an adult belt">
           {'At 16, jiu-jitsu athletes move to the adult belts. Your professor decides which one: white, blue, or purple if you held a green belt. Record it when they tell you.'}
@@ -91,8 +84,8 @@ function Journey({ item }: { item: BeltJourney }) {
       ) : null}
 
       <Row style={{ marginTop: space.lg }}>
-        {canMark ? <Button label={`Add a ${markWord}`} icon="plus" variant="secondary" loading={record.isPending} onPress={addMark} style={{ flex: 1 }} /> : null}
-        <Button label="Record a promotion" icon="crest" variant="secondary" onPress={() => router.push({ pathname: '/milestones', params: { discipline: item.disciplineKey, kind: 'belt' } })} style={{ flex: 1 }} />
+        {canMark ? <Button label={`Add a ${markWord}`} icon="plus" variant="secondary" onPress={addMark} style={{ flex: 1 }} /> : null}
+        <Button label="Record a promotion" icon="crest" variant="secondary" onPress={promote} style={{ flex: 1 }} />
       </Row>
       <Button label="Share" icon="link" variant="ghost" onPress={share} style={{ marginTop: space.sm }} />
 
@@ -103,18 +96,21 @@ function Journey({ item }: { item: BeltJourney }) {
             <T variant="heading" style={{ marginTop: space.sm }}>{t.name}</T>
             <T variant="small">{`${formatDate(t.from, false)} – ${t.to ? formatDate(t.to, false) : 'now'}`}</T>
             {t.marks.map((m) => (
-              <Row key={m.id} style={{ marginTop: space.sm }} align="center">
-                <View style={{ flex: 1 }}>
-                  <T variant="small">{m.label}</T>
-                  <T variant="tiny" color={colors.textFaint}>{formatDate(m.achievedAt, false)}</T>
-                </View>
-                {status(m)}
-              </Row>
+              <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`${m.label}, edit or remove`} onPress={() => router.push({ pathname: '/milestones/[id]', params: { id: m.id } })}>
+                <Row style={{ marginTop: space.sm }} align="center">
+                  <View style={{ flex: 1 }}>
+                    <T variant="small">{m.label}</T>
+                    <T variant="tiny" color={colors.textFaint}>{formatDate(m.achievedAt, false)}</T>
+                  </View>
+                  {status(m)}
+                  <Icon name="chevronRight" size={16} color={colors.textFaint} />
+                </Row>
+              </Pressable>
             ))}
           </Card>
         ))}
       </Section>
-      <Notice>A belt informs Technical Mastery only. It is never converted into strength or any physical attribute. Ask your coach to confirm it in the app and it counts in full.</Notice>
+      <T variant="tiny" color={colors.textFaint} style={{ marginTop: space.sm }}>Tap an entry to edit or remove it. Belts count toward Technical Mastery only, in full once a coach confirms them.</T>
     </>
   );
 }
@@ -130,7 +126,7 @@ export default function BeltJourneyScreen() {
         {({ items }) => {
           const item = items.find((i) => i.disciplineKey === key);
           if (!item?.current) {
-            return <EmptyState icon="crest" title="No belt recorded yet" body={`Record your ${name} belt, with the date you were promoted, and your journey starts here.`} action="Record your belt" onAction={() => router.push({ pathname: '/milestones', params: { discipline: key, kind: 'belt' } })} />;
+            return <EmptyState icon="crest" title="No belt recorded yet" body={`Record your ${name} belt, with the date you were promoted, and your journey starts here.`} action="Record your belt" onAction={() => router.push({ pathname: '/milestones/record', params: { discipline: key, kind: 'belt' } })} />;
           }
           return <Journey item={item} />;
         }}

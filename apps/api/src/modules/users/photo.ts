@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { z } from 'zod';
 
 /** Largest accepted photo after decoding. The app sends ~512px JPEGs of 40–120 KB. */
 export const MAX_PHOTO_BYTES = 700 * 1024;
@@ -8,6 +9,11 @@ const MAX_SIDE = 2048;
 /** Where a photo is served, relative to the API root (`…/api/v1`). */
 export function photoPath(photoId: string | null | undefined): string | null {
   return photoId ? `/photos/${photoId}` : null;
+}
+
+/** Where a guild photo is served, relative to the API root. */
+export function guildPhotoPath(photoId: string | null | undefined): string | null {
+  return photoId ? `/guild-photos/${photoId}` : null;
 }
 
 export interface CleanJpeg {
@@ -72,4 +78,19 @@ export function cleanJpeg(input: Buffer): CleanJpeg {
     i = end;
   }
   throw invalid();
+}
+
+/** Body of a photo upload (profile or guild). */
+export const photoUploadSchema = z.object({
+  mimeType: z.literal('image/jpeg', { error: 'Send the photo as a JPEG.' }),
+  /** Base64 of the JPEG bytes, without a `data:` prefix. */
+  data: z.string().min(1).max(Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 4),
+});
+
+/** Decodes an uploaded base64 JPEG and strips its metadata. Throws a 400 for anything unusable. */
+export function decodePhoto(data: string) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new BadRequestException('The photo data is not valid base64.');
+  const raw = Buffer.from(data, 'base64');
+  if (raw.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large. Choose a smaller one.');
+  return cleanJpeg(raw);
 }

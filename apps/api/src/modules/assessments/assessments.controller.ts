@@ -18,14 +18,14 @@ import {
   XP_RULES,
   XP_RULES_VERSION,
 } from '@ascensis/engine';
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
-import { recordGrade, toGradeRecord } from './belts.js';
+import { recordGrade, toGradeRecord, updateGrade } from './belts.js';
 import { ageGradedFor } from '../progression/age-grade.js';
 import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
@@ -43,6 +43,12 @@ const createSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+const competitionResult = z.object({
+  type: z.enum(['place', 'time', 'medal', 'finished', 'other']),
+  value: z.string().trim().max(60).optional(),
+  category: z.string().trim().max(80).optional(),
+});
+
 const milestoneSchema = z.object({
   disciplineKey: z.string().max(40),
   kind: z.enum(['belt', 'competition', 'certification', 'event']),
@@ -53,6 +59,18 @@ const milestoneSchema = z.object({
   stripes: z.number().int().min(0).max(10).optional(),
   federation: z.string().trim().max(120).optional(),
   details: z.string().trim().max(500).optional(),
+  /** Competitions: the event name and the structured result. */
+  event: z.string().trim().max(120).optional(),
+  result: competitionResult.optional(),
+});
+
+const milestoneUpdateSchema = z.object({
+  label: z.string().trim().min(1).max(120).optional(),
+  achievedAt: instant.optional(),
+  federation: z.string().trim().max(120).nullable().optional(),
+  details: z.string().trim().max(500).nullable().optional(),
+  event: z.string().trim().max(120).optional(),
+  result: competitionResult.nullable().optional(),
 });
 
 const listQuery = z.object({ typeKey: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) });
@@ -195,7 +213,7 @@ export class AssessmentsController {
     const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const milestone = await tx.milestone.create({
-        data: { userId: user.id, disciplineKey: discipline.key, kind: body.kind, key: body.key, label, achievedAt, data: json({ federation: body.federation, details: body.details }) },
+        data: { userId: user.id, disciplineKey: discipline.key, kind: body.kind, key: body.key, label, achievedAt, data: json({ federation: body.federation, details: body.details, ...(body.kind === 'competition' ? { event: body.event, result: body.result } : {}) }) },
       });
       await tx.userDiscipline.upsert({
         where: { userId_disciplineKey: { userId: user.id, disciplineKey: discipline.key } },
@@ -268,6 +286,46 @@ export class AssessmentsController {
   async listMilestones(@CurrentUser() user: AuthUser) {
     const rows = await this.prisma.milestone.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { achievedAt: 'desc' } });
     return { items: rows.map((m) => ({ ...m, disciplineName: getDiscipline(m.disciplineKey)?.name ?? m.disciplineKey })) };
+  }
+
+  /**
+   * Correct a milestone: its date, notes and, for results and certifications,
+   * its label. A belt's grade is not edited (remove it and record it again).
+   * A verified entry is locked apart from its notes, so a coach's confirmation
+   * always matches what they confirmed.
+   */
+  @Patch('milestones/:id')
+  async updateMilestone(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(milestoneUpdateSchema)) body: z.infer<typeof milestoneUpdateSchema>) {
+    const achievedAt = body.achievedAt ? new Date(body.achievedAt) : undefined;
+    if (achievedAt && achievedAt.getTime() > Date.now() + 10 * 60_000) throw new BadRequestException('A milestone cannot be dated in the future.');
+    const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
+      const existing = await tx.milestone.findFirst({ where: { id, userId: user.id, deletedAt: null } });
+      if (!existing) throw new NotFoundException('Milestone not found.');
+      const verified = existing.verification === 'verified';
+      const changesClaim = (achievedAt && achievedAt.getTime() !== existing.achievedAt.getTime()) || (body.label !== undefined && body.label !== existing.label) || body.result !== undefined || body.event !== undefined;
+      if (verified && changesClaim) throw new ConflictException('A verified milestone is locked. Ask your coach to correct it, or remove it and record it again.');
+      const discipline = getDiscipline(existing.disciplineKey);
+      if (existing.kind === 'belt' && discipline) {
+        const updated = await updateGrade(tx, { userId: user.id, discipline, milestone: existing, achievedAt: verified ? undefined : achievedAt, federation: body.federation, details: body.details });
+        return { value: updated, trigger: { type: 'milestone_updated', ref: id } };
+      }
+      const data = (existing.data ?? {}) as Record<string, unknown>;
+      const milestone = await tx.milestone.update({
+        where: { id },
+        data: {
+          label: body.label ?? existing.label,
+          achievedAt: achievedAt ?? existing.achievedAt,
+          data: json({
+            ...data,
+            federation: body.federation === undefined ? data.federation : body.federation || undefined,
+            details: body.details === undefined ? data.details : body.details || undefined,
+            ...(existing.kind === 'competition' ? { event: body.event ?? data.event, result: body.result === undefined ? data.result : body.result ?? undefined } : {}),
+          }),
+        },
+      });
+      return { value: { milestone, issues: [] }, trigger: { type: 'milestone_updated', ref: id } };
+    });
+    return { milestone: value.milestone, issues: value.issues, progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
   }
 
   @Delete('milestones/:id')

@@ -10,6 +10,7 @@ import {
   AGE_BRACKETS,
   ageBracket,
   weekStart,
+  addDays,
   type ProgressionResult,
 } from '@ascensis/engine';
 import { BadRequestException, Controller, Get, NotFoundException, Query } from '@nestjs/common';
@@ -24,6 +25,13 @@ import { cardsFor, friendIds } from './players.js';
 
 const RANKABLE = ['developing', 'established'];
 const PAGE = 50;
+/**
+ * How many rows a board reads. Positions and totals are exact up to this; the
+ * list itself still shows the top PAGE plus the athletes around you.
+ */
+const LIMIT = 20_000;
+/** Athletes shown either side of you when you are below the top of the list. */
+const NEIGHBOURS = 2;
 
 const query = z.object({
   metric: z.enum(LEADERBOARD_METRICS.map((m) => m.key) as [string, ...string[]]).default('overall_power'),
@@ -101,7 +109,7 @@ export class LeaderboardsController {
 
     if (q.metric === 'overall_power' || q.metric === 'physical_power') {
       const field = q.metric === 'overall_power' ? 'overallPower' : 'physicalPower';
-      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE } }, orderBy: [{ [field]: 'desc' }, { calculatedAt: 'asc' }], take: 500, select: { userId: true, overallPower: true, physicalPower: true } });
+      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE } }, orderBy: [{ [field]: 'desc' }, { calculatedAt: 'asc' }], take: LIMIT, select: { userId: true, overallPower: true, physicalPower: true } });
       rows = found.map((c) => ({ userId: c.userId, value: c[field] }));
       if (!RANKABLE.includes(me.powerConfidence)) note = 'Your rating is still provisional. Record a few more results and it will be ranked.';
     } else if (q.metric === 'specialization_power' || q.metric === 'legacy_mastery') {
@@ -124,24 +132,34 @@ export class LeaderboardsController {
           ...(scopeIds ? { userId: { in: scopeIds } } : {}),
         },
         orderBy: legacy ? { masteryHours: 'desc' } : { power: 'desc' },
-        take: 500,
+        take: LIMIT,
+        select: { userId: true, power: true, masteryHours: true },
       });
       rows = found.map((r) => ({ userId: r.userId, value: legacy ? Math.round(r.masteryHours) : r.power }));
       if (!legacy && !rows.some((r) => r.userId === user.id)) note = `Your ${getDiscipline(disciplineKey)?.name ?? 'discipline'} rating is not ranked yet. It needs more evidence.`;
     } else if (q.metric === 'ascent_rate') {
-      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE }, ascentRate: { gt: 0 } }, orderBy: { ascentRate: 'desc' }, take: 500, select: { userId: true, ascentRate: true } });
+      const found = await this.prisma.character.findMany({ where: { ...characterWhere, powerConfidence: { in: RANKABLE }, ascentRate: { gt: 0 } }, orderBy: { ascentRate: 'desc' }, take: LIMIT, select: { userId: true, ascentRate: true } });
       rows = found.map((c) => ({ userId: c.userId, value: Math.round(c.ascentRate * 10_000) / 100 }));
       if (!rows.some((r) => r.userId === user.id)) note = 'Ascent Rate compares you with where you stood four weeks ago. It appears once you have a month of history.';
     } else {
-      const eligible = (await this.prisma.character.findMany({ where: characterWhere, select: { userId: true }, take: 5000 })).map((c) => c.userId);
+      const eligible = (await this.prisma.character.findMany({ where: characterWhere, select: { userId: true }, take: LIMIT })).map((c) => c.userId);
       const since = weekStart(todayFor(profile.utcOffsetMinutes));
-      const sums = await this.prisma.xpEntry.groupBy({ by: ['userId'], where: { userId: { in: eligible }, localDate: { gte: since } }, _sum: { amount: true }, orderBy: { _sum: { amount: 'desc' } }, take: 500 });
+      const sums = await this.prisma.xpEntry.groupBy({ by: ['userId'], where: { userId: { in: eligible }, localDate: { gte: since } }, _sum: { amount: true }, orderBy: { _sum: { amount: 'desc' } }, take: LIMIT });
       rows = sums.map((s) => ({ userId: s.userId, value: s._sum.amount ?? 0 })).filter((r) => r.value > 0);
     }
 
-    const cards = await cardsFor(this.prisma, [...rows.slice(0, PAGE).map((r) => r.userId), user.id]);
     const myIndex = rows.findIndex((r) => r.userId === user.id);
+    // The people just above and below you, so a mid-table athlete sees who to chase.
+    const from = Math.max(0, myIndex - NEIGHBOURS);
+    const around = myIndex >= 0 ? rows.slice(from, myIndex + NEIGHBOURS + 1).map((r, i) => ({ r, position: from + i + 1 })) : [];
+    const ahead = myIndex > 0 ? rows[myIndex - 1]! : null;
+    const cards = await cardsFor(this.prisma, [...rows.slice(0, PAGE).map((r) => r.userId), ...around.map((a) => a.r.userId), user.id]);
     const population = rows.map((r) => r.value);
+    const thisWeek = weekStart(todayFor(profile.utcOffsetMinutes));
+    // The weekly board resets every Monday, so movement on it would mean nothing.
+    const movement = myIndex >= 0 && q.metric !== 'weekly_xp'
+      ? await this.movement(user.id, [q.metric, universe.key, q.scope, q.scope === 'guild' ? (q.guildId ?? 'first') : '', bracket ?? '', q.ageBracket ?? '', disciplineKey ?? '', beltKey ?? ''].join('|'), thisWeek, myIndex + 1, rows.length, rows[myIndex]!.value)
+      : null;
     return {
       metric: { ...metric, unit: q.metric === 'ascent_rate' ? '%' : q.metric === 'weekly_xp' ? 'XP' : q.metric === 'legacy_mastery' ? 'h' : '' },
       universe: { key: universe.key, name: universe.name, tagline: universe.tagline },
@@ -156,6 +174,10 @@ export class LeaderboardsController {
       belts: disciplineKey ? (getDiscipline(disciplineKey)?.milestoneLadder?.steps.filter((st) => (st.track ?? 'adult') === 'adult').map((st) => ({ key: st.key, name: st.name })) ?? null) : null,
       total: rows.length,
       entries: rows.slice(0, PAGE).map((r, i) => ({ position: i + 1, value: r.value, isMe: r.userId === user.id, player: cards.get(r.userId) })).filter((e) => e.player),
+      /** You and up to two athletes either side, for when you are below the listed top. */
+      around: around.map(({ r, position }) => ({ position, value: r.value, isMe: r.userId === user.id, player: cards.get(r.userId) })).filter((e) => e.player),
+      /** The weekly board resets after this local date (a Sunday). */
+      weekEnds: q.metric === 'weekly_xp' ? addDays(thisWeek, 6) : null,
       me: {
         position: myIndex >= 0 ? myIndex + 1 : null,
         value: myIndex >= 0 ? rows[myIndex]!.value : null,
@@ -164,8 +186,23 @@ export class LeaderboardsController {
         ageBracket: ageBracket(profile.birthYear),
         note,
         player: cards.get(user.id),
+        /** The athlete one place above you and the gap to them. */
+        next: ahead ? { position: myIndex, gap: Math.round((ahead.value - rows[myIndex]!.value) * 100) / 100, player: cards.get(ahead.userId) ?? null } : null,
+        /** Places gained (positive) or lost since your first look at this board in an earlier week. */
+        movement,
       },
     };
+  }
+
+  /**
+   * Records where you stand the first time you open a board each week, and
+   * returns how far you have moved since the latest earlier week on record.
+   * Only your own position is stored, and only you read it back.
+   */
+  private async movement(userId: string, boardKey: string, week: string, position: number, total: number, value: number): Promise<{ places: number; since: string } | null> {
+    await this.prisma.leaderboardSnapshot.createMany({ data: [{ userId, boardKey, weekStart: week, position, total, value }], skipDuplicates: true });
+    const before = await this.prisma.leaderboardSnapshot.findFirst({ where: { userId, boardKey, weekStart: { lt: week } }, orderBy: { weekStart: 'desc' }, select: { position: true, weekStart: true } });
+    return before ? { places: before.position - position, since: before.weekStart } : null;
   }
 
   /** Realms (universes): themed competition environments, each with its own boards. */

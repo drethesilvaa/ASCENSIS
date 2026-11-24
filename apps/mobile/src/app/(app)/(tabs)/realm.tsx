@@ -80,7 +80,7 @@ export default function Realm() {
             {guild.data.guilds.map((g, i) => (
               <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`Guild ${g.name}`} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
                 <Row>
-                  <GuildEmblem emblem={g.emblem} frame={g.frame} size={36} />
+                  <GuildEmblem emblem={g.emblem} photoUrl={g.photoUrl} frame={g.frame} size={36} />
                   <View style={{ flex: 1 }}>
                     <T variant="bodyStrong">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
                     <T variant="tiny">{g.week && g.week.members >= 2 ? `${g.week.trained} of ${g.week.members} trained this week${g.streakWeeks ? ` · ${g.streakWeeks}-week streak` : ''}` : `Level ${g.level} · ${g.members} members · #${g.position} ${copy.inTheRealm}`}</T>

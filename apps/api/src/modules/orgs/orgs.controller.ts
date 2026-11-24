@@ -15,6 +15,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { assertNotBlocked } from '../moderation/safety.js';
 import { guildWeekStats, utcToday, weekOf } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
+import { guildPhotoPath } from '../users/photo.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
 import { RequiresFeature, subscriptionRequired } from '../billing/requires-feature.js';
 import { codeSchema, findActiveInfluencer } from '../referrals/codes.js';
@@ -149,7 +150,7 @@ export class OrgsController {
     const clubGuilds = organisation.kind === 'creator' ? await this.prisma.guild.findMany({ where: { organisationId: id }, include: { _count: { select: { members: true } } } }) : [];
     const clubStats = await guildWeekStats(this.prisma, clubGuilds.map((g) => g.id), weekOf(utcToday()));
     const guilds = clubGuilds
-      .map((g) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, frame: g.frame, level: g.level, members: g._count.members, isOpen: g.isOpen, weekScore: clubStats.get(g.id)?.score ?? 0 }))
+      .map((g) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, photoUrl: guildPhotoPath(g.photoId), frame: g.frame, level: g.level, members: g._count.members, isOpen: g.isOpen, weekScore: clubStats.get(g.id)?.score ?? 0 }))
       .sort((a, b) => b.weekScore - a.weekScore || b.members - a.members);
     const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId)]);
     return {

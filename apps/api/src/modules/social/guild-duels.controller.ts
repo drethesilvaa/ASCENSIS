@@ -8,6 +8,7 @@ import { isBlockedBetween } from '../moderation/safety.js';
 import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
 import type { GuildDuel } from '../../generated/prisma/client.js';
 import { logGuild, utcToday, weeklyXp } from './guild-rules.js';
+import { guildPhotoPath } from '../users/photo.js';
 
 const createSchema = z.object({
   opponentId: z.uuid(),
@@ -138,7 +139,7 @@ export class GuildDuelsController {
     const weAreChallenger = duel.challengerId === ourId;
     const live = duel.status === 'active' ? await duelScores(this.prisma, duel) : null;
     const score = (challenger: boolean) => (live ? (challenger ? live.challenger.score : live.opponent.score) : challenger ? duel.challengerScore : duel.opponentScore);
-    const guildView = (g: typeof duel.challenger) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, frame: g.frame });
+    const guildView = (g: typeof duel.challenger) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, photoUrl: guildPhotoPath(g.photoId), frame: g.frame });
     const today = utcToday();
     return {
       id: duel.id,

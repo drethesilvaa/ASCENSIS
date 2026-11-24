@@ -27,7 +27,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideI
 import { useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
-import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
+import { colors, HIT, isDark, radius, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { useTabBarOverlap } from '@/components/nav/tabBar';
@@ -130,7 +130,8 @@ export function CountUp({ value, format = String, duration = 600 }: { value: num
 }
 
 /** Bottom sheets rise into place. */
-const sheetIn = SlideInDown.springify().damping(20).stiffness(200).mass(0.8);
+// A plain ease-out: the spring's settle read as a hitch on a sheet this short.
+const sheetIn = SlideInDown.duration(280).easing(Easing.out(Easing.cubic));
 
 /**
  * Wrapper for something that comes and goes (a banner, a claimed quest, a
@@ -454,7 +455,20 @@ const pickerValue = (date: Date, mode: 'date' | 'time'): string => {
 };
 
 type DatePickerEvent = { type: string };
-type DatePickerComponent = React.ComponentType<{ value: Date; mode: 'date' | 'time'; display: 'default' | 'spinner'; onChange: (event: DatePickerEvent, date?: Date) => void }>;
+/** UIDatePicker's spinner height, in points. */
+const IOS_SPINNER_HEIGHT = 216;
+
+/** Top of a picker sheet: what kind of value, then which field it fills. */
+function SheetTitle({ kind, label }: { kind: string; label: string }) {
+  return (
+    <View style={{ alignItems: 'center', marginBottom: space.sm }}>
+      <T variant="label">{kind}</T>
+      <T variant="heading" center style={{ marginTop: space.xxs }}>{label}</T>
+    </View>
+  );
+}
+
+type DatePickerComponent = React.ComponentType<{ value: Date; mode: 'date' | 'time'; display: 'default' | 'spinner'; themeVariant?: 'dark' | 'light'; textColor?: string; onChange: (event: DatePickerEvent, date?: Date) => void }>;
 
 function NativePickerField({ label, value, onChange, mode, placeholder }: { label: string; value: string; onChange: (value: string) => void; mode: 'date' | 'time'; placeholder: string }) {
   const [open, setOpen] = useState(false);
@@ -495,23 +509,30 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
   if (!DateTimePicker) return fallback;
 
   const Picker = DateTimePicker;
-  const picker = <Picker value={selected} mode={mode} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={handleChange} />;
+  // The iOS spinner follows the phone's appearance, not the app's theme, so a
+  // light app on a dark phone drew white rows on a white sheet. Pin it to ours.
+  const picker = <Picker value={selected} mode={mode} display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant={isDark ? 'dark' : 'light'} textColor={colors.text} onChange={handleChange} />;
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={`Opens the device ${mode} picker`} onPress={() => setOpen(true)} style={styles.input}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={`Opens the device ${mode} picker`} onPress={() => setOpen(true)} style={[styles.input, { justifyContent: 'center' }]}>
         <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
       </Pressable>
       {mounted && Platform.OS === 'ios' ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
-          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+          <View style={styles.pickerOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
             <Animated.View entering={sheetIn}>
-              <Pressable style={styles.pickerSheet} onPress={() => undefined}>
-                {picker}
-                <Button label="Done" onPress={() => setOpen(false)} style={{ marginTop: space.md }} />
-              </Pressable>
+              <View style={styles.pickerSheet}>
+                <SheetTitle kind={mode === 'time' ? 'Time' : 'Date'} label={label} />
+                {/* The library always sizes the spinner to its natural width and ignores ours,
+                    so a full-width holder centres it. The holder's fixed height means the sheet
+                    knows its final size before the spinner measures, so the slide does not stall. */}
+                <View style={{ alignSelf: 'stretch', height: IOS_SPINNER_HEIGHT, alignItems: 'center', justifyContent: 'center' }}>{picker}</View>
+                <Button label="Done" onPress={() => setOpen(false)} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
+              </View>
             </Animated.View>
-          </Pressable>
+          </View>
         </Modal>
       ) : open ? picker : null}
     </View>
@@ -535,9 +556,10 @@ function TimeWheelField({ label, value, onChange, placeholder }: { label: string
       </Pressable>
       {mounted ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
-          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
-            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
-              <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
+          <View style={styles.pickerOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
+            <View style={styles.pickerSheet}>
+              <SheetTitle kind="Time" label={label} />
               <View style={{ alignSelf: 'stretch' }}>
                 <View pointerEvents="none" style={styles.wheelBand} />
                 <Row gap={space.sm} align="flex-start">
@@ -546,8 +568,8 @@ function TimeWheelField({ label, value, onChange, placeholder }: { label: string
                 </Row>
               </View>
               <Button label="Done" onPress={() => { onChange(`${pad2(draft.h)}:${pad2(draft.m)}`); setOpen(false); }} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         </Modal>
       ) : null}
     </View>
@@ -623,23 +645,35 @@ function WheelColumn({ count, value, onChange, format, label }: { count: number;
     if (next !== value) { Haptics.selectionAsync().catch(() => undefined); onChange(next); }
   };
   const ref = useRef<{ scrollTo: (o: { y: number; animated: boolean }) => void } | null>(null);
+  // Only the starting row is handed to the scroll view. Passing the live value
+  // made every change re-apply the offset, which cut a fling short and snapped
+  // the wheel back mid-scroll.
+  const [startY] = useState(value * WHEEL_ROW);
+  // A lift without a flick may send no momentum events, so settle shortly after
+  // the drag ends unless a momentum scroll takes over.
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPending = () => { if (pending.current) { clearTimeout(pending.current); pending.current = null; } };
+  useEffect(() => cancelPending, []);
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
       <ScrollView
         ref={ref as never}
-        onLayout={() => ref.current?.scrollTo({ y: value * WHEEL_ROW, animated: false })}
+        onLayout={() => ref.current?.scrollTo({ y: startY, animated: false })}
         accessibilityLabel={label}
         style={{ height: WHEEL_ROW * WHEEL_VISIBLE, alignSelf: 'stretch' }}
         contentContainerStyle={{ paddingVertical: WHEEL_ROW * Math.floor(WHEEL_VISIBLE / 2) }}
-        contentOffset={{ x: 0, y: value * WHEEL_ROW }}
+        contentOffset={{ x: 0, y: startY }}
         showsVerticalScrollIndicator={false}
         snapToInterval={WHEEL_ROW}
         decelerationRate="fast"
         nestedScrollEnabled
-        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollBeginDrag={cancelPending}
+        onMomentumScrollBegin={cancelPending}
+        onMomentumScrollEnd={(e) => { cancelPending(); settle(e.nativeEvent.contentOffset.y); }}
         onScrollEndDrag={(e) => {
-          // iOS sends no momentum end when the finger lifts without a flick, so settle here then.
-          if (Platform.OS !== 'ios' || Math.abs(e.nativeEvent.velocity?.y ?? 0) < 0.05) settle(e.nativeEvent.contentOffset.y);
+          const y = e.nativeEvent.contentOffset.y;
+          cancelPending();
+          pending.current = setTimeout(() => { pending.current = null; settle(y); }, 120);
         }}>
         {Array.from({ length: count }, (_, i) => (
           <View key={i} style={{ height: WHEEL_ROW, alignItems: 'center', justifyContent: 'center' }}>
@@ -698,10 +732,13 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
       {mounted ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
-          <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+          {/* The backdrop is a sibling of the sheet, not its parent: a Pressable
+              wrapping the wheels claims the touch before their scroll views can. */}
+          <View style={styles.pickerOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)} />
             {/* No Reanimated entering here: a layout animation around scroll views inside a native Modal leaves the wheels dead on some devices. */}
-            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
-              <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
+            <View style={styles.pickerSheet}>
+              <SheetTitle kind="Duration" label={label} />
               <View style={{ alignSelf: 'stretch' }}>
                 <View pointerEvents="none" style={styles.wheelBand} />
                 <Row gap={space.sm} align="flex-start">
@@ -712,8 +749,8 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
                 </Row>
               </View>
               <Button label="Done" onPress={commit} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         </Modal>
       ) : null}
     </View>

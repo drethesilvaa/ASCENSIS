@@ -170,7 +170,7 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 | GET / POST | `/challenges` | Board; create `{ scope: individual \| friends \| guild, title, description?, objective, durationDays (7–31), inviteUserIds? }` |
 | GET | `/challenges/:id` | Standings |
 | POST | `/challenges/:id/join` \| `leave` | |
-| GET | `/leaderboards` | `metric, universe?, discipline?, bracket?, scope: realm \| friends \| guild` |
+| GET | `/leaderboards` | `metric, universe?, discipline?, bracket?, ageBracket?, belt?, scope: realm \| friends \| guild, guildId?`. Returns the top 50 `entries`, `around` (you and two either side), an exact `total` (up to 20,000 rows), `me.next` (the athlete one place up and the gap), `me.movement` (places moved since your first view of the same board in an earlier week; not on the weekly board) and `weekEnds` on the weekly board. Your own positions are stored once a week per board (`LeaderboardSnapshot`) and included in the data export |
 | GET | `/universes` | Realms with membership |
 | GET | `/heroes` | Hero benchmarks compared with the athlete's attributes |
 | GET | `/lore` | Codex; locked entries list title and requirements only |

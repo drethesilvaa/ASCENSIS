@@ -14,13 +14,16 @@ import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
 
 /** Bump the suffix to ask everyone again after the prompt changes. */
-const ASKED_KEY = 'ascensis.permissions-asked.v1';
+const ASKED_KEY = 'ascensis.permissions-asked.v2';
 
 /**
  * Analytics is opt-in (GDPR: consent must be an active choice, so the switch
  * starts off). The athlete can turn it on here or later in Settings › Privacy.
  */
 const ANALYTICS_DEFAULT = false;
+
+/** Wait after the tutorial closes: longer than its fade-out (useLinger, 320ms) plus the native dismissal. */
+const HANDOFF_MS = 700;
 
 /**
  * Mounted once inside the signed-in app.
@@ -38,7 +41,15 @@ export function PermissionsPrompt() {
   const [notAskedYet, setNotAskedYet] = useState(false);
   // Never on top of the tutorial: wait until it has finished or was not needed.
   const tutorialDone = useTutorial((s) => s.settled && !s.open);
-  const visible = notAskedYet && tutorialDone;
+  // iOS cannot present a modal while another one is still closing: the second one never appears.
+  // Give the tutorial time to finish its fade-out before opening this sheet.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!tutorialDone) return setReady(false);
+    const timer = setTimeout(() => setReady(true), HANDOFF_MS);
+    return () => clearTimeout(timer);
+  }, [tutorialDone]);
+  const visible = notAskedYet && ready;
   const mounted = useLinger(visible);
   const [busy, setBusy] = useState(false);
   const [notifications, setNotifications] = useState(true);
