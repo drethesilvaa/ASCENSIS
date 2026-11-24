@@ -116,7 +116,7 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
   );
 }
 
-/** The profile photo, saved as soon as it is chosen — separate from the form below. */
+/** The profile photo, saved as soon as it is chosen, separate from the form below. */
 function PhotoEditor({ photoUrl, sex }: { photoUrl: string | null; sex: 'male' | 'female' | 'unspecified' }) {
   const upload = useUploadPhoto();
   const remove = useRemovePhoto();

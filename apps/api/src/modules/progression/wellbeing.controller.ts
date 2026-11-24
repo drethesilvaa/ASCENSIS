@@ -37,7 +37,7 @@ export class WellbeingController {
     };
   }
 
-  /** "Thanks, I'm fine" — hides wellbeing nudges for a few days. */
+  /** "Thanks, I'm fine", hides wellbeing nudges for a few days. */
   @Post('dismiss')
   @HttpCode(200)
   async dismiss(@CurrentUser() user: AuthUser) {

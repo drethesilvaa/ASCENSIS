@@ -19,11 +19,12 @@ export default function Leaderboards() {
   const [bracket, setBracket] = useState<string | undefined>(undefined);
   const [ageBracket, setAgeBracket] = useState<string | undefined>(undefined);
   const [discipline, setDiscipline] = useState<string | undefined>(undefined);
+  const [belt, setBelt] = useState<string | undefined>(undefined);
   const myGuilds = useMyGuilds();
   const guilds = myGuilds.data?.guilds ?? [];
   const [pickedGuild, setPickedGuild] = useState<string | undefined>(undefined);
   const guildId = scope === 'guild' ? (pickedGuild ?? guilds[0]?.id) : undefined;
-  const board = useLeaderboard({ metric, scope, universe, bracket, ageBracket, discipline, guildId });
+  const board = useLeaderboard({ metric, scope, universe, bracket, ageBracket, discipline, guildId, belt: metric === 'specialization_power' || metric === 'legacy_mastery' ? belt : undefined });
 
   const realm = universes.data?.universes.find((u) => (universe ? u.key === universe : u.isDefault));
   const usesDiscipline = metric === 'specialization_power' || metric === 'legacy_mastery';
@@ -55,10 +56,19 @@ export default function Leaderboards() {
             <T variant="small">{b.metric.description}</T>
             {usesDiscipline && realm?.disciplines ? (
               <Row gap={space.sm} style={{ flexWrap: 'wrap', marginTop: space.md }}>
-                {realm.disciplines.map((d) => <Chip key={d.key} label={d.name} selected={b.discipline?.key === d.key} onPress={() => setDiscipline(d.key)} />)}
+                {realm.disciplines.map((d) => <Chip key={d.key} label={d.name} selected={b.discipline?.key === d.key} onPress={() => { setDiscipline(d.key); setBelt(undefined); }} />)}
               </Row>
             ) : usesDiscipline && b.discipline ? (
               <T variant="label" color={colors.lume} style={{ marginTop: space.md }}>{b.discipline.name}</T>
+            ) : null}
+            {usesDiscipline && b.belts?.length ? (
+              <View style={{ marginTop: space.md }}>
+                <T variant="label" style={{ marginBottom: space.sm }}>Belt division</T>
+                <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+                  <Chip label="All belts" selected={!b.belt} onPress={() => setBelt(undefined)} />
+                  {b.belts.map((x) => <Chip key={x.key} label={x.name.replace(/ belt/, '')} selected={b.belt === x.key} onPress={() => setBelt(x.key)} />)}
+                </Row>
+              </View>
             ) : null}
             {b.bracket ? (
               <View style={{ marginTop: space.md }}>

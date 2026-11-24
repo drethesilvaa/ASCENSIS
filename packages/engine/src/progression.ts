@@ -21,7 +21,7 @@ import { levelFromXp } from './xp/compute.js';
  *
  * Pure and deterministic: the same input always yields the same result, and
  * the result depends only on the evidence and activities that currently
- * exist. That is what makes edits and deletions safe — the caller removes
+ * exist. That is what makes edits and deletions safe, the caller removes
  * the record and runs this again; there is no incremental state to repair.
  */
 export function computeProgression(input: ProgressionInput): ProgressionResult {

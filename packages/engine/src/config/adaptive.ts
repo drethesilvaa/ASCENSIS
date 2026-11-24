@@ -1,7 +1,7 @@
 /**
  * Adaptive-athlete model (A14, report F13 / D11).
  *
- * An athlete can mark attributes as not applicable — a wheelchair user and
+ * An athlete can mark attributes as not applicable, a wheelchair user and
  * running speed, an amputee and a particular lift. Those attributes are left
  * out of power, rank and evolution requirements and class affinities instead
  * of being counted at the neutral prior or as zero, and are never prompted

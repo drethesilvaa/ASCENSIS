@@ -3,7 +3,7 @@ import { ACTIVITY_TYPES, type ActivityMetrics } from '@ascensis/engine';
 export type HealthProviderKey = 'apple_health' | 'health_connect';
 
 export interface HealthWorkout {
-  /** Record id in the health platform — makes re-syncing idempotent. */
+  /** Record id in the health platform: makes re-syncing idempotent. */
   externalId: string;
   typeKey: string;
   startedAt: string;
@@ -48,10 +48,15 @@ export interface HealthProvider {
   availability(): Promise<HealthAvailability>;
   /** Ask the athlete for read access. Resolves with the data types requested. */
   requestPermissions(): Promise<{ granted: boolean; scopes: string[] }>;
-  /** Read everything since `since`. Only ever reads — Ascensis writes nothing back. */
+  /** Read everything since `since`. Only ever reads, Ascensis writes nothing back. */
   read(since: Date): Promise<HealthReadResult>;
   /** Open the platform's own permission screen, where access can be changed or revoked. */
   openSettings?(): void;
+  /**
+   * Whether GPS routes may be read. `unknown` on Apple Health, which never
+   * tells an app whether read access was granted.
+   */
+  routeAccess?(): Promise<'granted' | 'denied' | 'unknown'>;
 }
 
 /** Platform workout-type name → Ascensis activity type key. */

@@ -46,7 +46,7 @@ function evidenceSourceFor(activity: ActivityInput, structured: boolean): Eviden
  * Extract scoreable measurements and record candidates from one activity.
  *
  * Everything derived here is ordinary training evidence (`workout_record`,
- * `manual_activity` or `wearable_import`) — never a standardized test. A
+ * `manual_activity` or `wearable_import`), never a standardized test. A
  * training run converted to a 5 km time is an honest lower bound on what the
  * athlete can do, which is why indicator scoring takes the *best recent*
  * derived result rather than the average.

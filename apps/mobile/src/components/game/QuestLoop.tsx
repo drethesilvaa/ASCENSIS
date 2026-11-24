@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import type { FriendQuest, Quest } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
-import { Button, Card, Icon, Pill, ProgressBar, Row, T } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { Button, Card, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame } from '@/components/ui';
 import { copy } from '@/edition';
 import { colors, space } from '@/theme';
 import { formatProgress, hoursUntilReset } from './index';
@@ -11,8 +12,13 @@ const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const weekdayOf = (date: string) => WEEKDAY[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
 
 function BonusAction({ quest, onClaim, claiming }: { quest: Quest; onClaim: () => void; claiming: boolean }) {
-  if (quest.status === 'completed') return <Button label={`Claim ${quest.reward.xp} XP`} small onPress={onClaim} loading={claiming} />;
-  return <Pill label={`${quest.reward.xp} XP`} color={quest.status === 'claimed' ? colors.textFaint : colors.gold} icon={quest.status === 'claimed' ? 'check' : undefined} />;
+  const justClaimed = useJustBecame(quest.status === 'claimed');
+  if (quest.status === 'completed') return <Animated.View key="claim" exiting={motion.exit}><Button label={`Claim ${quest.reward.xp} XP`} small onPress={onClaim} loading={claiming} /></Animated.View>;
+  return (
+    <Animated.View key={quest.status} entering={justClaimed ? motion.pop : undefined}>
+      <Pill label={`${quest.reward.xp} XP`} color={quest.status === 'claimed' ? colors.textFaint : colors.gold} icon={quest.status === 'claimed' ? 'check' : undefined} />
+    </Animated.View>
+  );
 }
 
 /**
@@ -43,6 +49,13 @@ export function TodayHeader({ done, total, set, onClaim, claiming }: { done: num
   );
 }
 
+/** The tick in a stamp slot; it pops in when the day is stamped while you watch. */
+function StampCheck({ stamped }: { stamped: boolean }) {
+  const just = useJustBecame(stamped);
+  if (!stamped) return null;
+  return <Animated.View entering={just ? motion.pop : undefined}><Icon name="check" size={14} color={colors.textInverse} strokeWidth={2.4} /></Animated.View>;
+}
+
 /** Seven slots for the week; any day with one finished daily is stamped. Missed days cost nothing. */
 export function StampCard({ quest, today, onClaim, claiming }: { quest: Quest & { days: { date: string; stamped: boolean }[] }; today: string; onClaim: () => void; claiming: boolean }) {
   const stamped = quest.days.filter((d) => d.stamped).length;
@@ -62,7 +75,7 @@ export function StampCard({ quest, today, onClaim, claiming }: { quest: Quest & 
           return (
             <View key={d.date} style={styles.stampSlot}>
               <View style={[styles.stamp, d.stamped ? styles.stampOn : null, isToday && !d.stamped ? styles.stampToday : null, future ? { opacity: 0.45 } : null]}>
-                {d.stamped ? <Icon name="check" size={14} color={colors.textInverse} strokeWidth={2.4} /> : null}
+                <StampCheck stamped={d.stamped} />
               </View>
               <T variant="tiny" color={isToday ? colors.text : colors.textFaint}>{weekdayOf(d.date)}</T>
             </View>
@@ -81,6 +94,7 @@ export function FriendQuestCard({ friend, onClaim, claiming }: { friend: FriendQ
   const { quest, partner } = friend;
   const done = quest.status === 'completed';
   const claimed = quest.status === 'claimed';
+  const justClaimed = useJustBecame(claimed);
   return (
     <Card accent={done ? colors.gold : colors.lume} onPress={() => router.push(`/players/${partner.userId}`)} label={`${quest.title} with ${partner.name}`}>
       <Row align="flex-start">
@@ -90,7 +104,9 @@ export function FriendQuestCard({ friend, onClaim, claiming }: { friend: FriendQ
           <T variant="heading" style={{ marginTop: 2 }}>{quest.title}</T>
           <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
         </View>
-        <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+        <Animated.View key={claimed ? 'claimed' : 'open'} entering={justClaimed ? motion.pop : undefined}>
+          <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+        </Animated.View>
       </Row>
       <View style={{ marginTop: space.md }}>
         <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />
@@ -99,7 +115,7 @@ export function FriendQuestCard({ friend, onClaim, claiming }: { friend: FriendQ
           <T variant="tiny">{formatProgress(quest.progress)} / {formatProgress(quest.target)}</T>
         </Row>
       </View>
-      {done ? <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} /> : null}
+      {done ? <Animated.View exiting={motion.exit}><Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} /></Animated.View> : null}
     </Card>
   );
 }

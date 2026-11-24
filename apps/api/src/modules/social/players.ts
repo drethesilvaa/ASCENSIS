@@ -1,4 +1,4 @@
-import { getClass, getRace, getRank, isRankable, type ConfidenceLevel } from '@ascensis/engine';
+import { getClass, getDiscipline, getRace, getRank, gradeLabel, isRankable, type ConfidenceLevel } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
 import { photoPath } from '../users/photo.js';
 
@@ -16,7 +16,7 @@ export interface PlayerCard {
   /** The badge the athlete chose to show on their photo; falls back to the profile badge without a class. */
   featuredBadge: 'profile' | 'class';
   level: number;
-  /** null while the rating is provisional — a number that rests on too little evidence is not shown to others. */
+  /** null while the rating is provisional: a number that rests on too little evidence is not shown to others. */
   overallPower: number | null;
   powerConfidence: string;
   appearance: unknown;
@@ -24,6 +24,8 @@ export interface PlayerCard {
   photoUrl: string | null;
   guild: { id: string; name: string; tag: string } | null;
   guilds: { id: string; name: string; tag: string }[];
+  /** Current belt in each discipline with a belt ladder (a belt is part of an athlete's public identity). */
+  belts: { disciplineKey: string; disciplineName: string; stepKey: string; stripes: number; label: string; verified: boolean }[];
 }
 
 export const cardSelect = {
@@ -38,7 +40,13 @@ export const cardSelect = {
   overallPower: true,
   powerConfidence: true,
   appearance: true,
-  user: { select: { guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } }, photo: { select: { id: true } } } },
+  user: {
+    select: {
+      guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } },
+      photo: { select: { id: true } },
+      disciplines: { where: { beltKey: { not: null } }, orderBy: { createdAt: 'asc' }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltVerified: true } },
+    },
+  },
 } as const;
 
 type CardRow = {
@@ -53,7 +61,11 @@ type CardRow = {
   overallPower: number;
   powerConfidence: string;
   appearance: unknown;
-  user: { guildMemberships: { guild: { id: string; name: string; tag: string } }[]; photo: { id: string } | null };
+  user: {
+    guildMemberships: { guild: { id: string; name: string; tag: string } }[];
+    photo: { id: string } | null;
+    disciplines: { disciplineKey: string; beltKey: string | null; beltStripes: number | null; beltVerified: boolean }[];
+  };
 };
 
 /** The public face of a character: game identity only, never health data. */
@@ -79,6 +91,11 @@ export function toCard(row: CardRow): PlayerCard {
     // `guild` is the first guild joined, kept for compact displays; `guilds` lists them all.
     guild: row.user.guildMemberships[0]?.guild ?? null,
     guilds: row.user.guildMemberships.map((m) => m.guild),
+    belts: row.user.disciplines.flatMap((d) => {
+      const def = getDiscipline(d.disciplineKey);
+      if (!def || !d.beltKey) return [];
+      return [{ disciplineKey: d.disciplineKey, disciplineName: def.name, stepKey: d.beltKey, stripes: d.beltStripes ?? 0, label: gradeLabel(def, d.beltKey, d.beltStripes ?? 0), verified: d.beltVerified }];
+    }),
   };
 }
 

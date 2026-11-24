@@ -21,7 +21,7 @@ const syncSchema = z.object({
   workouts: z
     .array(
       z.object({
-        /** Identifier of the record in the health platform — what makes re-syncing idempotent. */
+        /** Identifier of the record in the health platform, what makes re-syncing idempotent. */
         externalId: z.string().min(1).max(200),
         typeKey: z.string().min(1).max(40),
         startedAt: instant,
@@ -51,7 +51,7 @@ const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)
  * The device reads the health platform (with the athlete's permission) and
  * posts what it found here. Imported records go through exactly the same
  * validation as manual ones, are deduplicated against everything already on
- * file — whatever its source — and are never treated as verified results.
+ * file, whatever its source, and are never treated as verified results.
  */
 @Controller('integrations/health')
 export class HealthController {

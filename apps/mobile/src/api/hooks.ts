@@ -55,6 +55,7 @@ import type {
 } from './types';
 import type { AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
+import { useRewards } from '@/stores/rewards';
 import { useOutbox } from '@/stores/outbox';
 
 type Opts<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>;
@@ -138,7 +139,7 @@ export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry
 export const useEntitlements = () => get<Entitlements>(['entitlements'], '/me/entitlements');
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
 export const useChallenge = (id: string | undefined) => get<ChallengeDetail>(['challenge', id], `/challenges/${id}`, undefined, { enabled: !!id });
-export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string }) =>
+export const useLeaderboard = (params: { metric: string; universe?: string; discipline?: string; scope: string; bracket?: string; ageBracket?: string; guildId?: string; belt?: string }) =>
   get<Leaderboard>(['leaderboard', params], '/leaderboards', params);
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
 export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
@@ -163,6 +164,7 @@ export const useReviewDecision = () => useApiMutation<{ id: string; status: 'app
 export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: TInput) => { path: string } & RequestOptions) {
   const client = useQueryClient();
   const celebrate = useCelebrations((s) => s.enqueue);
+  const showReward = useRewards((s) => s.show);
   return useMutation<TOutput, Error, TInput>({
     mutationFn: (input) => {
       const { path, ...options } = build(input);
@@ -175,6 +177,9 @@ export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: 
       void client.invalidateQueries();
       const events = (data as { progress?: Progress; events?: GameEvent[] } | null)?.progress?.events ?? (data as { events?: GameEvent[] } | null)?.events;
       if (Array.isArray(events)) { celebrate(events); trackProgressEvents(events); }
+      // A claimed reward gets its own small "+XP" moment.
+      const claimed = (data as { claimed?: { xp?: number; title?: string; count?: number } } | null)?.claimed;
+      if (claimed?.xp) showReward(claimed.xp, claimed.title ?? (claimed.count && claimed.count > 1 ? `${claimed.count} rewards claimed` : 'Reward claimed'));
     },
   });
 }

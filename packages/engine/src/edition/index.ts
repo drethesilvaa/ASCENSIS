@@ -1,8 +1,8 @@
 /**
  * Editions: one codebase, two products.
  *
- * - `fantasy` — the world of Ilvaren: Lume, forms, the Concord.
- * - `reality` — the same game told in real-world sport terms.
+ * - `fantasy`: the world of Ilvaren: Lume, forms, the Concord.
+ * - `reality`: the same game told in real-world sport terms.
  *
  * The edition is process-wide: each API deployment and each app build runs
  * exactly one. Call `setEdition` once at startup, before serving requests or

@@ -1,6 +1,6 @@
 /**
  * Wellbeing guardrails. XP caps limit what the game pays; these speak to the
- * person. They never change a score or XP — they only produce gentle, private
+ * person. They never change a score or XP: they only produce gentle, private
  * nudges for the athlete's own dashboard.
  *
  * Signals are deliberately conservative (several days of a pattern, never one
@@ -36,7 +36,7 @@ export const WELLBEING_TEEN: WellbeingThresholds = { consecutiveDays: 7, weeklyM
 /**
  * A neutral international directory of free, confidential helplines
  * (eating, mental health, crisis), searchable by country.
- * Default pending review — see docs/plan/track-a.md (A3).
+ * Default pending review: see docs/plan/track-a.md (A3).
  */
 export const WELLBEING_RESOURCE = { label: 'Find a helpline near you', url: 'https://findahelpline.com' } as const;
 
@@ -79,7 +79,7 @@ export function wellbeingSignals(
       title: 'A rest day counts too',
       body:
         streak >= t.consecutiveDays
-          ? `You have trained ${streak} days in a row. Strength and fitness are built while you recover — a full rest day will not cost you rank or power.`
+          ? `You have trained ${streak} days in a row. Strength and fitness are built while you recover. A full rest day will not cost you rank or power.`
           : `That is ${Math.round(weekMinutes / 60)} hours of training this week. Recovery is where the gains land; an easy or rest day will not cost you rank or power.`,
       showResource: false,
     });
@@ -110,7 +110,7 @@ export function wellbeingSignals(
     signals.push({
       key: 'fuel',
       title: 'Training runs on food',
-      body: 'Some training days this week show very light meals. Eating enough is part of getting stronger — Ascensis never rewards eating less. If food or body image feels hard right now, talking to someone can help.',
+      body: 'Some training days this week show very light meals. Eating enough is part of getting stronger. Ascensis never rewards eating less. If food or body image feels hard right now, talking to someone can help.',
       showResource: true,
     });
   }

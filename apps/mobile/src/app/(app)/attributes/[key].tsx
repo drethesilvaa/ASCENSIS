@@ -64,8 +64,8 @@ export default function AttributeDetail() {
               {/* The three independent values */}
               <Card>
                 <Row align="flex-start">
-                  <ValueBlock label={t('a.attr.current')} value={assessed ? String(Math.round(a.current!)) : '—'} hint={t('a.attr.currentHint')} color={colors.gold} />
-                  <ValueBlock label={t('a.attr.peak')} value={a.peak !== null ? String(Math.round(a.peak)) : '—'} hint={a.peakAt ? formatDate(a.peakAt, false) : t('a.attr.peakHint')} />
+                  <ValueBlock label={t('a.attr.current')} value={assessed ? String(Math.round(a.current!)) : '-'} hint={t('a.attr.currentHint')} color={colors.gold} />
+                  <ValueBlock label={t('a.attr.peak')} value={a.peak !== null ? String(Math.round(a.peak)) : '-'} hint={a.peakAt ? formatDate(a.peakAt, false) : t('a.attr.peakHint')} />
                   <ValueBlock label={t('a.attr.mastery')} value={String(Math.round(a.masteryHours))} hint={`${a.masteryUnit === 'days' ? t('a.attr.days') : t('a.attr.hours')} · ${a.masteryTier}`} color={colors.lume} />
                 </Row>
                 <View style={{ marginTop: space.lg }}>
@@ -116,7 +116,7 @@ export default function AttributeDetail() {
                       <View key={i.key} style={{ paddingVertical: space.sm }}>
                         <Row style={{ justifyContent: 'space-between' }}>
                           <T variant="bodyStrong" style={{ flex: 1 }}>{i.name}</T>
-                          <T variant="numberSmall" color={i.current !== null ? colors.text : colors.textFaint}>{i.current !== null ? Math.round(i.current) : '—'}</T>
+                          <T variant="numberSmall" color={i.current !== null ? colors.text : colors.textFaint}>{i.current !== null ? Math.round(i.current) : '-'}</T>
                         </Row>
                         <View style={{ marginTop: space.xs }}><ProgressBar value={i.current ?? 0} marker={i.peak !== null && i.current !== null && i.peak - i.current >= 1 ? i.peak : null} color={colors.lume} height={4} /></View>
                         <Row style={{ justifyContent: 'space-between', marginTop: 2 }}>

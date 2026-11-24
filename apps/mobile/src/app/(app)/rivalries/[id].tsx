@@ -1,14 +1,16 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { useRivalry } from '@/api/hooks';
+import { errorMessage } from '@/api/client';
+import { useApiMutation, useRivalry } from '@/api/hooks';
 import { Avatar } from '@/components/art/Avatar';
-import { Async, Card, Notice, Pill, ProgressBar, Row, Screen, T } from '@/components/ui';
+import { Async, Button, Card, Notice, Pill, ProgressBar, Row, Screen, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
 export default function RivalryDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const rivalry = useRivalry(id);
+  const respond = useApiMutation<'accept' | 'decline'>((action) => ({ path: `/rivalries/${id}/${action}`, method: 'POST' }));
 
   return (
     <Screen title="Rivalry" back refreshing={rivalry.isRefetching} onRefresh={() => void rivalry.refetch()}>
@@ -50,6 +52,15 @@ export default function RivalryDetail() {
               </Card>
 
               {r.narrative ? <T variant="lore" center style={{ marginVertical: space.lg }}>{r.narrative}</T> : null}
+              {r.status === 'pending' && !r.iChallenged ? (
+                <View style={{ marginTop: space.md }}>
+                  {respond.error ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{errorMessage(respond.error)}</Notice></View> : null}
+                  <Row>
+                    <Button label="Decline" variant="ghost" disabled={respond.isPending} loading={respond.isPending && respond.variables === 'decline'} onPress={() => respond.mutate('decline', { onSuccess: () => router.back() })} style={{ flex: 1 }} />
+                    <Button label="Accept challenge" disabled={respond.isPending} loading={respond.isPending && respond.variables === 'accept'} onPress={() => respond.mutate('accept')} style={{ flex: 1 }} />
+                  </Row>
+                </View>
+              ) : null}
               {r.message ? <Notice title={r.iChallenged ? 'Your challenge' : `${r.rival?.name} wrote`}>{`“${r.message}”`}</Notice> : null}
 
               <Card>

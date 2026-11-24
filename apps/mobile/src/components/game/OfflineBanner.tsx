@@ -1,5 +1,6 @@
 import { View } from 'react-native';
-import { Button, Icon, Row, T } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { Button, Icon, motion, Row, T } from '@/components/ui';
 import { queryClient } from '@/api/query';
 import { useConnectivity } from '@/stores/connectivity';
 import { useOutbox } from '@/stores/outbox';
@@ -17,7 +18,7 @@ export function OfflineBanner() {
   const { t } = useT();
   if (!offline && waiting === 0) return null;
   return (
-    <View accessibilityRole="alert" style={{ borderWidth: 1, borderColor: colors.warning, borderRadius: radius.md, padding: space.sm, marginBottom: space.md, backgroundColor: colors.surface }}>
+    <Animated.View entering={motion.enter} exiting={motion.exit} accessibilityRole="alert" style={{ borderWidth: 1, borderColor: colors.warning, borderRadius: radius.md, padding: space.sm, marginBottom: space.md, backgroundColor: colors.surface }}>
       <Row align="flex-start">
         <Icon name="link" size={18} color={colors.warning} />
         <View style={{ flex: 1 }}>
@@ -37,6 +38,6 @@ export function OfflineBanner() {
           }}
         />
       </Row>
-    </View>
+    </Animated.View>
   );
 }

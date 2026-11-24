@@ -1,7 +1,7 @@
 import { ago, createAthlete, createTestApp, lift, log, overview, resetData, run, type Athlete, type TestApp } from './helpers.js';
 
 /** Track A (core loop): training preferences, wellbeing, pause mode, bodyweight history… */
-describe('track A — core loop', () => {
+describe('track A, core loop', () => {
   let t: TestApp;
   beforeAll(async () => {
     t = await createTestApp();

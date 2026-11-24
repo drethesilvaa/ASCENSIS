@@ -1,4 +1,4 @@
-import { getDiscipline } from '@ascensis/engine';
+import { getDiscipline, gradeLabel, ladderLevel, ladderStep } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -12,10 +12,14 @@ import { AppLinks } from '../../common/app-links.js';
 import { coachInviteMessage } from '../../common/mail-templates.js';
 import { assertNotBlocked } from '../moderation/safety.js';
 import { cardsFor } from '../social/players.js';
+import { recordGrade } from '../assessments/belts.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { NotificationsService, type PendingPush } from '../notifications/notifications.service.js';
 
 const inviteSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), note: z.string().trim().max(500).optional() });
 const acceptSchema = z.object({ token: z.string().min(20).max(256) });
 const competitionSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), key: z.string().trim().min(1).max(60), label: z.string().trim().min(1).max(120), achievedAt: z.iso.datetime({ offset: true }), eventName: z.string().trim().max(160), placing: z.number().int().min(1).max(10000).optional(), federation: z.string().trim().max(120).optional(), details: z.string().trim().max(500).optional() });
+const promotionSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), stepKey: z.string().trim().min(1).max(40), stripes: z.number().int().min(0).max(10).default(0), achievedAt: z.iso.datetime({ offset: true }), federation: z.string().trim().max(120).optional(), details: z.string().trim().max(500).optional() });
 const consentSchema = z.object({ coachId: z.uuid() });
 const respondSchema = z.object({ decision: z.enum(['accept', 'decline']) });
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -24,7 +28,13 @@ const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringif
 @Controller('coach')
 export class CoachController {
   private readonly logger = new Logger(CoachController.name);
-  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly links: AppLinks) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly links: AppLinks,
+    private readonly progression: ProgressionService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   @RequiresFeature('coach')
   @Post('attestations/invite')
@@ -115,7 +125,7 @@ export class CoachController {
   @RequiresFeature('coach')
   @Get('clients')
   async clients(@CurrentUser() coach: AuthUser) {
-    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
+    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } }, disciplines: { where: { beltKey: { not: null } }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltSince: true, beltMarkAt: true, beltVerified: true } } } } } });
   }
 
   @RequiresFeature('coach')
@@ -137,5 +147,49 @@ export class CoachController {
     if (achievedAt.getTime() > Date.now() + 10 * 60_000) throw new BadRequestException('A competition result cannot be dated in the future.');
     const milestone = await this.prisma.milestone.create({ data: { userId: body.athleteId, disciplineKey: body.disciplineKey, kind: 'competition', key: body.key, label: body.label, achievedAt, verification: 'pending', data: json({ eventName: body.eventName, placing: body.placing, federation: body.federation, details: body.details, coachId: coach.id, source: 'coach_attestation' }) }, select: { id: true, disciplineKey: true, key: true, label: true, verification: true, achievedAt: true } });
     return { milestone, next: 'Staff must verify this competition result before it becomes verified evidence for progression.' };
+  }
+
+  /**
+   * A verified coach records a belt, stripe or degree for their athlete. It is
+   * verified at once: the coach relationship was confirmed by staff, and in
+   * jiu-jitsu, judo and karate a promotion is the instructor's to give. To
+   * award a belt the coach must hold a black belt on record; to add a stripe
+   * or degree they must outrank the grade they give.
+   */
+  @RequiresFeature('coach')
+  @Post('belt-promotions')
+  async beltPromotion(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(promotionSchema)) body: z.infer<typeof promotionSchema>) {
+    const discipline = getDiscipline(body.disciplineKey);
+    if (!discipline?.milestoneLadder) throw new BadRequestException('This discipline has no belts.');
+    const step = ladderStep(discipline, body.stepKey);
+    if (!step) throw new BadRequestException(`${discipline.name} has no "${body.stepKey}" belt.`);
+    if (coach.id === body.athleteId) throw new ConflictException('A coach cannot promote themselves.');
+    const relationship = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: body.athleteId, disciplineKey: discipline.key, status: 'verified' } });
+    if (!relationship) throw new ConflictException('The athlete must accept and verify a coach relationship for this discipline first.');
+    const achievedAt = new Date(body.achievedAt);
+    if (achievedAt.getTime() > Date.now() + 10 * 60_000) throw new BadRequestException('A promotion cannot be dated in the future.');
+
+    const [mine, theirs] = await Promise.all([
+      this.prisma.userDiscipline.findUnique({ where: { userId_disciplineKey: { userId: coach.id, disciplineKey: discipline.key } }, select: { beltKey: true, beltStripes: true } }),
+      this.prisma.userDiscipline.findUnique({ where: { userId_disciplineKey: { userId: body.athleteId, disciplineKey: discipline.key } }, select: { beltKey: true } }),
+    ]);
+    const coachLevel = mine?.beltKey ? (ladderLevel(discipline, mine.beltKey, mine.beltStripes ?? 0) ?? -1) : -1;
+    const blackLevel = ladderLevel(discipline, 'black') ?? Infinity;
+    const awarded = ladderLevel(discipline, step.key, body.stripes) ?? Infinity;
+    const newBelt = theirs?.beltKey !== step.key;
+    if (newBelt && coachLevel < blackLevel) throw new ConflictException(`Record your own black belt in ${discipline.name} before you award belts.`);
+    if (coachLevel <= awarded) throw new ConflictException('You can only award a grade below your own.');
+
+    const pending: PendingPush[] = [];
+    const label = gradeLabel(discipline, step.key, body.stripes);
+    const { value } = await this.progression.mutate(body.athleteId, async (tx) => {
+      const recorded = await recordGrade(tx, { userId: body.athleteId, discipline, stepKey: step.key, stripes: body.stripes, achievedAt, federation: body.federation, details: body.details, coachId: coach.id });
+      const coachName = (await tx.profile.findUnique({ where: { userId: coach.id }, select: { displayName: true } }))?.displayName ?? 'Your coach';
+      pending.push(...(await this.notifications.create([{ userId: body.athleteId, category: 'milestone', title: newBelt ? 'You were promoted' : 'New stripe on your belt', body: `${coachName} recorded your ${label}.`, data: { screen: 'belt', disciplineKey: discipline.key }, actorId: coach.id }], tx)));
+      return { value: recorded, trigger: { type: 'milestone_recorded', ref: recorded.milestone.id }, events: recorded.events };
+    });
+    void this.notifications.push(pending);
+    this.logger.log(`Coach ${coach.id} recorded ${step.key}+${body.stripes} for athlete ${body.athleteId}`);
+    return { milestone: { id: value.milestone.id, label: value.milestone.label, achievedAt: value.milestone.achievedAt, verification: value.milestone.verification }, issues: value.issues };
   }
 }

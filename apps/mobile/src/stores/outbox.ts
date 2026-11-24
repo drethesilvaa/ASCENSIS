@@ -113,7 +113,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
           await get().remove(item.localId);
         } catch (error) {
           const outcome = error instanceof ApiError ? failureOutcome(item, error) : 'reject';
-          if (outcome === 'keep') break; // still offline — keep everything
+          if (outcome === 'keep') break; // still offline, keep everything
           if (outcome === 'done') {
             // It already happened (a retried log, or a record already deleted).
             await get().remove(item.localId);

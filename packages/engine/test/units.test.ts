@@ -30,7 +30,7 @@ describe('units', () => {
   });
 
   it('flags an impossible pace in miles', () => {
-    // 8 "miles" in 40 minutes = 3:06/km — elite but possible; 8 in 25 min is not.
+    // 8 "miles" in 40 minutes = 3:06/km, elite but possible; 8 in 25 min is not.
     expect(distanceUnitHint(8, 'mi', 40 * 60)).toBeNull();
     expect(distanceUnitHint(8, 'mi', 25 * 60)?.suggested).toBe('km');
   });

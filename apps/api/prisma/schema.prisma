@@ -447,10 +447,19 @@ model UserDiscipline {
   /// "declared" at onboarding/settings, or "practised" (auto-enrolled by logging).
   origin        String   @default("declared")
   createdAt     DateTime @default(now())
+  /// Current belt or grade on the discipline's ladder, kept by the progression run from milestones.
+  beltKey       String?
+  beltStripes   Int?
+  /// When the athlete was promoted to the current belt (stripes do not reset it).
+  beltSince     DateTime?
+  /// When the latest stripe, degree or belt was recorded.
+  beltMarkAt    DateTime?
+  beltVerified  Boolean  @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, disciplineKey])
+  @@index([disciplineKey, beltKey])
 }
 
 // ───────────────────────── Character ─────────────────────────

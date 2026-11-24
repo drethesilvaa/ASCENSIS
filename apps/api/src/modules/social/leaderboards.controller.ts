@@ -34,6 +34,8 @@ const query = z.object({
   scope: z.enum(['realm', 'friends', 'guild']).default('realm'),
   /** For the guild scope: which of your guilds. Defaults to the one you joined first. */
   guildId: z.uuid().optional(),
+  /** Discipline boards with a belt ladder: only athletes whose current belt is this one. */
+  belt: z.string().max(40).optional(),
 });
 
 interface Row {
@@ -94,6 +96,7 @@ export class LeaderboardsController {
 
     let rows: Row[] = [];
     let disciplineKey: string | null = null;
+    let beltKey: string | null = null;
     let note: string | null = null;
 
     if (q.metric === 'overall_power' || q.metric === 'physical_power') {
@@ -106,11 +109,18 @@ export class LeaderboardsController {
       disciplineKey = q.discipline ?? mine?.disciplineKey ?? universeDisciplines?.[0] ?? DISCIPLINES[0]!.key;
       if (universeDisciplines && !universeDisciplines.includes(disciplineKey)) throw new BadRequestException('That discipline is not part of this realm.');
       const legacy = q.metric === 'legacy_mastery';
+      const ladder = getDiscipline(disciplineKey)?.milestoneLadder;
+      if (q.belt && !ladder?.steps.some((st) => st.key === q.belt)) throw new BadRequestException('That belt is not part of this discipline.');
+      beltKey = q.belt ?? null;
       const found = await this.prisma.specializationRating.findMany({
         where: {
           disciplineKey,
           ...(legacy ? { masteryHours: { gt: 0 } } : { confidenceLevel: { in: RANKABLE } }),
-          user: { profile: profileWhere, character: legacy ? { isNot: null } : bracket ? { bracketKey: bracket } : { isNot: null } },
+          user: {
+            profile: profileWhere,
+            character: legacy ? { isNot: null } : bracket ? { bracketKey: bracket } : { isNot: null },
+            ...(beltKey ? { disciplines: { some: { disciplineKey, beltKey } } } : {}),
+          },
           ...(scopeIds ? { userId: { in: scopeIds } } : {}),
         },
         orderBy: legacy ? { masteryHours: 'desc' } : { power: 'desc' },
@@ -141,6 +151,9 @@ export class LeaderboardsController {
       ageBracket: selectedAgeBracket,
       ageBrackets: AGE_BRACKETS,
       discipline: disciplineKey ? { key: disciplineKey, name: getDiscipline(disciplineKey)?.name } : null,
+      // Belt divisions, as at a tournament: adult belts only, offered on discipline boards with a ladder.
+      belt: beltKey,
+      belts: disciplineKey ? (getDiscipline(disciplineKey)?.milestoneLadder?.steps.filter((st) => (st.track ?? 'adult') === 'adult').map((st) => ({ key: st.key, name: st.name })) ?? null) : null,
       total: rows.length,
       entries: rows.slice(0, PAGE).map((r, i) => ({ position: i + 1, value: r.value, isMe: r.userId === user.id, player: cards.get(r.userId) })).filter((e) => e.player),
       me: {

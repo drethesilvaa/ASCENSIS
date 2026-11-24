@@ -80,7 +80,7 @@ describe('indicator: current value, confidence and freshness', () => {
     expect(r.current).toBe(65);
   });
 
-  it('never reduces a score for being old — it lowers confidence and asks for a retest', () => {
+  it('never reduces a score for being old, it lowers confidence and asks for a retest', () => {
     const fresh = computeIndicator(aerobic, [evidence('run_5k', 1380, { daysAgo: 5 })], NOW);
     const old = computeIndicator(aerobic, [evidence('run_5k', 1380, { daysAgo: 200 })], NOW);
     expect(old.current).toBe(fresh.current);
@@ -191,12 +191,12 @@ describe('incompatible measurements are never mixed', () => {
     expect(byKey(endurance, 'core.endurance.anaerobic').current).toBeNull();
   });
 
-  it('a BJJ belt informs Technical Mastery only — never a physical attribute', () => {
+  it('a BJJ belt informs Technical Mastery only, never a physical attribute', () => {
     const belt = evidence('bjj_belt', 3, { source: 'self_reported' }); // brown
     for (const def of CORE_ATTRIBUTES) {
       expect(computeAttribute(def, [belt], NOW).current, def.key).toBeNull();
     }
-    expect(computeAttribute(spec('bjj.technical_mastery'), [belt], NOW).current).toBe(78);
+    expect(computeAttribute(spec('bjj.technical_mastery'), [belt], NOW).current).toBe(63.2);
     expect(computeAttribute(spec('bjj.grappling'), [belt], NOW).current).toBeNull();
   });
 

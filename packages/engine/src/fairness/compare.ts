@@ -12,7 +12,7 @@ import { clamp, round } from '../util/math.js';
  */
 
 /**
- * Ascent rate — share of remaining headroom closed over a period.
+ * Ascent rate: share of remaining headroom closed over a period.
  *
  *   rate = (end − start) / (100 − start)
  *
@@ -77,7 +77,7 @@ export function isRankable(confidence: ConfidenceLevel): boolean {
   return confidence === 'developing' || confidence === 'established';
 }
 
-/** Percentile (0–100) of `value` within `population` — share of entries at or below it. */
+/** Percentile (0–100) of `value` within `population`, share of entries at or below it. */
 export function percentile(value: number, population: readonly number[]): number {
   if (population.length === 0) return 100;
   const atOrBelow = population.filter((v) => v <= value).length;
@@ -90,7 +90,7 @@ export const LEADERBOARD_METRICS: readonly { key: LeaderboardMetric; name: strin
   { key: 'overall_power', name: 'Overall Power', description: 'Current validated capability. Peak values are not used.', usesCurrentCapability: true },
   { key: 'physical_power', name: 'Physical Power', description: 'Current general physical capability.', usesCurrentCapability: true },
   { key: 'specialization_power', name: 'Discipline Power', description: 'Current proficiency in one discipline.', usesCurrentCapability: true },
-  { key: 'ascent_rate', name: 'Ascent Rate', description: 'Share of headroom closed in the last 28 days — progress relative to yourself.', usesCurrentCapability: true },
+  { key: 'ascent_rate', name: 'Ascent Rate', description: 'Share of headroom closed in the last 28 days: progress relative to yourself.', usesCurrentCapability: true },
   { key: 'weekly_xp', name: 'Weekly Momentum', description: 'XP earned this week.', usesCurrentCapability: false },
-  { key: 'legacy_mastery', name: 'Hall of Legacy', description: 'Lifetime mastery hours — recognition for the long road, kept separate from current standing.', usesCurrentCapability: false },
+  { key: 'legacy_mastery', name: 'Hall of Legacy', description: 'Lifetime mastery hours: recognition for the long road, kept separate from current standing.', usesCurrentCapability: false },
 ];

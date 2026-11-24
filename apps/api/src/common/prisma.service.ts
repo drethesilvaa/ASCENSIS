@@ -4,7 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { Env } from '../config/env.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 
-/** Prisma transaction client — what service methods accept when they can run inside a transaction. */
+/** Prisma transaction client: what service methods accept when they can run inside a transaction. */
 export type Tx = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$extends'>;
 
 @Injectable()

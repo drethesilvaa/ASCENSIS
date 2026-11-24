@@ -11,7 +11,8 @@ import { claimableQuests, isClaimable } from '@/lib/quests';
 import { CollectiveQuestCard, QuestCard } from '@/components/game';
 import { FriendQuestCard, FriendQuestInvite, StampCard, TodayHeader } from '@/components/game/QuestLoop';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { Async, Button, Card, EmptyState, Icon, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { Appear, Async, Button, Card, EmptyState, Icon, motion, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
 
@@ -61,6 +62,7 @@ export default function Quests() {
           return (
             <>
               {waiting.length > 1 ? (
+                <Appear>
                 <Card accent={colors.gold} style={{ marginBottom: space.md }}>
                   <Row>
                     <Icon name="sparkle" color={colors.gold} />
@@ -72,6 +74,7 @@ export default function Quests() {
                   </Row>
                   {claimAll.error ? <Notice tone="danger">{errorMessage(claimAll.error)}</Notice> : null}
                 </Card>
+                </Appear>
               ) : null}
               <Segmented<Tab>
                 value={tab}
@@ -83,7 +86,8 @@ export default function Quests() {
                   { value: 'milestones', label: 'Lifetime', dot: dots.milestones },
                 ]}
               />
-              <View style={{ marginTop: space.lg }}>
+              {/* Keyed on the tab so switching tabs cross-fades the list instead of swapping it in one frame. */}
+              <Animated.View key={tab} entering={motion.fade} style={{ marginTop: space.lg }}>
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
                 {claim.queued ? <Notice tone="warning">{t('a.offline.claimQueued')}</Notice> : null}
                 {swap.error ? <Notice tone="danger">{errorMessage(swap.error)}</Notice> : null}
@@ -95,15 +99,17 @@ export default function Quests() {
                     {list.length === 0 ? (
                       <EmptyState icon="scroll" title="Nothing here right now" body={copy.questsEmpty} />
                     ) : (
-                      list.map((quest) => (
-                        <QuestCard
-                          key={quest.id}
-                          quest={quest}
-                          onClaim={() => onClaim(quest.id)}
-                          claiming={claiming(quest.id)}
-                          onSwap={swapsLeft > 0 && quest.status === 'active' && quest.windowStart === q.today ? () => confirmSwap(quest) : undefined}
-                          swapping={swap.isPending && swap.variables === quest.id}
-                        />
+                      list.map((quest, i) => (
+                        // A swapped daily leaves and its replacement rises into the same place.
+                        <Appear key={quest.id} index={i}>
+                          <QuestCard
+                            quest={quest}
+                            onClaim={() => onClaim(quest.id)}
+                            claiming={claiming(quest.id)}
+                            onSwap={swapsLeft > 0 && quest.status === 'active' && quest.windowStart === q.today ? () => confirmSwap(quest) : undefined}
+                            swapping={swap.isPending && swap.variables === quest.id}
+                          />
+                        </Appear>
                       ))
                     )}
                     <T variant="tiny" center>Missed a day? Nothing is taken away. Tomorrow brings a fresh three.</T>
@@ -134,7 +140,7 @@ export default function Quests() {
                     {list.length > 1 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Swipe to explore · {list.length} {copy.questsWord}</T> : null}
                   </>
                 )}
-              </View>
+              </Animated.View>
 
               {q.friendQuest !== undefined ? (
                 <Section title="With a friend">

@@ -5,7 +5,7 @@ import { toAthleteProfile } from './mappers.js';
 /**
  * The age-graded equivalent of a stored result (A9), or null when the athlete
  * turned age grading off, has no birth year, or no adjustment applies.
- * Display only — never stored, never used for attributes, power or rank.
+ * Display only: never stored, never used for attributes, power or rank.
  */
 export function ageGradedFor(
   profile: Profile,

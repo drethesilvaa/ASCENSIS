@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useFriends, usePlayerSearch } from '@/api/hooks';
 import { PlayerRow } from '@/components/game';
-import { Async, Button, Card, EmptyState, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
+import { Appear, Async, Button, Card, EmptyState, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
 export default function Friends() {
@@ -32,19 +31,21 @@ export default function Friends() {
         {(f) => (
           <>
             {f.incoming.length > 0 ? (
+              <Appear enter={false}>
               <Section title="Requests" style={{ marginTop: 0 }}>
                 <Card style={{ paddingVertical: space.xs }}>
                   {f.incoming.map((r) => (
-                    <View key={r.id}>
+                    <Appear key={r.id} enter={false}>
                       <PlayerRow player={r.player} />
                       <Row style={{ marginLeft: 52, marginBottom: space.sm }}>
                         <Button label="Decline" variant="ghost" small onPress={() => respond.mutate({ id: r.id, decision: 'decline' })} />
                         <Button label="Accept" small onPress={() => respond.mutate({ id: r.id, decision: 'accept' })} />
                       </Row>
-                    </View>
+                    </Appear>
                   ))}
                 </Card>
               </Section>
+              </Appear>
             ) : null}
             <Section title="Friends" style={f.incoming.length === 0 ? { marginTop: 0 } : undefined}>
               {f.friends.length === 0 ? <EmptyState icon="users" title="No friends yet" body="Search for a climber by name. Friends can share challenges and appear on your friends leaderboard." /> : <Card style={{ paddingVertical: space.xs }}>{f.friends.map((r) => <PlayerRow key={r.id} player={r.player} />)}</Card>}

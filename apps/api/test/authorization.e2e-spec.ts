@@ -2,7 +2,7 @@ import { ago, createAthlete, createTestApp, log, makeAdmin, resetData, run, type
 
 /**
  * Every private resource is scoped to its owner. Another signed-in athlete
- * must never be able to read, change or delete it — and should not even be
+ * must never be able to read, change or delete it, and should not even be
  * able to tell that it exists (404, not 403).
  */
 describe('authorization', () => {

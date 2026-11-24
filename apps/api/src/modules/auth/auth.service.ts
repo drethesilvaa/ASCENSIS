@@ -132,6 +132,13 @@ export class AuthService {
   async verifyEmail(rawToken: string): Promise<void> {
     const tokenHash = this.hashToken(rawToken);
     const row = await this.prisma.emailVerificationToken.findUnique({ where: { tokenHash } });
+    // The same link often arrives twice: the link page opens the app on its own, then the
+    // person taps "Open the app" too. Once a token has verified its account, using it again
+    // is a success, not an error, so the second open does not tell a verified person otherwise.
+    if (row?.consumedAt) {
+      const user = await this.prisma.user.findUnique({ where: { id: row.userId }, select: { emailVerifiedAt: true } });
+      if (user?.emailVerifiedAt) return;
+    }
     if (!row || row.consumedAt || row.expiresAt <= new Date()) throw new UnauthorizedException('That verification link is invalid or has expired.');
     const now = new Date();
     await this.prisma.$transaction([

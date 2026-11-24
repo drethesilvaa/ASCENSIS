@@ -108,7 +108,7 @@ export const EXERCISE_MODES = ['load', 'bodyweight', 'hold'] as const satisfies 
 
 /**
  * Custom exercises (A11, report F09) carry their movement group and mode in
- * the key — `custom:<group>:<mode>:<slug>` — so the engine can validate and
+ * the key: `custom:<group>:<mode>:<slug>`, so the engine can validate and
  * derive records from them without the database. They count for volume,
  * mastery and personal records, never as benchmark evidence.
  */

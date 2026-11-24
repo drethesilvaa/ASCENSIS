@@ -33,7 +33,7 @@ export function computePower(input: PowerInput, mode: PowerMode = 'current'): Po
   const byKey = new Map(input.attributes.map((a) => [a.key, a]));
   const na = new Set(input.notApplicable ?? []);
   // Not applicable: weight 0, so the term is shown but neither helps nor drags.
-  const exclude = (t: PowerTerm): PowerTerm => (na.has(t.key) ? { ...t, weight: 0, note: 'Not applicable — not counted' } : t);
+  const exclude = (t: PowerTerm): PowerTerm => (na.has(t.key) ? { ...t, weight: 0, note: 'Not applicable, not counted' } : t);
 
   // ── Physical ──
   const physicalTerms: PowerTerm[] = CORE_ATTRIBUTES.map((def) => {
@@ -45,7 +45,7 @@ export function computePower(input: PowerInput, mode: PowerMode = 'current'): Po
       value: round(value, 2),
       weight: def.weight,
       contribution: 0,
-      note: !a || a.current === null ? 'Not assessed — counted at the neutral prior' : `${a.confidenceLevel} confidence`,
+      note: !a || a.current === null ? 'Not assessed, counted at the neutral prior' : `${a.confidenceLevel} confidence`,
     };
   }).map(exclude);
   const physicalIndex = powerMean(physicalTerms, P.physicalExponent);
@@ -109,7 +109,7 @@ export function computePower(input: PowerInput, mode: PowerMode = 'current'): Po
         value: s.index,
         weight: share,
         contribution: round(contribution, 2),
-        note: i === 0 ? 'Main discipline — counted in full' : `Secondary discipline — ${share * 100}% of its margin over the prior`,
+        note: i === 0 ? 'Main discipline, counted in full' : `Secondary discipline: ${share * 100}% of its margin over the prior`,
       });
     });
     specializationIndex = clamp(specializationIndex, 0, 100);

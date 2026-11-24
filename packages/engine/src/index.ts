@@ -1,5 +1,5 @@
 /**
- * @ascensis/engine — the Ascensis progression engine.
+ * @ascensis/engine: the Ascensis progression engine.
  *
  * Deterministic, versioned game rules with no dependency on a database,
  * a transport or a UI. The API is the only authority that runs these
@@ -36,6 +36,7 @@ export * from './activities/sources.js';
 export * from './activities/sourceApps.js';
 export * from './assessments/score.js';
 export * from './assessments/age.js';
+export * from './belts/journey.js';
 export * from './pause/pause.js';
 export * from './config/adaptive.js';
 export * from './attributes/compute.js';

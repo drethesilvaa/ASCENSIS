@@ -2,7 +2,7 @@
   "name": "@ascensis/engine",
   "version": "1.0.0",
   "private": true,
-  "description": "Ascensis progression engine — deterministic, versioned, UI- and transport-independent game rules.",
+  "description": "Ascensis progression engine: deterministic, versioned, UI- and transport-independent game rules.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

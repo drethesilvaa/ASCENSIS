@@ -11,7 +11,7 @@ export type ActivityWidgetProps = {
 const ActivityWidget = (props: ActivityWidgetProps) => {
   'widget';
   return (
-    <Column modifiers={[background('#F0EBE3'), cornerRadius(20), paddingAll(16)]}>
+    <Column modifiers={[background('#F0EDF4'), cornerRadius(20), paddingAll(16)]}>
       <Row>
         {props.logoUri ? <Image source={{ uri: props.logoUri }} modifiers={[size(32, 32)]} contentDescription="Ascensis logo" /> : null}
         <Column modifiers={[paddingAll(4)]}>

@@ -13,7 +13,7 @@ export function formatDuration(seconds: number): string {
   return `${r}s`;
 }
 
-/** mm:ss or h:mm:ss — for times and paces. */
+/** mm:ss or h:mm:ss, for times and paces. */
 export function formatClock(seconds: number): string {
   const s = Math.round(seconds);
   const h = Math.floor(s / 3600);

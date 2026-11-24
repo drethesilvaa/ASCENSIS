@@ -95,7 +95,7 @@ Derived evidence inherits the doubt of its activity: evidence from a flagged act
 
 ### 3.4 What is deliberately kept apart
 
-- A BJJ belt is recorded as a **milestone** and informs Technical Mastery only. It never becomes strength or any physical attribute. (Unit-tested.)
+- A BJJ belt is recorded as a **milestone** and informs Technical Mastery only. It never becomes strength or any physical attribute. (Unit-tested.) See §11 for the belt journey.
 - Apple Health reports HRV as SDNN; Ascensis scores RMSSD. They are different measurements, so HRV is imported from Health Connect only.
 - Absolute lift load feeds the Strength Training discipline, not the core Strength attribute.
 
@@ -305,3 +305,30 @@ A new athlete, male, 78 kg, logs a 5 km run in 25:00, effort 7.
 9. **XP**: 25 min × 1.5 × 1.05 (RPE 7) = **39 XP**.
 
 These are the numbers the running app produced for exactly this entry during verification.
+
+## 11. Belt journey — `config/disciplines.ts`, `belts/journey.ts`
+
+Jiu-jitsu, judo and karate carry a **ladder** of belts. Each step has its own colours, how many stripes, degrees or dan grades it carries, and (for jiu-jitsu) the IBJJF minimum age and minimum time at the belt below.
+
+| BJJ grade | Level | Marks | IBJJF minimum |
+| --- | --- | --- | --- |
+| White | 0 | 4 stripes (+0.2) | — |
+| Youth: grey, yellow, orange, green (each -white, plain, -black) | 0.075 … 0.9 | 4 stripes (+0.015) | from 4 / 7 / 10 / 13; held to 15 |
+| Blue | 1 | 4 stripes | age 16 |
+| Purple | 2 | 4 stripes | age 16 · 24 months at blue |
+| Brown | 3 | 4 stripes | age 18 · 18 months at purple |
+| Black | 4 | 6 degrees (+0.1) | age 19 · 12 months at brown · degrees after 3, 3, 3, 5, 5, 5 years |
+| Coral (7th), coral (8th) | 4.7, 4.8 | — | 7 years at the grade below |
+| Red (9th), red (10th) | 4.9, 5.0 | — | 10 years at coral (8th) |
+
+Judo and karate black belts carry dan grades (+0.1 a dan).
+
+- **Current belt** is the most recent entry; time at the belt runs from the promotion to it (stripes do not reset it). The progression run keeps it on `UserDiscipline` for cards, leaderboards and academy rosters.
+- **Checks, never refusals.** An entry below the minimum age (birth year only, so never on a birthday that may not have come yet), a youth belt at 16 or older, or a promotion faster than the minimum time is recorded and **flagged**, and its evidence counts at half weight until reviewed. Skipped belts and lower grades are noted only. A coach's entry skips the time check (the IBJJF lets coaches waive it).
+- **Self-reported belts** are scaled under the self-report cap (`selfReportMode: 'scale'`), not clipped, so belt order survives: a self-reported black belt scores 73.9, brown 63.2, purple 49.4, blue 34.1. A coach-verified belt scores in full.
+- **Coach promotions** (`POST /coach/belt-promotions`, Coach plan): a staff-verified coach relationship for the discipline; a black belt on record to award a belt; any grade awarded must be below the coach's own. Verified at once, and the athlete is notified.
+- **Outlook** shows the federation minimum before the next grade as information only. Promotion is the instructor's decision.
+- **Academy roster** (`GET /organisations/:id/belts`, organisers): members by belt, time at belt, and who meets the minimum time; mat hours only for members who share their sessions with the organiser as their coach.
+- **Achievements:** a stripe or degree, a promotion, 100 h at one belt, a coach-verified belt. XP only.
+
+Engine 1.4 re-levelled black belt marks (0.2 → 0.1, now degrees) and the self-report scaling; on upgrade, every belt's evidence and label is re-derived from its milestone.

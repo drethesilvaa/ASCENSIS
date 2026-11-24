@@ -11,15 +11,15 @@ export type ActivityWidgetProps = {
 
 function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnvironment) {
   'widget';
-  const accent = environment.isLuminanceReduced ? '#E2B978' : '#D9A35F';
+  const accent = environment.isLuminanceReduced ? '#F6D69D' : '#F2C97F';
   const text = '#FFFFFF';
-  const secondary = '#B8B8BD';
+  const secondary = '#B1A9BD';
   // ActivityKit's live renderer cannot reliably load file-backed images from
   // the shared widget directory. A native symbol avoids the gray error view.
   const logo = <Image systemName="mountain.2.fill" size={18} color={accent} />;
   const timer = <Text dateStyle="timer" timerInterval={{ lower: new Date(props.startedAt), upper: new Date(8640000000000000) }} countsDown={false} modifiers={[font({ weight: 'bold', size: 22 }), foregroundStyle(text)]} />;
   const summary = (
-    <HStack spacing={8} modifiers={[padding({ horizontal: 12, vertical: 10 }), activityBackgroundTint('#171717')]}>
+    <HStack spacing={8} modifiers={[padding({ horizontal: 12, vertical: 10 }), activityBackgroundTint('#0B0D14')]}>
       {logo}
       <VStack alignment="leading" spacing={2}>
         <Text modifiers={[font({ weight: 'bold', size: 12 }), foregroundStyle(text)]}>{props.activityName.toUpperCase()}</Text>
@@ -33,14 +33,14 @@ function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnv
   const sets = <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle(text)]}>{props.setCount} SETS</Text>;
 
   return {
-    banner: <VStack modifiers={[containerBackground('#F4F0E9', 'widget'), padding({ all: 12 })]}>{summary}{sets}</VStack>,
+    banner: <VStack modifiers={[containerBackground('#0B0D14', 'widget'), padding({ all: 12 })]}>{summary}{sets}</VStack>,
     bannerSmall: summary,
     compactLeading: logo,
     compactTrailing: timer,
     minimal: logo,
     expandedLeading: logo,
     expandedTrailing: <VStack alignment="trailing" spacing={2}>{timer}<Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>LIVE</Text></VStack>,
-    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#171717')]}>{sets}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>SESSION IN PROGRESS</Text></HStack>,
+    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#0B0D14')]}>{sets}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>SESSION IN PROGRESS</Text></HStack>,
   };
 }
 

@@ -1,6 +1,12 @@
 # Billing: business model and paid features
 
-Status as of 2026-11-21: **model decided, gating built and switched off.** `BILLING_ENFORCED=false`, so everyone (internal testers) uses every feature free. No store purchases exist yet.
+Status as of 2026-11-24: **subscriptions built (RevenueCat), billing still switched off.** `BILLING_ENFORCED=false` until the store products, RevenueCat and the Render variables are live.
+
+Prices: Coach €9.99/month or €99.99/year; Organisations €19.99/month or €199.99/year; 7-day free trial on each. Product ids: `ascensis.coach.monthly`, `ascensis.coach.yearly`, `ascensis.organisations.monthly`, `ascensis.organisations.yearly` (Play: subscriptions `ascensis.coach` / `ascensis.organisations` with base plans `monthly` / `yearly`).
+
+How it works: the app buys through `react-native-purchases` (`src/services/purchases.ts`, paywall in `PaidGate.tsx`), with the API user id as RevenueCat App User ID. RevenueCat offerings are named after the feature (`coach`, `organisations`) with a monthly and an annual package; entitlements are named `coach` and `organisations`. The API's `RevenueCatService` reads the subscriber from RevenueCat's REST API on every webhook (`POST /billing/revenuecat/webhook`) and when the app calls `POST /me/entitlements/refresh` after a purchase, and copies the entitlements into `Entitlement` rows (source `store`). Env: `REVENUECAT_WEBHOOK_SECRET` (exact Authorization header value), `REVENUECAT_SECRET_KEY` (sk_…); app: `EXPO_PUBLIC_REVENUECAT_IOS_KEY`, `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`.
+
+Not done yet: per-payment revenue rows for creator commission on subscriptions (RevenueCat's dashboard has the revenue; referrals get `firstPaidAt` on the first paid period).
 
 ## The model
 
@@ -68,11 +74,12 @@ POST /api/v1/admin/entitlements/comp
 | `Entitlements`, `FeatureAccess`, `PaidFeature` types | `src/api/types.ts` |
 | `useEntitlements()` (query key `['entitlements']`) | `src/api/hooks.ts` |
 | `useFeatureAccess`, `<PaidGate>`, `<Paywall>`, `PAID_FEATURES` copy | `src/components/billing/PaidGate.tsx` |
+| Plans screen (what the app includes, both plans, the user's status, "Subscribe · coming soon"); prices in `PLAN_PRICE` (null = "price announced soon") | `app/(app)/plans.tsx`, `PlanCard` in `PaidGate.tsx`; linked from Settings, Coaching, Organisations and the paywall |
 | Wrapped screens | `organisations/new.tsx`, `coaching/invite.tsx`, `coaching/[clientId].tsx`, `coaching/result.tsx` |
 | Creator code at sign-up / in Settings; "Joined with" badge on profiles | `(auth)/sign-up.tsx`, `components/game/CreatorCodeCard.tsx`, `components/game/ProfileView.tsx` |
 | Staff Creators screen | `staff/creators.tsx` |
 
-`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer. The paywall says "Subscriptions open soon" (no buy button yet).
+`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer. The paywall and the Plans screen say "Subscriptions open soon" (no buy button yet). When the store products exist, replace the disabled button in `PlanCard` with the purchase flow and the store's localised price.
 
 ## What's left
 

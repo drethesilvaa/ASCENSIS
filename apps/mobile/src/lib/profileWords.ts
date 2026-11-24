@@ -28,7 +28,7 @@ export const profileWords = isReality
     classLabel: 'Class',
     noClass: 'No class yet',
     mastery: 'Mastery',
-    masteryEmpty: 'Hours of practice accumulate here, per discipline. They are never lost — not with time, and not if you change sport.',
+    masteryEmpty: 'Hours of practice accumulate here, per discipline. They are never lost: not with time, and not if you change sport.',
     potential: 'Potential',
     potentialHint: (n: number) => `Complete ${n} more assessment${n === 1 ? '' : 's'} to reveal your potential.`,
     body: 'What you trained',

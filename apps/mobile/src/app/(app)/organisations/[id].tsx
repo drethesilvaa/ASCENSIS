@@ -68,6 +68,13 @@ export default function OrganisationScreen() {
             {o.organisation.kind === 'creator' ? <ClubGuilds org={o} /> : null}
             <Challenges org={o} />
             {o.canManage ? <Templates org={o} /> : null}
+            {o.canManage && !o.creator ? (
+              <Section title="Belts">
+                <Card style={{ paddingVertical: space.xs }}>
+                  <ListItem icon="crest" title="Members by belt" detail="Time at each belt, and who meets the minimum time for their next grade." onPress={() => router.push({ pathname: '/organisations/belts', params: { id } })} />
+                </Card>
+              </Section>
+            ) : null}
 
             <Section title={o.membersHidden ? 'Organisers' : `Members (${o.members.length})`} action={o.canManage ? 'Invite' : undefined} onAction={() => router.push({ pathname: '/organisations/invite', params: { id } })}>
               {remove.error ? <Notice tone="danger">{errorMessage(remove.error)}</Notice> : null}

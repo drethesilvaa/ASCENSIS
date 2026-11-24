@@ -54,7 +54,9 @@ describe('authentication', () => {
     const done = await t.api().post('/api/v1/links/verify-email').type('form').send({ token }).expect(200);
     expect(done.text).toContain('Your email is verified');
     expect((await t.prisma.user.findUniqueOrThrow({ where: { id: a.id } })).emailVerifiedAt).not.toBeNull();
-    await t.api().post('/api/v1/links/verify-email').type('form').send({ token }).expect(400);
+    // Opening the same link again (the page auto-opens the app, then the person taps too) still says verified.
+    expect((await t.api().post('/api/v1/links/verify-email').type('form').send({ token }).expect(200)).text).toContain('Your email is verified');
+    await t.api().post('/api/v1/auth/verify-email').send({ token }).expect(204);
 
     const reset = await t.api().get(`/api/v1/links/reset-password?token=${token}`).expect(200);
     expect(reset.text).toContain(`ascensis://reset-password?token=${token}`);

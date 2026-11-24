@@ -86,7 +86,7 @@ export class PreferencesController {
     const imperial = p.units === 'imperial';
     return {
       ...p,
-      /** Effective units after overrides — what every screen should use. */
+      /** Effective units after overrides: what every screen should use. */
       resolved: {
         weight: p.weightUnit ?? (imperial ? 'lb' : 'kg'),
         distance: p.distanceUnit ?? (imperial ? 'mi' : 'km'),

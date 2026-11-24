@@ -20,7 +20,7 @@ export default function ActivityHistory() {
         <Async query={activities}>
           {(data) => {
             if (data.items.length === 0) {
-              return <EmptyState icon="footprint" title="Nothing logged yet" body="Activities you record — by hand or from your health app — appear here." action="Log an activity" onAction={() => router.push('/log')} />;
+              return <EmptyState icon="footprint" title="Nothing logged yet" body="Activities you record, by hand or from your health app, appear here." action="Log an activity" onAction={() => router.push('/log')} />;
             }
             // Group by the athlete-local calendar day.
             const days = new Map<string, typeof data.items>();

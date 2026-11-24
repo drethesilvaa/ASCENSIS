@@ -11,7 +11,8 @@ import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
-import { Async, Button, Card, EmptyState, IconButton, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { Appear, Async, Button, Card, CountUp, EmptyState, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import type { Overview, Quest } from '@/api/types';
 import { copy, isReality } from '@/edition';
 import { formatNumber } from '@/lib/format';
@@ -105,7 +106,7 @@ export default function Dashboard() {
                   <T variant="label">{t('a.dash.level')}</T>
                   <T variant="numberSmall">{o.level.level}</T>
                   <View style={{ flex: 1 }} />
-                  <T variant="tiny" numberOfLines={1}>{formatNumber(o.level.xpIntoLevel)}/{formatNumber(o.level.xpForNextLevel)} XP</T>
+                  <T variant="tiny" numberOfLines={1}><CountUp value={o.level.xpIntoLevel} format={formatNumber} />/{formatNumber(o.level.xpForNextLevel)} XP</T>
                   <View style={{ marginTop: space.xs }}><ProgressBar value={o.level.xpIntoLevel} max={Math.max(1, o.level.xpForNextLevel)} /></View>
                 </Card>
                 <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ flex: 1 }} />
@@ -114,7 +115,7 @@ export default function Dashboard() {
           );
           const attentionBlock = (
             <>
-              {/* Things that need attention — at most a couple, never a wall */}
+              {/* Things that need attention, at most a couple, never a wall */}
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <WellbeingCard />
@@ -127,7 +128,7 @@ export default function Dashboard() {
                 <View style={styles.weeklyFeature}>
                   <Card style={styles.weeklyCard}>
                   <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-                    <View><T variant="numberSmall">+{formatNumber(o.xpToday)} XP</T><T variant="label">{t('a.dash.today')}</T></View>
+                    <View><T variant="numberSmall">+<CountUp value={o.xpToday} format={formatNumber} /> XP</T><T variant="label">{t('a.dash.today')}</T></View>
                     <View style={{ alignItems: 'flex-end' }}><T variant="numberSmall">{daily.data?.days.reduce((s, d) => s + d.sessions, 0) ?? 0}</T><T variant="label">{t('a.dash.sessions7')}</T></View>
                   </Row>
                   <Row align="flex-end" gap={space.sm} style={{ height: 64 }}>
@@ -189,14 +190,15 @@ export default function Dashboard() {
                       contentContainerStyle={{ gap: space.md, paddingRight: space.lg }}
                       accessibilityLabel={`${shownQuests.length} active quests`}>
                       {shownQuests.map((q) => (
-                        <View key={q.id} style={{ width: questCardWidth }}>
+                        // A claimed quest fades out and the next one slides into its place.
+                        <Appear key={q.id} enter={false} style={{ width: questCardWidth }}>
                           <QuestCard
                             quest={q}
                             onClaim={() => claim.mutate(q.id)}
                             claiming={claim.isPending && claim.variables === q.id}
                             style={{ marginBottom: 0, minHeight: 220, justifyContent: 'space-between' }}
                           />
-                        </View>
+                        </Appear>
                       ))}
                     </ScrollView>
                     {shownQuests.length > 1 ? <T variant="tiny" center style={{ marginTop: space.sm }}>{t('a.dash.swipe', { count: shownQuests.length })}</T> : null}
@@ -238,7 +240,7 @@ export default function Dashboard() {
                 <RankCard o={o} />
                 {attentionBlock}
                 {weekBlock}
-                {shownQuests.length > 0 ? questsBlock : null}
+                {shownQuests.length > 0 ? <Appear enter={false}>{questsBlock}</Appear> : null}
                 {recentBlock}
                 {friendsBlock}
                 <MindRow />
@@ -289,7 +291,7 @@ function TodayCard({ sessionsToday, xpToday, goal, goalsLoading, onClaim, claimi
     <Card label={t('a.dash.todayTitle')}>
       <Row style={{ justifyContent: 'space-between' }}>
         <T variant="label">{t('a.dash.todayTitle')}</T>
-        <T variant="small" color={xpToday > 0 ? colors.gold : colors.textMuted}>+{formatNumber(xpToday)} XP</T>
+        <T variant="small" color={xpToday > 0 ? colors.gold : colors.textMuted}>+<CountUp value={xpToday} format={formatNumber} /> XP</T>
       </Row>
       <T variant="heading" style={{ marginTop: space.xs }}>
         {trained ? (sessionsToday === 1 ? t('a.dash.trainedOne') : t('a.dash.trainedMany', { count: sessionsToday })) : t('a.dash.notTrained')}
@@ -305,7 +307,8 @@ function TodayCard({ sessionsToday, xpToday, goal, goalsLoading, onClaim, claimi
           onPress={() => router.push('/quests')}
           style={({ pressed }) => ({ marginTop: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
           {goal ? (
-            <>
+            // Keyed on the goal: once one is claimed the next fades in.
+            <Animated.View key={goal.id} entering={motion.fade}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <T variant="label">{t('a.dash.nextGoal')}</T>
                 <T variant="tiny">+{goal.reward.xp} XP</T>
@@ -319,9 +322,9 @@ function TodayCard({ sessionsToday, xpToday, goal, goalsLoading, onClaim, claimi
                   <T variant="tiny" style={{ marginTop: space.xs }}>{formatNumber(goal.progress)} / {formatNumber(goal.target)}</T>
                 </>
               )}
-            </>
+            </Animated.View>
           ) : (
-            <T variant="small">{t('a.dash.questsDone')}</T>
+            <Animated.View key="done" entering={motion.fade}><T variant="small">{t('a.dash.questsDone')}</T></Animated.View>
           )}
         </Pressable>
       )}
@@ -362,7 +365,7 @@ function RankCard({ o }: { o: Overview }) {
         <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })} onPress={() => router.push('/progress-log')} style={({ pressed }) => ({ flex: 1, paddingRight: space.md, opacity: pressed ? 0.7 : 1 })}>
           <T variant="label">{t('a.dash.level')} {o.level.level}</T>
           <View style={{ marginTop: space.xs }}><ProgressBar value={o.level.xpIntoLevel} max={Math.max(1, o.level.xpForNextLevel)} /></View>
-          <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}>{formatNumber(o.level.xpIntoLevel)}/{formatNumber(o.level.xpForNextLevel)} XP</T>
+          <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}><CountUp value={o.level.xpIntoLevel} format={formatNumber} />/{formatNumber(o.level.xpForNextLevel)} XP</T>
         </Pressable>
         <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
         <Pressable accessibilityRole="button" accessibilityLabel={copy.evolutionTitle} onPress={() => router.push('/evolution')} style={({ pressed }) => ({ flex: 1, paddingLeft: space.md, opacity: pressed ? 0.7 : 1 })}>

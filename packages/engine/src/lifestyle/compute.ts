@@ -53,7 +53,7 @@ function lastOf(activities: readonly ActivityRecord[]): string | null {
 }
 
 /**
- * Discipline — training regularity over up to eight weeks.
+ * Discipline: training regularity over up to eight weeks.
  * Each 7-day window scores min(1, activeDays / 3). Training a fourth, fifth
  * or seventh day adds nothing, and a week with three sessions and four rest
  * days is a perfect week. Only windows since the first logged session count,
@@ -86,7 +86,7 @@ function discipline(activities: readonly ActivityRecord[], today: string): Lifes
 }
 
 /**
- * Sleep Consistency — half duration (inside 7–9 h), half bedtime regularity.
+ * Sleep Consistency: half duration (inside 7–9 h), half bedtime regularity.
  * Sleeping less is never rewarded: the duration score peaks inside the band.
  */
 function sleepConsistency(activities: readonly ActivityRecord[], today: string, band: readonly [number, number]): LifestyleValue {
@@ -115,7 +115,7 @@ function sleepConsistency(activities: readonly ActivityRecord[], today: string, 
 }
 
 /**
- * Recovery Habits — rest is part of training.
+ * Recovery Habits: rest is part of training.
  * Per 7-day window: half for taking at least one rest day and not stringing
  * together more than six hard days, half for deliberate recovery sessions
  * (mobility, stretching, recovery), saturating at two a week.
@@ -157,7 +157,7 @@ function recoveryHabits(activities: readonly ActivityRecord[], today: string): L
 }
 
 /**
- * Nutrition Consistency — showing up, not eating less.
+ * Nutrition Consistency: showing up, not eating less.
  * 60% logging meals on at least five days a week, 40% reaching the water
  * target on at least five days a week. Calories are never scored.
  */

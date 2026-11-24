@@ -26,7 +26,7 @@ function Emoji({ children, size = 17 }: { children: string; size?: number }) {
 
 const EMPTY: ReactionSummary = { total: 0, counts: [], mine: null };
 
-/** "🔥👏 3" — the most used emoji and how many friends reacted. */
+/** "🔥👏 3", the most used emoji and how many friends reacted. */
 export function ReactionCount({ reactions, onPress }: { reactions: ReactionSummary; onPress?: () => void }) {
   if (reactions.total === 0) return null;
   const label = `${reactions.total} ${reactions.total === 1 ? 'reaction' : 'reactions'}`;

@@ -5,7 +5,8 @@ import Svg, { Circle } from 'react-native-svg';
 import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge as RankArtwork } from '@/components/art/Crest';
-import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, Pill, ProgressBar, Row, T, type IconName } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame, type IconName } from '@/components/ui';
 import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/units';
 import { objectiveAction } from '@/lib/objectives';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
@@ -69,7 +70,7 @@ export function XpBar({ level, compact }: { level: LevelInfo; compact?: boolean 
 
 /**
  * One attribute: current value as the bar, peak as a tick, and confidence as
- * a labelled pill — the score and how much it can be trusted are shown apart.
+ * a labelled pill: the score and how much it can be trusted are shown apart.
  */
 export function AttributeBar({ attribute, onPress, color = colors.gold }: { attribute: AttributeResult; onPress?: () => void; color?: string }) {
   const assessed = attribute.current !== null;
@@ -80,7 +81,7 @@ export function AttributeBar({ attribute, onPress, color = colors.gold }: { attr
         <Icon name={iconName} size={18} color={assessed ? color : colors.textFaint} />
         <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{attribute.name}</T>
         {attribute.needsReassessment && assessed ? <Icon name="refresh" size={14} color={colors.warning} /> : null}
-        <T variant="numberSmall" color={assessed ? colors.text : colors.textFaint}>{assessed ? Math.round(attribute.current!) : '—'}</T>
+        <T variant="numberSmall" color={assessed ? colors.text : colors.textFaint}>{assessed ? Math.round(attribute.current!) : '-'}</T>
       </Row>
       <View style={{ marginTop: space.sm }}>
         <ProgressBar value={attribute.current ?? 0} marker={attribute.peak !== null && attribute.current !== null && attribute.peak - attribute.current >= 1 ? attribute.peak : null} color={assessed ? color : colors.line} />
@@ -181,6 +182,7 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
 }) {
   const done = quest.status === 'completed';
   const claimed = quest.status === 'claimed';
+  const justClaimed = useJustBecame(claimed);
   const action = quest.status === 'active' ? objectiveAction(quest.objective) : null;
   return (
     <Card accent={done ? colors.gold : undefined} style={[{ marginBottom: space.md }, style]}>
@@ -189,7 +191,10 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
           <T variant="heading" color={claimed ? colors.textMuted : colors.text}>{quest.title}</T>
           <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
         </View>
-        <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+        {/* Keyed on the status so the pill pops when the reward is claimed. */}
+        <Animated.View key={claimed ? 'claimed' : 'open'} entering={justClaimed ? motion.pop : undefined}>
+          <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+        </Animated.View>
       </Row>
       {quest.lore && !claimed ? <T variant="lore" style={{ fontSize: 15, lineHeight: 21, marginTop: space.sm }}>{quest.lore}</T> : null}
       <View style={{ marginTop: space.md }}>
@@ -201,7 +206,11 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
         {quest.adaptive ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.xs }}>Set from your last two weeks</T> : null}
       </View>
       {quest.friendsDone?.total ? <FriendsDone players={quest.friendsDone.players} total={quest.friendsDone.total} /> : null}
-      {done && onClaim ? <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} /> : null}
+      {done && onClaim ? (
+        <Animated.View exiting={motion.exit}>
+          <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} />
+        </Animated.View>
+      ) : null}
       {action || onSwap ? (
         <Row gap={space.sm} style={{ marginTop: space.md }}>
           {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={() => router.push(action.href as never)} style={{ flex: 1 }} /> : null}

@@ -21,7 +21,7 @@ export interface MasteryResult {
 /**
  * Historical mastery: accumulated, validated practice.
  *
- * Mastery only ever grows with more practice — it does not decay when the
+ * Mastery only ever grows with more practice, it does not decay when the
  * athlete stops or changes sport. It is also deliberately *not* an input to
  * any power rating: hours on the mat are recognised as experience, never
  * converted into capability.

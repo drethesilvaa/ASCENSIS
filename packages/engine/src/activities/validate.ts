@@ -11,7 +11,7 @@ import type {
 import { DAY_MS, toMs } from '../util/math.js';
 
 export interface ValidationContext {
-  /** ISO instant "now" — passed in so validation is reproducible. */
+  /** ISO instant "now", passed in so validation is reproducible. */
   now: string;
   profile: AthleteProfile;
   /** Other activities on the same local day (already stored, not deleted). */
@@ -22,7 +22,7 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
 
 /**
  * Validate one activity. The same rules apply to manual entries and to
- * imported records — an import is never trusted more than a manual log.
+ * imported records: an import is never trusted more than a manual log.
  *
  *  - `rejected`: physically impossible or malformed; it is not stored as progress.
  *  - `flagged`:  possible but unusual; stored, shown, excluded from XP and
@@ -108,7 +108,7 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
             error('speed_impossible', `An average of ${speed.toFixed(1)} km/h${over} is faster than the world record for ${type.name.toLowerCase()}. Check the distance and time.`, 'distanceKm');
           } else if (veryFast && speed > veryFast) {
             // Code kept as speed_elite for compatibility; the wording is "very fast", not "elite" (I18).
-            warn('speed_elite', `An average of ${speed.toFixed(1)} km/h${over} is very fast — close to world-class for ${type.name.toLowerCase()}. It is recorded and held for a quick review.`, 'distanceKm');
+            warn('speed_elite', `An average of ${speed.toFixed(1)} km/h${over} is very fast, close to world-class for ${type.name.toLowerCase()}. It is recorded and held for a quick review.`, 'distanceKm');
           }
         }
       }
@@ -175,7 +175,7 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
         error('rpe_out_of_range', 'Set RPE must be between 1 and 10.', field);
       }
       if (exercise.mode === 'hold' && !(set.holdSec && set.holdSec > 0)) {
-        warn('hold_without_time', `${exercise.name} is a timed hold — add the seconds held to have it count.`, field);
+        warn('hold_without_time', `${exercise.name} is a timed hold. Add the seconds held to have it count.`, field);
       }
       if (exercise.mode === 'load' && isFiniteNumber(set.weightKg) && isFiniteNumber(set.reps) && ctx.profile.bodyweightKg) {
         const e1rm = estimateOneRepMax(set.weightKg, set.reps);

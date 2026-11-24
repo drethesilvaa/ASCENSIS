@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 /**
  * Whether the server could be reached on the last attempt (A13). Driven by
- * query results — no extra polling, no native module.
+ * query results: no extra polling, no native module.
  */
 interface ConnectivityState {
   offline: boolean;

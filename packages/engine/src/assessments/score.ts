@@ -34,7 +34,7 @@ export function anchorsFor(def: AssessmentTypeDef, sex: AthleteProfile['sex']): 
 /**
  * Convert a raw measurement into a 0–100 game score.
  *
- * Returns ok=false (with issues) when the value cannot be scored honestly —
+ * Returns ok=false (with issues) when the value cannot be scored honestly:
  * out of bounds, or a load-based lift without a known bodyweight.
  */
 export function scoreAssessment(typeKey: string, rawValue: number, ctx: ScoreContext): ScoreResult {
@@ -90,7 +90,20 @@ export function scoreAssessment(typeKey: string, rawValue: number, ctx: ScoreCon
   const uncapped = clamp(interpolate(anchorsFor(def, ctx.profile.sex), value), 0, 100);
   let score = uncapped;
   let capped = false;
-  if (ctx.source === 'self_reported' && def.selfReportCap !== undefined && score > def.selfReportCap) {
+  if (ctx.source === 'self_reported' && def.selfReportCap !== undefined && def.selfReportMode === 'scale') {
+    // Compress the table under the cap: the lowest anchor stays put, the top of the scale lands on the cap.
+    const floor = Math.min(...def.anchors.map(([, s]) => s));
+    const scaled = floor + ((score - floor) * (def.selfReportCap - floor)) / (100 - floor);
+    if (scaled < score) {
+      score = scaled;
+      capped = true;
+      issues.push({
+        code: 'self_report_capped',
+        severity: 'warning',
+        message: `Self-reported entries for ${def.name} count up to ${def.selfReportCap}. A coach-verified entry counts in full.`,
+      });
+    }
+  } else if (ctx.source === 'self_reported' && def.selfReportCap !== undefined && score > def.selfReportCap) {
     score = def.selfReportCap;
     capped = true;
     issues.push({

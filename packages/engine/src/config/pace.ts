@@ -3,7 +3,7 @@
  *
  * A single km/h cap is wrong at both ends: it flags strong club 5 Ks and lets
  * an impossible 100 km through. Instead each type has a curve of world-record
- * average speeds by distance (open men's records, 2026 — the fastest anyone has
+ * average speeds by distance (open men's records, 2026, the fastest anyone has
  * gone), interpolated on log-distance:
  *
  * - faster than the curve × IMPOSSIBLE_MARGIN → rejected (GPS slack included);

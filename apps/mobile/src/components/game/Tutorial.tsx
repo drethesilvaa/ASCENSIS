@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useActivities } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
-import { Button, Icon, Row, T, type IconName } from '@/components/ui';
+import { Button, Icon, motion, ProgressBar, Row, T, useLinger, type IconName } from '@/components/ui';
 import { copy, isReality } from '@/edition';
 import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
@@ -211,21 +212,23 @@ export function Tutorial() {
     void setSecret(SEEN_KEY, new Date().toISOString()).catch(() => undefined);
   };
 
-  // Mounted fresh on every opening, so it always starts from the first step.
-  return open ? <Steps onFinish={finish} /> : null;
+  // Mounted fresh on every opening, so it always starts from the first step; kept a moment after closing to fade out.
+  const mounted = useLinger(open);
+  return mounted ? <Steps visible={open} onFinish={finish} /> : null;
 }
 
-function Steps({ onFinish: finish }: { onFinish: () => void }) {
-  const [index, setIndex] = useState(0);
+function Steps({ visible, onFinish: finish }: { visible: boolean; onFinish: () => void }) {
+  const [[index, direction], setStep] = useState<[number, 1 | -1]>([0, 1]);
   const step = STEPS[index] ?? STEPS[0]!;
   const last = index === STEPS.length - 1;
-  const next = () => (last ? finish() : setIndex(index + 1));
+  const go = (to: number) => setStep([to, to >= index ? 1 : -1]);
+  const next = () => (last ? finish() : go(index + 1));
   const spoken = [step.title, step.body, ...(step.points ?? [])].join('. ');
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={finish} statusBarTranslucent>
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={finish} statusBarTranslucent>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <Animated.View entering={motion.pop} style={styles.sheet}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="label">{`${step.chapter} · ${index + 1} of ${STEPS.length}`}</T>
             {!last ? (
@@ -236,6 +239,8 @@ function Steps({ onFinish: finish }: { onFinish: () => void }) {
           </Row>
 
           <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint={last ? 'Closes the tutorial' : 'Shows the next step'} onPress={next} style={styles.body}>
+            {/* Each step slides in from the side it comes from. */}
+            <Animated.View key={index} entering={(direction > 0 ? FadeInRight : FadeInLeft).duration(260)} style={{ alignItems: 'center', alignSelf: 'stretch' }}>
             <View style={styles.iconBubble}>
               <Icon name={step.icon} size={30} color={colors.gold} />
             </View>
@@ -252,17 +257,19 @@ function Steps({ onFinish: finish }: { onFinish: () => void }) {
               </View>
             ) : null}
             {!last ? <T variant="tiny" center style={{ marginTop: space.lg }}>Tap to continue</T> : null}
+            </Animated.View>
           </Pressable>
 
-          <View style={styles.track}>
-            <View style={[styles.trackFill, { width: `${((index + 1) / STEPS.length) * 100}%` }]} />
+          {/* A thin progress line instead of dots: 13 steps would make a crowded row of dots. */}
+          <View style={{ marginBottom: space.lg }}>
+            <ProgressBar value={index + 1} max={STEPS.length} height={3} />
           </View>
 
           <Row>
-            {index > 0 ? <Button label="Back" variant="ghost" onPress={() => setIndex(index - 1)} style={{ flex: 1 }} /> : null}
+            {index > 0 ? <Button label="Back" variant="ghost" onPress={() => go(index - 1)} style={{ flex: 1 }} /> : null}
             <Button label={last ? 'Got it' : 'Next'} onPress={next} style={{ flex: 1 }} />
           </Row>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -275,7 +282,4 @@ const styles = StyleSheet.create({
   iconBubble: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg },
   points: { alignSelf: 'stretch', marginTop: space.lg, gap: space.sm, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: space.md },
   bullet: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.gold, marginTop: 7 },
-  // A thin progress line instead of dots: 13 steps would make a crowded row of dots.
-  track: { height: 3, borderRadius: 2, backgroundColor: colors.line, marginBottom: space.lg, overflow: 'hidden' },
-  trackFill: { height: 3, backgroundColor: colors.gold },
 });

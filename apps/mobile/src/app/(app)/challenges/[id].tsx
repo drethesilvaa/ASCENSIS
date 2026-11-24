@@ -52,7 +52,7 @@ export default function ChallengeDetail() {
                     ))}
                   </Card>
                 )}
-                <T variant="tiny" center style={{ marginTop: space.sm }}>Progress is counted by the server from accepted activities, with per-session caps — not from numbers anyone types in.</T>
+                <T variant="tiny" center style={{ marginTop: space.sm }}>Progress is counted by the server from accepted activities, with per-session caps, not from numbers anyone types in.</T>
               </Section>
 
               {myStatus === 'joined' && !ended ? <Button label="Leave challenge" variant="ghost" onPress={() => leave.mutate(undefined, { onSuccess: () => router.back() })} loading={leave.isPending} style={{ marginTop: space.lg }} /> : null}

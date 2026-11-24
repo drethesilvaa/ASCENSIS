@@ -22,7 +22,7 @@ export const XP_RULES = {
   lifestyle: {
     /** A night inside the healthy 7–9 h band. */
     sleepInBand: 20,
-    /** A logged night outside the band — logging is rewarded, sleeping less is not. */
+    /** A logged night outside the band: logging is rewarded, sleeping less is not. */
     sleepLogged: 8,
     /** First nutrition log of the day. */
     nutritionLogged: 10,

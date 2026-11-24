@@ -1,6 +1,6 @@
 import { useAcceptOrganisationInvitation, useDeclineOrganisationInvitation, useOrganisationInvitations } from '@/api/hooks';
 import { useState } from 'react';
-import { Async, Button, Card, EmptyState, Row, Screen, Section, T } from '@/components/ui';
+import { Appear, Async, Button, Card, EmptyState, Row, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
 export default function OrganisationInvitations() {
@@ -14,7 +14,8 @@ export default function OrganisationInvitations() {
         {(items) => items.length === 0 ? <EmptyState icon="banner" title="No invitations" body="Organisation invitations will appear here." /> : (
           <Section title="Pending invitations" style={{ marginTop: 0 }}>
             {items.map((item) => (
-              <Card key={item.id} style={{ marginBottom: space.md }}>
+              <Appear key={item.id} enter={false}>
+              <Card style={{ marginBottom: space.md }}>
                 <T variant="title">{item.organisation.name}</T>
                 <T variant="small" style={{ marginTop: space.xs }}>You have been invited as {item.role}.</T>
                 <Row gap={space.sm} style={{ marginTop: space.md }}>
@@ -22,6 +23,7 @@ export default function OrganisationInvitations() {
                   <Button label="Decline" variant="ghost" onPress={() => { setBusyId(item.id); decline.mutate(item.id, { onSettled: () => setBusyId(null) }); }} loading={decline.isPending && busyId === item.id} style={{ flex: 1 }} />
                 </Row>
               </Card>
+              </Appear>
             ))}
           </Section>
         )}

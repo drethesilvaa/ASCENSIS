@@ -167,6 +167,8 @@ type AnalyticsEvent =
   | 'achievement_unlocked'
   | 'class_unlocked'
   | 'personal_record'
+  /** The store's rate-the-app sheet was requested (the store decides whether it shows). */
+  | 'store_review_prompted'
   // Social
   | 'challenge_created'
   | 'challenge_joined'

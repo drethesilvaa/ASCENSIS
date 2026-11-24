@@ -48,7 +48,7 @@ export function weeklyTrend(history: readonly { at: string; overall: number }[],
 }
 
 /**
- * Potential — an estimate of how much room for improvement the *data* shows.
+ * Potential: an estimate of how much room for improvement the *data* shows.
  *
  * It combines five observable drivers: distance from the top of the scale,
  * training age (newer athletes improve faster), the gap between current and
@@ -96,7 +96,7 @@ export function estimatePotential(input: PotentialInput): PotentialEstimate {
     confidence,
     drivers: [
       { key: 'headroom', label: 'Distance from the top of the scale', impact: round(w.headroom * headroom * 100, 1) },
-      { key: 'training_age', label: 'Training age — newer athletes improve faster', impact: round(w.trainingAge * trainingAge * 100, 1) },
+      { key: 'training_age', label: 'Training age: newer athletes improve faster', impact: round(w.trainingAge * trainingAge * 100, 1) },
       { key: 'rekindle', label: 'Ground you have held before', impact: round(w.rekindle * rekindle * 100, 1) },
       { key: 'consistency', label: 'How regularly you train', impact: round(w.consistency * consistency * 100, 1) },
       { key: 'momentum', label: 'Recent trend in your power', impact: round(w.momentum * momentum * 100, 1) },

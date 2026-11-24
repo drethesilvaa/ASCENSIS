@@ -53,7 +53,7 @@ const MILE_RACES = [3.1, 6.2, 13.1, 26.2];
 const KM_RACES = [5, 10, 21.1, 21.0975, 42.2, 42.195];
 
 /**
- * "Did you mean miles?" — flags an entered distance that is a classic race
+ * "Did you mean miles?", flags an entered distance that is a classic race
  * distance in the other unit, or a pace that is implausible in the chosen one.
  * `durationSec` is optional; with it, an impossible pace also triggers a hint.
  */

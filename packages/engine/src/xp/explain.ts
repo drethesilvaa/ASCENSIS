@@ -19,15 +19,15 @@ export interface XpExplainInput {
 }
 
 export function explainActivityXp({ typeKey, status, entry }: XpExplainInput): XpExplanation {
-  if (status === 'flagged') return { amount: 0, reason: 'Held for review — XP is paid if the entry is accepted.' };
-  if (status === 'duplicate') return { amount: 0, reason: 'A duplicate of an activity already logged — it was counted once.' };
+  if (status === 'flagged') return { amount: 0, reason: 'Held for review. XP is paid if the entry is accepted.' };
+  if (status === 'duplicate') return { amount: 0, reason: 'A duplicate of an activity already logged. It was counted once.' };
   if (status === 'rejected') return { amount: 0, reason: 'Not recorded, so no XP.' };
   if (entry) return { amount: entry.amount, reason: entry.reason };
   const type = getActivityType(typeKey);
   if (!type) return { amount: 0, reason: 'No XP for this entry.' };
   switch (type.key) {
     case 'nutrition':
-      return { amount: 0, reason: 'Only the first meal log of the day earns XP — the rest still count for your nutrition streak.' };
+      return { amount: 0, reason: 'Only the first meal log of the day earns XP. The rest still count for your nutrition streak.' };
     case 'hydration':
       return { amount: 0, reason: 'Water earns XP once, when the day’s total reaches your target.' };
     case 'sleep':

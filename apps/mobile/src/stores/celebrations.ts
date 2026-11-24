@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { GameEvent } from '@/api/types';
 
 /** Events worth stopping for. Everything else is shown in-line. */
-const MAJOR = new Set(['level_up', 'rank_up', 'evolved', 'achievement_unlocked', 'class_unlocked', 'evolution_available', 'rediscovery_started', 'personal_record']);
+const MAJOR = new Set(['level_up', 'rank_up', 'evolved', 'achievement_unlocked', 'class_unlocked', 'evolution_available', 'rediscovery_started', 'personal_record', 'belt_promoted']);
 
 interface CelebrationState {
   queue: GameEvent[];
@@ -21,7 +21,7 @@ export const useCelebrations = create<CelebrationState>((set) => ({
       const major = events.filter((e) => MAJOR.has(e.type));
       if (major.length === 0) return s;
       // Most significant first: an evolution outranks a level-up, which outranks an achievement.
-      const order = ['evolved', 'rank_up', 'level_up', 'evolution_available', 'class_unlocked', 'rediscovery_started', 'achievement_unlocked', 'personal_record'];
+      const order = ['evolved', 'belt_promoted', 'rank_up', 'level_up', 'evolution_available', 'class_unlocked', 'rediscovery_started', 'achievement_unlocked', 'personal_record'];
       const sorted = [...s.queue, ...major].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
       return { queue: sorted.slice(0, 6) };
     }),
