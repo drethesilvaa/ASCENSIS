@@ -3,7 +3,7 @@ import { explainActivityXp, xpDayMeter } from '../src/xp/explain.js';
 
 describe('XP explanations', () => {
   it('passes the ledger reason through', () => {
-    expect(explainActivityXp({ typeKey: 'running', status: 'accepted', entry: { amount: 0, reason: 'Running: beyond two sessions in a day — recorded, no XP' } }).reason).toMatch(/two sessions/);
+    expect(explainActivityXp({ typeKey: 'running', status: 'accepted', entry: { amount: 0, reason: 'Running: beyond two sessions in a day: recorded, no XP' } }).reason).toMatch(/two sessions/);
   });
   it('explains every zero without a ledger entry', () => {
     expect(explainActivityXp({ typeKey: 'running', status: 'flagged' }).reason).toMatch(/review/);

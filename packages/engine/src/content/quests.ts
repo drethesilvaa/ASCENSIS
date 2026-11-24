@@ -23,7 +23,7 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
   },
   {
     key: 'daily_steps', category: 'daily', title: 'Tread the long road',
-    description: 'Take 7,000 steps today. Any walking counts — to work, with the dog, around the house.',
+    description: 'Take 7,000 steps today. Any walking counts: to work, with the dog, around the house.',
     lore: 'The oldest climbers say the mountain is mostly walked.',
     objective: { kind: 'step_days', steps: 7000, target: 1 },
     reward: { xp: 20 },
@@ -63,7 +63,7 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
   },
   {
     key: 'weekly_stamp_card', category: 'weekly', title: 'Five fires lit',
-    description: 'Finish at least one daily quest on five days this week. Any five days — they need not be in a row.',
+    description: 'Finish at least one daily quest on five days this week. Any five days, they need not be in a row.',
     lore: 'A missed day takes nothing away. It only waits to be lit.',
     objective: { kind: 'daily_days', target: 5 },
     reward: { xp: 120 },

@@ -11,7 +11,7 @@ export interface XpAward {
   kind: 'activity' | 'habit';
   amount: number;
   reason: string;
-  /** How the amount was reached — stored with the ledger entry for auditability. */
+  /** How the amount was reached: stored with the ledger entry for auditability. */
   detail: Record<string, number | string | boolean>;
 }
 
@@ -34,7 +34,7 @@ function rpeMultiplier(rpe: number | null | undefined): number {
  *
  * The result is a pure function of the day's activities, so editing or
  * deleting an activity is handled by simply recomputing the day and
- * replacing its ledger entries — nothing is patched incrementally.
+ * replacing its ledger entries: nothing is patched incrementally.
  *
  * Anti-abuse rules applied here:
  *  - only `accepted` activities earn XP (flagged ones wait for review);
@@ -59,7 +59,7 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
 
     const backdatedDays = (toMs(a.loggedAt) - toMs(a.startedAt)) / DAY_MS;
     if (isBackdatedForXp(a.source, backdatedDays, ACTIVITY_LIMITS.xpBackdateDays)) {
-      awards.push({ activityId: a.id, kind: 'activity', amount: 0, reason: 'Logged more than 7 days after it happened — kept in history, no XP', detail: { backdatedDays: Math.round(backdatedDays) } });
+      awards.push({ activityId: a.id, kind: 'activity', amount: 0, reason: 'Logged more than 7 days after it happened: kept in history, no XP', detail: { backdatedDays: Math.round(backdatedDays) } });
       continue;
     }
 
@@ -86,7 +86,7 @@ export function computeDayXp(input: DayXpInput): XpAward[] {
     activityTotal += amount;
 
     let reason = `${type.name}: ${Math.round(credited)} min`;
-    if (sessionMultiplier === 0) reason = `${type.name}: beyond two sessions in a day — recorded, no XP`;
+    if (sessionMultiplier === 0) reason = `${type.name}: beyond two sessions in a day: recorded, no XP`;
     else if (amount < raw) reason += ' (daily XP cap reached)';
     else if (rediscovery > 1) reason += ' (rediscovery bonus)';
     awards.push({

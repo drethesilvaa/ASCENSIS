@@ -65,6 +65,11 @@ export default function Organisations() {
         }
       </Async>
       <JoinCreatorClub />
+      <Section title="Run your own">
+        <Card style={{ paddingVertical: space.xs }}>
+          <ListItem icon="banner" title="Organisations plan" detail="For clubs, teams, gyms, academies, schools and companies" onPress={() => router.push('/plans')} />
+        </Card>
+      </Section>
     </Screen>
   );
 }

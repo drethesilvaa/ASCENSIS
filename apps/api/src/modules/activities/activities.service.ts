@@ -337,8 +337,8 @@ export class ActivitiesService {
 
   /**
    * Delete an activity. The row is soft-deleted (history can still explain
-   * past calculations); everything derived from it — evidence, records, XP,
-   * quest progress — is removed or recomputed in the same transaction.
+   * past calculations); everything derived from it, evidence, records, XP,
+   * quest progress, is removed or recomputed in the same transaction.
    */
   async remove(userId: string, id: string): Promise<{ progress: ActivityWriteResponse['progress'] }> {
     const { outcome } = await this.progression.mutate(userId, async (tx) => {
@@ -405,7 +405,7 @@ export class ActivitiesService {
     };
   }
 
-  /** Per-day totals for the last `days` days — the dashboard's daily progression strip. */
+  /** Per-day totals for the last `days` days: the dashboard's daily progression strip. */
   async daily(userId: string, days: number) {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId } });
     const now = this.clock.now();

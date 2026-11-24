@@ -16,7 +16,7 @@ export default function Guilds() {
   const atLimit = !!mine.data && myGuilds.length >= mine.data.limit;
 
   return (
-    <Screen title="Guilds" subtitle="Ranked by guild progression — the XP members have earned since joining." back refreshing={guilds.isRefetching} onRefresh={() => void guilds.refetch()}>
+    <Screen title="Guilds" subtitle="Ranked by guild progression: the XP members have earned since joining." back refreshing={guilds.isRefetching} onRefresh={() => void guilds.refetch()}>
       {myGuilds.length > 0 ? (
         <Section title={myGuilds.length === 1 ? 'Your guild' : `Your guilds · ${myGuilds.length} of ${mine.data!.limit}`} style={{ marginTop: 0 }}>
           {myGuilds.map((g) => (

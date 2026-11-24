@@ -108,7 +108,7 @@ export function weekStart(localDate: string): string {
 
 export const monthKey = (localDate: string): string => localDate.slice(0, 7);
 
-/** Deterministic 32-bit hash (FNV-1a) — used for stable, seedable selection. */
+/** Deterministic 32-bit hash (FNV-1a), used for stable, seedable selection. */
 export function hash32(input: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {

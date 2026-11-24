@@ -6,7 +6,7 @@
  * The age-graded score answers "what would this be worth for an athlete in
  * their prime?" and is shown beside it, and used by masters leaderboards.
  *
- * ⚠ PLACEHOLDER FACTORS — NOT REVIEWED. Shapes follow the public World Masters
+ * ⚠ PLACEHOLDER FACTORS, NOT REVIEWED. Shapes follow the public World Masters
  * Athletics road-running age factors (endurance, sprint) and the McCulloch /
  * Foster coefficients used in masters and junior powerlifting (strength),
  * smoothed into piecewise-linear curves by family. They must be reviewed by a

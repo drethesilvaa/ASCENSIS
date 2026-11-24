@@ -76,7 +76,7 @@ export class TokensService {
     return { userId: stored.userId, familyId: stored.familyId };
   }
 
-  /** Sign-out: revoke the family the token belongs to. Invalid tokens are ignored — the caller is signing out anyway. */
+  /** Sign-out: revoke the family the token belongs to. Invalid tokens are ignored, the caller is signing out anyway. */
   async revoke(token: string): Promise<void> {
     let payload: RefreshPayload;
     try {

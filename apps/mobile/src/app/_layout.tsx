@@ -19,6 +19,7 @@ import { Appearance, AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '@/api/query';
 import { CelebrationHost } from '@/components/game/Celebration';
+import { RewardToastHost } from '@/components/game/RewardToast';
 import { Button, Glow, Icon, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
@@ -27,6 +28,7 @@ import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { reloadApp } from '@/theme/scheme';
 import { useT } from '@/lib/i18n';
+import { startReviewClock } from '@/services/review';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
 void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
@@ -53,6 +55,8 @@ function RootLayout() {
   // Analytics only run with consent; re-apply the stored choice (PostHog's own state does not survive a reinstall).
   useEffect(() => {
     void restoreAnalyticsConsent();
+    // The rating sheet waits until the app has been used for a few days: start that clock on first launch.
+    startReviewClock();
   }, []);
 
   const pathname = usePathname();
@@ -101,7 +105,7 @@ function RootLayout() {
         <Glow />
         <Icon name="link" size={40} color={colors.warning} />
         <T variant="title" center style={{ marginTop: space.lg }}>No connection</T>
-        <T variant="small" center style={{ marginTop: space.sm, maxWidth: 300 }}>Ascensis could not reach its server. Your session is safe — try again when you are back online.</T>
+        <T variant="small" center style={{ marginTop: space.sm, maxWidth: 300 }}>Ascensis could not reach its server. Your session is safe. Try again when you are back online.</T>
         <Button label="Try again" icon="refresh" onPress={() => void bootstrap()} style={{ marginTop: space.xl }} />
       </View>
     );
@@ -128,6 +132,7 @@ function RootLayout() {
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
         </Stack>
+        <RewardToastHost />
         <CelebrationHost />
       </QueryClientProvider>
     </GestureHandlerRootView>

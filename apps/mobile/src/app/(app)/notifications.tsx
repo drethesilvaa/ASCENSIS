@@ -1,9 +1,10 @@
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
+import Animated from 'react-native-reanimated';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useActivityTags, useApiMutation, useNotifications, useOverview } from '@/api/hooks';
 import type { NotificationItem } from '@/api/types';
-import { Async, Button, Card, EmptyState, Icon, Row, Screen, T, type IconName } from '@/components/ui';
+import { Async, Button, Card, EmptyState, Icon, type IconName, motion, Row, Screen, T } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
 import { notificationTarget } from '@/lib/notificationTarget';
 import { useT } from '@/lib/i18n';
@@ -61,7 +62,7 @@ export default function NotificationsInbox() {
   const read = useApiMutation<string>((id) => ({ path: `/notifications/${id}/read`, method: 'POST' }));
   const unread = notifications.data?.unread ?? 0;
 
-  // Opening the inbox is reading it — but only after a moment, so new items are visibly new.
+  // Opening the inbox is reading it, but only after a moment, so new items are visibly new.
   useEffect(() => {
     if (unread === 0) return;
     const timer = setTimeout(() => readAll.mutate(), 2500);
@@ -75,7 +76,7 @@ export default function NotificationsInbox() {
       <Async query={notifications}>
         {({ items }) =>
           items.length === 0 ? (
-            <EmptyState icon="bell" title="Nothing new" body="Quest completions, challenge invitations, rivalry results and milestones appear here. Ascensis only notifies you about things that happened — never to nag." />
+            <EmptyState icon="bell" title="Nothing new" body="Quest completions, challenge invitations, rivalry results and milestones appear here. Ascensis only notifies you about things that happened, never to nag." />
           ) : (
             <Card style={{ paddingVertical: space.xs }}>
               {items.map((n, i) => {
@@ -98,7 +99,7 @@ export default function NotificationsInbox() {
                       </Row>
                       <T variant="small">{n.body}</T>
                     </View>
-                    {!n.readAt ? <View style={styles.dot} /> : null}
+                    {!n.readAt ? <Animated.View exiting={motion.exit} style={styles.dot} /> : null}
                   </Pressable>
                 );
               })}

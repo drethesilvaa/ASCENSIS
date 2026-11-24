@@ -70,7 +70,7 @@ function combineConfidence(groups: Map<string, Weighted[]>, freshnessFactor: (w:
  * Peak value
  *   - Best validated result per type over all time, averaged the same way.
  *     It is derived from the evidence set, so deleting or rejecting a result
- *     removes its effect — but simply getting older or training something
+ *     removes its effect, but simply getting older or training something
  *     else never lowers a peak.
  */
 export function computeIndicator(def: IndicatorDef, evidence: readonly Evidence[], now: string | number): IndicatorResult {

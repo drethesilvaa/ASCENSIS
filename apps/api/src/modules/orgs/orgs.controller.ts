@@ -1,5 +1,7 @@
-import { addDays } from '@ascensis/engine';
-import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { addDays, currentGrade, DISCIPLINES, getDiscipline, gradeLabel, gradeOutlook, ladderStep, matHoursSince } from '@ascensis/engine';
+import { toGradeRecord } from '../assessments/belts.js';
+import { toEngineActivity } from '../progression/mappers.js';
+import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -21,6 +23,8 @@ const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organ
 const templateSchema = z.object({ title: z.string().trim().min(3).max(60), description: z.string().trim().max(400).default(''), objective: objectiveSchema, rewardXp: z.number().int().min(0).max(50).default(0) });
 const joinSchema = z.object({ code: codeSchema });
 const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number().int().min(1).max(31) });
+
+const beltsQuery = z.object({ discipline: z.enum(DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => d.key) as [string, ...string[]]).default('bjj') });
 
 const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
@@ -201,6 +205,65 @@ export class OrgsController {
     const rows = await this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, include: { user: { select: { id: true, email: true, profile: { select: { displayName: true } } } } } });
     const lines = ['user_id,display_name,role,joined_at', ...rows.map((row) => [row.user.id, row.user.profile?.displayName, row.role, row.joinedAt.toISOString()].map(csv).join(','))];
     response.type('text/csv').send(`${lines.join('\n')}\n`);
+  }
+
+  /**
+   * Organisers: the academy's members by belt, with time at the belt and the
+   * federation's minimum before the next grade, to help plan promotions.
+   * Mat hours are shown only for members who share their sessions with the
+   * organiser as their coach. Nothing here promotes anyone.
+   */
+  @Get(':id/belts')
+  async belts(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodPipe(beltsQuery)) q: z.infer<typeof beltsQuery>) {
+    await this.assertOrganiser(user.id, id);
+    const discipline = getDiscipline(q.discipline)!;
+    const members = await this.prisma.organisationMember.findMany({ where: { organisationId: id }, select: { userId: true, role: true } });
+    const ids = members.map((m) => m.userId);
+    const [milestones, consents, relationships] = await Promise.all([
+      this.prisma.milestone.findMany({ where: { userId: { in: ids }, disciplineKey: discipline.key, kind: 'belt', deletedAt: null }, include: { assessments: { select: { status: true } } } }),
+      this.prisma.coachConsent.findMany({ where: { coachId: user.id, clientId: { in: ids }, revokedAt: null }, select: { clientId: true } }),
+      this.prisma.coachAttestation.findMany({ where: { coachId: user.id, athleteId: { in: ids }, disciplineKey: discipline.key, status: 'verified' }, select: { athleteId: true } }),
+    ]);
+    const shared = new Set(consents.map((c) => c.clientId));
+    const promotable = new Set(relationships.map((r) => r.athleteId));
+    const activities = shared.size
+      ? await this.prisma.activity.findMany({ where: { userId: { in: [...shared] }, deletedAt: null, status: 'accepted', typeKey: { in: discipline.activityTypes } }, include: { sets: true } })
+      : [];
+    const cards = await cardsFor(this.prisma, ids);
+    const now = new Date();
+    const rows = members.map((m) => {
+      const records = milestones.filter((r) => r.userId === m.userId).map(toGradeRecord);
+      const outlook = gradeOutlook(discipline, records, now.toISOString());
+      const current = currentGrade(discipline, records);
+      let dueReason: string | null = null;
+      if (outlook?.next && outlook.minimumMetAt && new Date(outlook.minimumMetAt) <= now) {
+        dueReason = `Meets the ${discipline.milestoneLadder!.rulesSource ?? 'federation'} minimum time for ${gradeLabel(discipline, outlook.next.stepKey, outlook.next.stripes)}`;
+      } else if (outlook?.next && !outlook.minimumMonths && outlook.monthsSinceLastMark >= 6) {
+        dueReason = `${outlook.monthsSinceLastMark} months since the last ${current?.stripes ? 'stripe' : 'promotion'}`;
+      }
+      const mine = activities.filter((a) => a.userId === m.userId).map(toEngineActivity);
+      return {
+        userId: m.userId,
+        role: m.role,
+        player: cards.get(m.userId) ?? null,
+        belt: current ? { stepKey: current.stepKey, stripes: current.stripes, label: gradeLabel(discipline, current.stepKey, current.stripes), level: current.level, verified: !!current.record.verified, flagged: !!current.record.flagged, since: current.since } : null,
+        monthsAtBelt: outlook?.monthsAtBelt ?? null,
+        monthsSinceLastMark: outlook?.monthsSinceLastMark ?? null,
+        next: outlook?.next ? { ...outlook.next, label: gradeLabel(discipline, outlook.next.stepKey, outlook.next.stripes), name: ladderStep(discipline, outlook.next.stepKey)?.name ?? outlook.next.stepKey } : null,
+        minimumMonths: outlook?.minimumMonths ?? null,
+        minimumMetAt: outlook?.minimumMetAt ?? null,
+        dueReason,
+        matHoursAtBelt: shared.has(m.userId) && current ? Math.round(matHoursSince(mine, discipline.key, current.since) * 10) / 10 : null,
+        canPromote: promotable.has(m.userId),
+      };
+    });
+    rows.sort((a, b) => (b.belt?.level ?? -1) - (a.belt?.level ?? -1) || (b.monthsAtBelt ?? 0) - (a.monthsAtBelt ?? 0));
+    return {
+      discipline: { key: discipline.key, name: discipline.name, rulesSource: discipline.milestoneLadder!.rulesSource ?? null },
+      disciplines: DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => ({ key: d.key, name: d.name })),
+      members: rows,
+      dueCount: rows.filter((r) => r.dueReason).length,
+    };
   }
 
   @Get(':id/totals')

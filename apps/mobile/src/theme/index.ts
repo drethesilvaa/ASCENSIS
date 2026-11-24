@@ -2,11 +2,11 @@ import { type TextStyle } from 'react-native';
 import { scheme } from './scheme';
 
 /**
- * Ascensis design tokens — "minimal premium".
+ * Ascensis design tokens: "minimal premium".
  *
  * Warm off-whites, muted nature accents and editorial type. Surfaces are
  * separated by tone, not by borders; type does the work of hierarchy.
- * Colour still means something — rank, race, confidence, state — and is
+ * Colour still means something: rank, race, confidence, state, and is
  * never decoration. The fantasy lives in the art and the words, not in
  * ornament.
  */
@@ -126,8 +126,8 @@ export const freshnessLabel: Record<string, string> = {
   none: 'No evidence',
   fresh: 'Fresh',
   aging: 'Aging',
-  stale: 'Stale — retest suggested',
-  expired: 'Expired — retest suggested',
+  stale: 'Stale, retest suggested',
+  expired: 'Expired, retest suggested',
 };
 
 /** Minimum touch target, per platform guidelines. */

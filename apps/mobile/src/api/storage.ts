@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 /**
  * Small key-value store for secrets (session tokens).
  * Native: the platform keychain / keystore via expo-secure-store.
- * Web: localStorage — acceptable for local development only; the web build
+ * Web: localStorage, acceptable for local development only; the web build
  * is a development convenience, not a shipping target.
  */
 const web = Platform.OS === 'web';

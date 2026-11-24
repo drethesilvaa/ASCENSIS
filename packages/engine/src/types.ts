@@ -19,7 +19,7 @@ export interface AthleteProfile {
 // ───────────────────────── Activities ─────────────────────────
 
 export type ActivityCategory = 'fitness' | 'sport' | 'lifestyle';
-/** `import`: an uploaded file (CSV history, edition transfer) — trusted like `manual`. See activities/sources.ts. */
+/** `import`: an uploaded file (CSV history, edition transfer), trusted like `manual`. See activities/sources.ts. */
 export type ActivitySource = 'manual' | 'import' | 'apple_health' | 'health_connect' | 'wearable';
 export type ActivityValidationStatus = 'accepted' | 'flagged' | 'rejected' | 'duplicate';
 
@@ -306,7 +306,7 @@ export interface ClassAffinity {
 // ───────────────────────── Potential ─────────────────────────
 
 export interface PotentialEstimate {
-  /** 0–100 — estimated room for improvement, not a biological ceiling. */
+  /** 0–100, estimated room for improvement, not a biological ceiling. */
   score: number;
   band: 'uncharted' | 'vast' | 'high' | 'steady' | 'refined';
   /** Projected Overall Power in 12 weeks if the recent trend holds. */

@@ -90,7 +90,7 @@ export function checkRank(rank: RankDef, facts: RankFacts): RequirementCheck[] {
 }
 
 /**
- * Highest rank whose requirements — and those of every rank below it — are
+ * Highest rank whose requirements (and those of every rank below it) are
  * all met. XP alone only ever satisfies the level requirement.
  */
 export function evaluateRank(input: RankInput): RankEvaluation {

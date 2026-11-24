@@ -161,4 +161,9 @@ export const healthProvider: HealthProvider = {
 
     return { workouts, samples };
   },
+
+  // HealthKit hides whether read access was granted, so route access can only be "unknown".
+  async routeAccess() {
+    return 'unknown' as const;
+  },
 };

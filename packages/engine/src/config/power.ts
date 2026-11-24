@@ -13,7 +13,7 @@
  *   Overall Power        = round(OverallIndex  × 100)      0–10 000
  *
  * Rating confidence (drives leaderboard eligibility) measures the *quality* of
- * the evidence behind what has been assessed — not how much has been
+ * the evidence behind what has been assessed, not how much has been
  * assessed. Unassessed attributes already sit at the prior, so a partial
  * profile is rated conservatively rather than excluded; what is excluded is
  * a rating resting on self-reports, flagged results or stale data, or on

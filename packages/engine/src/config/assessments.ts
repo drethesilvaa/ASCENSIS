@@ -7,7 +7,7 @@ import type { Anchor } from '../util/math.js';
  * through a piecewise-linear benchmark table. The tables are reference points
  * chosen so that a beginner, a trained amateur and an elite performer land in
  * recognisably different places. They are NOT clinical norms and the score
- * makes no claim of scientific validity — see docs/PROGRESSION.md.
+ * makes no claim of scientific validity: see docs/PROGRESSION.md.
  *
  * Rules that keep incompatible measurements apart:
  *  - a type feeds only the indicators listed in `indicators`;
@@ -61,6 +61,13 @@ export interface AssessmentTypeDef {
   suspiciousBeyond?: number;
   /** Ceiling on the score when the source is `self_reported`. */
   selfReportCap?: number;
+  /**
+   * How the self-report ceiling is applied. `clip` (default) cuts scores above
+   * the cap. `scale` compresses the whole table under the cap, so the order of
+   * results survives: used for belt and grade ladders, where clipping would
+   * score a self-reported brown belt the same as a black belt.
+   */
+  selfReportMode?: 'clip' | 'scale';
   disciplineKey?: string;
   /** Suggested minimum days between retests. */
   retestDays: number;
@@ -164,7 +171,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     [0.4, 15], [0.6, 35], [0.8, 52], [1.0, 68], [1.2, 82], [1.4, 93], [1.6, 100],
   ], 0.75, 1.8),
 
-  // ───────────── Strength (absolute — specialization only) ─────────────
+  // ───────────── Strength (absolute, specialization only) ─────────────
   absLift('abs_squat', 'Back squat (absolute)', [
     [40, 10], [60, 22], [80, 33], [100, 44], [140, 62], [180, 77], [220, 88], [260, 95], [300, 100],
   ], 0.62),
@@ -320,7 +327,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   },
   {
     key: 'lane_agility', name: 'Lane agility drill', unit: 'sec', inputKind: 'duration', better: 'lower',
-    protocol: 'Basketball lane: sprint, defensive slide, backpedal, slide — around the key and back.',
+    protocol: 'Basketball lane: sprint, defensive slide, backpedal, slide, around the key and back.',
     indicators: [{ key: 'basketball.lane_agility' }, { key: 'core.agility.change_of_direction', weight: 0.8 }],
     standardized: true,
     anchors: [[16, 10], [13.5, 35], [12.2, 55], [11.4, 70], [10.8, 83], [10.3, 93]],
@@ -381,7 +388,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     bounds: { min: 1, max: 600 }, selfReportCap: 75, retestDays: 21,
   },
   {
-    key: 'jump_rope_1min', name: 'Jump rope — 1 minute', unit: 'reps', inputKind: 'number', better: 'higher',
+    key: 'jump_rope_1min', name: 'Jump rope (1 minute)', unit: 'reps', inputKind: 'number', better: 'higher',
     protocol: 'Single-unders completed in 60 seconds. Misses are allowed; count only clean turns.',
     indicators: [{ key: 'core.coordination.rhythm' }],
     standardized: true,
@@ -392,7 +399,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   // ───────────── Recovery (physiological markers) ─────────────
   {
     key: 'resting_hr', name: 'Resting heart rate', unit: 'bpm', inputKind: 'number', better: 'lower',
-    protocol: 'Measured on waking, lying down, averaged over a few mornings — or imported from a wearable.',
+    protocol: 'Measured on waking, lying down, averaged over a few mornings, or imported from a wearable.',
     indicators: [{ key: 'core.recovery.resting_hr' }],
     standardized: true,
     anchors: [[90, 8], [80, 22], [70, 40], [62, 55], [55, 68], [50, 78], [45, 88], [40, 96]],
@@ -400,7 +407,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   },
   {
     key: 'hrv_rmssd', name: 'Heart-rate variability (RMSSD)', unit: 'ms', inputKind: 'number', better: 'higher',
-    protocol: 'Overnight or morning RMSSD from a wearable. Strongly individual and age-dependent — read the trend, not the number.',
+    protocol: 'Overnight or morning RMSSD from a wearable. Strongly individual and age-dependent. Read the trend, not the number.',
     indicators: [{ key: 'core.recovery.hrv' }],
     standardized: false,
     anchors: [[15, 10], [25, 28], [35, 42], [50, 58], [65, 70], [85, 82], [110, 93], [140, 99]],
@@ -537,12 +544,13 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'bjj_belt', name: 'Belt rank', unit: 'level', inputKind: 'number', better: 'higher',
     protocol:
-      'Recorded as a specialization milestone (belt + stripes). Informs Technical Mastery only — a belt is never converted into strength or any physical attribute.',
+      'Recorded as a specialization milestone (belt + stripes). Informs Technical Mastery only. A belt is never converted into strength or any physical attribute.',
     indicators: [{ key: 'bjj.technical_mastery' }],
     standardized: false,
-    // level = belt index (white 0 … black 4) + stripes × 0.2
-    anchors: [[0, 15], [1, 40], [2, 60], [3, 78], [4, 92], [4.8, 97]],
-    bounds: { min: 0, max: 5 }, selfReportCap: 80, disciplineKey: 'bjj', retestDays: 180,
+    // level: white 0 · blue 1 · purple 2 · brown 3 (+0.2 a stripe) · black 4 (+0.1 a degree, to 4.6)
+    // · coral 4.7 / 4.8 · red 4.9 / 5.0. Youth belts sit between 0 and 1 (config/disciplines.ts).
+    anchors: [[0, 15], [1, 40], [2, 60], [3, 78], [4, 92], [4.6, 96], [5, 99]],
+    bounds: { min: 0, max: 5 }, selfReportCap: 80, selfReportMode: 'scale', disciplineKey: 'bjj', retestDays: 180,
   },
   rating('bjj_grappling', 'Live grappling rating', 'bjj.grappling', 'bjj',
     'How you fare in live rolls against partners of similar size and experience (1–10).'),
@@ -564,11 +572,12 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   // ───────────── Judo, wrestling, karate (A11) ─────────────
   {
     key: 'judo_belt', name: 'Judo grade', unit: 'level', inputKind: 'number', better: 'higher',
-    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only — a grade is never converted into any physical attribute.',
+    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only. A grade is never converted into any physical attribute.',
     indicators: [{ key: 'judo.technical_mastery' }],
     standardized: false,
-    anchors: [[0, 15], [1, 28], [2, 38], [3, 48], [4, 58], [5, 70], [6, 90]],
-    bounds: { min: 0, max: 6 }, selfReportCap: 80, disciplineKey: 'judo', retestDays: 180,
+    // Black belt is 6 (1st dan), +0.1 a dan above it.
+    anchors: [[0, 15], [1, 28], [2, 38], [3, 48], [4, 58], [5, 70], [6, 90], [6.9, 97]],
+    bounds: { min: 0, max: 7 }, selfReportCap: 80, selfReportMode: 'scale', disciplineKey: 'judo', retestDays: 180,
   },
   rating('judo_throws', 'Throwing rating', 'judo.throws', 'judo', 'How often you throw partners of similar size and grade in randori (1–10).'),
   rating('judo_grips', 'Grip fighting rating', 'judo.grip_fighting', 'judo', 'Winning your grips and denying theirs (1–10).'),
@@ -579,11 +588,12 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   rating('wrestling_hand_fighting', 'Hand fighting rating', 'wrestling.hand_fighting', 'wrestling', 'Ties, pummelling and controlling position on the feet (1–10).'),
   {
     key: 'karate_belt', name: 'Karate grade', unit: 'level', inputKind: 'number', better: 'higher',
-    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only — a grade is never converted into any physical attribute.',
+    protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only. A grade is never converted into any physical attribute.',
     indicators: [{ key: 'karate.technical_mastery' }],
     standardized: false,
-    anchors: [[0, 15], [1, 25], [2, 34], [3, 43], [4, 52], [5, 61], [6, 72], [7, 90]],
-    bounds: { min: 0, max: 7 }, selfReportCap: 80, disciplineKey: 'karate', retestDays: 180,
+    // Black belt is 7 (1st dan), +0.1 a dan above it.
+    anchors: [[0, 15], [1, 25], [2, 34], [3, 43], [4, 52], [5, 61], [6, 72], [7, 90], [7.9, 97]],
+    bounds: { min: 0, max: 8 }, selfReportCap: 80, selfReportMode: 'scale', disciplineKey: 'karate', retestDays: 180,
   },
   rating('karate_kumite', 'Kumite rating', 'karate.kumite', 'karate', 'Distance, timing and scoring in controlled sparring (1–10).'),
   rating('karate_kata', 'Kata rating', 'karate.kata', 'karate', 'Precision, power and rhythm in your current kata (1–10).'),

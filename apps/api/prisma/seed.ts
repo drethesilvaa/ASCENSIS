@@ -4,7 +4,7 @@
  * are updated in place, so content edited by staff under a different key is
  * left untouched.
  *
- * It creates no athletes and no activity data — except, optionally, one
+ * It creates no athletes and no activity data, except, optionally, one
  * staff account when SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD are set.
  */
 import 'dotenv/config';

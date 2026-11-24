@@ -18,7 +18,7 @@ import type { SyncContext } from './types.js';
 export const SOCIAL_REWARDS = {
   rivalryWin: 150,
   rivalryDraw: 90,
-  /** Paid to anyone who finished a rivalry with a non-zero score — showing up matters. */
+  /** Paid to anyone who finished a rivalry with a non-zero score, showing up matters. */
   rivalryParticipation: 50,
   /** Guild XP per level: level = 1 + floor(sqrt(xp / perLevelBase)). */
   guildLevelBase: 1500,
@@ -51,7 +51,7 @@ export async function syncChallenges(ctx: SyncContext, since: string): Promise<v
         });
       }
       ctx.events.push({ type: 'challenge_completed', payload: { challengeId: c.id, title: c.title, xp: c.rewardXp } });
-      ctx.notifications.push({ userId, category: 'challenge', title: 'Challenge complete', body: `${c.title} — well climbed.`, data: { screen: 'challenge', challengeId: c.id } });
+      ctx.notifications.push({ userId, category: 'challenge', title: 'Challenge complete', body: `${c.title}. Well climbed.`, data: { screen: 'challenge', challengeId: c.id } });
     } else if (entry.status === 'completed' && !completed) {
       await tx.xpEntry.deleteMany({ where: { userId, sourceType: 'challenge', sourceId: c.id } });
       await tx.challengeParticipant.update({ where: { challengeId_userId: { challengeId: c.id, userId } }, data: { progress, status: 'joined', completedAt: null } });

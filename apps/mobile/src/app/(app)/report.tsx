@@ -24,7 +24,7 @@ function step(period: string, by: number): string {
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
 }
 
-/** "+3 vs October" / "Same as October" — compared with the period before. */
+/** "+3 vs October" / "Same as October", compared with the period before. */
 function change(now: number, before: number, unit: (n: number) => string, prev: string): string {
   const d = now - before;
   if (d === 0) return `Same as ${prev}`;

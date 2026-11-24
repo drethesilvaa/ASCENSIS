@@ -13,7 +13,7 @@ export default function Records() {
       <Async query={records}>
         {({ bests, recent }) =>
           bests.length === 0 ? (
-            <EmptyState icon="bolt" title="No records yet" body="Log lifts with sets, runs with distance and time, or rides and swims — your bests are tracked automatically." action="Log an activity" onAction={() => router.push('/log')} />
+            <EmptyState icon="bolt" title="No records yet" body="Log lifts with sets, runs with distance and time, or rides and swims. Your bests are tracked automatically." action="Log an activity" onAction={() => router.push('/log')} />
           ) : (
             <>
               {recent.length > 0 ? (

@@ -1,11 +1,18 @@
 import {
+  currentGrade,
+  DISCIPLINES,
+  gradeLabel,
+  gradeOutlook,
+  gradeTimeline,
   isLadderAssessment,
+  ladderStep,
+  matHoursSince,
+  youthTransitionDue,
   ASSESSMENT_TYPES,
   assessmentXpDue,
   ENGINE_VERSION,
   getAssessmentType,
   getDiscipline,
-  ladderLevel,
   localDateFor,
   scoreAssessment,
   XP_RULES,
@@ -17,7 +24,8 @@ import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { toAthleteProfile } from '../progression/mappers.js';
+import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
+import { recordGrade, toGradeRecord } from './belts.js';
 import { ageGradedFor } from '../progression/age-grade.js';
 import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
@@ -173,39 +181,27 @@ export class AssessmentsController {
     const achievedAt = new Date(body.achievedAt);
     if (achievedAt.getTime() > Date.now() + 10 * 60_000) throw new BadRequestException('A milestone cannot be dated in the future.');
 
-    let level: number | null = null;
-    let label = body.label ?? body.key;
+    // Belts, stripes and degrees: checked against the federation rules and the athlete's history.
     if (body.kind === 'belt') {
-      const ladder = discipline.milestoneLadder;
-      const step = ladder?.steps.find((s) => s.key === body.key);
-      if (!ladder || !step) throw new BadRequestException(`${discipline.name} has no "${body.key}" belt.`);
-      level = ladderLevel(discipline, body.key, body.stripes ?? 0);
-      label = body.stripes ? `${step.name}, ${body.stripes} stripe${body.stripes === 1 ? '' : 's'}` : step.name;
+      if (!discipline.milestoneLadder) throw new BadRequestException(`${discipline.name} has no belts.`);
+      const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
+        const recorded = await recordGrade(tx, { userId: user.id, discipline, stepKey: body.key, stripes: body.stripes ?? 0, achievedAt, federation: body.federation, details: body.details });
+        return { value: recorded, trigger: { type: 'milestone_recorded', ref: recorded.milestone.id }, events: recorded.events };
+      });
+      return { milestone: value.milestone, issues: value.issues, progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
     }
 
+    const label = body.label ?? body.key;
     const { value, outcome } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const milestone = await tx.milestone.create({
-        data: { userId: user.id, disciplineKey: discipline.key, kind: body.kind, key: body.key, label, achievedAt, data: json({ stripes: body.stripes, federation: body.federation, details: body.details }) },
+        data: { userId: user.id, disciplineKey: discipline.key, kind: body.kind, key: body.key, label, achievedAt, data: json({ federation: body.federation, details: body.details }) },
       });
       await tx.userDiscipline.upsert({
         where: { userId_disciplineKey: { userId: user.id, disciplineKey: discipline.key } },
         create: { userId: user.id, disciplineKey: discipline.key, origin: 'declared' },
         update: {},
       });
-      if (level !== null && discipline.milestoneLadder) {
-        const typeKey = discipline.milestoneLadder.assessmentType;
-        const scored = scoreAssessment(typeKey, level, { profile: toAthleteProfile(profile), source: 'self_reported' });
-        if (scored.ok && scored.score !== undefined) {
-          await tx.assessment.create({
-            data: {
-              userId: user.id, typeKey, disciplineKey: discipline.key, rawValue: level, unit: 'level', score: scored.score, measuredAt: achievedAt,
-              localDate: localDateFor(achievedAt, profile.utcOffsetMinutes), source: 'self_reported', status: scored.status, milestoneId: milestone.id,
-              note: `${label}${body.federation ? ` · ${body.federation}` : ''}`, engineVersion: ENGINE_VERSION,
-            },
-          });
-        }
-      }
       // A milestone is paid once, on the day it is recorded.
       const today = localDateFor(new Date(), profile.utcOffsetMinutes);
       const already = await tx.xpEntry.count({ where: { userId: user.id, sourceType: 'milestone', localDate: today } });
@@ -214,7 +210,58 @@ export class AssessmentsController {
       }
       return { value: milestone, trigger: { type: 'milestone_recorded', ref: milestone.id } };
     });
-    return { milestone: value, progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
+    return { milestone: value, issues: [], progress: { events: outcome.events, xp: outcome.xp, level: outcome.level, power: outcome.power, rank: outcome.rank } };
+  }
+
+  /**
+   * The belt journey for each discipline with a belt ladder the athlete
+   * practises or has a belt in: current grade, timeline, time and mat hours
+   * at the belt, and what the federation rules say about the next grade.
+   */
+  @Get('belts')
+  async belts(@CurrentUser() user: AuthUser) {
+    const [profile, enrolments, rows, activities] = await Promise.all([
+      this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { birthYear: true } }),
+      this.prisma.userDiscipline.findMany({ where: { userId: user.id }, select: { disciplineKey: true } }),
+      this.prisma.milestone.findMany({ where: { userId: user.id, kind: 'belt', deletedAt: null }, include: { assessments: { select: { status: true } } }, orderBy: { achievedAt: 'asc' } }),
+      this.prisma.activity.findMany({ where: { userId: user.id, deletedAt: null, status: 'accepted' }, include: { sets: true } }),
+    ]);
+    const now = new Date().toISOString();
+    const engineActivities = activities.map(toEngineActivity);
+    const keys = new Set([...enrolments.map((e) => e.disciplineKey), ...rows.map((r) => r.disciplineKey)]);
+    const coachIds = rows.map((r) => ((r.data ?? {}) as { coachId?: string }).coachId).filter((id): id is string => !!id);
+    const coaches = new Map((await this.prisma.profile.findMany({ where: { userId: { in: coachIds } }, select: { userId: true, displayName: true } })).map((p) => [p.userId, p.displayName]));
+    const items = [];
+    for (const def of DISCIPLINES) {
+      if (!def.milestoneLadder || !keys.has(def.key)) continue;
+      const mine = rows.filter((r) => r.disciplineKey === def.key);
+      const records = mine.map(toGradeRecord);
+      const current = currentGrade(def, records);
+      items.push({
+        disciplineKey: def.key,
+        disciplineName: def.name,
+        rulesSource: def.milestoneLadder.rulesSource ?? null,
+        current: current
+          ? { stepKey: current.stepKey, stripes: current.stripes, label: gradeLabel(def, current.stepKey, current.stripes), since: current.since, lastMarkAt: current.lastMarkAt, verified: !!current.record.verified, flagged: !!current.record.flagged, milestoneId: current.record.id }
+          : null,
+        outlook: gradeOutlook(def, records, now),
+        matHoursAtBelt: current ? Math.round(matHoursSince(engineActivities, def.key, current.since) * 10) / 10 : 0,
+        matHoursTotal: Math.round(matHoursSince(engineActivities, def.key, '1970-01-01T00:00:00.000Z') * 10) / 10,
+        youthTransitionDue: youthTransitionDue(def, current, profile.birthYear, now),
+        timeline: gradeTimeline(def, records).map((t) => ({
+          stepKey: t.stepKey,
+          name: ladderStep(def, t.stepKey)?.name ?? t.stepKey,
+          from: t.from,
+          to: t.to,
+          marks: t.marks.map((m) => {
+            const row = mine.find((r) => r.id === m.id)!;
+            const coachId = ((row.data ?? {}) as { coachId?: string }).coachId;
+            return { id: m.id, stripes: m.stripes, label: gradeLabel(def, m.stepKey, m.stripes), achievedAt: m.achievedAt, verified: !!m.verified, flagged: !!m.flagged, coachName: coachId ? (coaches.get(coachId) ?? 'Your coach') : null };
+          }),
+        })),
+      });
+    }
+    return { birthYear: profile.birthYear, items };
   }
 
   @Get('milestones')

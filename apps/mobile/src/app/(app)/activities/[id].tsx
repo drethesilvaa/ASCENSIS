@@ -9,6 +9,7 @@ import { useActivity, useActivityReactions, useDeleteActivity, useRemoveActivity
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
 import { RouteMap } from '@/components/game/RouteMap';
+import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
@@ -94,6 +95,8 @@ export default function ActivityDetail() {
                   <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
                   <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.routeNote')}</T>
                 </Section>
+              ) : routeCouldShow(a) ? (
+                <RouteAccessNotice activity={a} onLoaded={() => void activity.refetch()} />
               ) : null}
 
               {a.status === 'flagged' ? (

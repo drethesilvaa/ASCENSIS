@@ -165,4 +165,15 @@ export const healthProvider: HealthProvider = {
   openSettings() {
     load()?.openHealthConnectSettings();
   },
+
+  async routeAccess() {
+    const hc = load();
+    if (!hc) return 'unknown';
+    try {
+      await hc.initialize();
+      return (await hc.getGrantedPermissions()).some((p) => p.recordType === 'ExerciseRoute') ? 'granted' : 'denied';
+    } catch {
+      return 'unknown';
+    }
+  },
 };

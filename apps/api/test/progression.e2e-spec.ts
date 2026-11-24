@@ -272,7 +272,7 @@ describe('progression pipeline', () => {
       const res = (await t.api().post('/api/v1/milestones').set(a.auth).send({ disciplineKey: 'bjj', kind: 'belt', key: 'purple', stripes: 2, federation: 'IBJJF', achievedAt: ago(200) }).expect(201)).body;
       expect(res.milestone).toMatchObject({ label: 'Purple belt, 2 stripes', verification: 'self_reported' });
       const o = await overview(t, a);
-      expect(attr(o, 'bjj.technical_mastery')!.current).toBeCloseTo(67.2, 0);
+      expect(attr(o, 'bjj.technical_mastery')!.current).toBeCloseTo(54.9, 0); // self-reported belts are scaled under the cap (engine 1.4)
       expect(attr(o, 'strength')!.current).toBeNull();
       expect(o.power.specializations[0]).toMatchObject({ disciplineKey: 'bjj' });
       await t.api().post('/api/v1/milestones').set(a.auth).send({ disciplineKey: 'running', kind: 'belt', key: 'purple', achievedAt: ago(1) }).expect(400);

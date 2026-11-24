@@ -48,6 +48,7 @@ export default function Settings() {
           <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
+          <ListItem icon="star" title="Plans" detail="Coach and Organisations subscriptions" onPress={() => router.push('/plans')} />
         </Card>
         <CreatorCodeCard />
       </Section>

@@ -84,7 +84,7 @@ ${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT
     '',
     c.expiry,
     '',
-    '—',
+    '--',
     c.footnote,
     c.product,
   ].join('\n');

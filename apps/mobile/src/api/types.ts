@@ -331,6 +331,8 @@ export interface PlayerCard {
   guild: { id: string; name: string; tag: string } | null;
   /** Every guild they belong to, oldest membership first. */
   guilds?: { id: string; name: string; tag: string }[];
+  /** Current belt in each discipline with a belt ladder. */
+  belts?: { disciplineKey: string; disciplineName: string; stepKey: string; stripes: number; label: string; verified: boolean }[];
 }
 
 export interface PublicJourneySummary {
@@ -496,6 +498,9 @@ export interface Leaderboard {
   ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null;
   ageBrackets: { key: string; label: string; minAge: number; maxAge: number | null }[];
   discipline: { key: string; name: string } | null;
+  /** Belt division shown (discipline boards with a belt ladder). */
+  belt?: string | null;
+  belts?: { key: string; name: string }[] | null;
   total: number;
   entries: { position: number; value: number; isMe: boolean; player: PlayerCard }[];
   me: { position: number | null; value: number | null; percentile: number | null; bracket: string; ageBracket: { key: string; label: string; minAge: number; maxAge: number | null } | null; note: string | null };

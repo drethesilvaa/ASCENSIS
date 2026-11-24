@@ -90,7 +90,7 @@ function Traits({ data }: { data: GamesOverview }) {
         <Card key={t.key} onPress={() => router.push(`/attributes/${t.key}`)} label={t.name} style={{ marginBottom: space.xs, paddingVertical: space.sm }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="bodyStrong">{t.name}</T>
-            <T variant="numberSmall" color={TRAIT_COLOR[t.key]}>{t.current !== null ? Math.round(t.current) : '—'}</T>
+            <T variant="numberSmall" color={TRAIT_COLOR[t.key]}>{t.current !== null ? Math.round(t.current) : '-'}</T>
           </Row>
           <View style={{ marginTop: space.xs }}>
             <ProgressBar value={t.current ?? 0} marker={t.peak} color={TRAIT_COLOR[t.key]} height={4} />

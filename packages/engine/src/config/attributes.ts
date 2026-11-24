@@ -6,8 +6,8 @@ import type { AttributeLayer } from '../types.js';
  * Three layers:
  *  - core:           general physical capacities, assessable across disciplines;
  *  - specialization: discipline-specific qualities (declared in config/disciplines.ts);
- *  - lifestyle:      consistency of habits — never presented as athletic performance;
- *  - mind:           games played in the app (config/games.ts) — never feeds power.
+ *  - lifestyle:      consistency of habits, never presented as athletic performance;
+ *  - mind:           games played in the app (config/games.ts), never feeds power.
  *
  * Adding, removing or re-weighting an attribute is a configuration change:
  * the calculation code iterates over these definitions and has no attribute
@@ -40,7 +40,7 @@ export const CORE_ATTRIBUTES: readonly AttributeDef[] = [
     name: 'Strength',
     layer: 'core',
     weight: 1,
-    description: 'Force you can produce — against a bar, against your own bodyweight and in static holds.',
+    description: 'Force you can produce: against a bar, against your own bodyweight and in static holds.',
     indicators: [
       { key: 'core.strength.max', name: 'Maximal strength', weight: 0.45, description: 'Estimated one-rep max on compound lifts, relative to bodyweight.' },
       { key: 'core.strength.relative', name: 'Bodyweight strength', weight: 0.3, description: 'Pull-ups and push-ups: moving your own mass.' },
@@ -90,7 +90,7 @@ export const CORE_ATTRIBUTES: readonly AttributeDef[] = [
     weight: 1,
     description: 'Usable range of motion at the joints that matter most.',
     indicators: [
-      { key: 'core.mobility.posterior_chain', name: 'Posterior chain', weight: 0.35, description: 'Hamstrings and lower back — sit and reach.' },
+      { key: 'core.mobility.posterior_chain', name: 'Posterior chain', weight: 0.35, description: 'Hamstrings and lower back (sit and reach).' },
       { key: 'core.mobility.hips_ankles', name: 'Hips & ankles', weight: 0.35, description: 'Deep squat position.' },
       { key: 'core.mobility.shoulders', name: 'Shoulders', weight: 0.3, description: 'Overhead and behind-the-back reach.' },
     ],
@@ -122,7 +122,7 @@ export const CORE_ATTRIBUTES: readonly AttributeDef[] = [
     name: 'Recovery',
     layer: 'core',
     weight: 1,
-    description: 'How well your body returns to baseline. Physiological markers only — recovery *habits* live in the lifestyle layer.',
+    description: 'How well your body returns to baseline. Physiological markers only. Recovery *habits* live in the lifestyle layer.',
     indicators: [
       { key: 'core.recovery.resting_hr', name: 'Resting heart rate', weight: 0.35, description: 'Morning resting pulse.' },
       { key: 'core.recovery.hrv', name: 'Heart-rate variability', weight: 0.3, description: 'RMSSD trend from a wearable.' },
@@ -140,7 +140,7 @@ export interface LifestyleAttributeDef {
 }
 
 export const LIFESTYLE_ATTRIBUTES: readonly LifestyleAttributeDef[] = [
-  { key: 'discipline', name: 'Discipline', layer: 'lifestyle', weight: 1.2, description: 'Showing up week after week. Saturates at a sustainable rhythm — more is not rewarded, and rest days cost nothing.' },
+  { key: 'discipline', name: 'Discipline', layer: 'lifestyle', weight: 1.2, description: 'Showing up week after week. Saturates at a sustainable rhythm. More is not rewarded, and rest days cost nothing.' },
   { key: 'sleep_consistency', name: 'Sleep Consistency', layer: 'lifestyle', weight: 1, description: 'Regular bedtimes and nights inside a healthy 7–9 hour band.' },
   { key: 'recovery_habits', name: 'Recovery Habits', layer: 'lifestyle', weight: 0.9, description: 'Rest days, mobility work and deliberate recovery sessions.' },
   { key: 'nutrition_consistency', name: 'Nutrition Consistency', layer: 'lifestyle', weight: 0.9, description: 'Logging meals and staying hydrated regularly. Never scored on eating less.' },

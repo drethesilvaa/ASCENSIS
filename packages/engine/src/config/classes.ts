@@ -1,5 +1,5 @@
 /**
- * Classes (specializations of the character) — original to Ascensis.
+ * Classes (specializations of the character), original to Ascensis.
  *
  * A class is offered when the athlete's *measured* attribute profile matches
  * it. It cannot be picked as a label: affinity is a weighted mean of the

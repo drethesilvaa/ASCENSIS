@@ -99,14 +99,14 @@ function MindScoreCard({ data }: { data: GamesOverview }) {
         <Image source={MIND_BADGE} style={{ width: 18, height: 18 }} accessibilityIgnoresInvertColors />
         <T variant="label">Mind</T>
       </Row>
-      <T variant="number" color={score !== null ? colors.text : colors.textMuted} style={{ marginTop: space.sm }}>{score ?? '—'}</T>
+      <T variant="number" color={score !== null ? colors.text : colors.textMuted} style={{ marginTop: space.sm }}>{score ?? '-'}</T>
       <View style={{ flex: 1 }} />
       <View style={{ marginTop: space.sm, gap: space.xs }}>
         {data.traits.map((t) => (
           <View key={t.key} accessible accessibilityLabel={`${t.name} ${t.current !== null ? Math.round(t.current) : 'not set'}`}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T variant="tiny">{SHORT[t.key] ?? t.name}</T>
-              <T variant="tiny" color={colors.text}>{t.current !== null ? Math.round(t.current) : '—'}</T>
+              <T variant="tiny" color={colors.text}>{t.current !== null ? Math.round(t.current) : '-'}</T>
             </Row>
             <ProgressBar value={t.current ?? 0} color={TRAIT_COLOR[t.key]} height={3} />
           </View>

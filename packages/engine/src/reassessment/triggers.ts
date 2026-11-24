@@ -91,7 +91,7 @@ export function reassessmentPrompts(input: ReassessmentInput): ReassessmentPromp
       add({ attributeKey: a.key, reason: 'conflicting_evidence', priority: 1, suggestedAssessments: suggested, message: `Recent ${a.name} results disagree with each other. One clean retest will settle it.` });
     }
     if (a.layer === 'specialization' && a.disciplineKey && returning.has(a.disciplineKey)) {
-      add({ attributeKey: a.key, reason: 'returning_discipline', priority: 1, suggestedAssessments: suggested, message: `Welcome back. Your history in ${a.name} is kept — a fresh result shows where you stand today.` });
+      add({ attributeKey: a.key, reason: 'returning_discipline', priority: 1, suggestedAssessments: suggested, message: `Welcome back. Your history in ${a.name} is kept. A fresh result shows where you stand today.` });
     }
     if (a.current !== null && a.needsReassessment) {
       add({ attributeKey: a.key, reason: 'stale_evidence', priority: 2, suggestedAssessments: suggested, message: `Your last ${a.name} result is more than four months old. The value is kept; retest when you are ready.` });

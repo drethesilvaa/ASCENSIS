@@ -15,7 +15,7 @@ interface ErrorBody {
  * One error shape for the whole API:
  *   { statusCode, error, message, issues?, ...extra }
  * Unexpected errors are logged with their stack and returned as a generic
- * 500 — never swallowed, never leaked.
+ * 500: never swallowed, never leaked.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -48,7 +48,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         body = { statusCode: 404, error: 'NOT_FOUND', message: 'Not found.' };
       } else {
         this.logger.error(`${request.method} ${request.url} → unhandled: ${err?.message ?? exception}`, err?.stack);
-        body = { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong on our side. Nothing was lost — try again.' };
+        body = { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong on our side. Nothing was lost. Try again.' };
       }
     }
     response.status(body.statusCode).json(body);

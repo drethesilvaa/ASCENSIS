@@ -5,7 +5,7 @@ import { useApiMutation, useRivalries } from '@/api/hooks';
 import type { RivalryView } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { Stat } from '@/components/game';
-import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { Appear, Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 const fmt = (r: RivalryView, v: number) => `${Math.round(v * 10) / 10}${r.unit === '%' ? '%' : ''}`;
@@ -49,13 +49,15 @@ export default function Rivalries() {
             {r.incoming.length > 0 ? (
               <Section title="Challenges to you">
                 {r.incoming.map((x) => (
-                  <RivalryCard key={x.id} rivalry={x}>
+                  <Appear key={x.id} enter={false}>
+                  <RivalryCard rivalry={x}>
                     <T variant="tiny" style={{ marginTop: space.sm }}>{x.metricDescription}</T>
                     <Row style={{ marginTop: space.md }}>
                       <Button label="Decline" variant="ghost" small onPress={() => respond.mutate({ id: x.id, action: 'decline' })} style={{ flex: 1 }} />
                       <Button label="Accept" small loading={respond.isPending && respond.variables?.id === x.id} onPress={() => respond.mutate({ id: x.id, action: 'accept' })} style={{ flex: 1 }} />
                     </Row>
                   </RivalryCard>
+                  </Appear>
                 ))}
               </Section>
             ) : null}
@@ -65,9 +67,11 @@ export default function Rivalries() {
             {r.outgoing.length > 0 ? (
               <Section title="Waiting for an answer">
                 {r.outgoing.map((x) => (
-                  <RivalryCard key={x.id} rivalry={x}>
+                  <Appear key={x.id} enter={false}>
+                  <RivalryCard rivalry={x}>
                     <Button label="Withdraw" variant="ghost" small onPress={() => respond.mutate({ id: x.id, action: 'cancel' })} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
                   </RivalryCard>
+                  </Appear>
                 ))}
               </Section>
             ) : null}

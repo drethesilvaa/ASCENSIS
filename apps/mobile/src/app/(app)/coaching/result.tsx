@@ -57,7 +57,7 @@ function CompetitionResultScreen() {
       {submit.error ? <Notice tone="danger">{errorMessage(submit.error)}</Notice> : null}
       <Section title="Competition" style={{ marginTop: 0 }}>
         <Field label="Event name" value={eventName} onChangeText={setEventName} maxLength={160} placeholder="Porto Half Marathon 2026" />
-        <Field label="Result" value={label} onChangeText={setLabel} maxLength={120} placeholder="1:24:10, or Gold — under 73 kg" />
+        <Field label="Result" value={label} onChangeText={setLabel} maxLength={120} placeholder="1:24:10, or Gold, under 73 kg" />
         <DateField label="Date" value={date} onChange={setDate} />
         {date > today() ? <T variant="tiny" color={colors.danger}>The date cannot be in the future.</T> : null}
         <NumberField label="Placing (optional)" value={placing} onChange={setPlacing} decimals={false} placeholder="3" />

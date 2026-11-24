@@ -5,7 +5,7 @@ import { errorMessage } from '@/api/client';
 import { useCoaching, useGrantCoachAccess, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
 import { useFeatureAccess } from '@/components/billing/PaidGate';
 import { PlayerRow } from '@/components/game';
-import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { Async, Button, Card, EmptyState, ListItem, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -64,6 +64,12 @@ export default function Coaching() {
                       <T variant="small">{body}</T>
                     </View>
                   ))}
+                </Card>
+              </Section>
+
+              <Section title="For coaches">
+                <Card style={{ paddingVertical: space.xs }}>
+                  <ListItem icon="ruler" title="Coach plan" detail={canCoach ? 'What your plan includes' : 'Coach your athletes in Ascensis'} onPress={() => router.push('/plans')} />
                 </Card>
               </Section>
             </>
@@ -139,6 +145,9 @@ function AthleteCard({ relationship: r }: { relationship: CoachRelationship }) {
         </Row>
       ) : null}
       {r.status === 'verified' && !r.sessionAccess ? <T variant="tiny" style={{ marginTop: space.xs }}>The athlete has not shared their sessions with you.</T> : null}
+      {r.status === 'verified' && getDiscipline(r.disciplineKey)?.milestoneLadder ? (
+        <Button label="Record a promotion" icon="crest" variant="secondary" small onPress={() => router.push({ pathname: '/coaching/promote', params: { athleteId: r.athleteId, disciplineKey: r.disciplineKey, name: r.athlete?.name ?? '' } })} style={{ marginTop: space.sm }} />
+      ) : null}
     </Card>
   );
 }

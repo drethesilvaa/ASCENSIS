@@ -43,7 +43,7 @@ export default function DataSettings() {
       <Section title="Export">
         <Card>
           {exportError ? <Notice tone="danger">{exportError}</Notice> : null}
-          <T variant="small" style={{ marginBottom: space.md }}>Everything Ascensis holds about you — profile, activities, results, XP ledger and calculation history — as one JSON file.</T>
+          <T variant="small" style={{ marginBottom: space.md }}>Everything Ascensis holds about you (profile, activities, results, XP ledger and calculation history) as one JSON file.</T>
           <Button label="Export my data" variant="secondary" small loading={exporting} onPress={() => void exportData()} style={{ alignSelf: 'flex-start' }} />
         </Card>
       </Section>

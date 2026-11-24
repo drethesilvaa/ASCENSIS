@@ -19,6 +19,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'rivalry': return typeof d.rivalryId === 'string' ? `/rivalries/${d.rivalryId}` : '/rivalries';
     case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
     case 'organisation-invitations': return '/organisation-invitations';
+    case 'belt': return typeof d.disciplineKey === 'string' ? { pathname: '/belt/[discipline]', params: { discipline: d.disciplineKey } } : '/milestones';
     case 'guild': return typeof d.guildId === 'string' ? `/guilds/${d.guildId}` : '/guilds';
     default: return null;
   }

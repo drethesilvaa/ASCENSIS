@@ -1,4 +1,4 @@
-import { router, usePathname } from 'expo-router';
+import { router, useNavigation, usePathname, useScrollToTop } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -9,6 +9,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   Text,
@@ -21,7 +22,7 @@ import {
   type ViewStyle,
   Modal,
 } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
@@ -36,7 +37,7 @@ export { Icon, activityIcon, attributeIcon, hasIcon, type IconName } from './Ico
 
 /**
  * Role for pressable *containers* (cards, rows). On web a role of "button"
- * renders a real <button>, which may not contain another button — and these
+ * renders a real <button>, which may not contain another button, and these
  * containers often hold one. Native has no such restriction.
  */
 export const containerRole = Platform.OS === 'web' ? undefined : ('button' as const);
@@ -44,6 +45,103 @@ export const containerRole = Platform.OS === 'web' ? undefined : ('button' as co
 const tap = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => undefined);
 };
+
+// ───────────────────────── Motion ─────────────────────────
+
+/**
+ * The app's shared motion vocabulary: short, soft and never in the way.
+ * Things arrive with a small rise, leave with a quick fade, and whatever
+ * stays slides into the gap instead of jumping.
+ */
+export const motion = {
+  enter: FadeInDown.duration(260).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 8 }] }),
+  fade: FadeIn.duration(240),
+  exit: FadeOut.duration(180),
+  layout: LinearTransition.duration(240).easing(Easing.out(Easing.cubic)),
+  pop: ZoomIn.springify().damping(14).stiffness(220),
+} as const;
+
+const PRESS_IN = { damping: 20, stiffness: 420, mass: 0.6 };
+const PRESS_OUT = { damping: 14, stiffness: 260, mass: 0.6 };
+
+/** A spring-back press: shrinks slightly under the finger and settles on release. */
+function usePressScale(to = 0.97) {
+  const scale = useSharedValue(1);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return {
+    style,
+    onPressIn: () => scale.set(withSpring(to, PRESS_IN)),
+    onPressOut: () => scale.set(withSpring(1, PRESS_OUT)),
+  };
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/**
+ * Keeps the last truthy value for a moment after it turns falsy, so a modal
+ * can play its fade-out (Modal `visible={false}`) before it is unmounted.
+ */
+export function useLinger<V>(value: V, ms = 320): V {
+  const [shown, setShown] = useState(value);
+  if (value && value !== shown) setShown(value);
+  useEffect(() => {
+    if (value) return;
+    const timer = setTimeout(() => setShown(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return value || shown;
+}
+
+/** True on the render where `flag` turns on after mount: animate a change, not a first appearance. */
+export function useJustBecame(flag: boolean): boolean {
+  const [previous, setPrevious] = useState(flag);
+  const [just, setJust] = useState(false);
+  if (flag !== previous) {
+    setPrevious(flag);
+    setJust(flag);
+  }
+  return just;
+}
+
+/**
+ * A number that counts to its new value when it changes (XP after a claim,
+ * say) instead of jumping. Shows the value as-is on first render.
+ */
+export function CountUp({ value, format = String, duration = 600 }: { value: number; format?: (n: number) => string; duration?: number }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    let frame = 0;
+    const began = Date.now();
+    const step = () => {
+      const t = Math.min(1, (Date.now() - began) / duration);
+      const current = Math.round(start + (value - start) * (1 - Math.pow(1 - t, 3)));
+      from.current = current;
+      setShown(current);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration]);
+  return <>{format(shown)}</>;
+}
+
+/** Bottom sheets rise into place. */
+const sheetIn = SlideInDown.springify().damping(20).stiffness(200).mass(0.8);
+
+/**
+ * Wrapper for something that comes and goes (a banner, a claimed quest, a
+ * list row): it rises in, fades out, and its neighbours glide into place.
+ */
+export function Appear({ children, style, enter = true, index = 0 }: { children: ReactNode; style?: StyleProp<ViewStyle>; enter?: boolean; /** Position in a list, for a slight stagger. */ index?: number }) {
+  return (
+    <Animated.View entering={enter ? (index > 0 ? motion.enter.delay(Math.min(index, 6) * 45) : motion.enter) : undefined} exiting={motion.exit} layout={motion.layout} style={style}>
+      {children}
+    </Animated.View>
+  );
+}
 
 // ───────────────────────── Text ─────────────────────────
 
@@ -123,12 +221,42 @@ function LiveActivityBanner() {
   );
 }
 
+/**
+ * Tab screens stay mounted, so without this a tab would reopen wherever it
+ * was left. Once another tab has been chosen, coming back starts at the top.
+ * Returning from a screen pushed on top (a detail, a form) keeps the place.
+ */
+function useResetScrollOnTabReturn(ref: React.RefObject<ScrollViewInstance | null>) {
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (navigation.getState()?.type !== 'tab') return;
+    let left = false;
+    // The tab navigator's own state changes only when a different tab is chosen (or params change).
+    const offState = navigation.addListener('state' as never, () => {
+      if (!navigation.isFocused()) left = true;
+    });
+    const offFocus = navigation.addListener('focus', () => {
+      if (!left) return;
+      left = false;
+      ref.current?.scrollTo({ y: 0, animated: false });
+    });
+    return () => {
+      offState();
+      offFocus();
+    };
+  }, [navigation, ref]);
+}
+
 export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle }: ScreenProps) {
   const insets = useScreenInsets();
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
   const showLiveBanner = hasLiveActivity && pathname !== '/start';
   const tabBarOverlap = useTabBarOverlap();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  // Tapping the tab you are already on scrolls back to the top.
+  useScrollToTop(scrollRef);
+  useResetScrollOnTabReturn(scrollRef);
   const header =
     title || back || right ? (
       <View style={styles.header}>
@@ -152,6 +280,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
       <LiveActivityBanner />
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.content, padding, contentStyle]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -175,17 +304,25 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
 export function Card({ children, style, onPress, accent, label }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: string; label?: string }) {
   const body = [styles.card, accent ? { borderWidth: StyleSheet.hairlineWidth, borderColor: `${accent}55` } : null, style];
   if (!onPress) return <View style={body}>{children}</View>;
+  return <PressableCard body={body} onPress={onPress} label={label}>{children}</PressableCard>;
+}
+
+function PressableCard({ body, onPress, label, children }: { body: StyleProp<ViewStyle>; onPress: () => void; label?: string; children: ReactNode }) {
+  const [pressed, setPressed] = useState(false);
+  const press = usePressScale(0.985);
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole={containerRole}
       accessibilityLabel={label}
+      onPressIn={() => { setPressed(true); press.onPressIn(); }}
+      onPressOut={() => { setPressed(false); press.onPressOut(); }}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => [body, pressed ? { backgroundColor: colors.surfaceRaised } : null]}>
+      style={[body, pressed ? { backgroundColor: colors.surfaceRaised } : null, press.style]}>
       {children}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -219,33 +356,48 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export function Button({ label, onPress, variant = 'primary', loading, disabled, icon, style, small }: { label: string; onPress: () => void; variant?: ButtonVariant; loading?: boolean; disabled?: boolean; icon?: IconName; style?: StyleProp<ViewStyle>; small?: boolean }) {
   const inactive = disabled || loading;
   const fg = variant === 'primary' ? colors.textInverse : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.textMuted : colors.text;
+  const [pressed, setPressed] = useState(false);
+  const press = usePressScale(0.96);
+  // Only a swap between spinner and label fades; a button just appearing on screen does not.
+  const [wasLoading, setWasLoading] = useState(!!loading);
+  const [swapped, setSwapped] = useState(false);
+  if (!!loading !== wasLoading) {
+    setWasLoading(!!loading);
+    setSwapped(true);
+  }
+  const swap = swapped ? motion.fade : undefined;
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
+      onPressIn={() => { setPressed(true); press.onPressIn(); }}
+      onPressOut={() => { setPressed(false); press.onPressOut(); }}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         small ? { minHeight: 36, paddingHorizontal: space.md } : null,
         variant === 'primary' ? { backgroundColor: colors.text } : null,
         variant === 'secondary' ? { backgroundColor: colors.surfaceRaised } : null,
         variant === 'danger' ? { backgroundColor: colors.dangerSoft } : null,
-        pressed ? { opacity: 0.8, transform: [{ scale: 0.98 }] } : null,
+        pressed ? { opacity: 0.85 } : null,
         inactive ? { opacity: 0.4 } : null,
         style,
+        press.style,
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : (
-        <>
+      {loading ? (
+        <Animated.View key="loading" entering={swap}><ActivityIndicator color={fg} /></Animated.View>
+      ) : (
+        <Animated.View key="label" entering={swap} style={styles.buttonInner}>
           {icon ? <Icon name={icon} size={18} color={fg} /> : null}
           <Text style={[styles.buttonLabel, small ? { fontSize: 13 } : null, { color: fg }]}>{label}</Text>
-        </>
+        </Animated.View>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -254,9 +406,9 @@ export function IconButton({ name, onPress, label, color = colors.textMuted, bad
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={() => { tap(); onPress(); }} style={styles.headerButton}>
       <Icon name={name} color={color} />
       {badge ? (
-        <View style={styles.badgeDot}>
+        <Animated.View entering={motion.pop} exiting={motion.exit} style={styles.badgeDot}>
           <Text style={styles.badgeDotText}>{badge > 9 ? '9+' : badge}</Text>
-        </View>
+        </Animated.View>
       ) : null}
     </Pressable>
   );
@@ -305,6 +457,7 @@ type DatePickerComponent = React.ComponentType<{ value: Date; mode: 'date' | 'ti
 
 function NativePickerField({ label, value, onChange, mode, placeholder }: { label: string; value: string; onChange: (value: string) => void; mode: 'date' | 'time'; placeholder: string }) {
   const [open, setOpen] = useState(false);
+  const mounted = useLinger(open);
   const selected = pickerDate(value, mode);
   const handleChange = (event: DatePickerEvent, next?: Date) => {
     if (event.type === 'dismissed') {
@@ -347,13 +500,15 @@ function NativePickerField({ label, value, onChange, mode, placeholder }: { labe
       <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={`Opens the device ${mode} picker`} onPress={() => setOpen(true)} style={styles.input}>
         <T variant="body" color={value ? colors.text : colors.textMuted}>{value || placeholder}</T>
       </Pressable>
-      {open && Platform.OS === 'ios' ? (
-        <Modal transparent animationType="fade" visible onRequestClose={() => setOpen(false)}>
+      {mounted && Platform.OS === 'ios' ? (
+        <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
           <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
-            <Pressable style={styles.pickerSheet} onPress={() => undefined}>
-              {picker}
-              <Button label="Done" onPress={() => setOpen(false)} style={{ marginTop: space.md }} />
-            </Pressable>
+            <Animated.View entering={sheetIn}>
+              <Pressable style={styles.pickerSheet} onPress={() => undefined}>
+                {picker}
+                <Button label="Done" onPress={() => setOpen(false)} style={{ marginTop: space.md }} />
+              </Pressable>
+            </Animated.View>
           </Pressable>
         </Modal>
       ) : open ? picker : null}
@@ -418,6 +573,8 @@ export function NumberField({ label, value, onChange, unit, error, hint, decimal
   );
 }
 
+const SEGMENT_PAD = 3;
+
 const WHEEL_ROW = 40;
 const WHEEL_VISIBLE = 5;
 
@@ -475,6 +632,7 @@ export function formatDurationEntry(total: number, fraction = false): string {
  */
 export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, fraction = false, maxSeconds, hint }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; fraction?: boolean; maxSeconds?: number; hint?: string }) {
   const [open, setOpen] = useState(false);
+  const mounted = useLinger(open);
   const split = (total: number | null) => {
     const cs = Math.round((total ?? 0) * 100);
     return { h: Math.floor(cs / 360000), m: Math.floor((cs % 360000) / 6000), s: Math.floor((cs % 6000) / 100), c: cs % 100 };
@@ -497,9 +655,10 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
         <T variant="body" color={shown ? colors.text : colors.textMuted}>{shown || 'Tap to set'}</T>
       </Pressable>
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
-      {open ? (
-        <Modal transparent animationType="fade" visible onRequestClose={() => setOpen(false)}>
+      {mounted ? (
+        <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
           <Pressable style={styles.pickerOverlay} onPress={() => setOpen(false)}>
+            <Animated.View entering={sheetIn}>
             <Pressable style={styles.pickerSheet} onPress={() => undefined}>
               <T variant="label" style={{ marginBottom: space.sm }}>{label}</T>
               <View style={{ alignSelf: 'stretch' }}>
@@ -513,6 +672,7 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
               </View>
               <Button label="Done" onPress={commit} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
             </Pressable>
+            </Animated.View>
           </Pressable>
         </Modal>
       ) : null}
@@ -537,15 +697,29 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
 
 /** `dot` marks a segment holding something to act on, the same red dot as the tab bar. */
 export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string; dot?: boolean }[]; value: V; onChange: (v: V) => void }) {
+  // The highlight slides between segments rather than jumping. Segments share the width equally.
+  const [width, setWidth] = useState(0);
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const segment = width > 0 ? (width - SEGMENT_PAD * 2) / Math.max(1, options.length) : 0;
+  const offset = useSharedValue(index * segment);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (segment === 0) return;
+    // First measure: place it without a slide.
+    offset.set(placed.current ? withSpring(index * segment, { damping: 20, stiffness: 240, mass: 0.8 }) : index * segment);
+    placed.current = true;
+  }, [index, segment, offset]);
+  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
   return (
-    <View style={styles.segmented} accessibilityRole="tablist">
+    <View style={styles.segmented} accessibilityRole="tablist" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {segment > 0 ? <Animated.View pointerEvents="none" style={[styles.segmentIndicator, { width: segment }, indicator]} /> : null}
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.dot ? `${o.label}, something waiting` : o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active ? styles.segmentActive : null]}>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={o.dot ? `${o.label}, something waiting` : o.label} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active && segment === 0 ? styles.segmentActive : null]}>
             <View style={styles.segmentInner}>
               <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
-              {o.dot ? <View style={styles.segmentDot} /> : null}
+              {o.dot ? <Animated.View entering={motion.pop} exiting={motion.exit} style={styles.segmentDot} /> : null}
             </View>
           </Pressable>
         );
@@ -606,25 +780,25 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 
 export function EmptyState({ icon = 'compass', title, body, action, onAction }: { icon?: IconName; title: string; body?: string; action?: string; onAction?: () => void }) {
   return (
-    <View style={styles.state}>
+    <Animated.View entering={motion.enter} style={styles.state}>
       <Icon name={icon} size={36} color={colors.textFaint} />
       <T variant="heading" center style={{ marginTop: space.md }}>{title}</T>
       {body ? <T variant="small" center style={{ marginTop: space.xs, maxWidth: 300 }}>{body}</T> : null}
       {action && onAction ? <Button label={action} onPress={onAction} variant="secondary" small style={{ marginTop: space.lg }} /> : null}
-    </View>
+    </Animated.View>
   );
 }
 
-/** A failed request, shown where the data would have been — never swallowed. */
+/** A failed request, shown where the data would have been, never swallowed. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const offline = error instanceof ApiError && error.isNetwork;
   return (
-    <View style={styles.state} accessibilityRole="alert">
+    <Animated.View entering={motion.enter} style={styles.state} accessibilityRole="alert">
       <Icon name={offline ? 'link' : 'warning'} size={36} color={colors.warning} />
       <T variant="heading" center style={{ marginTop: space.md }}>{offline ? 'No connection' : 'That did not load'}</T>
       <T variant="small" center style={{ marginTop: space.xs, maxWidth: 300 }}>{errorMessage(error)}</T>
       {onRetry ? <Button label="Try again" onPress={onRetry} variant="secondary" small icon="refresh" style={{ marginTop: space.lg }} /> : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -633,13 +807,13 @@ export function Notice({ tone = 'info', title, children }: { tone?: 'info' | 'wa
   const color = { info: colors.lume, warning: colors.warning, danger: colors.danger, success: colors.success }[tone];
   const icon: IconName = tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'warning';
   return (
-    <View style={[styles.notice, { backgroundColor: `${color}12` }]} accessibilityRole={tone === 'danger' ? 'alert' : undefined}>
+    <Animated.View entering={motion.enter} exiting={motion.exit} style={[styles.notice, { backgroundColor: `${color}12` }]} accessibilityRole={tone === 'danger' ? 'alert' : undefined}>
       <Icon name={icon} size={18} color={color} />
       <View style={{ flex: 1 }}>
         {title ? <T variant="bodyStrong" color={color}>{title}</T> : null}
         {typeof children === 'string' ? <T variant="small" color={colors.text}>{children}</T> : children}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -648,7 +822,8 @@ export function Async<D>({ query, children, empty }: { query: { data: D | undefi
   if (query.isLoading) return <Loading />;
   if (query.error && query.data === undefined) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.data === undefined || query.data === null) return <>{empty ?? null}</>;
-  return <>{children(query.data)}</>;
+  // Content fades in once it arrives instead of popping over the spinner.
+  return <Animated.View entering={motion.fade}>{children(query.data)}</Animated.View>;
 }
 
 /** A tappable list row with an icon, title, detail and chevron. */
@@ -679,11 +854,13 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg + 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
   button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, flexShrink: 1 },
   buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
   input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
-  segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: 3 },
+  segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: SEGMENT_PAD },
+  segmentIndicator: { position: 'absolute', top: SEGMENT_PAD, bottom: SEGMENT_PAD, left: SEGMENT_PAD, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },
   segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: space.xs },
   segmentActive: { backgroundColor: colors.surfaceRaised },
   segmentLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },

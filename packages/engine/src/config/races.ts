@@ -1,5 +1,5 @@
 /**
- * Races and evolutionary forms — original to Ascensis.
+ * Races and evolutionary forms: original to Ascensis.
  *
  * Everyone starts Human. Forms are *expressions* of how a person has
  * trained, not power tiers: no form grants a stat bonus, and an Attuned form
@@ -84,7 +84,7 @@ export const RACES: readonly RaceDef[] = [
   {
     key: 'emberheart', name: 'Emberheart', stage: 2, from: ['wakened'], aspect: 'Burst',
     tagline: 'All of it, at once.',
-    lore: 'An Emberheart spends Lume in sudden, total efforts — the leap, the strike, the sprint — and has learned to bank the coals between.',
+    lore: 'An Emberheart spends Lume in sudden, total efforts (the leap, the strike, the sprint) and has learned to bank the coals between.',
     palette: { primary: '#F08A5D', secondary: '#4A1F16', glow: '#FFD2B8' },
     traits: ['ember_veins', 'taped_hands'],
     requirements: { minLevel: 14, minRankKey: 'cragsworn', attributes: [{ key: 'explosiveness', minScore: 55 }] },

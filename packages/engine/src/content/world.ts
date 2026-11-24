@@ -1,5 +1,5 @@
 /**
- * World content for Ilvaren — heroes, realms and lore. All original.
+ * World content for Ilvaren: heroes, realms and lore. All original.
  *
  * This is seed data: it is loaded into the database, where new chapters,
  * heroes, realms and events can be added or edited without a release.
@@ -29,7 +29,7 @@ export const DEFAULT_HEROES: readonly HeroDefinition[] = [
     key: 'brannoch', name: 'Brannoch Ironvale', epithet: 'The Unmoved', archetype: 'Exceptional strength',
     raceKey: 'stoneblood', classKey: 'vanguard', rankKey: 'zenithbound', disciplineKey: 'strength',
     lore: 'A quarryman\'s son who carried the gate-stone of Hollin Pass back onto its hinges after the slide. He trains at dawn, alone, and never the same lift two days running.',
-    quote: 'The stone does not care how you feel. Lift it anyway — tomorrow, rest.',
+    quote: 'The stone does not care how you feel. Lift it anyway. Tomorrow, rest.',
     attributes: { strength: 96, endurance: 58, speed: 52, agility: 48, mobility: 55, explosiveness: 84, coordination: 62, recovery: 70 },
     palette: { primary: '#C9A36B', secondary: '#3B2E22' },
   },
@@ -68,7 +68,7 @@ export const DEFAULT_HEROES: readonly HeroDefinition[] = [
   {
     key: 'oryn', name: 'Oryn Halvespar', epithet: 'The Even Flame', archetype: 'Balanced excellence',
     raceKey: 'solari', classKey: 'bulwark', rankKey: 'apex_ascendant',
-    lore: 'First of the living Solari. Oryn was never the strongest, the fastest or the most enduring of any year\'s climbers — only close to all three, every year, for thirty years.',
+    lore: 'First of the living Solari. Oryn was never the strongest, the fastest or the most enduring of any year\'s climbers, only close to all three, every year, for thirty years.',
     quote: 'I had no great gift. I had no great gap either. It turned out to be the same thing.',
     attributes: { strength: 86, endurance: 86, speed: 84, agility: 85, mobility: 86, explosiveness: 85, coordination: 87, recovery: 88 },
     palette: { primary: '#F2C94C', secondary: '#4A3A12' },
@@ -93,7 +93,7 @@ export interface UniverseDefinition {
 export const DEFAULT_UNIVERSES: readonly UniverseDefinition[] = [
   {
     key: 'common_realm', name: 'The Common Realm', tagline: 'Everyone who climbs.', isDefault: true,
-    description: 'The whole of Ilvaren. Ranked on Overall Power inside your rank bracket, and on Ascent Rate — progress relative to your own starting point.',
+    description: 'The whole of Ilvaren. Ranked on Overall Power inside your rank bracket, and on Ascent Rate: progress relative to your own starting point.',
     disciplineKeys: null, defaultMetric: 'overall_power', palette: { primary: '#C9D1E3', secondary: '#2A3142' },
   },
   {
@@ -140,17 +140,17 @@ export const DEFAULT_LORE: readonly LoreEntryDefinition[] = [
   {
     key: 'chapter_1_the_foot_of_the_spire', kind: 'chapter', order: 1, title: 'The Foot of the Spire', subtitle: 'Chapter I',
     body:
-      'You arrive in the valley town of Vael the way everyone does: on your own feet, with nothing proven.\n\nAbove the rooftops stands the Spire, the mountain at the centre of Ilvaren. Long ago a light fell on its summit and ran down into the world like meltwater. The people here call it the Lume. It is in the rivers, in the stone, and — asleep — in you.\n\nA Warden of the Concord looks you over at the gate. She does not ask what you can do. She hands you a blank ledger.\n\n"We do not write what climbers tell us," she says. "We write what they show us. Start whenever you like."',
+      'You arrive in the valley town of Vael the way everyone does: on your own feet, with nothing proven.\n\nAbove the rooftops stands the Spire, the mountain at the centre of Ilvaren. Long ago a light fell on its summit and ran down into the world like meltwater. The people here call it the Lume. It is in the rivers, in the stone, and, asleep, in you.\n\nA Warden of the Concord looks you over at the gate. She does not ask what you can do. She hands you a blank ledger.\n\n"We do not write what climbers tell us," she says. "We write what they show us. Start whenever you like."',
   },
   {
     key: 'chapter_2_the_stirring', kind: 'chapter', order: 2, title: 'The Stirring', subtitle: 'Chapter II', unlock: { minRankTier: 2 },
     body:
-      'It happens on an ordinary day. You finish something hard, and in the quiet after there is a warmth behind your ribs that is not only breath.\n\nThe Warden only nods when you describe it. "The Stirring. It means the Lume has noticed you." She turns your ledger to a fresh page. "It answers effort, and it answers rest. It does not answer wishing. Most who feel it once never feel it twice, because they stop. Do not stop — and do not rush either."',
+      'It happens on an ordinary day. You finish something hard, and in the quiet after there is a warmth behind your ribs that is not only breath.\n\nThe Warden only nods when you describe it. "The Stirring. It means the Lume has noticed you." She turns your ledger to a fresh page. "It answers effort, and it answers rest. It does not answer wishing. Most who feel it once never feel it twice, because they stop. Do not stop, and do not rush either."',
   },
   {
     key: 'chapter_3_the_valley_behind', kind: 'chapter', order: 3, title: 'The Valley Behind', subtitle: 'Chapter III', unlock: { minRankTier: 3 },
     body:
-      'From the first switchback you can see all of Vael at once, small enough to cover with your hand.\n\nOther climbers pass you going up and coming down. Some carry banners — guilds, the Warden explains, who climb together and answer for each other. Some walk in pairs that are plainly not friends, each watching the other\'s pace. "Rivals," she says. "A good one is worth a year of training. Choose someone who makes you honest."',
+      'From the first switchback you can see all of Vael at once, small enough to cover with your hand.\n\nOther climbers pass you going up and coming down. Some carry banners: guilds, the Warden explains, who climb together and answer for each other. Some walk in pairs that are plainly not friends, each watching the other\'s pace. "Rivals," she says. "A good one is worth a year of training. Choose someone who makes you honest."',
   },
   {
     key: 'chapter_4_first_light', kind: 'chapter', order: 4, title: 'First Light', subtitle: 'Chapter IV', unlock: { minEvolutionStage: 1 },
@@ -165,7 +165,7 @@ export const DEFAULT_LORE: readonly LoreEntryDefinition[] = [
   {
     key: 'codex_lume', kind: 'codex', order: 10, title: 'The Lume',
     body:
-      'The Lume is the living light of Ilvaren. It cannot be taken, bought or inherited in any useful measure. It wakes in answer to honest effort and settles during rest, which is why the Wardens teach both with equal seriousness.\n\nA person\'s Lume takes the shape of how they train. This is the origin of the forms — Stoneblood, Galeborn, Tidewoven, Emberheart, Duskstrider — and of the two Exalted forms beyond them.',
+      'The Lume is the living light of Ilvaren. It cannot be taken, bought or inherited in any useful measure. It wakes in answer to honest effort and settles during rest, which is why the Wardens teach both with equal seriousness.\n\nA person\'s Lume takes the shape of how they train. This is the origin of the forms (Stoneblood, Galeborn, Tidewoven, Emberheart, Duskstrider) and of the two Exalted forms beyond them.',
   },
   {
     key: 'codex_concord', kind: 'codex', order: 11, title: 'The Concord of Summits',
@@ -175,7 +175,7 @@ export const DEFAULT_LORE: readonly LoreEntryDefinition[] = [
   {
     key: 'codex_power', kind: 'codex', order: 12, title: 'On Power',
     body:
-      'Wardens speak of three powers. Physical Power is the body\'s general capacity. Specialization Power is depth in a craft. Overall Power braids the two with the steadiness of a climber\'s habits.\n\nNone of them says one person is "better" than another. A runner and a grappler are measured on different roads. Power is a way of seeing your own climb clearly — and the Concord will always show you how the number was reached.',
+      'Wardens speak of three powers. Physical Power is the body\'s general capacity. Specialization Power is depth in a craft. Overall Power braids the two with the steadiness of a climber\'s habits.\n\nNone of them says one person is "better" than another. A runner and a grappler are measured on different roads. Power is a way of seeing your own climb clearly, and the Concord will always show you how the number was reached.',
   },
   {
     key: 'codex_rekindling', kind: 'codex', order: 13, title: 'Rekindling',

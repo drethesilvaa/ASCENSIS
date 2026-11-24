@@ -212,7 +212,7 @@ export async function applyEvaluation(
   if (quest.status === 'active' && completed) {
     await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'completed', completedAt: ctx.now } });
     if (own) ctx.events.push({ type: 'quest_completed', payload: { questId: quest.id, questKey: def.key, title: def.title, category: def.category, xp: def.reward.xp } });
-    ctx.notifications.push({ userId: quest.userId, category: 'quest', title: 'Quest complete', body: `${def.title} — claim ${def.reward.xp} XP.`, data: { screen: 'quests', questId: quest.id } });
+    ctx.notifications.push({ userId: quest.userId, category: 'quest', title: 'Quest complete', body: `${def.title}: claim ${def.reward.xp} XP.`, data: { screen: 'quests', questId: quest.id } });
   } else if (quest.status === 'completed' && !completed) {
     await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'active', completedAt: null } });
   } else if (quest.status === 'claimed' && !completed) {

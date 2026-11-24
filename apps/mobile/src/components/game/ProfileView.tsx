@@ -18,6 +18,7 @@ import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
 import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
+import { Belt } from './Belt';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -74,6 +75,12 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           {(p.guilds ?? (p.guild ? [p.guild] : [])).map((g) => <Pill key={g.id} label={`${g.name} [${g.tag}]`} color={colors.lume} icon="banner" />)}
           {joinedWith ? <Pill label={`Joined with ${joinedWith.name}`} color={colors.gold} icon="star" /> : null}
         </Row>
+        {(p.belts ?? []).map((b) => (
+          <Row key={b.disciplineKey} gap={space.sm} style={{ marginTop: space.sm }}>
+            <Belt disciplineKey={b.disciplineKey} stepKey={b.stepKey} stripes={b.stripes} width={84} />
+            <T variant="tiny">{`${b.label} · ${b.disciplineName}${b.verified ? ' · verified' : ''}`}</T>
+          </Row>
+        ))}
         <T variant="tiny" style={{ marginTop: space.xs }}>
           {summary?.friendSince
             ? `Friends since ${formatDate(summary.friendSince, false)}`
@@ -255,7 +262,7 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
 function Count({ value, label }: { value: number | null; label: string }) {
   return (
     <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={`${label}: ${value ?? 'hidden'}`}>
-      <T variant="numberSmall">{value !== null ? formatNumber(value) : '—'}</T>
+      <T variant="numberSmall">{value !== null ? formatNumber(value) : '-'}</T>
       <T variant="tiny">{label}</T>
     </View>
   );
@@ -398,7 +405,7 @@ function Journey({ player: p, summary }: { player: PlayerCard; summary: PublicJo
           <RankBadge rankKey={p.rankKey} size={56} />
           <View style={{ flex: 1 }}><T variant="heading" color={p.rankColor}>{rankName(p.rankKey, p.rankName)}</T><T variant="tiny">Level {p.level}</T></View>
           <View style={{ alignItems: 'flex-end' }}>
-            <T variant="numberSmall">{p.overallPower !== null ? formatNumber(p.overallPower) : '—'}</T>
+            <T variant="numberSmall">{p.overallPower !== null ? formatNumber(p.overallPower) : '-'}</T>
             <T variant="label">Overall power</T>
           </View>
         </Row>

@@ -48,7 +48,7 @@ export class ActivitiesController {
     return this.activities.createBatch(user.id, body);
   }
 
-  /** The most recent session of a type, with its sets — for "repeat last session" (A6). */
+  /** The most recent session of a type, with its sets, for "repeat last session" (A6). */
   @Get('last')
   async last(@CurrentUser() user: AuthUser, @Query(new ZodPipe(lastQuery)) query: z.infer<typeof lastQuery>) {
     const activity = await this.prisma.activity.findFirst({

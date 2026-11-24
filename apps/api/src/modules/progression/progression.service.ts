@@ -4,6 +4,9 @@ import {
   computeMastery,
   computeProgression,
   computeRediscovery,
+  currentGrade,
+  gradeTimeline,
+  matHoursSince,
   ENGINE_VERSION,
   getAssessmentType,
   getClass,
@@ -28,6 +31,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { type NewNotification, NotificationsService, type PendingPush } from '../notifications/notifications.service.js';
 import { toAthleteProfile, toEngineActivity, toEvidence, toMilestone } from './mappers.js';
+import { rescoreBelts, syncCurrentBelts, toGradeRecord } from '../assessments/belts.js';
 import { friendWeek, pairUp, syncFriendQuest } from './friend-quests.js';
 import { claimQuest, markDailySwapped, syncQuests } from './quest-sync.js';
 import { settleRivalries, syncChallenges, syncCollective } from './social-sync.js';
@@ -44,7 +48,7 @@ const changed = (a: number | null | undefined, b: number | null | undefined): bo
  * milestone, a claimed quest, a profile change…) ends by calling
  * `recalculate`. The pipeline reloads the athlete's source records, runs the
  * engine, and replaces the cached state. Clients never submit XP, level,
- * rank, power or attribute values — there is no endpoint that accepts them.
+ * rank, power or attribute values, there is no endpoint that accepts them.
  */
 @Injectable()
 export class ProgressionService {
@@ -98,7 +102,7 @@ export class ProgressionService {
 
   /**
    * Run a write and the recalculation it requires in one transaction.
-   * If the recalculation fails, the write is rolled back with it — a stored
+   * If the recalculation fails, the write is rolled back with it, a stored
    * activity can never exist without its effects having been applied.
    */
   async mutate<T>(userId: string, work: (tx: Tx) => Promise<{ value: T; trigger: RecalcTrigger; events?: GameEvent[] }>): Promise<{ value: T; outcome: RecalcOutcome }> {
@@ -236,6 +240,8 @@ export class ProgressionService {
     const character = await tx.character.findUnique({ where: { userId } });
     if (!character) throw new ConflictException('Create your character first.');
     const enrollments = await tx.userDiscipline.findMany({ where: { userId } });
+    // Engine 1.4 re-levelled the belt ladders: belt evidence is re-derived from its milestones.
+    if (trigger.type === 'engine_upgraded') await rescoreBelts(tx, userId);
     const assessmentRows = await tx.assessment.findMany({ where: { userId, deletedAt: null } });
     const milestoneRows = await tx.milestone.findMany({ where: { userId, deletedAt: null } });
     const requests = await tx.reassessmentRequest.findMany({ where: { userId } });
@@ -254,6 +260,7 @@ export class ProgressionService {
       known.add(key);
     }
     const disciplines = enrollments.map((e) => ({ key: e.disciplineKey, isPrimary: e.isPrimary, declaredYears: e.declaredYears }));
+    await syncCurrentBelts(tx, userId, milestoneRows);
 
     // ── 2. XP ledger for the affected days ──
     const rediscovery = computeRediscovery(mastery, disciplines, today);
@@ -500,6 +507,18 @@ export class ProgressionService {
       distinct: ['typeKey'],
     });
     const rivalries = await tx.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: userId }, { opponentId: userId }] }, select: { winnerId: true } });
+    // Belt ladders: marks, promotions, hours since the current belt, verified belts.
+    const beltRows = await tx.milestone.findMany({ where: { userId, kind: 'belt', deletedAt: null } });
+    let beltPromotions = 0;
+    let matHoursAtBelt = 0;
+    for (const discipline of new Set(beltRows.map((b) => b.disciplineKey))) {
+      const def = getDiscipline(discipline);
+      if (!def?.milestoneLadder) continue;
+      const records = beltRows.filter((b) => b.disciplineKey === discipline).map(toGradeRecord);
+      beltPromotions += Math.max(0, gradeTimeline(def, records).length - 1);
+      const current = currentGrade(def, records);
+      if (current) matHoursAtBelt = Math.max(matHoursAtBelt, matHoursSince(ctx.activities, discipline, current.since));
+    }
     const measurable = (a: AttributeResult) => a.layer === 'core' || a.layer === 'specialization';
 
     const facts: AchievementFacts = {
@@ -525,6 +544,10 @@ export class ProgressionService {
       gamesCompleted: await tx.gameResult.count({ where: { userId, points: { gt: 0 } } }),
       hardSudokuSolved: await tx.gameResult.count({ where: { userId, gameKey: 'sudoku', level: 'hard' } }),
       sprintsPassed: await tx.gameResult.count({ where: { userId, gameKey: 'math', points: { gt: 0 } } }),
+      beltMarks: beltRows.filter((b) => ((b.data ?? {}) as { stripes?: number }).stripes).length,
+      beltPromotions,
+      matHoursAtBelt,
+      verifiedBelts: beltRows.filter((b) => b.verification === 'verified').length,
       bestDailyStreak: dailyStreak((await tx.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } })).map((g) => g.dailyDate!), ctx.today).best,
     };
 

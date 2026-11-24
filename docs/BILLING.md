@@ -68,11 +68,12 @@ POST /api/v1/admin/entitlements/comp
 | `Entitlements`, `FeatureAccess`, `PaidFeature` types | `src/api/types.ts` |
 | `useEntitlements()` (query key `['entitlements']`) | `src/api/hooks.ts` |
 | `useFeatureAccess`, `<PaidGate>`, `<Paywall>`, `PAID_FEATURES` copy | `src/components/billing/PaidGate.tsx` |
+| Plans screen (what the app includes, both plans, the user's status, "Subscribe · coming soon"); prices in `PLAN_PRICE` (null = "price announced soon") | `app/(app)/plans.tsx`, `PlanCard` in `PaidGate.tsx`; linked from Settings, Coaching, Organisations and the paywall |
 | Wrapped screens | `organisations/new.tsx`, `coaching/invite.tsx`, `coaching/[clientId].tsx`, `coaching/result.tsx` |
 | Creator code at sign-up / in Settings; "Joined with" badge on profiles | `(auth)/sign-up.tsx`, `components/game/CreatorCodeCard.tsx`, `components/game/ProfileView.tsx` |
 | Staff Creators screen | `staff/creators.tsx` |
 
-`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer. The paywall says "Subscriptions open soon" (no buy button yet).
+`useFeatureAccess` returns `true` while loading or on error: the API is the enforcer. The paywall and the Plans screen say "Subscriptions open soon" (no buy button yet). When the store products exist, replace the disabled button in `PlanCard` with the purchase flow and the store's localised price.
 
 ## What's left
 

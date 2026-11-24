@@ -11,7 +11,7 @@ const TRIGGER: Record<string, string> = {
   profile_updated: 'Profile updated', engine_upgraded: 'Rules updated', evolved: copy.historyEvolved, guild_joined: 'Joined a guild', rivalry_due: 'Rivalry settled',
 };
 
-const fmt = (v: number | null) => (v === null ? '—' : String(Math.round(v)));
+const fmt = (v: number | null) => (v === null ? '-' : String(Math.round(v)));
 
 /** The audit trail: every recalculation, what caused it, and what moved. */
 export default function CalculationHistory() {
@@ -37,7 +37,7 @@ export default function CalculationHistory() {
                         return <Row key={i}><Icon name="star" size={14} color={colors.gold} /><T variant="small" color={colors.text}>XP {formatNumber(c.from)} → {formatNumber(c.to)} ({delta > 0 ? '+' : ''}{formatNumber(delta)})</T></Row>;
                       }
                       if (c.kind === 'power') {
-                        return <Row key={i}><Icon name="bolt" size={14} color={colors.gold} /><T variant="small" color={colors.text}>Overall power {c.overall.from === null ? '—' : formatNumber(c.overall.from)} → {formatNumber(c.overall.to)}</T></Row>;
+                        return <Row key={i}><Icon name="bolt" size={14} color={colors.gold} /><T variant="small" color={colors.text}>Overall power {c.overall.from === null ? '-' : formatNumber(c.overall.from)} → {formatNumber(c.overall.to)}</T></Row>;
                       }
                       return (
                         <Row key={i} align="flex-start">

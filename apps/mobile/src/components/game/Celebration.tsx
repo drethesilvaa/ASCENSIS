@@ -7,8 +7,10 @@ import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
 import { Portrait } from '@/components/art/Portrait';
-import { Button, containerRole, hasIcon, Icon, T, type IconName } from '@/components/ui';
+import { Belt } from '@/components/game/Belt';
+import { Button, containerRole, hasIcon, Icon, T, useLinger, type IconName } from '@/components/ui';
 import { useCelebrations } from '@/stores/celebrations';
+import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { colors, isDark, space } from '@/theme';
 import { copy, isReality } from '@/edition';
 
@@ -47,6 +49,16 @@ function scene(event: GameEvent): Scene {
       return { eyebrow: 'Class unlocked', title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <Icon name="sword" size={88} color={colors.lume} strokeWidth={1.2} /> };
     case 'evolution_available':
       return { eyebrow: copy.evolutionAvailableEyebrow, title: String(p.name), body: copy.evolutionAvailableBody, color: colors.lume, art: <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> };
+    case 'belt_promoted': {
+      const belt = p.kind === 'belt';
+      return {
+        eyebrow: belt ? 'Promoted' : 'New stripe',
+        title: String(p.label ?? ''),
+        body: p.byCoach ? 'Recorded by your coach, and verified.' : `${p.disciplineName ?? ''}: ${belt ? 'a new belt on your journey.' : 'one step closer on your belt.'}`,
+        color: colors.gold,
+        art: <Belt disciplineKey={String(p.disciplineKey)} stepKey={String(p.stepKey)} stripes={Number(p.stripes ?? 0)} width={240} />,
+      };
+    }
     case 'rediscovery_started':
       return { eyebrow: copy.rekindleEyebrow, title: String(p.name ?? 'Welcome back'), body: copy.rekindleBody, color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
     default:
@@ -80,8 +92,18 @@ function Rays({ color }: { color: string }) {
  */
 export function CelebrationHost() {
   const current = useCelebrations((s) => s.queue[0]);
+  // The last one stays on screen while the modal fades out.
+  const shown = useLinger(current);
   const remaining = useCelebrations((s) => s.queue.length);
-  const dismiss = useCelebrations((s) => s.dismiss);
+  const dismissOne = useCelebrations((s) => s.dismiss);
+  // Each celebration is a good moment; once the last one closes, the store's rating sheet may follow.
+  const dismiss = () => {
+    const closing = current;
+    const last = remaining <= 1;
+    dismissOne();
+    if (!closing) return;
+    void noteGoodMoment().then(() => { if (last) askForReviewAfter(closing.type === 'belt_promoted' ? 'belt_promoted' : 'celebration', 900); });
+  };
 
   const scale = useSharedValue(0.6);
   const opacity = useSharedValue(0);
@@ -96,10 +118,10 @@ export function CelebrationHost() {
   const artStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const textStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: (1 - opacity.value) * 12 }] }));
 
-  if (!current) return null;
-  const s = scene(current);
+  if (!shown) return null;
+  const s = scene(shown);
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={dismiss} statusBarTranslucent>
+    <Modal transparent animationType="fade" visible={!!current} onRequestClose={dismiss} statusBarTranslucent>
       <View style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}

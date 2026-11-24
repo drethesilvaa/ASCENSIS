@@ -1,5 +1,5 @@
 /**
- * Ranks of the Ascent — original to Ascensis.
+ * Ranks of the Ascent: original to Ascensis.
  *
  * A rank is a seal granted by the Concord of Summits. It is judged on
  * *rank power* (power computed from peak validated attributes) plus explicit

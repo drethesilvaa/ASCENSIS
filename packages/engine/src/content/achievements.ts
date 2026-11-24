@@ -36,6 +36,11 @@ export type AchievementCondition =
   | { kind: 'sprints_passed'; count: number }
   /** The longest run of days with a daily puzzle done, ever. */
   | { kind: 'best_daily_streak'; days: number }
+  /** Belt and grade ladders (jiu-jitsu, judo, karate). */
+  | { kind: 'belt_marks'; count: number }
+  | { kind: 'belt_promotions'; count: number }
+  | { kind: 'belt_mat_hours'; hours: number }
+  | { kind: 'belt_verified'; count: number }
   /** Granted explicitly (e.g. by a quest reward), never by evaluation. */
   | { kind: 'granted' };
 
@@ -74,6 +79,14 @@ export interface AchievementFacts {
   hardSudokuSolved?: number;
   sprintsPassed?: number;
   bestDailyStreak?: number;
+  /** Entries on a belt ladder that carry a stripe, degree or dan. */
+  beltMarks?: number;
+  /** Promotions to a new belt seen in the timeline (the first belt recorded is not one). */
+  beltPromotions?: number;
+  /** Most credited hours in a discipline since the current belt was awarded. */
+  matHoursAtBelt?: number;
+  /** Belt entries verified by a coach or staff. */
+  verifiedBelts?: number;
 }
 
 export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
@@ -117,6 +130,11 @@ export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { key: 'games_100', title: 'The Seeing Grid', description: 'Completed one hundred games.', category: 'mind', xp: 100, icon: 'eye', condition: { kind: 'games_completed', count: 100 } },
   { key: 'games_500', title: 'Crowned Mind', description: 'Completed five hundred games.', category: 'mind', xp: 250, icon: 'eye', condition: { kind: 'games_completed', count: 500 } },
   { key: 'hard_logic', title: 'Hard Logic', description: 'Solved ten Hard Sudoku.', category: 'mind', xp: 60, icon: 'crest', condition: { kind: 'hard_sudoku_solved', count: 10 } },
+  // Belts: recorded by the athlete or their coach. XP only; a belt never feeds a physical attribute.
+  { key: 'first_stripe', title: 'Tape on the Bar', description: 'Recorded a stripe or degree on your belt.', category: 'craft', xp: 40, icon: 'crest', condition: { kind: 'belt_marks', count: 1 } },
+  { key: 'belt_promotion', title: 'A New Colour', description: 'Recorded a promotion to a new belt.', category: 'craft', xp: 120, icon: 'crest', condition: { kind: 'belt_promotions', count: 1 } },
+  { key: 'belt_hundred_hours', title: 'A Hundred Hours in This Belt', description: 'Trained one hundred hours since your last promotion.', category: 'craft', xp: 200, icon: 'book', condition: { kind: 'belt_mat_hours', hours: 100 } },
+  { key: 'belt_verified', title: 'Tied by Your Coach', description: 'A coach confirmed your belt.', category: 'fellowship', xp: 80, icon: 'check', condition: { kind: 'belt_verified', count: 1 } },
   { key: 'quick_reckoner', title: 'Quick Reckoner', description: 'Passed twenty-five math sprints.', category: 'mind', xp: 60, icon: 'bolt', condition: { kind: 'sprints_passed', count: 25 } },
 ];
 
@@ -134,6 +152,10 @@ export function conditionMet(condition: AchievementCondition, f: AchievementFact
     case 'quests_completed': return f.questsCompleted >= condition.count;
     case 'disciplines_practised': return f.disciplinesPractised >= condition.count;
     case 'mastery_hours': return f.maxDisciplineMasteryHours >= condition.hours;
+    case 'belt_marks': return (f.beltMarks ?? 0) >= condition.count;
+    case 'belt_promotions': return (f.beltPromotions ?? 0) >= condition.count;
+    case 'belt_mat_hours': return (f.matHoursAtBelt ?? 0) >= condition.hours;
+    case 'belt_verified': return (f.verifiedBelts ?? 0) >= condition.count;
     case 'established_attributes': return f.establishedAttributes >= condition.count;
     case 'rediscovery_started': return f.rediscoveryStarted;
     case 'guild_member': return f.guildMember;

@@ -5,14 +5,60 @@ import type { AttributeDef } from './attributes.js';
  *
  * A discipline bundles its own specialization attributes, the activity types
  * that count as practising it, and (optionally) a milestone ladder such as
- * belts. New disciplines are added here — no engine code changes.
+ * belts. New disciplines are added here: no engine code changes.
  */
+
+/** How a belt is drawn. Colours are hex; the app renders them, the engine never reads them. */
+export interface BeltLook {
+  /** Main colour of the belt. */
+  base: string;
+  /** A band along the middle of the belt (the youth "-white" and "-black" belts). */
+  centre?: string;
+  /** Alternating blocks over the base (coral belts). */
+  blocks?: string;
+  /** The bar near the end of the belt, where stripes or degrees go. */
+  bar: string;
+  /** Colour of the stripes or degrees on the bar. */
+  mark: string;
+}
+
+/** What the marks on a grade are called. `dan`: stored marks 0… mean 1st dan… */
+export type GradeMarks = 'stripe' | 'degree' | 'dan';
 
 export interface MilestoneLadderStep {
   key: string;
   name: string;
   /** Numeric level fed to the ladder's assessment type. */
   level: number;
+  /** `youth` belts are offered to athletes under 16 (default `adult`). */
+  track?: 'adult' | 'youth';
+  /** Stripes or degrees this grade can carry (default: the ladder's). */
+  maxStripes?: number;
+  /** Extra level per stripe or degree (default: the ladder's). */
+  stripeIncrement?: number;
+  /** Default `stripe`. */
+  marks?: GradeMarks;
+  look?: BeltLook;
+  /** Federation minimum age for the grade (checked, never enforced: a breach is flagged for review). */
+  minAge?: number;
+  /** Oldest age the grade is held at (youth belts end at 15). */
+  maxAge?: number;
+  /** Minimum months at the grade below before this one, per the federation. */
+  minMonthsAtPrevious?: number;
+  /** Minimum months between degrees: index 0 is the wait for the 1st degree. */
+  degreeMinMonths?: readonly number[];
+}
+
+export interface MilestoneLadder {
+  kind: 'belt';
+  assessmentType: string;
+  /** Default extra level per stripe/degree. */
+  stripeIncrement: number;
+  /** Default number of stripes a grade can carry. */
+  maxStripes: number;
+  /** Whose rules the ages and times come from, shown next to them. */
+  rulesSource?: string;
+  steps: MilestoneLadderStep[];
 }
 
 export interface DisciplineDef {
@@ -23,14 +69,7 @@ export interface DisciplineDef {
   description: string;
   activityTypes: string[];
   attributes: AttributeDef[];
-  milestoneLadder?: {
-    kind: 'belt';
-    assessmentType: string;
-    /** Extra level per stripe/degree. */
-    stripeIncrement: number;
-    maxStripes: number;
-    steps: MilestoneLadderStep[];
-  };
+  milestoneLadder?: MilestoneLadder;
 }
 
 function spec(
@@ -50,6 +89,44 @@ function spec(
     disciplineKey,
     indicators: [{ key: fullKey, name, description, weight: 1 }],
   };
+}
+
+
+const INK = '#141414';
+const BELT_RED = '#C8102E';
+const WHITE = '#F2F0EA';
+const bar = (base: string, centre?: string): BeltLook => ({ base, centre, bar: INK, mark: WHITE });
+
+/**
+ * IBJJF youth belts (under 16): grey from 4, yellow from 7, orange from 10,
+ * green from 13; each colour has a "-white", plain and "-black" stage. They
+ * sit between white (0) and blue (1) on the level scale.
+ */
+function youthBelts(): MilestoneLadderStep[] {
+  const groups = [
+    { key: 'grey', name: 'Grey', colour: '#8C9096', minAge: 4 },
+    { key: 'yellow', name: 'Yellow', colour: '#E3BD1C', minAge: 7 },
+    { key: 'orange', name: 'Orange', colour: '#E6761E', minAge: 10 },
+    { key: 'green', name: 'Green', colour: '#2F8A3F', minAge: 13 },
+  ];
+  const steps: MilestoneLadderStep[] = [];
+  let i = 0;
+  for (const g of groups) {
+    for (const variant of ['white', null, 'black'] as const) {
+      i++;
+      steps.push({
+        key: variant ? `${g.key}_${variant}` : g.key,
+        name: variant ? `${g.name} and ${variant} belt` : `${g.name} belt`,
+        level: Math.round(i * 0.075 * 1000) / 1000,
+        track: 'youth',
+        stripeIncrement: 0.015,
+        look: bar(g.colour, variant === 'white' ? WHITE : variant === 'black' ? INK : undefined),
+        minAge: g.minAge,
+        maxAge: 15,
+      });
+    }
+  }
+  return steps;
 }
 
 export const DISCIPLINES: readonly DisciplineDef[] = [
@@ -99,12 +176,24 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
       assessmentType: 'bjj_belt',
       stripeIncrement: 0.2,
       maxStripes: 4,
+      // Ages and minimum times are the IBJJF graduation rules. Academies differ, so they are
+      // only ever checked: a promotion that breaks them is recorded and held for review.
+      rulesSource: 'IBJJF',
       steps: [
-        { key: 'white', name: 'White belt', level: 0 },
-        { key: 'blue', name: 'Blue belt', level: 1 },
-        { key: 'purple', name: 'Purple belt', level: 2 },
-        { key: 'brown', name: 'Brown belt', level: 3 },
-        { key: 'black', name: 'Black belt', level: 4 },
+        { key: 'white', name: 'White belt', level: 0, track: 'adult', look: bar(WHITE) },
+        ...youthBelts(),
+        { key: 'blue', name: 'Blue belt', level: 1, look: bar('#1F4FA8'), minAge: 16 },
+        { key: 'purple', name: 'Purple belt', level: 2, look: bar('#64309C'), minAge: 16, minMonthsAtPrevious: 24 },
+        { key: 'brown', name: 'Brown belt', level: 3, look: bar('#6A4127'), minAge: 18, minMonthsAtPrevious: 18 },
+        {
+          key: 'black', name: 'Black belt', level: 4, look: { base: INK, bar: BELT_RED, mark: WHITE }, minAge: 19, minMonthsAtPrevious: 12,
+          marks: 'degree', maxStripes: 6, stripeIncrement: 0.1, degreeMinMonths: [36, 36, 36, 60, 60, 60],
+        },
+        // 7th and 8th degree: the coral belts. 9th and 10th: the red belt.
+        { key: 'coral_7', name: 'Coral belt (7th degree)', level: 4.7, maxStripes: 0, look: { base: INK, blocks: BELT_RED, bar: INK, mark: WHITE }, minMonthsAtPrevious: 84 },
+        { key: 'coral_8', name: 'Coral belt (8th degree)', level: 4.8, maxStripes: 0, look: { base: WHITE, blocks: BELT_RED, bar: WHITE, mark: INK }, minMonthsAtPrevious: 84 },
+        { key: 'red_9', name: 'Red belt (9th degree)', level: 4.9, maxStripes: 0, look: { base: BELT_RED, bar: BELT_RED, mark: WHITE }, minMonthsAtPrevious: 120 },
+        { key: 'red_10', name: 'Red belt (10th degree)', level: 5, maxStripes: 0, look: { base: BELT_RED, bar: BELT_RED, mark: WHITE } },
       ],
     },
   },
@@ -137,7 +226,7 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
     key: 'football',
     name: 'Football',
     pathName: 'The Field of Eleven',
-    description: 'Association football — matches and training.',
+    description: 'Association football: matches and training.',
     activityTypes: ['football'],
     attributes: [
       spec('football', 'match_fitness', 'Match Fitness', 'Intermittent running capacity (Yo-Yo test).', 1.1),
@@ -206,13 +295,13 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
       maxStripes: 0,
       // A common kyū progression; federations differ in colours (flag for review).
       steps: [
-        { key: 'white', name: 'White belt', level: 0 },
-        { key: 'yellow', name: 'Yellow belt', level: 1 },
-        { key: 'orange', name: 'Orange belt', level: 2 },
-        { key: 'green', name: 'Green belt', level: 3 },
-        { key: 'blue', name: 'Blue belt', level: 4 },
-        { key: 'brown', name: 'Brown belt', level: 5 },
-        { key: 'black', name: 'Black belt (1st dan +)', level: 6 },
+        { key: 'white', name: 'White belt', level: 0, look: bar(WHITE) },
+        { key: 'yellow', name: 'Yellow belt', level: 1, look: bar('#E3BD1C') },
+        { key: 'orange', name: 'Orange belt', level: 2, look: bar('#E6761E') },
+        { key: 'green', name: 'Green belt', level: 3, look: bar('#2F8A3F') },
+        { key: 'blue', name: 'Blue belt', level: 4, look: bar('#1F4FA8') },
+        { key: 'brown', name: 'Brown belt', level: 5, look: bar('#6A4127') },
+        { key: 'black', name: 'Black belt', level: 6, look: { base: INK, bar: INK, mark: '#C9A646' }, marks: 'dan', maxStripes: 9, stripeIncrement: 0.1 },
       ],
     },
   },
@@ -247,14 +336,14 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
       maxStripes: 0,
       // Kyū colours vary by style and dojo; levels are what count (flag for review).
       steps: [
-        { key: 'white', name: 'White belt', level: 0 },
-        { key: 'yellow', name: 'Yellow belt', level: 1 },
-        { key: 'orange', name: 'Orange belt', level: 2 },
-        { key: 'green', name: 'Green belt', level: 3 },
-        { key: 'blue', name: 'Blue belt', level: 4 },
-        { key: 'purple', name: 'Purple belt', level: 5 },
-        { key: 'brown', name: 'Brown belt', level: 6 },
-        { key: 'black', name: 'Black belt (1st dan +)', level: 7 },
+        { key: 'white', name: 'White belt', level: 0, look: bar(WHITE) },
+        { key: 'yellow', name: 'Yellow belt', level: 1, look: bar('#E3BD1C') },
+        { key: 'orange', name: 'Orange belt', level: 2, look: bar('#E6761E') },
+        { key: 'green', name: 'Green belt', level: 3, look: bar('#2F8A3F') },
+        { key: 'blue', name: 'Blue belt', level: 4, look: bar('#1F4FA8') },
+        { key: 'purple', name: 'Purple belt', level: 5, look: bar('#64309C') },
+        { key: 'brown', name: 'Brown belt', level: 6, look: bar('#6A4127') },
+        { key: 'black', name: 'Black belt', level: 7, look: { base: INK, bar: INK, mark: '#C9A646' }, marks: 'dan', maxStripes: 9, stripeIncrement: 0.1 },
       ],
     },
   },
@@ -280,14 +369,46 @@ export function getDiscipline(key: string): DisciplineDef | undefined {
 
 export const SPECIALIZATION_ATTRIBUTES: readonly AttributeDef[] = DISCIPLINES.flatMap((d) => d.attributes);
 
+export function ladderStep(discipline: DisciplineDef, stepKey: string): MilestoneLadderStep | undefined {
+  return discipline.milestoneLadder?.steps.find((s) => s.key === stepKey);
+}
+
+/** Stripes or degrees a grade can carry. */
+export function maxStripesFor(discipline: DisciplineDef, stepKey: string): number {
+  const step = ladderStep(discipline, stepKey);
+  return step?.maxStripes ?? discipline.milestoneLadder?.maxStripes ?? 0;
+}
+
 /** Convert a ladder step + stripes into the numeric level its assessment type expects. */
 export function ladderLevel(discipline: DisciplineDef, stepKey: string, stripes = 0): number | null {
   const ladder = discipline.milestoneLadder;
-  if (!ladder) return null;
-  const step = ladder.steps.find((s) => s.key === stepKey);
-  if (!step) return null;
-  const s = Math.max(0, Math.min(ladder.maxStripes, Math.floor(stripes)));
-  return step.level + s * ladder.stripeIncrement;
+  const step = ladderStep(discipline, stepKey);
+  if (!ladder || !step) return null;
+  const s = Math.max(0, Math.min(maxStripesFor(discipline, stepKey), Math.floor(stripes)));
+  return Math.round((step.level + s * (step.stripeIncrement ?? ladder.stripeIncrement)) * 1000) / 1000;
+}
+
+const ordinal = (n: number): string => {
+  const v = n % 100;
+  const suffix = v >= 11 && v <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+};
+
+/** What one mark is called on this grade ("stripe", "degree", "dan"). */
+export function marksFor(discipline: DisciplineDef, stepKey: string): GradeMarks {
+  return ladderStep(discipline, stepKey)?.marks ?? 'stripe';
+}
+
+/** A grade in words: "Blue belt, 2 stripes", "Black belt, 3rd degree", "Black belt, 2nd dan". */
+export function gradeLabel(discipline: DisciplineDef, stepKey: string, stripes = 0): string {
+  const step = ladderStep(discipline, stepKey);
+  if (!step) return stepKey;
+  const n = Math.max(0, Math.min(maxStripesFor(discipline, stepKey), Math.floor(stripes)));
+  switch (step.marks ?? 'stripe') {
+    case 'dan': return `${step.name}, ${ordinal(n + 1)} dan`;
+    case 'degree': return n > 0 ? `${step.name}, ${ordinal(n)} degree` : step.name;
+    default: return n > 0 ? `${step.name}, ${n} stripe${n === 1 ? '' : 's'}` : step.name;
+  }
 }
 
 /** Assessment types that are fed only by a discipline's belt/grade ladder (recorded as milestones). */

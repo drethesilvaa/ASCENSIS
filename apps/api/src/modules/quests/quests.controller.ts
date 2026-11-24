@@ -47,7 +47,7 @@ export class QuestsController {
         key: q.questKey,
         category: q.quest.category,
         title: q.quest.title,
-        description: adaptive && objective.kind === 'step_days' ? `Take ${objective.steps.toLocaleString('en-US')} steps today — a little above your recent average.` : q.quest.description,
+        description: adaptive && objective.kind === 'step_days' ? `Take ${objective.steps.toLocaleString('en-US')} steps today, a little above your recent average.` : q.quest.description,
         objective,
         /** The target was set from the athlete's own history. */
         adaptive,

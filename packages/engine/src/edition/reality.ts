@@ -58,7 +58,7 @@ export const REALITY_TEXT: EditionText = {
     daily_meals: { title: 'Eat well today' },
     daily_steps: { title: 'Hit your step goal', lore: 'Everyday walking adds up to more than most workouts.' },
     daily_full_set: { title: 'Full set', description: 'Finish all of today\'s daily goals.' },
-    weekly_stamp_card: { title: 'Five-day week', description: 'Finish at least one daily goal on five days this week. Any five days — they don\'t need to be in a row.', lore: 'A missed day costs nothing. Any five days count.' },
+    weekly_stamp_card: { title: 'Five-day week', description: 'Finish at least one daily goal on five days this week. Any five days, they don\'t need to be in a row.', lore: 'A missed day costs nothing. Any five days count.' },
     friends_sessions: { title: 'Six sessions together' },
     friends_minutes: { title: '300 minutes together' },
     friends_active_days: { title: 'Eight days together' },
@@ -109,6 +109,10 @@ export const REALITY_TEXT: EditionText = {
     streak_100: { title: '100-day streak' },
     games_100: { title: '100 games' },
     games_500: { title: '500 games' },
+    first_stripe: { title: 'First stripe' },
+    belt_promotion: { title: 'New belt' },
+    belt_hundred_hours: { title: '100 hours at your belt' },
+    belt_verified: { title: 'Coach-verified belt' },
   },
 };
 

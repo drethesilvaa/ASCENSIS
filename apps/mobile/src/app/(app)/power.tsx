@@ -15,7 +15,7 @@ const BAND: Record<string, { label: string; text: string }> = {
   vast: { label: 'Vast', text: 'Your data shows a great deal of room to grow.' },
   high: { label: 'High', text: 'Plenty of room, and you are using it.' },
   steady: { label: 'Steady', text: 'Gains now come from consistency and patience.' },
-  refined: { label: 'Refined', text: 'You are close to what your record shows — progress here is hard-won.' },
+  refined: { label: 'Refined', text: 'You are close to what your record shows. Progress here is hard-won.' },
 };
 
 function Terms({ terms, scaleMax = 100 }: { terms: PowerTerm[]; scaleMax?: number }) {
@@ -90,7 +90,7 @@ export default function Power() {
 
                 <Card style={{ marginTop: space.md }}>
                   <T variant="heading" style={{ marginBottom: space.xs }}>Physical · {Math.round(p.physicalIndex)}</T>
-                  <T variant="tiny" style={{ marginBottom: space.md }}>Each attribute counts at its confidence-adjusted value. They are combined so that weak areas pull the result down more than strong ones lift it — one outstanding attribute cannot carry the rest.</T>
+                  <T variant="tiny" style={{ marginBottom: space.md }}>Each attribute counts at its confidence-adjusted value. They are combined so that weak areas pull the result down more than strong ones lift it: one outstanding attribute cannot carry the rest.</T>
                   <Terms terms={p.breakdown.physical} />
                 </Card>
 
@@ -98,7 +98,7 @@ export default function Power() {
                   <Card key={s.disciplineKey} style={{ marginTop: space.md }}>
                     <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
                       <T variant="heading" style={{ flex: 1 }}>{s.name} · {s.power}</T>
-                      <Pill label={i === 0 ? 'Main — counted in full' : 'Secondary'} color={i === 0 ? colors.gold : colors.textMuted} />
+                      <Pill label={i === 0 ? 'Main, counted in full' : 'Secondary'} color={i === 0 ? colors.gold : colors.textMuted} />
                     </Row>
                     <Terms terms={s.terms} />
                   </Card>
@@ -122,7 +122,7 @@ export default function Power() {
                     </View>
                   </Row>
                   <T variant="lore" style={{ marginTop: space.md, fontSize: 16, lineHeight: 22 }}>{getRank(rank.rankKey)?.lore ?? current?.lore}</T>
-                  <T variant="tiny" style={{ marginTop: space.md }}>Rank is judged on rank power — your power computed from the best validated results you have ever shown — so it is not lost when you rest or change sport. Leaderboards use current power instead.</T>
+                  <T variant="tiny" style={{ marginTop: space.md }}>Rank is judged on rank power (your power computed from the best validated results you have ever shown), so it is not lost when you rest or change sport. Leaderboards use current power instead.</T>
                 </Card>
                 {rank.next ? (
                   <Card style={{ marginTop: space.md }}>

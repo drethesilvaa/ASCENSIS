@@ -113,7 +113,7 @@ export default function GuildDetail() {
                 leaving ? (
                   <Card accent={colors.danger} style={{ marginTop: space.lg }}>
                     <T variant="heading">Leave {g.name}?</T>
-                    <T variant="small" style={{ marginTop: space.xs }}>{myRole === 'leader' ? (members.length > 1 ? 'Leadership passes to the longest-serving officer or member.' : 'You are the last member — the guild will be dissolved.') : 'What you contributed stays with the guild.'}</T>
+                    <T variant="small" style={{ marginTop: space.xs }}>{myRole === 'leader' ? (members.length > 1 ? 'Leadership passes to the longest-serving officer or member.' : 'You are the last member. The guild will be dissolved.') : 'What you contributed stays with the guild.'}</T>
                     <Row style={{ marginTop: space.md }}>
                       <Button label="Stay" variant="ghost" onPress={() => setLeaving(false)} style={{ flex: 1 }} />
                       <Button label="Leave" variant="danger" loading={leave.isPending} onPress={() => leave.mutate(undefined, { onSuccess: () => router.replace('/guilds') })} style={{ flex: 1 }} />

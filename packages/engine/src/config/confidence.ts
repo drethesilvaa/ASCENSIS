@@ -4,11 +4,11 @@ import type { ConfidenceLevel, EvidenceSource, Freshness } from '../types.js';
  * How much a single piece of evidence is trusted, by origin (0–1).
  *
  *  verified_competition 1.00  result confirmed by a federation/timing integration
- *  standardized_test    0.75  in-app protocol, self-administered — repeat it to reach "established"
+ *  standardized_test    0.75  in-app protocol, self-administered, repeat it to reach "established"
  *  wearable_import      0.65  device measured, but imported data is not a verified achievement
- *  workout_record       0.55  structured log (sets × reps × load) — real work, not a max test
+ *  workout_record       0.55  structured log (sets × reps × load), real work, not a max test
  *  manual_activity      0.50  typed-in distance/time
- *  self_reported        0.35  ratings and declared results — always capped (see selfReportCap)
+ *  self_reported        0.35  ratings and declared results, always capped (see selfReportCap)
  */
 export const SOURCE_WEIGHT: Record<EvidenceSource, number> = {
   verified_competition: 1.0,

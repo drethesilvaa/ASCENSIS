@@ -90,7 +90,7 @@ export default function StartActivity() {
   const [restSec, setRestSec] = useState(90);
   const running = startedAt !== null;
   const paused = pausedAt !== null;
-  // Still running from a launch before the app was closed — likely forgotten.
+  // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
   const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? t('a.start.activity');
   const needle = search.trim().toLowerCase();

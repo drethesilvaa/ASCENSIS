@@ -4,6 +4,8 @@ import { Share, StyleSheet, View } from 'react-native';
 import { useInvite, useMe, useOverview, usePlayer, useProfileStats } from '@/api/hooks';
 import { EvolutionCard, RankBadge, Stat } from '@/components/game';
 import { EmailVerificationNotice } from '@/components/game/EmailVerificationNotice';
+import { Belt } from '@/components/game/Belt';
+import { useBelts } from '@/api/belts';
 import { ProfileView } from '@/components/game/ProfileView';
 import { BodyMap, ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { Avatar } from '@/components/art/Avatar';
@@ -28,6 +30,7 @@ export default function ProfileTab() {
   const me = useMe();
   const player = usePlayer(me.data?.id);
   const overview = useOverview();
+  const belts = useBelts();
   const stats = useProfileStats();
   const invite = useInvite();
 
@@ -134,10 +137,29 @@ export default function ProfileTab() {
                 )}
               </Section>
 
+              {(belts.data?.items ?? []).length ? (
+                <Section title="Belts">
+                  {belts.data!.items.map((b) => (
+                    <Card key={b.disciplineKey} onPress={() => router.push({ pathname: '/belt/[discipline]', params: { discipline: b.disciplineKey } })} style={{ marginBottom: space.md }}>
+                      <T variant="label">{b.disciplineName}</T>
+                      {b.current ? (
+                        <>
+                          <Belt disciplineKey={b.disciplineKey} stepKey={b.current.stepKey} stripes={b.current.stripes} width={200} style={{ marginVertical: space.sm }} />
+                          <T variant="heading">{b.current.label}</T>
+                          <T variant="small">{`${b.outlook?.monthsAtBelt ?? 0} months at this belt · ${b.matHoursAtBelt} h on the mat since${b.current.verified ? ' · verified' : ''}`}</T>
+                        </>
+                      ) : (
+                        <T variant="small" style={{ marginTop: space.xs }}>Record your belt to start your belt journey.</T>
+                      )}
+                    </Card>
+                  ))}
+                </Section>
+              ) : null}
+
               <Section title={w.journey}>
                 <Card style={{ paddingVertical: space.xs }}>
                   <ListItem icon="bolt" title="My attributes" detail={`${assessed} of ${o.attributes.filter((a) => a.layer === 'core').length} physical attributes assessed`} onPress={() => router.push('/attributes')} />
-                  <ListItem icon="sword" title={w.classLabel} detail={cls ? `${cls.name} — ${cls.tagline}` : unlockedClasses.length ? `${unlockedClasses.length} unlocked. Choose one.` : w.noClass} onPress={() => router.push('/classes')} />
+                  <ListItem icon="sword" title={w.classLabel} detail={cls ? `${cls.name}: ${cls.tagline}` : unlockedClasses.length ? `${unlockedClasses.length} unlocked. Choose one.` : w.noClass} onPress={() => router.push('/classes')} />
                   <ListItem icon="flame" title={copy.evolutionTitle} detail={`${race?.name} · ${race?.aspect}`} onPress={() => router.push('/evolution')} />
                   <ListItem icon="ruler" title="Assessments" detail="Standardized tests that establish your attributes." onPress={() => router.push('/assessments')} />
                   <ListItem icon="crest" title="Milestones" detail="Belts, competitions and certifications." onPress={() => router.push('/milestones')} />

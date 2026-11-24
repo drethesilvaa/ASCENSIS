@@ -22,7 +22,7 @@ interface Leg {
 
 /**
  * Brick / multi-sport session (A6, D08): the legs are saved as separate
- * activities — each keeps its own evidence — but share a session group, so a
+ * activities (each keeps its own evidence) but share a session group, so a
  * swim-bike-run is paid as one session rather than three.
  */
 export default function BrickSession() {

@@ -1,4 +1,5 @@
 import { getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { useT } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -122,7 +123,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [assisted, setAssisted] = useState<boolean>((existing as { assisted?: boolean } | undefined)?.assisted ?? false);
   const last = useLastActivity(!existing && !startedDuration && !instant && !isSleep ? typeKey : undefined);
   const lastSession = last.data?.activity ?? null;
-  /** "Repeat last session": copy its duration, distance, effort, flags and sets — times stay as chosen. */
+  /** "Repeat last session": copy its duration, distance, effort, flags and sets, times stay as chosen. */
   const repeatLast = () => {
     if (!lastSession) return;
     setDurationSec(lastSession.durationSec || null);
@@ -211,7 +212,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     try {
       setResult(await mutation.mutateAsync(body));
     } catch (error) {
-      // Offline: keep it on the device and send it later — a new log, or an edit (A13).
+      // Offline: keep it on the device and send it later, a new log, or an edit (A13).
       if (error instanceof ApiError && error.isNetwork) {
         if (existing) await enqueue({ kind: 'edit', method: 'PATCH', path: `/activities/${existing.id}`, label: t('a.form.queuedEdit', { name: type.name }), body });
         else await addToOutbox(body);
@@ -251,7 +252,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         {result.xpExplanation ? (
           <Notice title={result.xpExplanation.amount > 0 ? t('a.form.xpTitle') : t('a.form.noXpTitle')}>
             <View>
-              <T variant="small" color={colors.text}>{result.xpExplanation.amount > 0 ? `+${result.xpExplanation.amount} XP — ` : ''}{result.xpExplanation.reason}</T>
+              <T variant="small" color={colors.text}>{result.xpExplanation.amount > 0 ? `+${result.xpExplanation.amount} XP · ` : ''}{result.xpExplanation.reason}</T>
               {result.xpDay ? (
                 <T variant="tiny" style={{ marginTop: space.xs }}>
                   {t('a.form.xpDay', { a: result.xpDay.activity.earned, acap: result.xpDay.activity.cap, l: result.xpDay.lifestyle.earned, lcap: result.xpDay.lifestyle.cap })}
@@ -280,7 +281,15 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
             ))}
           </Section>
         ) : null}
-        <Button label={t('a.common.done')} onPress={() => router.dismissAll()} style={{ marginTop: space.xl }} />
+        <Button
+          label={t('a.common.done')}
+          onPress={() => {
+            router.dismissAll();
+            // A new session that earned XP and was not held is a good moment to ask for a rating (rarely; see services/review).
+            if (!existing && gained > 0 && result.validation.status !== 'flagged') void noteGoodMoment().then(() => askForReviewAfter('session_logged'));
+          }}
+          style={{ marginTop: space.xl }}
+        />
         {!existing ? <Button label={t('a.form.logAnother')} variant="ghost" onPress={() => router.replace('/log')} style={{ marginTop: space.sm }} /> : null}
       </Screen>
     );

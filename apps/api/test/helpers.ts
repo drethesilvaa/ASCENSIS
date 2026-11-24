@@ -57,7 +57,7 @@ export async function registerUnverified(t: TestApp, name = 'Unverified'): Promi
   return { id: res.body.user.id, email, password, token: res.body.accessToken, refreshToken: res.body.refreshToken, auth: { Authorization: `Bearer ${res.body.accessToken}` } };
 }
 
-/** Register, onboard and create a character — an athlete ready to log activities. */
+/** Register, onboard and create a character, an athlete ready to log activities. */
 export async function createAthlete(
   t: TestApp,
   name = 'Tester',

@@ -5,7 +5,7 @@ import { errorMessage } from '@/api/client';
 import { useAcceptActivityTag, useActivityTags, useDeclineActivityTag } from '@/api/hooks';
 import type { ActivityTagInvite } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
-import { activityIcon, Async, Button, Card, EmptyState, Icon, Notice, Row, Screen, T } from '@/components/ui';
+import { activityIcon, Appear, Async, Button, Card, EmptyState, Icon, Notice, Row, Screen, T } from '@/components/ui';
 import { formatDate, formatDuration, formatTime, relativeTime } from '@/lib/format';
 import { formatDistance, useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
@@ -22,7 +22,7 @@ export default function ActivityTags() {
         {({ items }) =>
           items.length === 0
             ? <EmptyState icon="users" title="Nothing waiting" body="When a friend tags you in a workout, it shows up here for you to add to your log." />
-            : <>{items.map((tag) => <Invite key={tag.id} tag={tag} />)}</>
+            : <>{items.map((tag) => <Appear key={tag.id} enter={false}><Invite tag={tag} /></Appear>)}</>
         }
       </Async>
     </Screen>

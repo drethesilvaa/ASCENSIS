@@ -1,0 +1,51 @@
+import { View } from 'react-native';
+import { useEntitlements } from '@/api/hooks';
+import { INCLUDED_WITH_APP, PlanCard, SubscriptionsNotice } from '@/components/billing/PaidGate';
+import { Card, Icon, Screen, Section, T } from '@/components/ui';
+import { colors, space } from '@/theme';
+
+/**
+ * What the app includes and what the two optional plans add. Athletes never need a
+ * plan; Coach and Organisations are for people who coach or run a group.
+ */
+export default function Plans() {
+  const entitlements = useEntitlements();
+  const features = entitlements.data?.features;
+  const anyMissing = !features || !features.coach.active || !features.organisations.active;
+
+  return (
+    <Screen title="Plans" subtitle="Everything for athletes comes with the app. Two optional plans are for people who coach or run a group." back refreshing={entitlements.isRefetching} onRefresh={() => void entitlements.refetch()}>
+      <Card style={{ marginBottom: space.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Icon name="mountain" size={28} color={colors.gold} />
+          <View style={{ flex: 1 }}>
+            <T variant="heading">Included with the app</T>
+            <T variant="tiny" color={colors.textMuted}>For every athlete, no subscription</T>
+          </View>
+        </View>
+        <View style={{ marginTop: space.sm }}>
+          {INCLUDED_WITH_APP.map((item) => (
+            <View key={item} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: space.xs, alignItems: 'center' }}>
+              <Icon name="check" size={18} color={colors.success} />
+              <T variant="small" color={colors.text} style={{ flex: 1 }}>{item}</T>
+            </View>
+          ))}
+        </View>
+      </Card>
+
+      <Section title="For coaches and organisers">
+        <PlanCard feature="coach" access={features?.coach} />
+        <PlanCard feature="organisations" access={features?.organisations} />
+      </Section>
+
+      <Section title="Creators">
+        <Card>
+          <T variant="small">Creators in the Ascensis creator programme get a club for their followers, with the Organisations plan included. Followers join free with the creator’s code.</T>
+        </Card>
+      </Section>
+
+      {anyMissing ? <View style={{ marginTop: space.lg }}><SubscriptionsNotice /></View> : null}
+      <T variant="tiny" center style={{ marginTop: space.lg }}>Plans renew monthly and can be cancelled at any time in your App Store or Google Play account.</T>
+    </Screen>
+  );
+}

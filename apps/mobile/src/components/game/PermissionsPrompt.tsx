@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
-import { Button, T, Toggle } from '@/components/ui';
+import Animated from 'react-native-reanimated';
+import { Button, motion, T, Toggle, useLinger } from '@/components/ui';
 import { autoSyncHealth, connectHealth } from '@/services/health/autoSync';
 import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
@@ -38,12 +39,13 @@ export function PermissionsPrompt() {
   // Never on top of the tutorial: wait until it has finished or was not needed.
   const tutorialDone = useTutorial((s) => s.settled && !s.open);
   const visible = notAskedYet && tutorialDone;
+  const mounted = useLinger(visible);
   const [busy, setBusy] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [health, setHealth] = useState(true);
   const [analytics, setAnalytics] = useState(ANALYTICS_DEFAULT);
 
-  // Follow the device's timezone (travel, daylight saving) on launch and every foreground — web too.
+  // Follow the device's timezone (travel, daylight saving) on launch and every foreground, web too.
   useEffect(() => {
     void syncTimezone();
     const sub = AppState.addEventListener('change', (state) => {
@@ -85,11 +87,11 @@ export function PermissionsPrompt() {
     await finish('continued');
   };
 
-  if (!visible) return null;
+  if (!mounted) return null;
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={() => { if (!busy) void finish('dismissed'); }} statusBarTranslucent>
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={() => { if (!busy) void finish('dismissed'); }} statusBarTranslucent>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <Animated.View entering={motion.pop} style={styles.sheet}>
           <T variant="title">{t('a.perm.title')}</T>
           <T variant="small" style={{ marginTop: space.xs }}>{t('a.perm.intro')}</T>
 
@@ -105,7 +107,7 @@ export function PermissionsPrompt() {
 
           <Button label={t('a.perm.continue')} loading={busy} onPress={() => void proceed()} style={{ marginTop: space.lg }} />
           <T variant="tiny" center style={{ marginTop: space.sm }}>{t('a.perm.footnote')}</T>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

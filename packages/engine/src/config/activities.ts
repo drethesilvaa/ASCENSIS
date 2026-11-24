@@ -50,9 +50,9 @@ export interface ActivityTypeDef {
   limits: {
     minDurationSec: number;
     maxDurationSec: number;
-    /** km/h — average speed above this is rejected. */
+    /** km/h: average speed above this is rejected. */
     maxSpeedKmh?: number;
-    /** km/h — average speed above this is flagged. */
+    /** km/h: average speed above this is flagged. */
     flagSpeedKmh?: number;
     maxDistanceKm?: number;
   };

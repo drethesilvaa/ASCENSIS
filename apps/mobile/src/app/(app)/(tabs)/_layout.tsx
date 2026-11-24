@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { GlassView } from 'expo-glass-effect';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FLOATING_BAR_GAP, floatingGlassBar, TAB_BAR_HEIGHT, TabBarOverlapContext, useTabAttention, type TabRoute } from '@/components/nav/tabBar';
-import { Icon, type IconName } from '@/components/ui';
+import { Icon, motion, type IconName } from '@/components/ui';
 import { colors, scheme, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { copy } from '@/edition';
@@ -16,6 +17,26 @@ const TABS: Record<TabRoute, { label: string; icon: IconName }> = {
   realm: { label: copy.realmTab, icon: 'banner' },
   character: { label: copy.characterTab, icon: 'helm' },
 };
+
+/** A tab's icon gives a small springy lift when its tab becomes the current one. */
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
+  const scale = useSharedValue(1);
+  const lift = useSharedValue(0);
+  const first = useRef(true);
+  useEffect(() => {
+    // No bounce for the tab the app opens on.
+    if (first.current) { first.current = false; return; }
+    if (!focused) return;
+    scale.value = withSequence(withSpring(1.18, { damping: 10, stiffness: 420, mass: 0.5 }), withSpring(1, { damping: 12, stiffness: 260 }));
+    lift.value = withSequence(withSpring(-3, { damping: 10, stiffness: 420, mass: 0.5 }), withSpring(0, { damping: 12, stiffness: 260 }));
+  }, [focused, scale, lift]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }, { scale: scale.value }] }));
+  return (
+    <Reanimated.View style={style}>
+      <Icon name={name} size={22} color={focused ? colors.text : colors.textFaint} />
+    </Reanimated.View>
+  );
+}
 
 /**
  * Four destinations and, in the middle, the one action the app exists for:
@@ -47,8 +68,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         onPress={() => navigateToTab(route.key)}
         style={styles.tab}>
         <View>
-          <Icon name={tab.icon} size={22} color={focused ? colors.text : colors.textFaint} />
-          {needsAttention ? <View style={styles.dot} /> : null}
+          <TabIcon name={tab.icon} focused={focused} />
+          {needsAttention ? <Reanimated.View entering={motion.pop} exiting={motion.exit} style={styles.dot} /> : null}
         </View>
         <Text style={[styles.label, focused ? { color: colors.text } : null]}>{tab.label}</Text>
       </Pressable>
@@ -92,7 +113,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 export default function TabsLayout() {
   return (
     <TabBarOverlapContext.Provider value={floatingGlassBar ? TAB_BAR_HEIGHT : 0}>
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg }, animation: 'shift', transitionSpec: { animation: 'timing', config: { duration: 180 } } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="quests" />
       <Tabs.Screen name="realm" />
