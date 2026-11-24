@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, UnauthorizedException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
-import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
+import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { EntitlementsService } from './entitlements.service.js';
+import { type RevenueCatEvent, RevenueCatService } from './revenuecat.service.js';
 
 const feature = z.enum(['coach', 'organisations']);
 const compSchema = z.object({
@@ -16,12 +18,38 @@ const compSchema = z.object({
 
 @Controller()
 export class BillingController {
-  constructor(private readonly entitlements: EntitlementsService, private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly entitlements: EntitlementsService,
+    private readonly prisma: PrismaService,
+    private readonly revenuecat: RevenueCatService,
+  ) {}
 
   /** Which paid features this user can use. The app shows a paywall for inactive ones. */
   @Get('me/entitlements')
   mine(@CurrentUser() user: AuthUser) {
     return this.entitlements.summary(user);
+  }
+
+  /**
+   * The app calls this right after a purchase or a restore, so access starts at once
+   * instead of when RevenueCat's webhook arrives.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/entitlements/refresh')
+  @HttpCode(200)
+  async refresh(@CurrentUser() user: AuthUser) {
+    if (this.revenuecat.configured) await this.revenuecat.sync(user.id);
+    return this.entitlements.summary(user);
+  }
+
+  /** RevenueCat calls this on every subscription event (purchase, renewal, cancellation, refund…). */
+  @Public()
+  @Post('billing/revenuecat/webhook')
+  @HttpCode(200)
+  async webhook(@Headers('authorization') authorization: string | undefined, @Body() body: { event?: RevenueCatEvent }) {
+    if (!this.revenuecat.authorised(authorization)) throw new UnauthorizedException();
+    if (body?.event && body.event.type !== 'TEST') await this.revenuecat.handle(body.event);
+    return { ok: true };
   }
 
   /** Staff: give a user free access (testers, partners, coaches you onboard by hand). */

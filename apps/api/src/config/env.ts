@@ -61,6 +61,14 @@ export const envSchema = z
      * internal testing. Turn on at launch: access then needs an active Entitlement.
      */
     BILLING_ENFORCED: bool(false),
+    /**
+     * RevenueCat sells the Coach and Organisations subscriptions. The webhook secret is the exact
+     * Authorization header value set on the RevenueCat webhook; the secret API key (sk_…) lets the
+     * API read what a user has paid for. Both are required in production once billing is enforced.
+     */
+    REVENUECAT_WEBHOOK_SECRET: optional,
+    REVENUECAT_SECRET_KEY: optional,
+    REVENUECAT_API_URL: z.string().url().default('https://api.revenuecat.com/v1'),
     /** Sentry project DSN. Crash reporting is off when unset. */
     SENTRY_DSN: optional,
   })
@@ -75,6 +83,11 @@ export const envSchema = z
       }
       if (!env.EDITION_TRANSFER_SECRET || env.EDITION_TRANSFER_SECRET.length < 32 || env.EDITION_TRANSFER_SECRET.startsWith('change-me')) ctx.addIssue({ code: 'custom', path: ['EDITION_TRANSFER_SECRET'], message: 'Set a dedicated shared edition-transfer secret in production' });
       if (!env.RESEND_API_KEY || env.RESEND_API_KEY === 're_replace-with-resend-api-key') ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Set a real RESEND_API_KEY in production' });
+      if (env.BILLING_ENFORCED) {
+        for (const key of ['REVENUECAT_WEBHOOK_SECRET', 'REVENUECAT_SECRET_KEY'] as const) {
+          if (!env[key] || env[key].length < 16) ctx.addIssue({ code: 'custom', path: [key], message: `Set ${key} before enforcing billing in production` });
+        }
+      }
       if (!/^https:\/\//.test(env.PUBLIC_API_URL) || /localhost|127\.0\.0\.1/.test(env.PUBLIC_API_URL)) ctx.addIssue({ code: 'custom', path: ['PUBLIC_API_URL'], message: 'Set PUBLIC_API_URL to the public https address of this API in production (email links point to it)' });
     }
   });

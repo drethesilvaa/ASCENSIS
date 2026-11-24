@@ -1,11 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import { API_URL, errorMessage } from '@/api/client';
 import { useEntitlements } from '@/api/hooks';
 import type { FeatureAccess, PaidFeature } from '@/api/types';
-import { Button, Card, Icon, Notice, Pill, Screen, T, type IconName } from '@/components/ui';
+import { Button, Card, Icon, Loading, Notice, Pill, Row, Screen, T, type IconName } from '@/components/ui';
 import { formatDate } from '@/lib/format';
+import { buy, manageSubscriptions, plansFor, purchasesAvailable, restore } from '@/services/purchases';
 import { colors, space } from '@/theme';
 
 export interface PlanInfo {
@@ -17,16 +20,6 @@ export interface PlanInfo {
   /** Where a subscriber goes to use the plan. */
   home: { label: string; route: Href };
 }
-
-/**
- * Monthly price shown on the Plans screen and the paywall, e.g. '€9.99 / month'.
- * null shows "Price announced soon". Once in-app subscriptions exist, the store's
- * localised price replaces this.
- */
-export const PLAN_PRICE: Record<PaidFeature, string | null> = {
-  coach: null,
-  organisations: null,
-};
 
 export const PAID_FEATURES: Record<PaidFeature, PlanInfo> = {
   coach: {
@@ -94,11 +87,19 @@ export function PaidGate({ feature, children }: { feature: PaidFeature; children
   return <Paywall feature={feature} />;
 }
 
-/** One plan: who it's for, price, what it unlocks and the user's status. */
-export function PlanCard({ feature, access, showHome = true }: { feature: PaidFeature; access?: FeatureAccess; showHome?: boolean }) {
+/** The store's plans for a feature, in the user's local currency. */
+function usePlans(feature: PaidFeature) {
+  return useQuery({ queryKey: ['plans', feature], queryFn: () => plansFor(feature), enabled: purchasesAvailable(), staleTime: 5 * 60_000 });
+}
+
+/** One plan: who it's for, price, what it unlocks, the user's status and how to subscribe. */
+export function PlanCard({ feature, access, showHome = true, picker = false }: { feature: PaidFeature; access?: FeatureAccess; showHome?: boolean; picker?: boolean }) {
   const info = PAID_FEATURES[feature];
-  const price = PLAN_PRICE[feature];
   const status = accessLabel(access);
+  const plans = usePlans(feature);
+  const [open, setOpen] = useState(picker);
+  const cheapest = plans.data?.find((p) => p.period === 'month') ?? plans.data?.[0];
+  const price = cheapest ? `From ${cheapest.price} / ${cheapest.period}${cheapest.trial ? ` · ${cheapest.trial}` : ''}` : 'Monthly or yearly subscription';
   return (
     <Card accent={colors.gold} style={{ marginBottom: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -109,7 +110,7 @@ export function PlanCard({ feature, access, showHome = true }: { feature: PaidFe
         </View>
         {status ? <Pill label={status} color={colors.success} icon="check" /> : null}
       </View>
-      <T variant="bodyStrong" style={{ marginTop: space.md }}>{price ?? 'Monthly subscription · price announced soon'}</T>
+      {status ? null : <T variant="bodyStrong" style={{ marginTop: space.md }}>{price}</T>}
       <View style={{ marginTop: space.sm }}>
         {info.perks.map((perk) => (
           <View key={perk} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: space.xs, alignItems: 'center' }}>
@@ -120,26 +121,126 @@ export function PlanCard({ feature, access, showHome = true }: { feature: PaidFe
       </View>
       {status ? (
         showHome ? <Button label={info.home.label} variant="secondary" small onPress={() => router.push(info.home.route)} style={{ marginTop: space.md, alignSelf: 'flex-start' }} /> : null
+      ) : open ? (
+        <PlanPicker feature={feature} />
       ) : (
-        // Replaced by the store purchase button once in-app subscriptions are set up.
-        <Button label="Subscribe · coming soon" icon="lock" small disabled onPress={() => {}} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+        <Button label="Subscribe" icon="star" small onPress={() => setOpen(true)} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
       )}
     </Card>
   );
 }
 
-export function SubscriptionsNotice() {
+/** Monthly / yearly choice, the buy button and the renewal terms Apple and Google require. */
+function PlanPicker({ feature }: { feature: PaidFeature }) {
+  const plans = usePlans(feature);
+  const [selected, setSelected] = useState<'month' | 'year'>('year');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const list = plans.data ?? [];
+  const plan = list.find((p) => p.period === selected) ?? list[0];
+  const monthly = list.find((p) => p.period === 'month');
+  const yearly = list.find((p) => p.period === 'year');
+  const saving = monthly && yearly ? Math.round((1 - yearly.pkg.product.price / (monthly.pkg.product.price * 12)) * 100) : 0;
+  const store = Platform.OS === 'ios' ? 'Apple ID' : 'Google Play account';
+
+  const subscribe = async () => {
+    if (!plan) return;
+    setBusy(true); setError(null);
+    try {
+      await buy(plan);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (plans.isLoading) return <View style={{ marginTop: space.md }}><Loading label="Loading plans…" /></View>;
+  if (!plan) {
+    return (
+      <View style={{ marginTop: space.md }}>
+        <Notice title="Subscriptions aren’t available right now">Try again later. If you were promised access, contact support and we’ll turn it on for your account.</Notice>
+      </View>
+    );
+  }
   return (
-    <Notice title="Subscriptions open soon">You can’t subscribe in the app yet. If you were promised access, contact support and we’ll turn it on for your account.</Notice>
+    <View style={{ marginTop: space.md, gap: space.sm }}>
+      {list.map((p) => {
+        const on = p === plan;
+        return (
+          <Pressable
+            key={p.period}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => setSelected(p.period)}
+            style={{ borderWidth: on ? 2 : 1, borderColor: on ? colors.gold : colors.line, borderRadius: 14, padding: space.md, backgroundColor: colors.surface }}
+          >
+            <Row>
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong">{p.period === 'year' ? 'Yearly' : 'Monthly'}</T>
+                <T variant="small">{p.price} per {p.period}{p.trial ? ` · ${p.trial}` : ''}</T>
+              </View>
+              {p.period === 'year' && saving > 0 ? <Pill label={`Save ${saving}%`} color={colors.gold} /> : null}
+            </Row>
+          </Pressable>
+        );
+      })}
+      <Button
+        label={plan.trial ? `Start ${plan.trial}` : `Subscribe for ${plan.price}/${plan.period}`}
+        onPress={() => void subscribe()}
+        loading={busy}
+        disabled={busy}
+        style={{ marginTop: space.sm }}
+      />
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <T variant="tiny" center color={colors.textMuted}>
+        {plan.trial ? `Free for the trial, then ${plan.price} per ${plan.period}. ` : `${plan.price} per ${plan.period}. `}
+        Payment is charged to your {store}{plan.trial ? ' when the trial ends' : ' when you confirm'}. The subscription renews automatically unless you cancel it at least 24 hours before the end of the current period. You can manage or cancel it in your {store} settings.
+      </T>
+    </View>
+  );
+}
+
+/** Restore purchases (required by Apple), manage subscriptions, terms and privacy. */
+export function PurchaseLinks({ manage = false }: { manage?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
+  const store = Platform.OS === 'ios' ? 'Apple ID' : 'Google Play account';
+  const available = purchasesAvailable();
+
+  const restoreAccess = async () => {
+    setBusy(true); setMessage(null);
+    try {
+      const summary = await restore();
+      const restored = Object.values(summary.features).some((f) => f.active && f.source === 'store');
+      setMessage(restored ? { tone: 'info', text: 'Your subscription is restored.' } : { tone: 'info', text: `No active subscription was found for this ${store}.` });
+    } catch (e) {
+      setMessage({ tone: 'danger', text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ marginTop: space.lg }}>
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      <Row style={{ justifyContent: 'center', marginTop: space.sm, flexWrap: 'wrap' }} gap={space.md}>
+        {available ? <Button small variant="ghost" label="Restore purchases" loading={busy} disabled={busy} onPress={() => void restoreAccess()} /> : null}
+        {available && manage ? <Button small variant="ghost" label="Manage subscriptions" onPress={() => void manageSubscriptions()} /> : null}
+        <Button small variant="ghost" label="Terms of use" onPress={() => void Linking.openURL(`${API_URL}/terms`)} />
+        <Button small variant="ghost" label="Privacy policy" onPress={() => void Linking.openURL(`${API_URL}/privacy`)} />
+      </Row>
+    </View>
   );
 }
 
 export function Paywall({ feature }: { feature: PaidFeature }) {
   const info = PAID_FEATURES[feature];
   return (
-    <Screen title={`Unlock ${info.title}`} subtitle="A monthly plan for people who coach or run a group." back>
-      <PlanCard feature={feature} showHome={false} />
-      <SubscriptionsNotice />
+    <Screen title={`Unlock ${info.title}`} subtitle="A plan for people who coach or run a group." back>
+      <PlanCard feature={feature} showHome={false} picker />
+      <PurchaseLinks />
       <Button label="Compare plans" variant="ghost" small onPress={() => router.push('/plans')} style={{ marginTop: space.md, alignSelf: 'center' }} />
     </Screen>
   );

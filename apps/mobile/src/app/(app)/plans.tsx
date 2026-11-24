@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useEntitlements } from '@/api/hooks';
-import { INCLUDED_WITH_APP, PlanCard, SubscriptionsNotice } from '@/components/billing/PaidGate';
+import { INCLUDED_WITH_APP, PlanCard, PurchaseLinks } from '@/components/billing/PaidGate';
 import { Card, Icon, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -11,7 +11,7 @@ import { colors, space } from '@/theme';
 export default function Plans() {
   const entitlements = useEntitlements();
   const features = entitlements.data?.features;
-  const anyMissing = !features || !features.coach.active || !features.organisations.active;
+  const subscribed = !!features && Object.values(features).some((f) => f.active && f.source === 'store');
 
   return (
     <Screen title="Plans" subtitle="Everything for athletes comes with the app. Two optional plans are for people who coach or run a group." back refreshing={entitlements.isRefetching} onRefresh={() => void entitlements.refetch()}>
@@ -44,8 +44,8 @@ export default function Plans() {
         </Card>
       </Section>
 
-      {anyMissing ? <View style={{ marginTop: space.lg }}><SubscriptionsNotice /></View> : null}
-      <T variant="tiny" center style={{ marginTop: space.lg }}>Plans renew monthly and can be cancelled at any time in your App Store or Google Play account.</T>
+      <PurchaseLinks manage={subscribed} />
+      <T variant="tiny" center style={{ marginTop: space.md }}>Plans renew monthly or yearly until cancelled. You can cancel at any time in your App Store or Google Play account.</T>
     </Screen>
   );
 }
