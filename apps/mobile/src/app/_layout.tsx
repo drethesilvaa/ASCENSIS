@@ -23,6 +23,7 @@ import { Button, Glow, Icon, T } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { startOfflineCache } from '@/services/offlineCache';
+import { setPurchasesUser } from '@/services/purchases';
 import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { reloadApp } from '@/theme/scheme';
@@ -73,6 +74,12 @@ function RootLayout() {
   useEffect(() => {
     if (user && !mustVerify) void loadCustomExercises();
   }, [user, mustVerify, loadCustomExercises]);
+
+  // In-app subscriptions belong to the signed-in account (RevenueCat App User ID = API user id).
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    void setPurchasesUser(userId);
+  }, [userId]);
 
   // Offline copy of the main screens (A13), tied to this account.
   useEffect(() => {

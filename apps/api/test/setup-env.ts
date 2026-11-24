@@ -12,3 +12,6 @@ process.env.PUSH_ENABLED = 'false';
 // Never deliver real email from tests, even if .env holds a real Resend key.
 process.env.RESEND_API_KEY = '';
 process.env.PUBLIC_API_URL = 'https://api.example.test';
+process.env.REVENUECAT_WEBHOOK_SECRET = 'Bearer test-revenuecat-webhook-secret';
+process.env.REVENUECAT_SECRET_KEY = 'sk_test_revenuecat_secret_key';
+process.env.REVENUECAT_API_URL = 'https://revenuecat.example.test/v1';

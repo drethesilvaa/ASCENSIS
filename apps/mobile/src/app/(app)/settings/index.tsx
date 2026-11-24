@@ -3,9 +3,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
-import { useApiMutation, useMe } from '@/api/hooks';
+import { useApiMutation, useEntitlements, useMe } from '@/api/hooks';
 import { Button, Card, Field, ListItem, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
+import { manageSubscriptions, purchasesAvailable } from '@/services/purchases';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useTutorial } from '@/stores/tutorial';
@@ -13,6 +14,8 @@ import { colors, setThemePreference, space, themePreference, type ThemePreferenc
 
 export default function Settings() {
   const me = useMe();
+  const entitlements = useEntitlements();
+  const subscribed = Object.values(entitlements.data?.features ?? {}).filter((f) => f.source === 'store' && f.active);
   const signOut = useAuth((s) => s.signOut);
   const outbox = useOutbox();
   const showTutorial = useTutorial((s) => s.show);
@@ -48,6 +51,14 @@ export default function Settings() {
           <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
+          {subscribed.length > 0 && purchasesAvailable() ? (
+            <ListItem
+              icon="star"
+              title="Subscriptions"
+              detail={subscribed.map((f) => `${f.feature === 'coach' ? 'Coach' : 'Organisations'}${f.expiresAt ? ` · renews or ends ${new Date(f.expiresAt).toLocaleDateString()}` : ''}`).join('\n')}
+              onPress={() => void manageSubscriptions()}
+            />
+          ) : null}
         </Card>
         <CreatorCodeCard />
       </Section>
