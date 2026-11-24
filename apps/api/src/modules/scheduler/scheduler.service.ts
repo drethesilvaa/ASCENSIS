@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { RemindersService } from '../reminders/reminders.service.js';
+import { GuildSeasonService } from '../social/guild-season.service.js';
 
 const INTERVAL_MS = 15 * 60 * 1000;
 
@@ -17,7 +18,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService) {}
+  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService, private readonly guilds: GuildSeasonService) {}
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -27,7 +28,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
 
-  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number }> {
+  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number; guildWeeks?: number; duels?: number }> {
     if (this.running) return { trigger, athletes: 0, refreshed: 0, failed: 0 };
     const owner = randomUUID();
     const now = new Date();
@@ -50,9 +51,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         catch (error) { failed++; this.logger.error(`Scheduled refresh failed for ${userId}: ${(error as Error).message}`); }
       }
       if (failed > 0) this.logger.warn(`Scheduler ${trigger}: ${failed}/${ids.size} athlete refreshes failed.`);
+      // Guild weeks and duels settle before reminders, so Monday's recap can mention them.
+      const season = await this.guilds.runOnce(now).catch((error: Error) => { this.logger.error(`Guild season failed: ${error.message}`); return {}; });
       // Reminders read the state the refresh just wrote (new quests, expiry, settled rivalries).
       const sent = await this.reminders.runOnce().catch((error: Error) => { this.logger.error(`Reminders failed: ${error.message}`); return {}; });
-      return { trigger, athletes: ids.size, refreshed, failed, ...sent };
+      return { trigger, athletes: ids.size, refreshed, failed, ...sent, ...season };
     } finally {
       this.running = false;
       await this.prisma.schedulerLease.updateMany({ where: { id: 1, owner }, data: { owner: null, lockedUntil: null } });

@@ -70,6 +70,18 @@ export default function PrivacySettings() {
                   onChange={(v) => saveProfile.mutate({ publicRecentActivities: v })}
                 />
                 <Toggle
+                  label="Show my workouts to my guilds"
+                  description="Guild mates see your workouts in the guild feed and can give kudos: type, time, duration and headline numbers. Never photos, routes, notes or heart rate."
+                  value={m.profile.guildFeedVisible ?? true}
+                  onChange={(v) => saveProfile.mutate({ guildFeedVisible: v })}
+                />
+                <Toggle
+                  label="Let guild mates cheer me on"
+                  description="A cheer is a single encouraging notification from a guild mate, at most one per guild each week."
+                  value={m.profile.guildCheers ?? true}
+                  onChange={(v) => saveProfile.mutate({ guildCheers: v })}
+                />
+                <Toggle
                   label="Share event photos"
                   description="Accepted friends can see photos attached to your fitness and sport events. They never appear publicly or on leaderboards."
                   value={m.profile.publicActivityPhotos}

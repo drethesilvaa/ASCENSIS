@@ -139,13 +139,30 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET / POST | `/friends`, `/friends/requests` | List; request `{ userId }` |
 | POST | `/friends/requests/:id/accept` \| `decline` | Addressee only |
 | DELETE | `/friends/:userId` | |
-| GET / POST | `/guilds` | Directory (`q`); found `{ name, tag, description?, emblem?, isOpen? }` |
-| GET | `/guilds/mine`, `/guilds/:id` | Profile, members, weekly guild quests |
-| PATCH | `/guilds/:id` | Leader |
-| POST | `/guilds/:id/join` | `{ inviteCode? }` for closed guilds |
-| POST | `/guilds/leave` | Leadership passes on; an empty guild dissolves |
+| GET / POST | `/guilds` | Directory: `q, focus, country, language, open, sort (lifetime \| active \| new)`; found `{ name, tag, description?, emblem?, isOpen?, focus?, country?, language? }` |
+| GET | `/guilds/suggested` | Up to 5 open guilds matched to your disciplines, with a `reason` |
+| GET | `/guilds/leagues` | `tier?`. This week's live table: XP per member (÷ max(5, members)), promotion and relegation counts |
+| GET | `/guilds/mine` | Your guilds with this week's turnout, your week XP and pending join requests |
+| GET | `/guilds/:id` | Profile, week (turnout, streak, days left, cheers left), league position, open duel, next session, members (week and lifetime XP, cheer state), scaled goals with your contribution, unlocks. Pinned note for all; chat link and invite code for members / managers |
+| GET | `/guilds/:id/goal-options` | Leader. Every guild goal with its target scaled to the guild |
+| PATCH | `/guilds/:id` | Leader: description, emblem, unlocked `frame`, `isOpen`, `focus`, `country`, `language`, `chatUrl` (https invite links from known chat apps), `organisationId` (a creator club you belong to), `goalKeys` (2; apply now if nobody has counted yet, else next Monday). Officers: `pinnedMessage` only |
+| POST | `/guilds/:id/join` | `{ inviteCode? }` for closed guilds. Checks blocks, the minor rule, the 5-guild limit and the level-based member cap |
+| POST / DELETE | `/guilds/:id/requests` | Ask to join a closed guild `{ message? }` / withdraw |
+| GET | `/guilds/:id/requests` | Leader / officer |
+| POST | `/guilds/:id/requests/:userId/accept` \| `decline` | Leader / officer |
+| GET | `/guilds/:id/feed` | Members. Workouts from members who share with guilds (headline numbers only) and guild moments; `cursor` |
+| POST | `/guilds/:id/members/:userId/cheer` | Members. One per recipient per guild per week, 3 sent per week; respects the recipient's opt-out |
+| POST | `/guilds/:id/leave` (and legacy `/guilds/leave`) | Leadership passes on; an empty guild dissolves |
 | POST | `/guilds/:id/members/:userId/role` | Leader. `{ role }` |
 | DELETE | `/guilds/:id/members/:userId` | Leader / officer |
+| GET / POST | `/guilds/:id/duels` | Board `{ current, history, record }`; challenge `{ opponentId, durationDays: 7 \| 14 }` (leader / officer, both guilds ≥ 3 members, one open duel each) |
+| GET | `/guilds/duels/:duelId` | |
+| POST | `/guilds/duels/:duelId/accept` \| `decline` \| `cancel` | Opponent managers accept or decline (starts the next UTC day); challenger managers cancel |
+| GET / POST | `/guilds/:id/events` | Group sessions `{ canCreate, bonusXp, upcoming, recent }`; plan `{ title, typeKey?, startsAt, durationMin, location?, note? }` (leader / officer) |
+| PUT / DELETE | `/guilds/events/:eventId/rsvp` | Going / not going |
+| DELETE | `/guilds/events/:eventId` | Cancel (creator, leader or officer) |
+
+Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: league moves (top / bottom 20% of ranked guilds), guild streaks (60% of members trained), finished duels, and an inbox note per member. Rewards (promotion, duel, group session) are ledger entries with `sourceType: guild`, paid and revoked during each athlete's own recalculation.
 | GET | `/rivalries/metrics` | Available measures and limits |
 | GET / POST | `/rivalries` | Board; challenge `{ opponentId, metric, disciplineKey?, durationDays (7–56), message? }` |
 | GET | `/rivalries/:id` | Participants only |

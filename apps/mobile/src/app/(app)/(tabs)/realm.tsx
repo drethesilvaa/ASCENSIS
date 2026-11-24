@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, useMyGuilds, useRivalries } from '@/api/hooks';
+import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, useMyGuilds, useRivalries, useSuggestedGuilds } from '@/api/hooks';
 import type { ChallengeSummary, FeedItem, PlayerCard, RivalryView } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
-import { Emblem } from '@/components/art/Crest';
+import { GuildEmblem, GuildListCard } from '@/components/game/Guild';
 import { ActivityPost } from '@/components/game/ActivityPost';
 import { DailyPost } from '@/components/game/DailyPost';
 import { WorldBanner } from '@/components/art/WorldBanner';
@@ -20,6 +20,7 @@ import { copy } from '@/edition';
  */
 export default function Realm() {
   const guild = useMyGuilds();
+  const suggested = useSuggestedGuilds(!!guild.data && guild.data.guilds.length === 0);
   const rivalries = useRivalries();
   const challenges = useChallenges();
   const friends = useFriends();
@@ -79,16 +80,20 @@ export default function Realm() {
             {guild.data.guilds.map((g, i) => (
               <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`Guild ${g.name}`} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
                 <Row>
-                  <Emblem sigil={g.emblem.sigil} color={g.emblem.color} size={36} />
+                  <GuildEmblem emblem={g.emblem} frame={g.frame} size={36} />
                   <View style={{ flex: 1 }}>
                     <T variant="bodyStrong">{g.name} <T variant="small" color={colors.lume}>[{g.tag}]</T></T>
-                    <T variant="tiny">Level {g.level} · {g.members} members · #{g.position} {copy.inTheRealm}</T>
+                    <T variant="tiny">{g.week && g.week.members >= 2 ? `${g.week.trained} of ${g.week.members} trained this week${g.streakWeeks ? ` · ${g.streakWeeks}-week streak` : ''}` : `Level ${g.level} · ${g.members} members · #${g.position} ${copy.inTheRealm}`}</T>
                   </View>
                   <Icon name="chevronRight" size={16} color={colors.textFaint} />
                 </Row>
               </Pressable>
             ))}
           </Card>
+        </Section>
+      ) : suggested.data?.guilds.length ? (
+        <Section title="Guilds for you" action="All guilds" onAction={() => router.push('/guilds')}>
+          {suggested.data.guilds.slice(0, 2).map((g) => <GuildListCard key={g.id} g={g} />)}
         </Section>
       ) : null}
 

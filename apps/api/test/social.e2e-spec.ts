@@ -86,9 +86,12 @@ describe('social systems', () => {
       expect(brunoRow.contributionXp).toBeGreaterThanOrEqual(60);
       expect(detail.guild.xp).toBeGreaterThanOrEqual(60);
       const road = detail.quests.find((q: { key: string }) => q.key === 'guild_shared_road');
-      expect(road).toMatchObject({ progress: 6, target: 150 });
+      // Goals are written for ten members and scaled: two members face the three-member floor, 45 of 150 km.
+      expect(road).toMatchObject({ progress: 6, target: 45 });
       const collective = (await t.api().get('/api/v1/quests').set(bruno.auth).expect(200)).body.collective;
-      expect(collective.find((q: { key: string }) => q.key === 'guild_forty_sessions')).toMatchObject({ scope: 'guild', myContribution: 1, contributors: 1 });
+      expect(collective.find((q: { key: string }) => q.key === 'guild_forty_sessions')).toMatchObject({ scope: 'guild', myContribution: 1, contributors: 1, target: 12 });
+      // Only the guild's two chosen goals are listed, not every guild goal.
+      expect(collective.filter((q: { scope: string }) => q.scope === 'guild')).toHaveLength(2);
     });
 
     it('only leaders manage the guild; officers can remove members but not each other', async () => {

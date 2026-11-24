@@ -11,6 +11,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { assertSafeChallenge, objectiveSchema } from '../social/challenges.controller.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertNotBlocked } from '../moderation/safety.js';
+import { guildWeekStats, utcToday, weekOf } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
 import { RequiresFeature, subscriptionRequired } from '../billing/requires-feature.js';
@@ -140,6 +141,12 @@ export class OrgsController {
       creator ? this.prisma.referral.findMany({ where: { influencerId: creator.id, user: { organisationMemberships: { some: { organisationId: id } } } }, select: { userId: true } }) : Promise.resolve([]),
     ]);
     const founding = new Set(founders.map((f) => f.userId));
+    // A creator club's guilds, ranked by this week's score (XP per member): the club's own league table.
+    const clubGuilds = organisation.kind === 'creator' ? await this.prisma.guild.findMany({ where: { organisationId: id }, include: { _count: { select: { members: true } } } }) : [];
+    const clubStats = await guildWeekStats(this.prisma, clubGuilds.map((g) => g.id), weekOf(utcToday()));
+    const guilds = clubGuilds
+      .map((g) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, frame: g.frame, level: g.level, members: g._count.members, isOpen: g.isOpen, weekScore: clubStats.get(g.id)?.score ?? 0 }))
+      .sort((a, b) => b.weekScore - a.weekScore || b.members - a.members);
     const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId)]);
     return {
       organisation: { id: organisation.id, name: organisation.name, kind: organisation.kind, createdAt: organisation.createdAt },
@@ -153,6 +160,7 @@ export class OrgsController {
       templates,
       challenges: challenges.map(({ _count, ...c }) => ({ ...c, participants: _count.participants })),
       invitations: invitations.map((i) => ({ ...i, player: cards.get(i.userId) ?? null })),
+      guilds,
     };
   }
 

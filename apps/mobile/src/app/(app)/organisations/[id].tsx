@@ -6,6 +6,7 @@ import { api, errorMessage } from '@/api/client';
 import { useMe } from '@/api/hooks';
 import { useLaunchTemplate, useOrganisation, useOrganisationTotals, useRemoveMember, useRetireTemplate, type OrganisationDetail } from '@/api/community';
 import { PlayerRow, Stat } from '@/components/game';
+import { GuildEmblem } from '@/components/game/Guild';
 import { Async, Button, Card, Chip, DateField, ListItem, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate, formatNumber } from '@/lib/format';
 import { describeObjective } from '@/lib/objectives';
@@ -64,6 +65,7 @@ export default function OrganisationScreen() {
               </Card>
             ) : null}
 
+            {o.organisation.kind === 'creator' ? <ClubGuilds org={o} /> : null}
             <Challenges org={o} />
             {o.canManage ? <Templates org={o} /> : null}
 
@@ -181,6 +183,30 @@ function Templates({ org }: { org: OrganisationDetail }) {
           )}
         </Card>
       ))}
+    </Section>
+  );
+}
+
+/** A creator club's guilds, this week's best first: the club's own league table. */
+function ClubGuilds({ org }: { org: OrganisationDetail }) {
+  const guilds = org.guilds ?? [];
+  return (
+    <Section title={`Guilds in this club${guilds.length ? ` (${guilds.length})` : ''}`}>
+      {guilds.length === 0 ? (
+        <Card><T variant="small" center>No guilds yet. A guild leader who is in this club can link their guild in Edit guild.</T></Card>
+      ) : (
+        <Card style={{ paddingVertical: space.xs }}>
+          {guilds.map((g, i) => (
+            <ListItem
+              key={g.id}
+              title={`${i + 1}. ${g.name} [${g.tag}]`}
+              detail={`Level ${g.level} · ${g.members} members · ${formatNumber(g.weekScore)} XP per member this week${g.isOpen ? '' : ' · invite only'}`}
+              right={<GuildEmblem emblem={g.emblem} frame={g.frame} size={32} />}
+              onPress={() => router.push(`/guilds/${g.id}`)}
+            />
+          ))}
+        </Card>
+      )}
     </Section>
   );
 }

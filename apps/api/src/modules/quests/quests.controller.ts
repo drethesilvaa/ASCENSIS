@@ -8,6 +8,7 @@ import { friendQuestShares, friendWeek } from '../progression/friend-quests.js';
 import { toAthleteProfile } from '../progression/mappers.js';
 import { QUEST_SLOTS, regularDailyKeys, toEngineQuest } from '../progression/quest-sync.js';
 import { cardsFor, friendIds, type PlayerCard } from '../social/players.js';
+import { activeGoalKeys, guildGoalTarget } from '../social/guild-rules.js';
 
 /** How many friend faces each quest carries; the rest are only counted. */
 const FRIEND_FACES = 3;
@@ -64,16 +65,20 @@ export class QuestsController {
         };
       });
 
-    const memberships = await this.prisma.guildMember.findMany({ where: { userId: user.id }, orderBy: { joinedAt: 'asc' }, include: { guild: { select: { id: true, name: true, tag: true } } } });
+    const memberships = await this.prisma.guildMember.findMany({ where: { userId: user.id }, orderBy: { joinedAt: 'asc' }, include: { guild: { select: { id: true, name: true, tag: true, goalKeys: true, nextGoalKeys: true, nextGoalsFrom: true, _count: { select: { members: true } } } } } });
     const definitions = await this.prisma.questDefinition.findMany({ where: { active: true, category: { in: memberships.length ? ['guild', 'community'] : ['community'] } } });
     // Community quests are shared by the realm; guild quests run once per guild you are in.
-    const targets: { def: (typeof definitions)[number]; scope: 'guild' | 'community'; scopeId: string; guild: { id: string; name: string; tag: string } | null }[] = [];
+    // Each guild works on the two goals its leader picked, sized to its membership.
+    const targets: { def: (typeof definitions)[number]; scope: 'guild' | 'community'; scopeId: string; guild: { id: string; name: string; tag: string } | null; members?: number }[] = [];
     for (const def of definitions) {
-      if (def.category === 'guild') for (const m of memberships) targets.push({ def, scope: 'guild', scopeId: m.guildId, guild: m.guild });
-      else targets.push({ def, scope: 'community', scopeId: 'common_realm', guild: null });
+      if (def.category === 'guild') {
+        for (const m of memberships) {
+          if (activeGoalKeys(m.guild, today).includes(def.key)) targets.push({ def, scope: 'guild', scopeId: m.guildId, guild: { id: m.guild.id, name: m.guild.name, tag: m.guild.tag }, members: m.guild._count.members });
+        }
+      } else targets.push({ def, scope: 'community', scopeId: 'common_realm', guild: null });
     }
     const collective = [];
-    for (const { def, scope, scopeId, guild } of targets) {
+    for (const { def, scope, scopeId, guild, members } of targets) {
       const engine = toEngineQuest(def);
       const window = questWindow(engine, today);
       const where = { scope, scopeId, questKey: def.key, periodKey: window.periodKey };
@@ -82,7 +87,7 @@ export class QuestsController {
         this.prisma.collectiveContribution.findFirst({ where: { ...where, userId: user.id } }),
         this.prisma.collectiveContribution.count({ where: { ...where, amount: { gt: 0 } } }),
       ]);
-      const target = (engine.objective as { target?: number }).target ?? 0;
+      const target = scope === 'guild' ? guildGoalTarget(engine.objective, members ?? 1) : ((engine.objective as { target?: number }).target ?? 0);
       const progress = Math.min(target, total._sum.amount ?? 0);
       collective.push({
         key: def.key, scope, scopeId, guild, category: def.category, title: def.title, description: def.description, lore: def.lore, reward: def.reward,

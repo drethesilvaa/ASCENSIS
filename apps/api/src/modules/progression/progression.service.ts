@@ -30,7 +30,7 @@ import { type NewNotification, NotificationsService, type PendingPush } from '..
 import { toAthleteProfile, toEngineActivity, toEvidence, toMilestone } from './mappers.js';
 import { friendWeek, pairUp, syncFriendQuest } from './friend-quests.js';
 import { claimQuest, markDailySwapped, syncQuests } from './quest-sync.js';
-import { settleRivalries, syncChallenges, syncCollective } from './social-sync.js';
+import { settleRivalries, syncChallenges, syncCollective, syncGuildRewards } from './social-sync.js';
 import type { GameEvent, RecalcOutcome, RecalcTrigger, SyncContext } from './types.js';
 import { syncActivityXp, syncRecordXp, totalXp } from './xp-sync.js';
 
@@ -279,6 +279,7 @@ export class ProgressionService {
     await syncFriendQuest(ctx, { paused: pause.paused });
     await syncChallenges(ctx, since);
     await syncCollective(ctx);
+    await syncGuildRewards(ctx);
     await settleRivalries(ctx);
 
     // ── 4. run the engine (repeat while achievements add XP) ──

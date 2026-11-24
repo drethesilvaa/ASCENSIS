@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { SchedulerController } from './scheduler.controller.js';
 import { RemindersService } from '../reminders/reminders.service.js';
 import { SchedulerService } from './scheduler.service.js';
+import { SocialModule } from '../social/social.module.js';
 
-@Module({ controllers: [SchedulerController], providers: [SchedulerService, RemindersService] })
+@Module({ imports: [SocialModule], controllers: [SchedulerController], providers: [SchedulerService, RemindersService] })
 export class SchedulerModule {}

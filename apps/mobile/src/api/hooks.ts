@@ -21,6 +21,12 @@ import type {
   GameSolveResponse,
   GamesOverview,
   GuildDetail,
+  GuildDuelBoard,
+  GuildEventBoard,
+  GuildFeedPage,
+  GuildGoalOption,
+  GuildJoinRequestView,
+  GuildLeagueBoard,
   GuildSummary,
   MyGuild,
   HealthStatus,
@@ -84,7 +90,25 @@ export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '
 export const useCharacterHistory = () =>
   get<{ createdAt: string; evolutions: { id: string; from: string; to: string; reattunement: boolean; createdAt: string }[]; ranks: { id: string; name: string; tier: number; achievedAt: string; revokedAt: string | null }[]; classes: { id: string; name: string; selectedAt: string; endedAt: string | null }[] }>(['character-history'], '/character/history');
 export const useTitles = () => get<{ current: string | null; titles: { title: string; source: string }[] }>(['titles'], '/character/titles');
-export const useGuilds = (q?: string) => get<{ guilds: GuildSummary[] }>(['guilds', q ?? ''], '/guilds', { q });
+export interface GuildFilter { q?: string; focus?: string; country?: string; open?: 'true'; sort?: 'lifetime' | 'active' | 'new' }
+export const useGuilds = (filter: GuildFilter | string = {}) => {
+  const f = typeof filter === 'string' ? { q: filter } : filter;
+  return get<{ guilds: GuildSummary[] }>(['guilds', f], '/guilds', f as Record<string, string>);
+};
+export const useSuggestedGuilds = (enabled = true) => get<{ guilds: GuildSummary[] }>(['guilds', 'suggested'], '/guilds/suggested', undefined, { enabled });
+export const useGuildLeague = (tier?: number) => get<GuildLeagueBoard>(['guilds', 'league', tier ?? 'mine'], '/guilds/leagues', tier ? { tier } : undefined);
+export const useGuildFeed = (id: string | undefined, enabled = true) =>
+  useInfiniteQuery<GuildFeedPage, Error>({
+    queryKey: ['guild', id, 'feed'],
+    queryFn: ({ pageParam }) => api<GuildFeedPage>(`/guilds/${id}/feed`, { query: pageParam ? { cursor: pageParam as string } : {} }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: !!id && enabled,
+  });
+export const useGuildRequests = (id: string | undefined, enabled = true) => get<{ requests: GuildJoinRequestView[] }>(['guild', id, 'requests'], `/guilds/${id}/requests`, undefined, { enabled: !!id && enabled });
+export const useGuildDuels = (id: string | undefined) => get<GuildDuelBoard>(['guild', id, 'duels'], `/guilds/${id}/duels`, undefined, { enabled: !!id });
+export const useGuildEvents = (id: string | undefined, enabled = true) => get<GuildEventBoard>(['guild', id, 'events'], `/guilds/${id}/events`, undefined, { enabled: !!id && enabled });
+export const useGuildGoalOptions = (id: string | undefined, enabled = true) => get<{ perWeek: number; options: GuildGoalOption[] }>(['guild', id, 'goal-options'], `/guilds/${id}/goal-options`, undefined, { enabled: !!id && enabled });
 export const useMyGuilds = () => get<{ guilds: MyGuild[]; limit: number }>(['guild', 'mine'], '/guilds/mine');
 export const useGuild = (id: string | undefined) => get<GuildDetail>(['guild', id], `/guilds/${id}`, undefined, { enabled: !!id });
 export const useFriends = () =>

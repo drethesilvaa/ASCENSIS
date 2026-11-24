@@ -15,7 +15,7 @@ const challengeKind = (objective: unknown): string => {
   return typeof kind === 'string' ? kind : 'activity_count';
 };
 
-type PhotoActivityRow = {
+export type PhotoActivityRow = {
   typeKey: string; startedAt: Date; localDate: string; durationSec: number; metrics: unknown;
   source: string; sourceApp: string | null; sourceDevice: string | null;
   sets: { reps: number; weightKg: number; isWarmup: boolean }[];
@@ -28,7 +28,7 @@ const num = (value: unknown): number | null => (typeof value === 'number' && Num
  * headline numbers. Friends get the numbers only when the athlete shares their activity
  * summary, and heart rate is only ever shown to the athlete themselves.
  */
-function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate: boolean }) {
+export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate: boolean }) {
   const base = { typeKey: a.typeKey, startedAt: a.startedAt, localDate: a.localDate };
   if (!allow.details) return base;
   const m = (a.metrics ?? {}) as Record<string, unknown>;

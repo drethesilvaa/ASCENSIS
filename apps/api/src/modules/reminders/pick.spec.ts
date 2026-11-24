@@ -104,3 +104,19 @@ describe('monthly report reminder', () => {
     expect(pickReminder(facts({ lastPeriod: { period: '2026-11', sessions: 0, activeDays: 0 } }), words)).toBeNull();
   });
 });
+
+describe('weekly recap guild line', () => {
+  const words = { one: 'goal', many: 'goals' };
+  const facts = (guild?: { name: string; trained: number; members: number; streakKept: boolean }) => ({
+    today: '2026-11-23', hour: 9, quests: [], claimGraceDays: 2, puzzle: { current: 0, doneToday: false }, sentToday: new Set<string>(),
+    lastWeek: { xp: 300, sessions: 3, newWeekly: 2, guild },
+  });
+
+  it('says what the guild did together, never who did not', () => {
+    const kept = pickReminder(facts({ name: 'Ridge Lanterns', trained: 7, members: 9, streakKept: true }), words);
+    expect(kept?.body).toContain('Ridge Lanterns: 7 of 9 trained, streak kept.');
+    const quiet = pickReminder(facts({ name: 'Ridge Lanterns', trained: 0, members: 9, streakKept: false }), words);
+    expect(quiet?.body).not.toContain('Ridge Lanterns');
+    expect(pickReminder(facts(), words)?.body).not.toContain('trained');
+  });
+});

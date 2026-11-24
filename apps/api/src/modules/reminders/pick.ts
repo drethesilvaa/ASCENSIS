@@ -62,7 +62,7 @@ export interface ReminderFacts {
   claimGraceDays: number;
   puzzle: { current: number; doneToday: boolean };
   /** Monday only: last week's totals and this week's fresh weekly quests. */
-  lastWeek?: { xp: number; sessions: number; newWeekly: number };
+  lastWeek?: { xp: number; sessions: number; newWeekly: number; guild?: { name: string; trained: number; members: number; streakKept: boolean } };
   /** The 1st of the month only: last month's (or, on 1 January, last year's) totals. */
   lastPeriod?: { period: string; sessions: number; activeDays: number };
   /** Kinds already sent today (from the reminder log). */
@@ -95,6 +95,12 @@ const slotUsed = (sent: ReadonlySet<string>, slot: ReminderSlot) => [...sent].so
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+/** The guild sentence of the Monday recap: what the group did together, never who did not. */
+function guildLine(g: { name: string; trained: number; members: number; streakKept: boolean } | undefined): string {
+  if (!g || g.members < 2 || g.trained === 0) return '';
+  return g.streakKept ? ` ${g.name}: ${g.trained} of ${g.members} trained, streak kept.` : ` ${g.name}: ${g.trained} of ${g.members} trained.`;
+}
+
 /** Pick the one reminder to send now, or null. */
 export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder | null {
   const candidates = new Map<ReminderKind, Reminder>();
@@ -116,7 +122,7 @@ export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder |
     candidates.set('weekly_recap', {
       kind: 'weekly_recap',
       title: 'Your week in review',
-      body: xp > 0 ? `Last week: ${xp} XP across ${plural(sessions, 'session', 'sessions')}. ${ready}` : `Fresh start. ${ready}`,
+      body: (xp > 0 ? `Last week: ${xp} XP across ${plural(sessions, 'session', 'sessions')}. ${ready}` : `Fresh start. ${ready}`) + guildLine(f.lastWeek.guild),
       data: { screen: 'quests' },
     });
   }

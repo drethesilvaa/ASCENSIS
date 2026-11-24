@@ -58,6 +58,7 @@ export * from './fairness/compare.js';
 export * from './wellbeing/signals.js';
 
 export * from './content/quests.js';
+export * from './content/guilds.js';
 export * from './content/achievements.js';
 export * from './content/world.js';
 

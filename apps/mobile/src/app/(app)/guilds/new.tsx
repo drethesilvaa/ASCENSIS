@@ -1,13 +1,14 @@
-import { APPEARANCE_OPTIONS } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation } from '@/api/hooks';
 import type { GuildDetail } from '@/api/types';
-import { Emblem } from '@/components/art/Crest';
-import { Button, Field, Notice, Row, Screen, T, Toggle } from '@/components/ui';
-import { colors, space } from '@/theme';
+import { ChoiceChips, COUNTRIES, EmblemPicker, FocusPicker, GuildEmblem } from '@/components/game/Guild';
+import { Button, Field, Notice, Screen, T, Toggle } from '@/components/ui';
+import { space } from '@/theme';
+
+const NAME = /^[\p{L}\p{N}][\p{L}\p{N} '-]*$/u;
 
 export default function NewGuild() {
   const create = useApiMutation<Record<string, unknown>, GuildDetail>((body) => ({ path: '/guilds', method: 'POST', body }));
@@ -16,39 +17,35 @@ export default function NewGuild() {
   const [description, setDescription] = useState('');
   const [sigil, setSigil] = useState('spire');
   const [color, setColor] = useState('lume');
+  const [focus, setFocus] = useState<string[]>([]);
+  const [country, setCountry] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(true);
   const issues = create.error instanceof ApiError ? create.error : null;
+
+  // Say what is missing instead of silently greying out the button.
+  const trimmed = name.trim();
+  const nameIssue = trimmed.length > 0 && trimmed.length < 3 ? 'At least 3 characters.' : trimmed && !NAME.test(trimmed) ? 'Letters, numbers, spaces, apostrophes and hyphens only.' : undefined;
+  const tagIssue = tag.length === 1 ? 'At least 2 characters.' : undefined;
+  const ready = trimmed.length >= 3 && !nameIssue && /^[A-Z0-9]{2,5}$/.test(tag);
 
   return (
     <Screen
       title="Found a guild"
       back
-      footer={<Button label="Raise the banner" loading={create.isPending} disabled={name.trim().length < 3 || !/^[A-Za-z0-9]{2,5}$/.test(tag)} onPress={() => create.mutate({ name: name.trim(), tag, description: description.trim(), emblem: { sigil, color }, isOpen }, { onSuccess: (g) => router.replace(`/guilds/${g.guild!.id}`) })} />}>
+      footer={<Button label="Found the guild" loading={create.isPending} disabled={!ready} onPress={() => create.mutate({ name: trimmed, tag, description: description.trim(), emblem: { sigil, color }, isOpen, focus, country }, { onSuccess: (g) => router.replace(`/guilds/${g.guild!.id}`) })} />}>
       <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Emblem sigil={sigil} color={color} size={88} />
-        <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || 'Your guild'}{tag ? ` [${tag.toUpperCase()}]` : ''}</T>
+        <GuildEmblem emblem={{ sigil, color }} size={88} />
+        <T variant="title" style={{ marginTop: space.sm }}>{trimmed || 'Your guild'}{tag ? ` [${tag}]` : ''}</T>
+        <T variant="tiny" center>New guilds start in the Bronze league with room for 25. Banner frames and more room unlock as you level up.</T>
       </View>
       {create.error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
-      <Field label="Name" value={name} onChangeText={setName} maxLength={32} error={issues?.issueFor('name')} />
-      <Field label="Tag" value={tag} onChangeText={(t) => setTag(t.replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase())} autoCapitalize="characters" hint="2–5 letters or digits, shown beside members' names." error={issues?.issueFor('tag')} />
-      <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
-
-      <T variant="label" style={{ marginBottom: space.sm }}>Emblem</T>
-      <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.md }}>
-        {APPEARANCE_OPTIONS.sigil.map((s) => (
-          <Pressable key={s.key} accessibilityRole="button" accessibilityLabel={`Sigil: ${s.name}`} accessibilityState={{ selected: sigil === s.key }} onPress={() => setSigil(s.key)} style={{ opacity: sigil === s.key ? 1 : 0.45 }}>
-            <Emblem sigil={s.key} color={color} size={44} />
-          </Pressable>
-        ))}
-      </Row>
-      <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.lg }}>
-        {APPEARANCE_OPTIONS.accentColor.map((c) => (
-          <Pressable key={c.key} accessibilityRole="button" accessibilityLabel={`Colour: ${c.name}`} accessibilityState={{ selected: color === c.key }} onPress={() => setColor(c.key)} style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: color === c.key ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.color }} />
-          </Pressable>
-        ))}
-      </Row>
-      <Toggle label="Open to anyone" description={isOpen ? 'Any climber can join.' : 'Joining needs your invite code.'} value={isOpen} onChange={setIsOpen} />
+      <Field label="Name" value={name} onChangeText={setName} maxLength={32} error={issues?.issueFor('name') ?? nameIssue} hint="Shown on leaderboards. It cannot be changed later." />
+      <Field label="Tag" value={tag} onChangeText={(v) => setTag(v.replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase())} autoCapitalize="characters" hint="2–5 letters or digits, shown beside members' names." error={issues?.issueFor('tag') ?? tagIssue} />
+      <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={400} multiline placeholder="When you train, what you're working toward, who's welcome" style={{ minHeight: 72, paddingTop: space.md, textAlignVertical: 'top' }} />
+      <FocusPicker value={focus} onChange={setFocus} />
+      <ChoiceChips label="Where you are (optional)" options={COUNTRIES} value={country} onChange={setCountry} />
+      <EmblemPicker sigil={sigil} color={color} onSigil={setSigil} onColor={setColor} />
+      <Toggle label="Open to anyone" description={isOpen ? 'Anyone can join straight away.' : 'People join with your invite code, or ask and you accept.'} value={isOpen} onChange={setIsOpen} />
     </Screen>
   );
 }

@@ -183,17 +183,43 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
   },
 
   // ───────────── Guild (collective, weekly) ─────────────
+  // Targets are written for a guild of ten (GUILD_GOAL_REFERENCE_SIZE) and
+  // scaled to each guild's size. Each guild's leader picks two per week.
   {
     key: 'guild_forty_sessions', category: 'guild', title: 'The Banner Climbs',
-    description: 'As a guild, complete forty training sessions this week.',
+    description: 'As a guild, complete training sessions of at least 20 minutes this week. Four each, for a guild of ten.',
     objective: { kind: 'activity_count', filter: { trainingOnly: true, minDurationMin: 20 }, target: 40 },
     reward: { xp: 200 },
   },
   {
     key: 'guild_shared_road', category: 'guild', title: 'The Shared Road',
-    description: 'As a guild, cover 150 kilometres on foot this week.',
+    description: 'As a guild, cover distance on foot this week. 15 km each, for a guild of ten.',
     objective: { kind: 'distance_km', filter: { typeKeys: ['running', 'walking'] }, target: 150 },
     reward: { xp: 200 },
+  },
+  {
+    key: 'guild_long_hours', category: 'guild', title: 'The Long Watch',
+    description: 'As a guild, train for many minutes this week. Two and a half hours each, for a guild of ten.',
+    objective: { kind: 'activity_minutes', filter: { trainingOnly: true }, target: 1500 },
+    reward: { xp: 200 },
+  },
+  {
+    key: 'guild_many_days', category: 'guild', title: 'Fires on Every Ridge',
+    description: 'As a guild, train on as many days as you can this week. Three days each, for a guild of ten. Rest days still count as rest.',
+    objective: { kind: 'active_days', filter: { trainingOnly: true }, target: 30 },
+    reward: { xp: 200 },
+  },
+  {
+    key: 'guild_iron_week', category: 'guild', title: 'The Guild Forge',
+    description: 'As a guild, complete strength sessions this week. Two each, for a guild of ten.',
+    objective: { kind: 'activity_count', filter: { disciplineKeys: ['strength'] }, target: 20 },
+    reward: { xp: 200 },
+  },
+  {
+    key: 'guild_recovery', category: 'guild', title: 'Mend the Ropes',
+    description: 'As a guild, complete mobility or stretching routines of at least 10 minutes this week. Two each, for a guild of ten.',
+    objective: { kind: 'activity_count', filter: { recoveryOnly: true, minDurationMin: 10 }, target: 20 },
+    reward: { xp: 150 },
   },
 
   // ───────────── Friends (two paired friends, weekly) ─────────────

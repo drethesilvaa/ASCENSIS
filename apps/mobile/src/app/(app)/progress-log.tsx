@@ -21,6 +21,7 @@ const SOURCE: Record<string, { label: string; icon: IconName }> = {
   challenge: { label: 'Challenge', icon: 'flag' },
   rivalry: { label: 'Rivalry', icon: 'swords' },
   game: { label: 'Mind game', icon: 'sparkle' },
+  guild: { label: 'Guild', icon: 'banner' },
 };
 
 /** Where your XP came from, and the big moments of your progress, newest first. */

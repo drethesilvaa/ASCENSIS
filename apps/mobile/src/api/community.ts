@@ -128,6 +128,8 @@ export interface OrganisationDetail {
   templates: { id: string; title: string; description: string; objective: OrganisationObjective; rewardXp: number; createdAt: string }[];
   challenges: { id: string; title: string; startsOn: string; endsOn: string; participants: number }[];
   invitations: { id: string; userId: string; role: string; createdAt: string; player: PlayerCard | null }[];
+  /** Creator clubs: guilds linked to the club, best score this week first. Older API builds omit it. */
+  guilds?: { id: string; name: string; tag: string; emblem: { sigil: string; color: string }; frame: string; level: number; members: number; isOpen: boolean; weekScore: number }[];
 }
 export interface OrganisationTotals { members: number; challenges: number; participants: number; totalProgress: number }
 

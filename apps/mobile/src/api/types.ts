@@ -57,6 +57,10 @@ export interface Profile {
   timezone: string;
   units: 'metric' | 'imperial';
   leaderboardVisible: boolean;
+  /** Guild mates see your workouts in the guild feed. */
+  guildFeedVisible?: boolean;
+  /** Guild mates may cheer you on. */
+  guildCheers?: boolean;
   publicActivitySummary: boolean;
   publicRecognition: boolean;
   publicRecords: boolean;
@@ -399,32 +403,154 @@ export interface TrophyBadges {
 }
 export type TrophyRoom = { visible: false } | { visible: true; badges: TrophyBadges | null; achievements: TrophyAchievement[]; challenges: TrophyChallenge[] };
 
+export type GuildRole = 'leader' | 'officer' | 'member';
+export interface GuildEmblem { sigil: string; color: string }
+export interface GuildLeagueRef { tier: number; key: string; name: string }
+
 export interface GuildSummary {
   id: string;
   name: string;
   tag: string;
   description: string;
-  emblem: { sigil: string; color: string };
+  emblem: GuildEmblem;
+  /** Banner frame around the emblem, unlocked by level. Older API builds omit it. */
+  frame?: string;
   isOpen: boolean;
   level: number;
   xp: number;
   members: number;
+  memberLimit?: number;
+  full?: boolean;
+  focus?: string[];
+  country?: string | null;
+  language?: string | null;
+  league?: GuildLeagueRef;
+  streakWeeks?: number;
+  bestStreakWeeks?: number;
+  /** Place in the hall of fame (lifetime XP). */
   position: number;
+  /** Average workouts per member per week over the last four weeks. */
+  sessionsPerMemberWeek?: number;
+  /** Suggestions only: why this guild was picked. */
+  reason?: string;
 }
 
 /** One of your guilds, as listed by /guilds/mine. */
 export interface MyGuild extends GuildSummary {
   nextLevelXp: number;
-  myRole: 'leader' | 'officer' | 'member';
+  myRole: GuildRole;
   myContributionXp: number;
+  myWeekXp?: number;
+  week?: { trained: number; needed: number; members: number };
+  pendingRequests?: number;
+}
+
+export interface GuildQuest {
+  key: string;
+  title: string;
+  description: string;
+  reward: { xp: number };
+  /** The objective kind: activity_count, distance_km, activity_minutes, active_days. */
+  unit?: string;
+  progress: number;
+  target: number;
+  windowEnd: string;
+  contributors?: number;
+  myContribution?: number;
+}
+
+export interface GuildMemberView {
+  role: GuildRole;
+  contributionXp: number;
+  weekXp?: number;
+  joinedAt: string;
+  /** Members only. */
+  trainedThisWeek?: boolean;
+  cheered?: boolean;
+  canCheer?: boolean;
+  player: PlayerCard;
 }
 
 export interface GuildDetail {
-  guild: (Omit<GuildSummary, 'members'> & { nextLevelXp: number; inviteCode?: string; memberLimit: number; createdAt: string }) | null;
-  myRole: 'leader' | 'officer' | 'member' | null;
-  members: { role: string; contributionXp: number; joinedAt: string; player: PlayerCard }[];
-  quests: { key: string; title: string; description: string; reward: { xp: number }; progress: number; target: number; windowEnd: string }[];
+  guild: (Omit<GuildSummary, 'members'> & {
+    members?: number;
+    nextLevelXp: number;
+    inviteCode?: string;
+    memberLimit: number;
+    createdAt: string;
+    pinnedMessage?: string | null;
+    pinnedAt?: string | null;
+    chatUrl?: string | null;
+    organisation?: { id: string; name: string } | null;
+  }) | null;
+  myRole: GuildRole | null;
+  myRequest?: { createdAt: string } | null;
+  pendingRequests?: number;
+  week?: {
+    start: string; end: string; daysLeft: number; xp: number; score: number; trained: number; members: number;
+    streakNeeded: number; streakOn: boolean; myXp: number; cheersLeft: number;
+  };
+  league?: GuildLeagueRef & { ranked: boolean; position: number | null; of: number; promote: number; relegate: number; minMembers: number };
+  duel?: { id: string; status: 'pending' | 'active'; startsOn: string | null; endsOn: string | null; incoming: boolean; rival: { id: string; name: string; tag: string; emblem: GuildEmblem; frame: string } } | null;
+  nextEvent?: { id: string; title: string; startsAt: string; going: number } | null;
+  members: GuildMemberView[];
+  quests: GuildQuest[];
+  goals?: { current: string[]; pending: { keys: string[]; from: string } | null };
+  unlocks?: { frames: { key: string; name: string; level: number; unlocked: boolean }[]; next: { level: number; label: string }[] };
 }
+
+export interface GuildLeagueBoard {
+  league: GuildLeagueRef;
+  week: { start: string; end: string };
+  promote: number;
+  relegate: number;
+  minMembers: number;
+  unranked: number;
+  guilds: (GuildSummary & { score: number; weekXp: number; trained: number; mine: boolean })[];
+}
+
+export type GuildFeedItem =
+  | (ActivityFeedItem & { kind: 'activity'; me: boolean })
+  | { kind: 'moment'; id: string; type: string; at: string; payload: Record<string, unknown>; player: PlayerCard | null };
+export interface GuildFeedPage { items: GuildFeedItem[]; nextCursor: string | null }
+
+export interface GuildJoinRequestView { message: string; createdAt: string; player: PlayerCard }
+
+export interface GuildDuelSide { id: string; name: string; tag: string; emblem: GuildEmblem; frame: string; score: number }
+export interface GuildDuelView {
+  id: string;
+  status: 'pending' | 'active' | 'declined' | 'cancelled' | 'completed';
+  durationDays: number;
+  startsOn: string | null;
+  endsOn: string | null;
+  notStarted: boolean;
+  daysLeft: number | null;
+  incoming: boolean;
+  us: GuildDuelSide;
+  them: GuildDuelSide;
+  outcome: 'won' | 'lost' | 'draw' | null;
+  rewards: { win: number; draw: number; participation: number };
+}
+export interface GuildDuelBoard { current: GuildDuelView | null; history: GuildDuelView[]; record: { won: number; lost: number; drawn: number } }
+
+export interface GuildEventView {
+  id: string;
+  title: string;
+  typeKey: string | null;
+  typeName: string | null;
+  startsAt: string;
+  durationMin: number;
+  location: string;
+  note: string;
+  going: number;
+  imGoing: boolean;
+  attendees: PlayerCard[];
+  canCancel: boolean;
+  past: boolean;
+}
+export interface GuildEventBoard { canCreate: boolean; bonusXp: number; upcoming: GuildEventView[]; recent: GuildEventView[] }
+
+export interface GuildGoalOption { key: string; title: string; description: string; reward: { xp: number }; target: number; unit: string }
 
 export interface RivalryView {
   id: string;

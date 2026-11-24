@@ -33,6 +33,8 @@ const profileSchema = z.object({
   discoverable: z.boolean().optional(),
   hideFromMinors: z.boolean().optional(),
   ageBracketVisible: z.boolean().optional(),
+  guildFeedVisible: z.boolean().optional(),
+  guildCheers: z.boolean().optional(),
 });
 
 const disciplinesSchema = z.object({
@@ -113,12 +115,20 @@ export class UsersController {
       this.prisma.powerSnapshot.findMany({ where }),
       this.prisma.calculationRun.findMany({ where }),
     ]);
+    const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
+      this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
+      this.prisma.guildJoinRequest.findMany({ where, include: { guild: { select: { name: true } } } }),
+      this.prisma.guildEventRsvp.findMany({ where, include: { event: { select: { title: true, startsAt: true } } } }),
+      this.prisma.guildCheer.findMany({ where: { fromId: user.id }, select: { guildId: true, weekStart: true, createdAt: true } }),
+      this.prisma.guildCheer.findMany({ where: { toId: user.id }, select: { guildId: true, weekStart: true, createdAt: true } }),
+    ]);
     return {
       exportedAt: new Date().toISOString(),
       account,
       profile,
       photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: Buffer.from(photo.data).toString('base64') } : null,
-      character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs };
+      character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
+      guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived } };
   }
 
   @Get('event-photos')

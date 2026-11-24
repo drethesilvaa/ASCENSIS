@@ -5,7 +5,7 @@ import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { silencedRecipients } from '../moderation/safety.js';
 
-export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'guild', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
+export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'guild', 'cheer', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /**
@@ -18,6 +18,8 @@ export const DEFAULT_PREFERENCES: Record<NotificationCategory, { inApp: boolean;
   quest: { inApp: true, push: false },
   reminder: { inApp: true, push: true },
   guild: { inApp: true, push: false },
+  /** A guild mate cheering you on: a person, so it reaches the lock screen. Capped at one per guild per week. */
+  cheer: { inApp: true, push: true },
   organisation: { inApp: true, push: true },
   challenge: { inApp: true, push: true },
   rivalry: { inApp: true, push: true },

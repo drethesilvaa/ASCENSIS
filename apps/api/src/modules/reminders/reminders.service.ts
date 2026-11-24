@@ -1,4 +1,4 @@
-import { addDays, dailyStreak, getEdition, isPaused, RIVALRY_METRICS, weekStart } from '@ascensis/engine';
+import { addDays, dailyStreak, getEdition, guildStreakNeeded, isPaused, RIVALRY_METRICS, weekStart } from '@ascensis/engine';
 import { Injectable, Logger } from '@nestjs/common';
 import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -6,7 +6,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
 import { QUEST_SLOTS } from '../progression/quest-sync.js';
 import { rivalryScore } from '../progression/social-sync.js';
-import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RIVALRY_HOURS, type ReminderQuest, type ReminderWords } from './pick.js';
+import { guildWeekStats } from '../social/guild-rules.js';
+import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RIVALRY_HOURS, type ReminderFacts, type ReminderQuest, type ReminderWords } from './pick.js';
 
 const inAnyWindow = (hour: number) => Object.values(REMINDER_WINDOWS).some((w) => hour >= w.from && hour < w.to);
 
@@ -61,7 +62,7 @@ export class RemindersService {
       progress: q.progress, target: q.target, windowEnd: q.windowEnd, xp: (q.quest.reward as { xp?: number } | null)?.xp ?? 0,
     }));
 
-    let lastWeek: { xp: number; sessions: number; newWeekly: number } | undefined;
+    let lastWeek: ReminderFacts['lastWeek'];
     if (isMonday(today)) {
       const from = addDays(weekStart(today), -7);
       const to = addDays(from, 6);
@@ -69,7 +70,7 @@ export class RemindersService {
         this.prisma.xpEntry.aggregate({ where: { userId, localDate: { gte: from, lte: to } }, _sum: { amount: true } }),
         this.prisma.activity.count({ where: { userId, deletedAt: null, status: 'accepted', localDate: { gte: from, lte: to } } }),
       ]);
-      lastWeek = { xp: Math.round(xp._sum.amount ?? 0), sessions, newWeekly: open.filter((q) => q.category === 'weekly' && q.status === 'active' && q.progress === 0).length };
+      lastWeek = { xp: Math.round(xp._sum.amount ?? 0), sessions, newWeekly: open.filter((q) => q.category === 'weekly' && q.status === 'active' && q.progress === 0).length, guild: await this.guildWeek(userId, { start: from, end: to }) };
     }
 
     let lastPeriod: { period: string; sessions: number; activeDays: number } | undefined;
@@ -85,6 +86,15 @@ export class RemindersService {
     if (!reminder) return false;
     if (!(await this.claim(userId, reminder.kind, today))) return false;
     return this.send([{ userId, category: 'reminder', title: reminder.title, body: reminder.body, data: { ...reminder.data, reminder: reminder.kind } }]);
+  }
+
+  /** Last week in the athlete's first guild, for the Monday recap. Live numbers: the league settles later in the day. */
+  private async guildWeek(userId: string, window: { start: string; end: string }) {
+    const membership = await this.prisma.guildMember.findFirst({ where: { userId }, orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true } } } });
+    if (!membership) return undefined;
+    const stats = (await guildWeekStats(this.prisma, [membership.guild.id], window)).get(membership.guild.id);
+    if (!stats) return undefined;
+    return { name: membership.guild.name, trained: stats.trained, members: stats.members, streakKept: stats.members >= 2 && stats.trained >= guildStreakNeeded(stats.members) };
   }
 
   /** Tell an athlete when their rival takes the lead in a live rivalry. */

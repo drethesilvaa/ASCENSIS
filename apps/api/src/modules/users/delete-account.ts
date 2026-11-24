@@ -17,6 +17,8 @@ export async function deleteAccount(prisma: PrismaService, userId: string): Prom
         await tx.guild.delete({ where: { id: guild.id } });
       }
     }
+    // Guild feed moments about them go too (memberships, RSVPs, cheers and requests cascade with the account).
+    await tx.guildLog.deleteMany({ where: { actorId: userId } });
     // The creator keeps the credit for this sign-up: the Referral row stays, without the account.
     await tx.referral.updateMany({ where: { userId }, data: { accountDeletedAt: new Date() } });
     await tx.user.delete({ where: { id: userId } }); // cascades to every owned row; Referral.userId becomes null

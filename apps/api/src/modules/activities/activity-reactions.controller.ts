@@ -6,12 +6,13 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { isBlockedBetween } from '../moderation/safety.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { hiddenFromMinor } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
 import { REACTION_EMOJI, summariseReactions, EMPTY_REACTIONS } from './reactions.js';
 
 const reactionSchema = z.object({ emoji: z.enum(REACTION_EMOJI) });
 
-/** Kudos: friends react to each other's sessions with one emoji each. */
+/** Kudos: friends and guild mates react to each other's sessions with one emoji each. */
 @Controller('activities')
 export class ActivityReactionsController {
   constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}
@@ -26,12 +27,15 @@ export class ActivityReactionsController {
       select: { id: true, userId: true, typeKey: true, _count: { select: { photos: true } } },
     });
     if (!activity || activity.userId === viewerId) throw new NotFoundException('Activity not found.');
-    const [friendship, profile] = await Promise.all([
+    const [friendship, profile, sharedGuild] = await Promise.all([
       this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: viewerId, addresseeId: activity.userId }, { requesterId: activity.userId, addresseeId: viewerId }] }, select: { id: true } }),
-      this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityPhotos: true } }),
+      this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, guildFeedVisible: true } }),
+      this.prisma.guildMember.findFirst({ where: { userId: viewerId, guild: { members: { some: { userId: activity.userId } } } }, select: { guildId: true } }),
     ]);
-    const visible = profile?.publicRecentActivities || (profile?.publicActivityPhotos && activity._count.photos > 0);
-    if (!friendship || !visible || (await isBlockedBetween(this.prisma, viewerId, activity.userId))) throw new NotFoundException('Activity not found.');
+    const friendVisible = !!friendship && (profile?.publicRecentActivities || (profile?.publicActivityPhotos && activity._count.photos > 0));
+    // Guild mates see (and can react to) a member's sessions in the guild feed, unless the member turned that off.
+    const guildVisible = !!sharedGuild && !!profile?.guildFeedVisible && (await hiddenFromMinor(this.prisma, viewerId, [activity.userId])).size === 0;
+    if ((!friendVisible && !guildVisible) || (await isBlockedBetween(this.prisma, viewerId, activity.userId))) throw new NotFoundException('Activity not found.');
     return activity;
   }
 

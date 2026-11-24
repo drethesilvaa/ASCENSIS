@@ -1,8 +1,11 @@
 import {
+  addDays,
   ascentRate,
   cappedActiveDays,
   cappedDisciplineMinutes,
   evaluateObjective,
+  getGuildLeague,
+  GUILD_REWARDS,
   questWindow,
   XP_RULES_VERSION,
   type QuestObjective,
@@ -11,6 +14,7 @@ import {
 } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
 import type { Prisma, Rivalry } from '../../generated/prisma/client.js';
+import { activeGoalKeys, guildGoalTarget, logGuild } from '../social/guild-rules.js';
 import { toEngineActivity } from './mappers.js';
 import { toEngineQuest } from './quest-sync.js';
 import type { SyncContext } from './types.js';
@@ -67,7 +71,10 @@ export async function syncChallenges(ctx: SyncContext, since: string): Promise<v
 /** Keep the member's guild contribution, the guild's XP/level and collective quests in step. */
 export async function syncCollective(ctx: SyncContext): Promise<void> {
   const { tx, userId, today } = ctx;
-  const memberships = await tx.guildMember.findMany({ where: { userId } });
+  const memberships = await tx.guildMember.findMany({
+    where: { userId },
+    include: { guild: { select: { id: true, goalKeys: true, nextGoalKeys: true, nextGoalsFrom: true, _count: { select: { members: true } } } } },
+  });
 
   // Each guild counts the XP earned since joining it.
   for (const membership of memberships) {
@@ -82,21 +89,29 @@ export async function syncCollective(ctx: SyncContext): Promise<void> {
     const level = guildLevel(xp);
     if (xp !== guild.xp || level !== guild.level) {
       await tx.guild.update({ where: { id: guild.id }, data: { xp, level } });
-      if (level > guild.level) ctx.events.push({ type: 'guild_level_up', payload: { guildId: guild.id, name: guild.name, level } });
+      if (level > guild.level) {
+        ctx.events.push({ type: 'guild_level_up', payload: { guildId: guild.id, name: guild.name, level } });
+        await logGuild(tx, guild.id, 'level_up', { level });
+      }
     }
   }
 
-  const scopes: { scope: 'guild' | 'community'; scopeId: string; category: string; joinedLocalOn?: string }[] = [{ scope: 'community', scopeId: 'common_realm', category: 'community' }];
-  for (const membership of memberships) scopes.push({ scope: 'guild', scopeId: membership.guildId, category: 'guild', joinedLocalOn: membership.joinedLocalOn });
+  const scopes: { scope: 'guild' | 'community'; scopeId: string; category: string; joinedLocalOn?: string; keys?: string[]; members?: number }[] = [{ scope: 'community', scopeId: 'common_realm', category: 'community' }];
+  for (const m of memberships) {
+    scopes.push({ scope: 'guild', scopeId: m.guildId, category: 'guild', joinedLocalOn: m.joinedLocalOn, keys: activeGoalKeys(m.guild, today), members: m.guild._count.members });
+  }
 
   const questCtx = { activities: ctx.activities, assessments: [], records: [], profile: ctx.profile };
   for (const s of scopes) {
-    const definitions = (await tx.questDefinition.findMany({ where: { active: true, category: s.category } })).map(toEngineQuest);
+    const definitions = (await tx.questDefinition.findMany({ where: { active: true, category: s.category, ...(s.keys ? { key: { in: s.keys } } : {}) } })).map(toEngineQuest);
     for (const def of definitions) {
       const window = questWindow(def, today);
       // Guild quests count only what was done as a member.
       const start = s.joinedLocalOn && s.joinedLocalOn > window.start ? s.joinedLocalOn : window.start;
-      const { progress, target } = evaluateObjective(def.objective, { start, end: window.end }, questCtx);
+      const evaluated = evaluateObjective(def.objective, { start, end: window.end }, questCtx);
+      const progress = evaluated.progress;
+      // Guild goals grow with the guild; the community goal is fixed.
+      const target = s.scope === 'guild' ? guildGoalTarget(def.objective, s.members ?? 1) : evaluated.target;
       const where = { scope_scopeId_questKey_periodKey_userId: { scope: s.scope, scopeId: s.scopeId, questKey: def.key, periodKey: window.periodKey, userId } };
       const existing = await tx.collectiveContribution.findUnique({ where });
       if (!existing && progress === 0) continue;
@@ -115,8 +130,77 @@ export async function syncCollective(ctx: SyncContext): Promise<void> {
         data: { userId, amount: reward.xp, sourceType: 'quest', sourceId, localDate: today, reason: `${s.scope === 'guild' ? 'Guild quest' : 'Realm event'}: ${def.title}`, rulesVersion: XP_RULES_VERSION },
       });
       ctx.events.push({ type: 'collective_quest_completed', payload: { scope: s.scope, questKey: def.key, title: def.title, xp: reward.xp } });
-      ctx.notifications.push({ userId, category: s.scope === 'guild' ? 'guild' : 'quest', title: def.title, body: `The shared goal was reached. +${reward.xp} XP.`, data: { screen: 'quests' } });
+      ctx.notifications.push({ userId, category: s.scope === 'guild' ? 'guild' : 'quest', title: def.title, body: `The shared goal was reached. +${reward.xp} XP.`, data: s.scope === 'guild' ? { screen: 'guild', guildId: s.scopeId } : { screen: 'quests' } });
     }
+  }
+}
+
+/** Pay a guild reward once. Returns true when it was new. */
+async function payGuild(ctx: SyncContext, sourceId: string, amount: number, reason: string, detail?: Record<string, unknown>): Promise<boolean> {
+  const where = { userId_sourceType_sourceId: { userId: ctx.userId, sourceType: 'guild' as const, sourceId } };
+  if (await ctx.tx.xpEntry.findUnique({ where })) return false;
+  await ctx.tx.xpEntry.create({
+    data: { userId: ctx.userId, amount, sourceType: 'guild', sourceId, localDate: ctx.today, reason, detail: detail as Prisma.InputJsonValue | undefined, rulesVersion: XP_RULES_VERSION },
+  });
+  return true;
+}
+
+/**
+ * Guild rewards decided elsewhere and paid here, inside the athlete's own
+ * recalculation: league promotions and duel results (frozen by the weekly
+ * settlement), and group-session bonuses (live, revoked if the session is
+ * removed).
+ */
+export async function syncGuildRewards(ctx: SyncContext): Promise<void> {
+  const { tx, userId } = ctx;
+  const recent = addDays(ctx.today, -28);
+
+  const promotions = await tx.guildWeek.findMany({ where: { outcome: 'promoted', trainedUserIds: { has: userId }, weekStart: { gte: recent } }, include: { guild: { select: { name: true } } } });
+  for (const w of promotions) {
+    const league = getGuildLeague(w.tier + 1).name;
+    if (await payGuild(ctx, `promotion:${w.guildId}:${w.weekStart}`, GUILD_REWARDS.promotion, `${w.guild.name} moved up to ${league}`, { guildId: w.guildId, weekStart: w.weekStart })) {
+      ctx.notifications.push({ userId, category: 'guild', title: `${w.guild.name} moved up`, body: `Promoted to the ${league} league. +${GUILD_REWARDS.promotion} XP for training that week.`, data: { screen: 'guild', guildId: w.guildId } });
+    }
+  }
+
+  const duels = await tx.guildDuel.findMany({
+    where: { status: 'completed', completedAt: { gte: new Date(ctx.now.getTime() - 28 * 86_400_000) }, OR: [{ challengerUserIds: { has: userId } }, { opponentUserIds: { has: userId } }] },
+    include: { challenger: { select: { name: true } }, opponent: { select: { name: true } } },
+  });
+  for (const d of duels) {
+    const mine = d.challengerUserIds.includes(userId) ? d.challengerId : d.opponentId;
+    const rival = mine === d.challengerId ? d.opponent.name : d.challenger.name;
+    const outcome = d.winnerId === null ? 'draw' : d.winnerId === mine ? 'won' : 'lost';
+    const amount = outcome === 'won' ? GUILD_REWARDS.duelWin : outcome === 'draw' ? GUILD_REWARDS.duelDraw : GUILD_REWARDS.duelParticipation;
+    await payGuild(ctx, `duel:${d.id}`, amount, `Guild duel with ${rival}`, { duelId: d.id, outcome });
+  }
+
+  // Group sessions from the last few days that this athlete said they would join.
+  const events = await tx.guildEvent.findMany({
+    where: { cancelledAt: null, startsAt: { gte: new Date(ctx.now.getTime() - 4 * 86_400_000), lte: ctx.now }, rsvps: { some: { userId } } },
+    include: { rsvps: { select: { userId: true } }, guild: { select: { name: true } } },
+  });
+  const paidSessions = await tx.xpEntry.findMany({ where: { userId, sourceType: 'guild', sourceId: { startsWith: 'session:' } }, select: { sourceId: true, localDate: true } });
+  const stillValid = new Set<string>();
+  for (const e of events) {
+    const from = new Date(e.startsAt.getTime() - 2 * 3_600_000);
+    const to = new Date(e.startsAt.getTime() + (e.durationMin * 60 + 4 * 3600) * 1000);
+    const logged = await tx.activity.findMany({
+      where: { userId: { in: e.rsvps.map((r) => r.userId) }, deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] }, startedAt: { gte: from, lte: to }, durationSec: { gte: 600 }, ...(e.typeKey ? { typeKey: e.typeKey } : {}) },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    const attendees = new Set(logged.map((a) => a.userId));
+    if (!attendees.has(userId) || attendees.size < 2) continue;
+    stillValid.add(`session:${e.id}`);
+    if (await payGuild(ctx, `session:${e.id}`, GUILD_REWARDS.groupSession, `Group session: ${e.title}`, { eventId: e.id, guildId: e.guildId })) {
+      ctx.notifications.push({ userId, category: 'guild', title: 'Trained together', body: `${e.title} with ${e.guild.name}. +${GUILD_REWARDS.groupSession} XP.`, data: { screen: 'guild', guildId: e.guildId } });
+    }
+  }
+  // A bonus whose session was deleted (or whose partner removed theirs) is taken back while the event is recent.
+  const recentIds = new Set(events.map((e) => `session:${e.id}`));
+  for (const p of paidSessions) {
+    if (recentIds.has(p.sourceId) && !stillValid.has(p.sourceId)) await tx.xpEntry.deleteMany({ where: { userId, sourceType: 'guild', sourceId: p.sourceId } });
   }
 }
 

@@ -81,6 +81,10 @@ export const REALITY_TEXT: EditionText = {
     milestone_fifty_sessions: { title: 'Fifty sessions' },
     guild_forty_sessions: { title: 'Team effort' },
     guild_shared_road: { title: 'Shared distance' },
+    guild_long_hours: { title: 'Team minutes' },
+    guild_many_days: { title: 'Active days together' },
+    guild_iron_week: { title: 'Team strength week' },
+    guild_recovery: { title: 'Team recovery week' },
     community_thousand_fires: { title: 'The Thousand Sessions', description: 'Together, the community logs one thousand training sessions this month.', lore: 'One session each. Thousands together.' },
   },
   achievements: {

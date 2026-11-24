@@ -67,6 +67,10 @@ model User {
   friendQuests          FriendQuestMember[]
   achievements          UserAchievement[]
   guildMemberships      GuildMember[]
+  guildJoinRequests     GuildJoinRequest[]
+  guildEventRsvps       GuildEventRsvp[]
+  guildCheersSent       GuildCheer[]     @relation("CheerFrom")
+  guildCheersReceived   GuildCheer[]     @relation("CheerTo")
   collectiveContribs    CollectiveContribution[]
   friendshipsSent       Friendship[]             @relation("FriendshipRequester")
   activityTagsSent      ActivityTag[]            @relation("ActivityTagger")
@@ -299,6 +303,8 @@ model Organisation {
   invitations OrganisationInvitation[]
   challengeTemplates OrganisationChallengeTemplate[]
   challenges Challenge[]
+  /// Guilds affiliated with this club (creator clubs).
+  guilds    Guild[]
 
   @@index([ownerId])
 }
@@ -406,6 +412,10 @@ model Profile {
   discoverable            Boolean   @default(true)
   hideFromMinors          Boolean   @default(true)
   ageBracketVisible       Boolean   @default(false)
+  /// Guild mates see this athlete's workouts in the guild feed (the same headline numbers friends see).
+  guildFeedVisible        Boolean   @default(true)
+  /// Guild mates may send a cheer (a push nudge), at most one per guild per week.
+  guildCheers             Boolean   @default(true)
   onboardedAt             DateTime?
   updatedAt               DateTime  @updatedAt
 
@@ -887,6 +897,7 @@ enum XpSource {
   challenge
   rivalry
   game
+  guild
 }
 
 /// XP ledger. Total XP is always SUM(amount); nothing else stores XP as truth.
@@ -1061,20 +1072,194 @@ model Guild {
   tag         String   @unique
   description String   @default("")
   emblem      Json
+  /// Banner frame drawn around the emblem; unlocked by guild level (GUILD_FRAMES).
+  frame       String   @default("plain")
   leaderId    String   @db.Uuid
   universeKey String   @default("common_realm")
-  /// Open guilds can be joined directly; closed ones need the invite code.
+  /// Open guilds can be joined directly; closed ones need the invite code or an accepted request.
   isOpen      Boolean  @default(true)
   inviteCode  String   @unique
+  /// What the guild trains for: discipline keys or "general" (GUILD_FOCUS).
+  focus       String[] @default([])
+  /// ISO 3166-1 alpha-2 country and ISO 639-1 language, for discovery. Optional.
+  country     String?
+  language    String?
+  /// A short note from the leader, shown at the top of the guild.
+  pinnedMessage String @default("")
+  pinnedAt    DateTime?
+  /// Link to the guild's own group chat (WhatsApp, Discord…). Members only.
+  chatUrl     String?
+  /// This week's shared goals (quest keys) and the set the leader picked for next week.
+  goalKeys    String[] @default(["guild_forty_sessions", "guild_shared_road"])
+  nextGoalKeys String[] @default([])
+  /// Monday the next set takes over.
+  nextGoalsFrom String?
+  /// League tier (GUILD_LEAGUES), changed by weekly settlement.
+  leagueTier  Int      @default(1)
+  /// Consecutive settled weeks in which enough members trained.
+  streakWeeks Int      @default(0)
+  bestStreakWeeks Int  @default(0)
+  /// A creator club this guild belongs to.
+  organisationId String? @db.Uuid
   /// XP contributed by members who have since left.
   bankedXp    Int      @default(0)
   xp          Int      @default(0)
   level       Int      @default(1)
   createdAt   DateTime @default(now())
 
-  members GuildMember[]
+  members      GuildMember[]
+  joinRequests GuildJoinRequest[]
+  weeks        GuildWeek[]
+  duelsSent    GuildDuel[] @relation("DuelChallenger")
+  duelsReceived GuildDuel[] @relation("DuelOpponent")
+  events       GuildEvent[]
+  cheers       GuildCheer[]
+  log          GuildLog[]
+  organisation Organisation? @relation(fields: [organisationId], references: [id], onDelete: SetNull)
 
   @@index([xp(sort: Desc)])
+  @@index([leagueTier])
+  @@index([organisationId])
+}
+
+/// Asking to join an invitation-only guild. Leaders and officers accept or decline.
+model GuildJoinRequest {
+  guildId   String   @db.Uuid
+  userId    String   @db.Uuid
+  message   String   @default("")
+  createdAt DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, userId])
+  @@index([userId])
+}
+
+/// One settled week of a guild: its league result and streak. Written once, by the scheduler.
+model GuildWeek {
+  guildId      String   @db.Uuid
+  /// Monday of the settled week.
+  weekStart    String
+  members      Int
+  trained      Int
+  xp           Int
+  score        Int
+  tier         Int
+  /// Position in the tier, 1-based; null when the guild was too small to rank.
+  position     Int?
+  rankedInTier Int      @default(0)
+  outcome      String   @default("stayed")
+  streakKept   Boolean
+  streakWeeks  Int
+  /// Members who trained that week: who a promotion pays.
+  trainedUserIds String[] @db.Uuid
+  createdAt    DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, weekStart])
+  @@index([weekStart])
+}
+
+enum GuildDuelStatus {
+  pending
+  active
+  declined
+  cancelled
+  completed
+}
+
+/// A week-long contest between two guilds, scored as XP per member.
+model GuildDuel {
+  id            String          @id @default(uuid()) @db.Uuid
+  challengerId  String          @db.Uuid
+  opponentId    String          @db.Uuid
+  createdById   String          @db.Uuid
+  status        GuildDuelStatus @default(pending)
+  durationDays  Int             @default(7)
+  startsOn      String?
+  endsOn        String?
+  challengerScore Int           @default(0)
+  opponentScore Int             @default(0)
+  winnerId      String?         @db.Uuid
+  /// Members of each side who earned XP during the duel: who the result pays.
+  challengerUserIds String[]    @db.Uuid
+  opponentUserIds String[]      @db.Uuid
+  createdAt     DateTime        @default(now())
+  respondedAt   DateTime?
+  completedAt   DateTime?
+
+  challenger Guild @relation("DuelChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   Guild @relation("DuelOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+
+  @@index([challengerId, status])
+  @@index([opponentId, status])
+  @@index([status, endsOn])
+}
+
+/// A group session a guild plans: a run, a class, a match. Attendees who log it get a bonus.
+model GuildEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  guildId     String    @db.Uuid
+  createdById String    @db.Uuid
+  title       String
+  /// Activity type that counts; null means any training session.
+  typeKey     String?
+  startsAt    DateTime
+  durationMin Int
+  location    String    @default("")
+  note        String    @default("")
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  guild Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  rsvps GuildEventRsvp[]
+
+  @@index([guildId, startsAt])
+}
+
+model GuildEventRsvp {
+  eventId   String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  event GuildEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
+}
+
+/// A cheer from one guild mate to another. One per recipient per guild per week.
+model GuildCheer {
+  id        String   @id @default(uuid()) @db.Uuid
+  guildId   String   @db.Uuid
+  fromId    String   @db.Uuid
+  toId      String   @db.Uuid
+  weekStart String
+  createdAt DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  from  User  @relation("CheerFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to    User  @relation("CheerTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, toId, weekStart])
+  @@index([guildId, fromId, weekStart])
+}
+
+/// What happened in a guild, for its feed: joins, level-ups, league moves, duels, sessions.
+model GuildLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  guildId   String   @db.Uuid
+  kind      String
+  actorId   String?  @db.Uuid
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt(sort: Desc)])
 }
 
 enum GuildRole {
