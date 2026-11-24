@@ -2,7 +2,7 @@ import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type Muscl
 import { useT } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from '@/lib/screenInsets';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { fetchLastSets } from '@/api/training';
@@ -82,7 +82,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const { t } = useT();
   const [picking, setPicking] = useState(false);
   const units = useUnits();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [customName, setCustomName] = useState('');

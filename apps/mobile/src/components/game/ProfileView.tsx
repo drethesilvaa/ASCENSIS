@@ -2,7 +2,7 @@ import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from '@/lib/screenInsets';
 import { useSetFeaturedBadge } from '@/api/hooks';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary, RecentActivity } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
@@ -160,7 +160,7 @@ function BadgeButton({ badge, size, style, onPress }: { badge: BadgeOption; size
 function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: boolean; badges: BadgeOption[]; featured: BadgeKind; canChoose: boolean; onClose: () => void }) {
   const [selected, setSelected] = useState<BadgeKind>(featured);
   const save = useSetFeaturedBadge();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   if (!open) return null;
   const current = badges.find((b) => b.kind === selected) ?? badges[0]!;
   const choosing = canChoose && badges.length > 1;

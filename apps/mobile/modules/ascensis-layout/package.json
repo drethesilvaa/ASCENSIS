@@ -1,0 +1,10 @@
+{
+  "name": "ascensis-layout",
+  "version": "1.0.0",
+  "description": "Reports screen regions the system reserves outside the safe area (iPhone Duo status bubble).",
+  "license": "UNLICENSED",
+  "author": "Ascensis",
+  "homepage": "https://ascensis.app",
+  "private": true,
+  "main": "index.ts"
+}

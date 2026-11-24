@@ -22,7 +22,7 @@ import {
   Modal,
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
 import { colors, HIT, radius, space, type as typography, type TypeVariant } from '@/theme';
@@ -93,7 +93,7 @@ function LiveActivityBanner() {
   const startedAt = useLiveActivity((state) => state.startedAt);
   const typeKey = useLiveActivity((state) => state.typeKey);
   const [elapsed, setElapsed] = useState(0);
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const pathname = usePathname();
   const type = getActivityType(typeKey);
   const sets = useLiveActivity((state) => state.sets);
@@ -124,7 +124,7 @@ function LiveActivityBanner() {
 }
 
 export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle }: ScreenProps) {
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
   const showLiveBanner = hasLiveActivity && pathname !== '/start';
