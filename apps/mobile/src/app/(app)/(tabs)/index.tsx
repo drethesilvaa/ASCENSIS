@@ -244,8 +244,8 @@ export default function Dashboard() {
                 {weekBlock}
                 {shownQuests.length > 0 ? <Appear enter={false}>{questsBlock}</Appear> : null}
                 {recentBlock}
-                {friendsBlock}
                 <MindRow />
+                {friendsBlock}
               </>
             );
           }

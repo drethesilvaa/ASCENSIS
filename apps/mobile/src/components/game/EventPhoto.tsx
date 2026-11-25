@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, View } from 'react-native';
-import { useActivityPhoto } from '@/api/hooks';
+import { activityPhotoUri, useActivityPhoto } from '@/api/hooks';
 import { clampPhotoRatio, PHOTO_RATIO } from '@/services/photo';
 import { colors, radius } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
@@ -13,7 +13,7 @@ import { trMaybe } from '@/lib/i18n';
 export function EventPhoto({ photoId, width, height, label, square }: { photoId: string; width: number; height?: number; label: string; square?: boolean }) {
   const photo = useActivityPhoto(photoId);
   const [ratio, setRatio] = useState<number | null>(null);
-  const uri = photo.data ? `data:${photo.data.mimeType};base64,${photo.data.data}` : null;
+  const uri = activityPhotoUri(photo.data);
   const boxHeight = height ?? Math.round(width / (ratio ?? PHOTO_RATIO.min));
   return (
     <View accessible accessibilityLabel={trMaybe(label)} style={{ width, height: boxHeight, borderRadius: square ? 2 : radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>

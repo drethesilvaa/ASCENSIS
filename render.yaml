@@ -78,3 +78,13 @@ services:
       # Crash reporting. Paste the API project's DSN in the Render dashboard; off when empty.
       - key: SENTRY_DSN
         sync: false
+      # Cloudflare R2 for event photos (private bucket). Without all four, photos stay in Postgres.
+      # Once set, the API moves existing photos to R2 by itself after start-up.
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false

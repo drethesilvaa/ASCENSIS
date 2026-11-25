@@ -1,14 +1,18 @@
-import { explainActivityXp, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
+import { canHavePhoto, explainActivityXp, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivity, useActivityReactions, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
+import { useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
 import { RouteMap } from '@/components/game/RouteMap';
+import { BjjSessionDetail } from '@/components/game/BjjSession';
+import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/components/game/ShareCard';
+import { rankName } from '@/lib/names';
+import { canShareImages } from '@/services/shareImage';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
@@ -31,12 +35,28 @@ function Line({ label, value }: { label: string; value: string | null | undefine
 export default function ActivityDetail() {
   const { t } = useT();
   const units = useUnits();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, share } = useLocalSearchParams<{ id: string; share?: string }>();
   const activity = useActivity(id);
   const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: t('a.act.deleteQueued') }));
   const uploadPhoto = useUploadActivityPhoto();
   const [confirming, setConfirming] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+  const me = useMe();
+  const player = usePlayer(me.data?.id);
+  const p = player.data?.player;
+  const athlete = p ? { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` } : null;
+  // Held sessions are not shared until they are reviewed.
+  const openShare = activity.data && canShareImages && activity.data.status !== 'flagged' ? () => setSharing(shareDataFromDetail(activity.data!, athlete)) : undefined;
+  // Opened from "Share session" right after logging: go straight to the share sheet, once.
+  const autoShared = useRef(false);
+  const ready = !!openShare && (share !== '1' || !!p);
+  useEffect(() => {
+    if (share === '1' && ready && !autoShared.current) { autoShared.current = true; openShare?.(); }
+    // Runs once when everything is loaded; the ref stops repeats.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share, ready]);
 
   const replacePhoto = useReplaceActivityPhoto();
   const removePhoto = useRemoveActivityPhoto();
@@ -63,14 +83,30 @@ export default function ActivityDetail() {
   };
 
   return (
-    <Screen title={t('a.act.title')} back refreshing={activity.isRefetching} onRefresh={() => void activity.refetch()}>
+    <Screen
+      title={t('a.act.title')}
+      back
+      right={openShare ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('a.act.share')} hitSlop={12} onPress={openShare} style={{ padding: space.xs }}>
+          <Icon name="share" size={24} />
+        </Pressable>
+      ) : undefined}
+      refreshing={activity.isRefetching}
+      onRefresh={() => void activity.refetch()}>
       <Async query={activity}>
         {(a) => {
           const type = getActivityType(a.typeKey);
           const m = a.metrics ?? {};
           const exercises = [...new Set((a.sets ?? []).map((s) => s.exerciseKey))];
+          const hero = a.photos?.[0];
           return (
             <>
+              {hero ? (
+                <View style={{ marginBottom: space.md }}>
+                  <EventPhoto photoId={hero.id} width={screenWidth - space.lg * 2} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />
+                  {hero.caption ? <T variant="body" style={{ marginTop: space.sm }}>{hero.caption}</T> : null}
+                </View>
+              ) : null}
               <Card>
                 <Row>
                   <Icon name={activityIcon(a.typeKey)} size={28} color={colors.gold} />
@@ -88,7 +124,13 @@ export default function ActivityDetail() {
                 </Row>
               </Card>
 
+              {openShare ? (
+                <Button label={t('a.act.share')} icon="share" variant="secondary" onPress={openShare} style={{ marginTop: space.md }} />
+              ) : null}
+
               <Together activity={a} />
+
+              {a.typeKey === 'bjj' ? <BjjSessionDetail activity={a} /> : null}
 
               {a.route ? (
                 <Section title={t('a.act.route')}>
@@ -118,7 +160,7 @@ export default function ActivityDetail() {
                   <Line label={t('a.act.effort')} value={m.rpe ? `${m.rpe} / 10` : null} />
                   <Line label={t('a.act.elevation')} value={m.elevationGainM ? `${m.elevationGainM} m` : null} />
                   <Line label={t('a.act.power')} value={m.avgPowerW ? `${m.avgPowerW} W` : null} />
-                  <Line label={t('a.act.rounds')} value={m.rounds ? String(m.rounds) : null} />
+                  <Line label={t('a.act.rounds')} value={m.rounds && !m.bjj?.rolls?.length ? String(m.rounds) : null} />
                   <Line label={t('a.act.splits')} value={m.splitsSecPerKm?.length ? m.splitsSecPerKm.map((s) => formatClock(s)).join(' · ') : null} />
                   <Line label={t('a.act.sleepQuality')} value={m.sleepQuality ? `${m.sleepQuality} / 5` : null} />
                   <Line label={t('a.act.water')} value={m.waterMl ? `${m.waterMl} ml` : null} />
@@ -127,15 +169,10 @@ export default function ActivityDetail() {
                 </Card>
               </Section>
 
-              {['fitness', 'sport'].includes(a.category) ? (
+              {canHavePhoto(a.typeKey) ? (
                 <Section title={t('a.act.photos')}>
                   <Card>
                     <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.act.photosNote')}</T>
-                    {(a.photos ?? []).length > 0 ? (
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}>
-                        {(a.photos ?? []).map((photo) => <EventPhoto key={photo.id} photoId={photo.id} width={132} height={165} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />)}
-                      </ScrollView>
-                    ) : null}
                     {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
                     {(a.photos ?? []).length === 0 ? (
                       <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void choosePhoto(false)} />
@@ -227,6 +264,7 @@ export default function ActivityDetail() {
           );
         }}
       </Async>
+      <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
     </Screen>
   );
 }

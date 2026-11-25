@@ -29,6 +29,7 @@ import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 import { withEffort } from './effort.js';
+import { storedBjj } from '../bjj/bjj-belt.js';
 
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue;
 
@@ -109,6 +110,8 @@ export class ActivitiesService {
     }
 
     const { sets, ...metrics } = input.metrics;
+    // A BJJ session keeps the belt worn that day, so the card shows it even after a promotion.
+    if (type.key === 'bjj') metrics.bjj = await storedBjj(tx, userId, metrics.bjj, { at: start });
     const activity = await tx.activity.create({
       data: {
         userId,
@@ -307,6 +310,7 @@ export class ActivitiesService {
       await tx.activitySet.deleteMany({ where: { activityId: id } });
 
       const { sets, ...rest } = metrics;
+      if (existing.typeKey === 'bjj') rest.bjj = await storedBjj(tx, userId, rest.bjj, { keepBelt: current.metrics.bjj?.belt ?? null });
       const activity = await tx.activity.update({
         where: { id },
         data: {
@@ -333,6 +337,20 @@ export class ActivitiesService {
       };
     });
     return { ...value, progress: summarise(outcome), ...(await this.xpReport(userId, value.activity)) };
+  }
+
+  /**
+   * Replace a BJJ session's rolls, gi and competition details. Allowed on
+   * imported sessions too: a watch records the time, never the rolls. Display
+   * only, so nothing is recalculated.
+   */
+  async setBjj(userId: string, id: string, bjj: NonNullable<ActivityMetrics['bjj']>): Promise<Activity> {
+    const existing = await this.prisma.activity.findFirst({ where: { id, userId, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Activity not found.');
+    if (existing.typeKey !== 'bjj') throw new ConflictException('Only Brazilian Jiu-Jitsu sessions have rolls.');
+    const metrics = (existing.metrics ?? {}) as ActivityMetrics;
+    const stored = await storedBjj(this.prisma, userId, bjj, { keepBelt: metrics.bjj?.belt ?? null });
+    return this.prisma.activity.update({ where: { id }, data: { metrics: json({ ...metrics, bjj: stored, rounds: stored.rolls?.length || metrics.rounds || undefined }), editedAt: this.clock.now() } });
   }
 
   /**

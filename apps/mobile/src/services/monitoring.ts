@@ -152,6 +152,7 @@ type AnalyticsEvent =
   | 'activity_logged'
   | 'activity_edited'
   | 'event_photo_added'
+  | 'activity_shared'
   | 'template_created'
   | 'assessment_recorded'
   | 'milestone_added'

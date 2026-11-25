@@ -377,6 +377,18 @@ export function getActivityType(key: string): ActivityTypeDef | undefined {
   return BY_KEY.get(key);
 }
 
+/** Categories whose sessions can carry an event photo. */
+export const PHOTO_CATEGORIES = ['fitness', 'sport'] as const;
+/** Lifestyle logs people like to picture (a meal, an ice bath). Sleep, water and habits stay without. */
+export const PHOTO_LIFESTYLE_TYPES = ['nutrition', 'recovery'] as const;
+
+/** Whether a session of this type can have an event photo. */
+export function canHavePhoto(typeKey: string): boolean {
+  const type = BY_KEY.get(typeKey);
+  if (!type) return false;
+  return (PHOTO_CATEGORIES as readonly string[]).includes(type.category) || (PHOTO_LIFESTYLE_TYPES as readonly string[]).includes(type.key);
+}
+
 /** Global plausibility limits shared by every activity type. */
 export const ACTIVITY_LIMITS = {
   heartRate: { min: 30, max: 230 },

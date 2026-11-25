@@ -9,6 +9,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { hiddenFromMinor } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
 import { REACTION_EMOJI, summariseReactions, EMPTY_REACTIONS } from './reactions.js';
+import { photoCapable } from './photo-types.js';
+import { PHOTO_CATEGORIES } from '@ascensis/engine';
 
 const reactionSchema = z.object({ emoji: z.enum(REACTION_EMOJI) });
 
@@ -23,8 +25,8 @@ export class ActivityReactionsController {
    */
   private async reactable(viewerId: string, activityId: string) {
     const activity = await this.prisma.activity.findFirst({
-      where: { id: activityId, deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } },
-      select: { id: true, userId: true, typeKey: true, _count: { select: { photos: true } } },
+      where: { id: activityId, deletedAt: null, status: 'accepted', ...photoCapable },
+      select: { id: true, userId: true, typeKey: true, category: true, _count: { select: { photos: true } } },
     });
     if (!activity || activity.userId === viewerId) throw new NotFoundException('Activity not found.');
     const [friendship, profile, sharedGuild] = await Promise.all([
@@ -32,9 +34,12 @@ export class ActivityReactionsController {
       this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, guildFeedVisible: true } }),
       this.prisma.guildMember.findFirst({ where: { userId: viewerId, guild: { members: { some: { userId: activity.userId } } } }, select: { guildId: true } }),
     ]);
-    const friendVisible = !!friendship && (profile?.publicRecentActivities || (profile?.publicActivityPhotos && activity._count.photos > 0));
+    // A meal or recovery session is only seen through its photo, never in recent activities or the guild feed.
+    const photoOnly = !(PHOTO_CATEGORIES as readonly string[]).includes(activity.category);
+    const viaPhoto = !!profile?.publicActivityPhotos && activity._count.photos > 0;
+    const friendVisible = !!friendship && (photoOnly ? viaPhoto : profile?.publicRecentActivities || viaPhoto);
     // Guild mates see (and can react to) a member's sessions in the guild feed, unless the member turned that off.
-    const guildVisible = !!sharedGuild && !!profile?.guildFeedVisible && (await hiddenFromMinor(this.prisma, viewerId, [activity.userId])).size === 0;
+    const guildVisible = !photoOnly && !!sharedGuild && !!profile?.guildFeedVisible && (await hiddenFromMinor(this.prisma, viewerId, [activity.userId])).size === 0;
     if ((!friendVisible && !guildVisible) || (await isBlockedBetween(this.prisma, viewerId, activity.userId))) throw new NotFoundException('Activity not found.');
     return activity;
   }

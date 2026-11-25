@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { assertNotBlocked, isBlockedBetween } from '../moderation/safety.js';
 import { EMPTY_REACTIONS, summariseReactions } from '../activities/reactions.js';
 import { cardSelect, cardsFor, friendIds, toCard } from './players.js';
+import { photoCapable } from '../activities/photo-types.js';
 
 /** What a completed challenge was about, so the medal can carry a fitting emblem. */
 const challengeKind = (objective: unknown): string => {
@@ -52,6 +53,8 @@ export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; he
       sets: working.length || null,
       volumeKg: num(working.reduce((sum, set) => sum + set.reps * set.weightKg, 0)),
     },
+    // Counts and belt colours only: who tapped whom stays in the athlete's own journal.
+    ...(a.typeKey === 'bjj' ? { bjj: publicBjj(m.bjj as BjjSession | undefined) } : {}),
   };
 }
 
@@ -348,7 +351,7 @@ export class FriendsController {
     const startDate = localDateFor(start, utcOffsetMinutes);
     const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
 
-    const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] } } };
+    const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, ...photoCapable } };
     const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates, shelf, shelfChallenges, achievementCount, challengeCount, achievementTotal, recentRows] = await Promise.all([
       this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
       this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),

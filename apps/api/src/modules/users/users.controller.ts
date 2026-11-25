@@ -11,6 +11,8 @@ import { photoPath } from './photo.js';
 import { ActivitiesRederiveService } from './rederive.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { markReferral } from '../referrals/codes.js';
+import { photoCapable } from '../activities/photo-types.js';
+import { PhotoStorage } from '../../common/photo-storage.js';
 
 const disciplineKeys = DISCIPLINES.map((d) => d.key) as [string, ...string[]];
 
@@ -56,6 +58,7 @@ export class UsersController {
     private readonly auth: AuthService,
     private readonly progression: ProgressionService,
     private readonly rederive: ActivitiesRederiveService,
+    private readonly storage: PhotoStorage,
   ) {}
 
   @Get()
@@ -137,7 +140,7 @@ export class UsersController {
   @Get('event-photos')
   async eventPhotos(@CurrentUser() user: AuthUser) {
     const photos = await this.prisma.activityPhoto.findMany({
-      where: { userId: user.id, activity: { deletedAt: null, status: 'accepted', category: { in: ['fitness', 'sport'] } } },
+      where: { userId: user.id, activity: { deletedAt: null, status: 'accepted', ...photoCapable } },
       orderBy: { createdAt: 'desc' },
       take: 30,
       select: { id: true, caption: true, createdAt: true, activity: { select: { typeKey: true, startedAt: true, localDate: true } } },
@@ -152,7 +155,7 @@ export class UsersController {
   async remove(@CurrentUser() user: AuthUser, @Body(new ZodPipe(deleteSchema)) body: z.infer<typeof deleteSchema>): Promise<void> {
     const account = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     if (!(await verify(account.passwordHash, body.password).catch(() => false))) throw new UnauthorizedException('Your password is incorrect.');
-    await deleteAccount(this.prisma, user.id);
+    await deleteAccount(this.prisma, user.id, this.storage);
   }
 
   private async setDisciplines(userId: string, list: z.infer<typeof disciplinesSchema>['disciplines']): Promise<void> {

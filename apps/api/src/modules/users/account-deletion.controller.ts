@@ -6,6 +6,7 @@ import type { Request, Response } from 'express';
 import { AppLinks } from '../../common/app-links.js';
 import { Public } from '../../common/auth.js';
 import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
+import { PhotoStorage } from '../../common/photo-storage.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { type Lang, requestLang } from '../../common/i18n.js';
 import type { Env } from '../../config/env.js';
@@ -27,6 +28,7 @@ export class AccountDeletionController {
     private readonly prisma: PrismaService,
     private readonly links: AppLinks,
     private readonly config: ConfigService<Env, true>,
+    private readonly storage: PhotoStorage,
   ) {}
 
   @Public()
@@ -52,7 +54,7 @@ export class AccountDeletionController {
     const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
     if (!user || !ok) return this.render(res, 401, { error: pt ? 'O email ou a palavra-passe estão incorretos.' : 'Email or password is incorrect.', email: typedEmail }, lang);
 
-    await deleteAccount(this.prisma, user.id);
+    await deleteAccount(this.prisma, user.id, this.storage);
     const product = this.links.product;
     if (pt) {
       sendHtmlPage(res, 200, { title: 'A tua conta foi eliminada', brand: product, product, lang: 'pt', body: accountDeletedPt(escapeHtml(product)) });

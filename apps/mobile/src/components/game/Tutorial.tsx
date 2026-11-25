@@ -113,7 +113,7 @@ const STEPS: Step[] = [
     points: [
       'Your weekly chart on Home shows the XP you earned each day.',
       'Rest days are part of training. You lose nothing by taking one.',
-      `Mind games, such as Sudoku (${copy.realmTab} tab), build Focus and earn a little XP.`,
+      `Mind games, such as Sudoku, build Focus and earn a little XP. Today’s puzzles are on the ${copy.realmTab} tab, with your streak.`,
     ],
   },
 

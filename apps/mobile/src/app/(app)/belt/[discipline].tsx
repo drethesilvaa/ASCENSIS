@@ -89,6 +89,7 @@ function Journey({ item }: { item: BeltJourney }) {
         <Button label="Record a promotion" icon="crest" variant="secondary" onPress={promote} style={{ flex: 1 }} />
       </Row>
       <Button label="Share" icon="link" variant="ghost" onPress={share} style={{ marginTop: space.sm }} />
+      {item.disciplineKey === 'bjj' ? <Button label="Your game: rolls, subs and body map" icon="swords" variant="secondary" onPress={() => router.push('/bjj')} style={{ marginTop: space.sm }} /> : null}
 
       <Section title="Your path">
         {[...item.timeline].reverse().map((t) => (

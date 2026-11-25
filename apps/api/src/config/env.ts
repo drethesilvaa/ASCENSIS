@@ -71,6 +71,18 @@ export const envSchema = z
     REVENUECAT_API_URL: z.string().url().default('https://api.revenuecat.com/v1'),
     /** Sentry project DSN. Crash reporting is off when unset. */
     SENTRY_DSN: optional,
+    /**
+     * Cloudflare R2 bucket for event photos (private; the API signs short-lived links).
+     * All four are needed to turn it on; without them photos stay in Postgres. R2_ENDPOINT
+     * is only for EU-jurisdiction buckets (https://<account>.eu.r2.cloudflarestorage.com).
+     */
+    R2_ACCOUNT_ID: optional,
+    R2_ACCESS_KEY_ID: optional,
+    R2_SECRET_ACCESS_KEY: optional,
+    R2_BUCKET: optional,
+    R2_ENDPOINT: optional,
+    /** Move photos still in Postgres to R2 in the background after start-up. On by default once R2 is set. */
+    R2_MIGRATE_ON_START: bool(true),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

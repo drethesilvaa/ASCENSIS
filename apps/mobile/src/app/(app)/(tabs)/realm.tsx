@@ -1,13 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, useMyGuilds, useRivalries, useSuggestedGuilds } from '@/api/hooks';
+import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, useGames, useMyGuilds, useRivalries, useSuggestedGuilds } from '@/api/hooks';
 import type { ChallengeSummary, FeedItem, PlayerCard, RivalryView } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { GuildEmblem, GuildListCard } from '@/components/game/Guild';
 import { formatRivalryScore, rivalryStatusLabel } from '@/components/game/Rivalry';
 import { ActivityPost } from '@/components/game/ActivityPost';
 import { DailyPost } from '@/components/game/DailyPost';
+import { playDailyGame, PuzzlesToday, usePuzzleDare } from '@/components/game/MindCards';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { Button, Card, Dotted, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -18,7 +20,8 @@ import { timingLabel } from '@/lib/challenges';
 
 /**
  * The Social tab, most personal first: what is waiting on you, the contests
- * you are in, your friends, your guild, then everything else to explore.
+ * you are in, today's puzzles, your friends, your guild, then everything else
+ * to explore.
  * Sections with nothing to show stay out of the way.
  */
 export default function Realm() {
@@ -29,6 +32,9 @@ export default function Realm() {
   const friends = useFriends();
   const tags = useActivityTags();
   const feed = useFeed(3);
+  const games = useGames();
+  const client = useQueryClient();
+  const streak = games.data?.streak;
 
   return (
     <Screen
@@ -36,7 +42,7 @@ export default function Realm() {
       subtitle={copy.realmSubtitle}
       bottomInset={space.md}
       refreshing={guild.isRefetching || friends.isRefetching}
-      onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); void tags.refetch(); void feed.refetch(); }}>
+      onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); void tags.refetch(); void feed.refetch(); void client.invalidateQueries({ queryKey: ['games'] }); }}>
       <WorldBanner screen="realm" />
 
       <WaitingForYou
@@ -47,6 +53,8 @@ export default function Realm() {
       />
 
       <ActiveContests rivalries={rivalries.data?.active ?? []} challenges={(challenges.data?.active ?? []).filter((c) => c.state !== 'ended')} loaded={!!rivalries.data && !!challenges.data} />
+
+      <PuzzlesToday />
 
       <Section title="Friends" action={friends.data?.friends.length ? 'See all' : undefined} onAction={() => router.push('/friends')}>
         {friends.data?.friends.length ? (
@@ -104,9 +112,9 @@ export default function Realm() {
         <Card style={{ paddingVertical: space.xs }}>
           <Explore icon="flag" title="Challenges" detail={challenges.data?.discover.length ? `${challenges.data.discover.length} open to join` : 'Set a goal alone or with others'} onPress={() => router.push('/challenges')} />
           <Explore icon="swords" title="Rivalries" detail={rivalries.data ? `Record ${rivalries.data.record.won}W ${rivalries.data.record.lost}L ${rivalries.data.record.drawn}D` : 'One athlete, one measure'} onPress={() => router.push('/rivalries')} />
+          <Explore icon="puzzle" title="Games" detail={streak && streak.current > 0 ? `${streak.current}-day streak · Sudoku and Math Sprint` : 'Sudoku and Math Sprint, daily with friends'} onPress={() => router.push('/games')} />
           <Explore icon="trophy" title="Leaderboards" detail="Your bracket, and progress against yourself" onPress={() => router.push('/leaderboards')} />
           {guild.data && guild.data.guilds.length === 0 ? <Explore icon="banner" title="Guilds" detail="Train with a group and take on guild quests" onPress={() => router.push('/guilds')} /> : null}
-          <Explore icon="eye" title="Games" detail="Daily puzzles with friends" onPress={() => router.push('/games')} />
           <Explore icon="flag" title="Organisations" detail="Clubs, teams, schools and companies" onPress={() => router.push('/organisations')} />
           <Explore icon="ruler" title="Coaching" detail="Coaches and the athletes you coach" onPress={() => router.push('/coaching')} />
           <Explore icon="star" title={copy.heroesTitle} detail="Compare your attributes with elite archetypes" onPress={() => router.push('/heroes')} />
@@ -163,8 +171,9 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
   const respond = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/friends/requests/${id}/${decision}`, method: 'POST' }));
   const answerRivalry = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/rivalries/${id}/${decision}`, method: 'POST' }));
   const answerChallenge = useApiMutation<{ id: string; decision: 'join' | 'leave' }>(({ id, decision }) => ({ path: `/challenges/${id}/${decision}`, method: 'POST' }));
+  const dare = usePuzzleDare();
   const error = respond.error ?? answerRivalry.error ?? answerChallenge.error;
-  const total = friendRequests.length + rivalries.length + invitations.length + taggedWorkouts;
+  const total = friendRequests.length + rivalries.length + invitations.length + taggedWorkouts + (dare ? 1 : 0);
   if (total === 0) return null;
 
   return (
@@ -213,6 +222,16 @@ function WaitingForYou({ friendRequests, rivalries, invitations, taggedWorkouts 
             <Button label="Accept" small disabled={answerChallenge.isPending} loading={answerChallenge.isPending && answerChallenge.variables?.id === c.id && answerChallenge.variables.decision === 'join'} onPress={() => answerChallenge.mutate({ id: c.id, decision: 'join' })} />
           </Row>
         ))}
+        {dare ? (
+          <Row style={{ paddingVertical: space.sm }}>
+            <Icon name="puzzle" color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="bodyStrong" numberOfLines={2}>{dare.title}</T>
+              <T variant="tiny">Can you beat that?</T>
+            </View>
+            <Button label="Play" small onPress={() => playDailyGame(dare.game)} />
+          </Row>
+        ) : null}
       </Card>
     </Section>
   );

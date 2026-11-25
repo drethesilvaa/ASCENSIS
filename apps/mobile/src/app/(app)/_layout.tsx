@@ -19,6 +19,7 @@ export default function AppLayout() {
         <Stack.Screen name="log/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="log/[type]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="start" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="bjj/rolls/[id]" options={{ presentation: 'modal' }} />
       </Stack>
       <PermissionsPrompt />
       <Tutorial />

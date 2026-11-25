@@ -1,5 +1,6 @@
 import type {
   ActivityMetrics,
+  PublicBjj,
   Muscle,
   Appearance,
   AssessmentTypeDef,
@@ -231,6 +232,8 @@ export interface ActivityPhoto {
       sets: number | null;
       volumeKg: number | null;
     };
+    /** BJJ sessions: counts and belt colours, never a partner. */
+    bjj?: PublicBjj | null;
   };
 }
 

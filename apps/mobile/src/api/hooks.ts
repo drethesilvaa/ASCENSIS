@@ -79,7 +79,14 @@ export const useActivities = (filter: { category?: string; typeKey?: string } = 
   get<{ items: Activity[]; nextCursor: string | null }>(['activities', filter], '/activities', { ...filter, limit: 60 });
 export const useActivity = (id: string | undefined) => get<ActivityDetail>(['activity', id], `/activities/${id}`, undefined, { enabled: !!id });
 export const useMyEventPhotos = () => get<ActivityPhoto[]>(['my-event-photos'], '/me/event-photos');
-export const useActivityPhoto = (photoId: string | undefined) => get<{ photoId: string; mimeType: string; data: string }>(['activity-photo', photoId], `/activities/photos/${photoId}`, undefined, { enabled: !!photoId, staleTime: Infinity });
+/**
+ * An event photo. Photos kept in R2 come back as a signed link (valid for an
+ * hour, so it is refreshed before then); older ones still come back as base64.
+ */
+export const useActivityPhoto = (photoId: string | undefined) => get<{ photoId: string; mimeType: string; data?: string; url?: string; expiresAt?: string }>(['activity-photo', photoId], `/activities/photos/${photoId}?as=url`, undefined, { enabled: !!photoId, staleTime: 45 * 60_000 });
+/** Something an <Image> can load, from either kind of answer. */
+export const activityPhotoUri = (photo: { mimeType: string; data?: string; url?: string } | undefined): string | null =>
+  photo?.url ?? (photo?.data ? `data:${photo.mimeType};base64,${photo.data}` : null);
 export const useQuests = () => get<QuestBoard>(['quests'], '/quests');
 export const useProfileStats = () => get<ProfileStats>(['profile-stats'], '/me/profile-stats');
 export const usePlayerProgress = (id: string | undefined, enabled = true) => get<PlayerProgress>(['player-progress', id], `/players/${id}/progress`, undefined, { enabled: !!id && enabled });

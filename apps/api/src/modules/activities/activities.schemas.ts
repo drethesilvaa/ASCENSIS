@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BJJ_LIMITS } from '@ascensis/engine';
 import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
@@ -27,6 +28,34 @@ const foodSchema = z.object({
   fatG: num(0, 2000).nullish(),
 });
 
+const bjjText = z.string().trim().min(1).max(BJJ_LIMITS.textMax);
+const bjjRollSchema = z.object({
+  partnerUserId: z.uuid().nullish(),
+  partnerName: z.string().trim().max(60).nullish(),
+  partnerBelt: z.string().max(20).nullish(),
+  subs: z.array(bjjText).max(BJJ_LIMITS.maxSubsPerRoll).optional(),
+  taps: z.array(bjjText).max(BJJ_LIMITS.maxSubsPerRoll).optional(),
+  points: z.boolean().optional(),
+});
+const bjjMatchSchema = z.object({
+  result: z.enum(['win', 'loss']),
+  method: z.enum(['submission', 'points', 'advantage', 'decision', 'dq']),
+  technique: bjjText.nullish(),
+});
+/** Brazilian Jiu-Jitsu details (engine bjj/bjj.ts). The belt snapshot is the server's to write. */
+export const bjjSchema = z.object({
+  gi: z.enum(['gi', 'nogi']).nullish(),
+  kind: z.enum(['class', 'open_mat', 'drilling', 'competition']).nullish(),
+  technique: z.string().trim().max(BJJ_LIMITS.textMax).nullish(),
+  rolls: z.array(bjjRollSchema).max(BJJ_LIMITS.maxRolls).optional(),
+  competition: z.object({
+    event: z.string().trim().max(BJJ_LIMITS.textMax).nullish(),
+    division: z.string().trim().max(BJJ_LIMITS.textMax).nullish(),
+    medal: z.enum(['gold', 'silver', 'bronze']).nullish(),
+    matches: z.array(bjjMatchSchema).max(BJJ_LIMITS.maxMatches).optional(),
+  }).nullish(),
+});
+
 const metricsObject = z
   .object({
     steps: num(0, 2_000_000).nullish(),
@@ -43,6 +72,7 @@ const metricsObject = z
     waterMl: num(0, 50_000).nullish(),
     label: z.string().trim().max(80).nullish(),
     rounds: num(0, 500).nullish(),
+    bjj: bjjSchema.nullish(),
   });
 
 /** Metrics of a new activity: absent means "none". */
@@ -100,6 +130,9 @@ export const listActivitiesSchema = z.object({
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
+
+/** Roll details on their own: the one edit an imported session (a watch workout) allows. */
+export const bjjUpdateSchema = z.object({ bjj: bjjSchema });
 
 export type CreateActivityDto = z.infer<typeof createActivitySchema>;
 export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;

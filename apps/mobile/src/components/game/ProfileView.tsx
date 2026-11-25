@@ -1,7 +1,7 @@
 import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, type ScrollViewInstance, useWindowDimensions, View } from 'react-native';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { useSetFeaturedBadge } from '@/api/hooks';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary, RecentActivity } from '@/api/types';
@@ -16,6 +16,8 @@ import { ActivityPost, photoStats } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
+import { ShareActivitySheet, shareDataFromPhoto, type ShareCardData } from './ShareCard';
+import { canShareImages } from '@/services/shareImage';
 import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
@@ -43,7 +45,16 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
   footer?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('photos');
-  const [open, setOpen] = useState<ActivityPhoto | null>(null);
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  // A photo from the activities tab that is not in the grid (older than the grid shows).
+  const [single, setSingle] = useState<ActivityPhoto | null>(null);
+  const photos = summary?.photos ?? [];
+  const athlete = { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` };
+  const openPhoto = (photo: ActivityPhoto) => {
+    const i = photos.findIndex((x) => x.photoId === photo.photoId);
+    if (i >= 0) setOpenIndex(i); else setSingle(photo);
+  };
   const [badgeOpen, setBadgeOpen] = useState(false);
   const badges = badgeOptions(p);
   const featured = badges.find((b) => b.kind === p.featuredBadge) ?? badges[0]!;
@@ -124,9 +135,9 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
             <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'photos', label: 'Photos' }, { value: 'activities', label: 'Activities' }, { value: 'journey', label: 'Journey' }]} />
           </View>
           {tab === 'photos'
-            ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={setOpen} />
+            ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={openPhoto} />
             : tab === 'activities'
-              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} onOpenPhoto={setOpen} />
+              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} onOpenPhoto={openPhoto} />
               : <Journey player={p} summary={summary} />}
         </>
       ) : (
@@ -139,7 +150,16 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
 
       {footer}
 
-      <PhotoViewer photo={open} canReact={!isMe} onClose={() => setOpen(null)} />
+      <PhotoViewer
+        photos={single ? [single] : photos}
+        index={single ? 0 : openIndex}
+        isMe={isMe}
+        onClose={() => { setOpenIndex(null); setSingle(null); }}
+        onShare={(photo) => setSharing(shareDataFromPhoto(photo, athlete))}
+      >
+        {/* Inside the viewer's modal: iOS cannot present a second sibling modal. */}
+        <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
+      </PhotoViewer>
       <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
     </>
   );
@@ -312,6 +332,10 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
         ? summary.photos.map((photo) => (
           <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={trMaybe(`Open photo from ${formatDate(photo.activity.startedAt, false)}`)} onPress={() => onOpen(photo)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <EventPhoto photoId={photo.photoId} width={tile} height={Math.round(tile * 4 / 3)} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
+            {/* The sport at a glance, like a reel or carousel marker on Instagram. */}
+            <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(11,13,20,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={activityIcon(photo.activity.typeKey)} size={13} color="#EEEAF2" />
+            </View>
           </Pressable>
         ))
         : null}
@@ -360,48 +384,99 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
   );
 }
 
-function PhotoViewer({ photo, canReact, onClose }: { photo: ActivityPhoto | null; canReact: boolean; onClose: () => void }) {
-  const { width, height } = useWindowDimensions();
-  const size = Math.min(width - space.lg * 2, 600);
-  const a = photo?.activity;
-  const stats = a ? photoStats(a) : [];
-  const recordedWith = a?.source && a.source !== 'manual'
+/**
+ * A photo opened from the profile, Instagram-style: the picture first and full
+ * width, then what the session was. Swipe sideways through the grid. On your
+ * own photos it leads to the activity and to a share card.
+ */
+function PhotoViewer({ photos, index, isMe, onClose, onShare, children }: { photos: ActivityPhoto[]; index: number | null; isMe: boolean; onClose: () => void; onShare: (photo: ActivityPhoto) => void; children?: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const pager = useRef<ScrollViewInstance>(null);
+  const insets = useScreenInsets();
+  const [page, setPage] = useState(index ?? 0);
+  const [openedAt, setOpenedAt] = useState(index);
+  if (index !== openedAt) { setOpenedAt(index); setPage(index ?? 0); }
+  const current = photos[page];
+
+  return (
+    <Modal visible={index !== null} animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Row style={{ paddingTop: insets.top, paddingHorizontal: space.md, height: insets.top + 52 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close photo')} hitSlop={12} onPress={onClose} style={{ padding: space.xs }}>
+            <Icon name="close" size={24} />
+          </Pressable>
+          <T variant="small" center style={{ flex: 1 }}>{photos.length > 1 ? `${page + 1} / ${photos.length}` : ''}</T>
+          {isMe && current ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Share this session')} hitSlop={12} onPress={() => onShare(current)} style={{ padding: space.xs }}>
+              <Icon name="share" size={24} />
+            </Pressable>
+          ) : <View style={{ width: 32 }} />}
+        </Row>
+        {index !== null ? (
+          <ScrollView
+            ref={pager}
+            horizontal
+            pagingEnabled
+            onLayout={() => pager.current?.scrollTo({ x: index * width, animated: false })}
+            showsHorizontalScrollIndicator={false}
+            contentOffset={{ x: index * width, y: 0 }}
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+          >
+            {photos.map((photo, i) => (
+              <View key={photo.id} style={{ width }}>
+                {/* Only the photos either side of the open one are fetched. */}
+                {Math.abs(i - page) <= 1 ? <PhotoPage photo={photo} width={width} isMe={isMe} bottom={insets.bottom} onShare={() => onShare(photo)} onClose={onClose} /> : null}
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+        {children}
+      </View>
+    </Modal>
+  );
+}
+
+function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: ActivityPhoto; width: number; isMe: boolean; bottom: number; onShare: () => void; onClose: () => void }) {
+  const a = photo.activity;
+  const stats = photoStats(a);
+  const recordedWith = a.source && a.source !== 'manual'
     ? [sourceAppName(a.sourceApp) ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
     : null;
-  const title = a ? a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey : '';
+  const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
+  const openActivity = photo.activityId ? () => { onClose(); router.push(`/activities/${photo.activityId}`); } : undefined;
   return (
-    <Modal visible={!!photo} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close photo')} onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: space.lg }}>
-        {photo && a ? (
-          <Pressable onPress={() => undefined} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', width: size, maxHeight: height - space.xl * 3 }}>
-            <ScrollView bounces={false}>
-              <Row style={{ padding: space.md }}>
-                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T variant="heading" numberOfLines={1}>{title}</T>
-                  <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
-                </View>
-              </Row>
-              {photo.caption ? <T variant="small" style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>{photo.caption}</T> : null}
-              {photo.activityId ? <View style={{ paddingHorizontal: space.md, paddingBottom: space.md, marginTop: -space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={canReact} /></View> : null}
-              {stats.length > 0 ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.md, paddingBottom: space.md, rowGap: space.md }}>
-                  {stats.map((item) => (
-                    <View key={item.label} style={{ width: '33.33%' }}>
-                      <T variant="label">{item.label}</T>
-                      <T variant="heading" style={{ marginTop: 2 }}>{item.value}</T>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              <EventPhoto photoId={photo.photoId} width={size} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
-            </ScrollView>
-          </Pressable>
+    <ScrollView contentContainerStyle={{ paddingBottom: bottom + space.xl }}>
+      <EventPhoto photoId={photo.photoId} width={width} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
+      <View style={{ padding: space.lg }}>
+        <Row>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={activityIcon(a.typeKey)} size={20} color={colors.gold} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T variant="heading" numberOfLines={1}>{title}</T>
+            <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+          </View>
+        </Row>
+        {photo.caption ? <T variant="body" style={{ marginTop: space.md }}>{photo.caption}</T> : null}
+        {stats.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: space.lg, rowGap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface }}>
+            {stats.map((item) => (
+              <View key={item.label} style={{ width: '33.33%' }}>
+                <T variant="label">{item.label}</T>
+                <T variant="heading" style={{ marginTop: 2 }}>{item.value}</T>
+              </View>
+            ))}
+          </View>
         ) : null}
-      </Pressable>
-    </Modal>
+        {photo.activityId ? <View style={{ marginTop: space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={!isMe} /></View> : null}
+        {isMe ? (
+          <Row gap={space.sm} style={{ marginTop: space.lg }}>
+            {canShareImages ? <Button label="Share" icon="share" small onPress={onShare} style={{ flex: 1 }} /> : null}
+            {openActivity ? <Button label="View activity" icon="chevronRight" variant="secondary" small onPress={openActivity} style={{ flex: 1 }} /> : null}
+          </Row>
+        ) : null}
+      </View>
+    </ScrollView>
   );
 }
 

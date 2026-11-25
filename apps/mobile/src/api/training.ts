@@ -3,7 +3,7 @@
  * Kept out of `types.ts` / `hooks.ts` so both tracks can edit the client in parallel.
  */
 import { useQuery, type UseMutationResult } from '@tanstack/react-query';
-import type { UnitPrefs } from '@ascensis/engine';
+import type { BjjSession, UnitPrefs } from '@ascensis/engine';
 import { useState } from 'react';
 import { useOutbox, type OutboxKind } from '@/stores/outbox';
 import { api, ApiError } from './client';
@@ -81,7 +81,7 @@ export interface ActivityDetailLite {
   startedAt: string;
   durationSec: number;
   localDate: string;
-  metrics: Record<string, unknown> & { distanceKm?: number | null; rpe?: number | null };
+  metrics: Record<string, unknown> & { distanceKm?: number | null; rpe?: number | null; bjj?: BjjSession | null };
   indoor?: boolean;
   assisted?: boolean;
   sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; isWarmup: boolean }[];

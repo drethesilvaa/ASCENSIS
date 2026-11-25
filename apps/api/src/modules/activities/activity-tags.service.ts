@@ -110,6 +110,10 @@ export class ActivityTagsService {
     const stored = (source.metrics ?? {}) as Record<string, unknown>;
     const metrics: Record<string, unknown> = {};
     for (const key of SHARED_METRICS) if (stored[key] !== undefined && stored[key] !== null) metrics[key] = stored[key];
+    // A shared BJJ class keeps what was the same for both (gi, class, technique). Rolls are each athlete's own.
+    const bjj = stored.bjj as { gi?: unknown; kind?: unknown; technique?: unknown } | undefined;
+    if (bjj && typeof bjj === 'object') metrics.bjj = { gi: bjj.gi ?? null, kind: bjj.kind ?? null, technique: bjj.technique ?? null };
+    if (source.typeKey === 'bjj') delete metrics.rounds;
     if (source.sets.length) {
       metrics.sets = source.sets.map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, restSec: s.restSec, isWarmup: s.isWarmup }));
     }

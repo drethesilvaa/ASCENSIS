@@ -13,6 +13,7 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you choose Save Image.",
         "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
         "CFBundleAllowMixedLocalizations": true,
         "CFBundleLocalizations": [
@@ -52,6 +53,7 @@
       "./plugins/withOptionalPortrait.js",
       "expo-router",
       "expo-secure-store",
+      "expo-sharing",
       [
         "expo-image-picker",
         {

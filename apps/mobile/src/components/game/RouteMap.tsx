@@ -89,7 +89,7 @@ export function RouteMap({ route, height = 220, interactive = true, label = 'Rou
  * The route's shape alone, no map tiles: light enough for feed cards and
  * thumbnails, and the fallback where a native map is unavailable.
  */
-export function RouteOutline({ route, height = 140, width, label = 'Route outline' }: { route: string | null | undefined; height?: number; width?: number; label?: string }) {
+export function RouteOutline({ route, height = 140, width, label = 'Route outline', stroke = colors.gold, background = colors.surfaceRaised, strokeWidth }: { route: string | null | undefined; height?: number; width?: number; label?: string; stroke?: string; background?: string; strokeWidth?: number }) {
   const points = useRoute(route);
   const [measured, setMeasured] = useState(width ?? 0);
   const w = width ?? measured;
@@ -121,10 +121,10 @@ export function RouteOutline({ route, height = 140, width, label = 'Route outlin
       accessible
       accessibilityLabel={trMaybe(label)}
       onLayout={width ? undefined : (e) => setMeasured(e.nativeEvent.layout.width)}
-      style={{ height, width, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+      style={{ height, width, borderRadius: radius.md, overflow: 'hidden', backgroundColor: background }}>
       {path ? (
         <Svg width={w} height={height}>
-          <Path d={path.d} stroke={colors.gold} strokeWidth={small ? 2 : 3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d={path.d} stroke={stroke} strokeWidth={strokeWidth ?? (small ? 2 : 3)} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           <Circle cx={path.start[0]} cy={path.start[1]} r={small ? 2.5 : 4.5} fill={colors.success} />
           <Circle cx={path.end[0]} cy={path.end[1]} r={small ? 2.5 : 4.5} fill={colors.danger} />
         </Svg>

@@ -656,7 +656,10 @@ model ActivityPhoto {
   id         String   @id @default(uuid()) @db.Uuid
   userId     String   @db.Uuid
   activityId String   @unique @db.Uuid
-  data       Bytes
+  /// The JPEG itself, until it moves to R2 (then null and `storageKey` is set).
+  data       Bytes?
+  /// Object key in the R2 bucket, e.g. activity-photos/<userId>/<id>.jpg.
+  storageKey String?  @unique
   mimeType   String
   byteSize   Int
   caption    String?

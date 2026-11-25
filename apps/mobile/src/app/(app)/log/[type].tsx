@@ -1,21 +1,24 @@
-import { getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type Meal, type StrengthSet } from '@ascensis/engine';
+import { canHavePhoto, getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type Meal, type StrengthSet } from '@ascensis/engine';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useActivity, useLogActivity, useMe, useUpdateActivity } from '@/api/hooks';
+import { useActivity, useLogActivity, useMe, useUpdateActivity, useUploadActivityPhoto } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
+import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
-import { colors, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
+import { pickEventPhoto, type PickedPhoto } from '@/services/photo';
+import { canShareImages } from '@/services/shareImage';
 
 type When = 'now' | 'today' | 'yesterday' | 'custom';
 
@@ -101,10 +104,38 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? '');
+  // BJJ: rolls, gi or no-gi, technique of the day, competition (replaces the bare rounds count).
+  const isBjj = typeKey === 'bjj';
+  const [bjj, setBjj] = useState<BjjSession>(() => m0.bjj ?? { gi: 'gi', kind: 'class', rolls: [] });
   const [notes, setNotes] = useState(existing?.notes ?? '');
   // Friends who trained too (new workouts and sports only).
   const canTag = !existing && type.isTraining;
   const [tagged, setTagged] = useState<string[]>([]);
+  // An event photo, picked while the session is fresh and sent once it is saved.
+  const canPhoto = !existing && canHavePhoto(typeKey);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [caption, setCaption] = useState('');
+  const [photoState, setPhotoState] = useState<'idle' | 'sending' | 'done' | 'failed' | 'held'>('idle');
+  const sendPhoto = useUploadActivityPhoto();
+  const choosePhoto = async () => {
+    setLocalError(null);
+    try {
+      const picked = await pickEventPhoto();
+      if (picked) setPhoto(picked);
+    } catch (error) {
+      setLocalError(errorMessage(error));
+    }
+  };
+  const attachPhoto = async (activityId: string) => {
+    if (!photo) return;
+    setPhotoState('sending');
+    try {
+      await sendPhoto.mutateAsync({ id: activityId, data: photo.base64, caption: caption.trim() || undefined });
+      setPhotoState('done');
+    } catch {
+      setPhotoState('failed');
+    }
+  };
   const mileSplits = units.distance === 'mi';
   const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
@@ -132,6 +163,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (lastSession.metrics.rpe) setRpe(lastSession.metrics.rpe);
     setIndoor(!!lastSession.indoor);
     setAssisted(!!lastSession.assisted);
+    if (isBjj && lastSession.metrics.bjj) setBjj((b) => ({ ...b, gi: lastSession.metrics.bjj?.gi ?? b.gi, kind: lastSession.metrics.bjj?.kind === 'competition' ? b.kind : lastSession.metrics.bjj?.kind ?? b.kind }));
     if (lastSession.sets.length) setSets(lastSession.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup })));
   };
   const [localError, setLocalError] = useState<string | null>(null);
@@ -172,6 +204,9 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     return { startedAt: new Date(base.getFullYear(), base.getMonth(), base.getDate(), start.h, start.m), duration };
   };
 
+  // Friends picked as roll partners are tagged in the session too.
+  const tagIds = [...new Set([...tagged, ...(canTag && isBjj ? partnerFriendIds(bjj) : [])])].slice(0, 10);
+
   const submit = async (forced = force) => {
     setLocalError(null);
     const resolved = resolve();
@@ -193,7 +228,11 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     if (has('rpe')) put('rpe', rpe);
     if (has('elevation')) put('elevationGainM', elevationGainM);
     if (has('power')) put('avgPowerW', avgPowerW);
-    if (has('rounds')) put('rounds', rounds);
+    if (isBjj) {
+      const cleaned = cleanBjj(bjj);
+      put('bjj', cleaned);
+      put('rounds', cleaned.rolls?.length || rounds);
+    } else if (has('rounds')) put('rounds', rounds);
     if (has('splits') && splitsParsed.length) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
     if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
@@ -207,11 +246,17 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
-    if (canTag && tagged.length > 0) body.tagUserIds = tagged;
+    if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;
     if (existing && !imported) Object.assign(body, { indoor, assisted });
 
     try {
-      setResult(await mutation.mutateAsync(body));
+      const saved = await mutation.mutateAsync(body);
+      setResult(saved);
+      // Held sessions take a photo only once they are reviewed (the API refuses it before).
+      if (photo && !existing) {
+        if (saved.activity.status === 'accepted') void attachPhoto(saved.activity.id);
+        else setPhotoState('held');
+      }
     } catch (error) {
       // Offline: keep it on the device and send it later, a new log, or an edit (A13).
       if (error instanceof ApiError && error.isNetwork) {
@@ -229,6 +274,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         <Card accent={colors.warning}>
           <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.form.savedDevice')}</T><T variant="small">{existing ? t('a.form.offlineEdit') : t('a.form.offlineNew')}</T></View></Row>
         </Card>
+        {photo ? <View style={{ marginTop: space.md }}><Notice>{t('a.form.photoLater')}</Notice></View> : null}
         <Button label={t('a.common.done')} onPress={() => router.dismissAll()} style={{ marginTop: space.lg }} />
       </Screen>
     );
@@ -264,9 +310,21 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         ) : gained === 0 && type.xpPerMinute > 0 && !existing ? (
           <Notice title={t('a.form.noXpTitle')}>{t('a.form.noXpBody')}</Notice>
         ) : null}
+        {photo && photoState !== 'idle' ? (
+          <Card style={{ marginTop: space.md }}>
+            <Row>
+              <Image source={{ uri: photo.uri }} style={{ width: 48, height: 60, borderRadius: radius.sm }} accessibilityIgnoresInvertColors />
+              <T variant="small" style={{ flex: 1 }}>
+                {photoState === 'sending' ? t('a.form.photoSending') : photoState === 'done' ? t('a.form.photoAdded') : photoState === 'held' ? t('a.form.photoHeld') : t('a.form.photoFailed')}
+              </T>
+              {photoState === 'failed' ? <Button label={t('a.form.retry')} small variant="secondary" onPress={() => void attachPhoto(result.activity.id)} /> : null}
+              {photoState === 'done' ? <Icon name="check" color={colors.success} /> : null}
+            </Row>
+          </Card>
+        ) : null}
         {warnings.map((w) => <Notice key={w.code} tone="warning">{w.message}</Notice>)}
-        {!existing && tagged.length > 0 ? (
-          <Notice tone="success" title={tagged.length === 1 ? 'Friend tagged' : `${tagged.length} friends tagged`}>
+        {!existing && tagIds.length > 0 ? (
+          <Notice tone="success" title={tagIds.length === 1 ? 'Friend tagged' : `${tagIds.length} friends tagged`}>
             They can add this session to their own log and edit it there.
           </Notice>
         ) : null}
@@ -291,6 +349,17 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           }}
           style={{ marginTop: space.xl }}
         />
+        {/* Right after logging is when people share. A meal is only worth sharing with its photo. */}
+        {!existing && canShareImages && result.activity.status === 'accepted' && (type.isTraining || photoState === 'done') ? (
+          <Button
+            label={t('a.act.share')}
+            icon="share"
+            variant="secondary"
+            disabled={photoState === 'sending'}
+            onPress={() => { const id = result.activity.id; router.dismissAll(); router.push({ pathname: '/activities/[id]', params: { id, share: '1' } }); }}
+            style={{ marginTop: space.sm }}
+          />
+        ) : null}
         {!existing ? <Button label={t('a.form.logAnother')} variant="ghost" onPress={() => router.replace('/log')} style={{ marginTop: space.sm }} /> : null}
       </Screen>
     );
@@ -382,7 +451,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
                 </>
               ) : null}
               {has('steps') ? <NumberField label={t('a.form.steps')} value={steps} onChange={setSteps} decimals={false} error={apiError?.issueFor('steps')} hint={t('a.form.stepsHint')} /> : null}
-              {has('rounds') ? <NumberField label={t('a.form.rounds')} value={rounds} onChange={setRounds} decimals={false} /> : null}
+              {isBjj ? <BjjEditor value={bjj} onChange={setBjj} /> : null}
+              {has('rounds') && !isBjj ? <NumberField label={t('a.form.rounds')} value={rounds} onChange={setRounds} decimals={false} /> : null}
               {INDOOR_TYPES.has(typeKey) ? (
                 <Toggle label={typeKey === 'swimming' ? t('a.form.pool') : typeKey === 'cycling' ? t('a.form.indoorTrainer') : t('a.form.indoorMachine')} description={typeKey === 'cycling' ? t('a.form.trainerNote') : undefined} value={indoor} onChange={setIndoor} />
               ) : null}
@@ -443,6 +513,39 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
             </View>
           ) : null}
         </>
+      ) : null}
+
+      {canPhoto ? (
+        <View style={{ marginBottom: space.lg }}>
+          <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.photo')}</T>
+          {photo ? (
+            <Row align="flex-start" gap={space.md}>
+              <Image source={{ uri: photo.uri }} style={{ width: 96, height: 120, borderRadius: radius.md, backgroundColor: colors.surfaceRaised }} accessibilityIgnoresInvertColors />
+              <View style={{ flex: 1 }}>
+                <Field label={t('a.form.caption')} value={caption} onChangeText={setCaption} maxLength={160} placeholder={trMaybe('Optional')} />
+                <Row gap={space.sm} style={{ marginTop: -space.sm }}>
+                  <Chip label={t('a.act.changePhoto')} icon="edit" onPress={() => void choosePhoto()} />
+                  <Chip label={t('a.act.removePhoto')} icon="trash" onPress={() => { setPhoto(null); setCaption(''); }} />
+                </Row>
+              </View>
+            </Row>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('a.act.addPhoto')}
+              onPress={() => void choosePhoto()}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.lineStrong, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}
+            >
+              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="plus" color={colors.gold} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong">{t('a.act.addPhoto')}</T>
+                <T variant="tiny">{t('a.form.photoHint')}</T>
+              </View>
+            </Pressable>
+          )}
+        </View>
       ) : null}
 
       {/* Everything below is optional and tucked away so a quick log stays quick. */}

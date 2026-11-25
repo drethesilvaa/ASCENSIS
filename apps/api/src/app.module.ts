@@ -5,8 +5,10 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { JwtAuthGuard } from './common/auth.js';
 import { PrismaModule } from './common/prisma.module.js';
+import { PhotoStorageModule } from './common/photo-storage.js';
 import { validateEnv } from './config/env.js';
 import { ActivitiesModule } from './modules/activities/activities.module.js';
+import { BjjModule } from './modules/bjj/bjj.module.js';
 import { AssessmentsModule } from './modules/assessments/assessments.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
@@ -41,6 +43,7 @@ import { UsersModule } from './modules/users/users.module.js';
       skipIf: () => process.env.NODE_ENV === 'test',
     }),
     PrismaModule,
+    PhotoStorageModule,
     BillingModule,
     AuthModule,
     NotificationsModule,
@@ -52,6 +55,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ReferralsModule,
     CharactersModule,
     ActivitiesModule,
+    BjjModule,
     AssessmentsModule,
     QuestsModule,
     SocialModule,

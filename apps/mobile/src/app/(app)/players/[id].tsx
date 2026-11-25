@@ -7,6 +7,8 @@ import { ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { Stat } from '@/components/game';
 import { ProfileView } from '@/components/game/ProfileView';
 import { SafetyMenu } from '@/components/game/SafetyMenu';
+import { useBjjTogether } from '@/api/bjj';
+import { formatDate } from '@/lib/format';
 import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -68,6 +70,7 @@ export default function Player() {
                     <TrainingCalendar calendar={progress.data.calendar} title="Training calendar" />
                   </View>
                 ) : null}
+                {isFriend ? <RolledTogether userId={p.userId} name={p.name} /> : null}
                 <Card style={{ marginTop: space.lg }}>
                   <T variant="label" center style={{ marginBottom: space.sm }}>Your rivalries with {p.name}</T>
                   <Row><Stat label="Won" value={headToHead.won} color={colors.gold} /><Stat label="Lost" value={headToHead.lost} /><Stat label="Drawn" value={headToHead.drawn} /></Row>
@@ -79,5 +82,18 @@ export default function Player() {
         )}
       </Async>
     </Screen>
+  );
+}
+
+/** BJJ friends: how often you have rolled together. Counts only, never who tapped whom. */
+function RolledTogether({ userId, name }: { userId: string; name: string }) {
+  const together = useBjjTogether(userId).data;
+  if (!together || together.sessions === 0) return null;
+  return (
+    <Card style={{ marginTop: space.lg }}>
+      <T variant="label" center style={{ marginBottom: space.sm }}>On the mat with {name}</T>
+      <Row><Stat label="Sessions" value={together.sessions} color={colors.gold} /><Stat label="Rolls" value={together.rolls} /></Row>
+      {together.since ? <T variant="tiny" center style={{ marginTop: space.sm }}>Rolling together since {formatDate(together.since, false)}</T> : null}
+    </Card>
   );
 }

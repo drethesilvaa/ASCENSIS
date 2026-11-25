@@ -10,6 +10,7 @@ import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { RouteOutline } from './RouteMap';
+import { BjjPostBlock } from './Bjj';
 import { trMaybe } from '@/lib/i18n';
 
 /** One shared session, as a profile or the friends feed shows it. */
@@ -41,7 +42,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   const [width, setWidth] = useState(0);
   const a = item.activity;
   const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
-  const stats = photoStats(a).filter((s) => !PRIVATE_STATS.has(s.label)).slice(0, 3);
+  const stats = photoStats(a).filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds')).slice(0, 3);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const photo = item.photo;
   const when = player ? `${relativeTime(a.startedAt)}` : `${formatDate(a.startedAt)} at ${formatTime(a.startedAt)}`;
@@ -80,6 +81,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
         {!photo && !largePhoto && item.route ? <RouteOutline route={item.route} width={56} height={56} label={`Route of ${title}`} /> : null}
       </Row>
+      {a.bjj ? <BjjPostBlock bjj={a.bjj} /> : null}
       {largePhoto && item.route ? (
         <View style={{ marginTop: space.md }}>
           <RouteOutline route={item.route} height={150} label={`Route of ${title}`} />

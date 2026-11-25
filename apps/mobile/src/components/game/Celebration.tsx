@@ -1,8 +1,9 @@
 import { getRank } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
-import { useEffect } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { FullWindowOverlay } from 'react-native-screens';
 import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
@@ -109,6 +110,20 @@ function Rays({ color }: { color: string }) {
 }
 
 /**
+ * Draws above everything without presenting anything. A React Native <Modal>
+ * presents a UIKit view controller on top of whatever is showing, and the log
+ * screen is itself a native modal: a celebration opening over it, then the
+ * log being dismissed underneath, could leave a stale presentation covering
+ * the home screen and swallowing every touch (the app looked frozen).
+ * On iOS the overlay lives in its own window; elsewhere a root sibling of the
+ * navigator already sits above every screen.
+ */
+function Overlay({ children }: { children: ReactNode }) {
+  if (Platform.OS === 'ios') return <FullWindowOverlay unstable_accessibilityContainerViewIsModal>{children}</FullWindowOverlay>;
+  return <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>{children}</View>;
+}
+
+/**
  * Full-screen moment for milestones only: level-ups, rank advancements,
  * evolutions, achievements, class unlocks, records. Mounted once at the root;
  * it plays whatever the celebration queue holds, one at a time.
@@ -138,14 +153,29 @@ export function CelebrationHost() {
     opacity.value = withDelay(120, withTiming(1, { duration: 420 }));
     if (Platform.OS !== 'web') void Haptics.notificationAsync(isLoss(current.type) ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   }, [current, scale, opacity]);
+  // Android back closes it, as the modal's onRequestClose did.
+  useEffect(() => {
+    if (!current || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { dismiss(); return true; });
+    return () => sub.remove();
+  });
+
+  // Fades the whole overlay out over the linger time once the queue is empty.
+  const fade = useSharedValue(0);
+  useEffect(() => {
+    fade.value = withTiming(current ? 1 : 0, { duration: current ? 200 : 260 });
+  }, [current, fade]);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+
   const artStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const textStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: (1 - opacity.value) * 12 }] }));
 
   if (!shown) return null;
   const s = scene(shown);
   return (
-    <Modal transparent animationType="fade" visible={!!current} onRequestClose={dismiss} statusBarTranslucent>
-      <View style={styles.backdrop}>
+    <Overlay>
+      {/* While fading out, touches already go through to the screen below. */}
+      <Animated.View style={[styles.backdrop, fadeStyle]} pointerEvents={current ? 'auto' : 'none'}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={dismiss}
@@ -165,13 +195,13 @@ export function CelebrationHost() {
             <Button label={remaining > 1 ? 'Next' : 'Continue'} onPress={dismiss} variant="secondary" style={{ marginTop: space.xl, minWidth: 180 }} />
           </Animated.View>
         </Animated.View>
-      </View>
-    </Modal>
+      </Animated.View>
+    </Overlay>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(43, 42, 39, 0.72)', alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(43, 42, 39, 0.72)', alignItems: 'center', justifyContent: 'center', padding: space.xl },
   center: { alignItems: 'center', width: '100%', maxWidth: 390, backgroundColor: colors.surface, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, paddingHorizontal: space.xl, paddingVertical: space.xl, shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   artWrap: { width: 220, height: 180, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm, overflow: 'hidden' },
 });

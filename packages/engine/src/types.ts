@@ -1,3 +1,5 @@
+import type { BjjSession } from './bjj/bjj.js';
+
 /**
  * Shared domain types for the Ascensis progression engine.
  * Nothing here depends on a database, a transport or a UI framework.
@@ -72,6 +74,8 @@ export interface ActivityMetrics {
   /** Free label for "other sport", recovery modality or a custom habit. */
   label?: string | null;
   rounds?: number | null;
+  /** Brazilian Jiu-Jitsu: rolls, gi or no-gi, technique of the day, competition (bjj/bjj.ts). */
+  bjj?: BjjSession | null;
 }
 
 /** An activity as submitted (before validation). */
