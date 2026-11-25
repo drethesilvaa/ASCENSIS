@@ -66,6 +66,35 @@ const feedQuery = z.object({
 const FEED_DAYS = 30;
 const searchQuery = z.object({ q: z.string().trim().min(2).max(24) });
 
+/** How long a declined request keeps its sender from asking again. */
+export const DECLINE_COOLDOWN_DAYS = 30;
+type FriendshipRow = { requesterId: string; status: string; createdAt: Date; respondedAt: Date | null; withdrawn: boolean };
+
+/**
+ * A request the other athlete declined, still inside the cooldown. Its sender keeps seeing it as
+ * sent, so a decline is never announced and cannot be answered with a fresh request (and push).
+ */
+export function quietlyDeclined(row: FriendshipRow, viewerId: string, now = new Date()): boolean {
+  if (row.status !== 'declined' || row.requesterId !== viewerId) return false;
+  return now.getTime() - (row.respondedAt ?? row.createdAt).getTime() < DECLINE_COOLDOWN_DAYS * 86_400_000;
+}
+
+/**
+ * The status the viewer sees: a quiet decline reads as pending to its sender (until they cancel
+ * it), and as nothing to whoever declined.
+ */
+export function viewedStatus(row: FriendshipRow, viewerId: string, now = new Date()): 'accepted' | 'pending' | null {
+  if (row.status === 'accepted' || row.status === 'pending') return row.status;
+  return quietlyDeclined(row, viewerId, now) && !row.withdrawn ? 'pending' : null;
+}
+
+/** Exact names first, then names that start with the query, then any other match; alphabetical within each. */
+export function rankByName<T extends { name: string }>(rows: T[], q: string): T[] {
+  const query = q.toLocaleLowerCase();
+  const score = (name: string) => { const n = name.toLocaleLowerCase(); return n === query ? 0 : n.startsWith(query) ? 1 : 2; };
+  return [...rows].sort((a, b) => score(a.name) - score(b.name) || a.name.localeCompare(b.name));
+}
+
 @Controller()
 export class FriendsController {
   constructor(
@@ -79,20 +108,22 @@ export class FriendsController {
    */
   @Get('players/search')
   async search(@CurrentUser() user: AuthUser, @Query(new ZodPipe(searchQuery)) query: z.infer<typeof searchQuery>) {
-    const rows = await this.prisma.character.findMany({
-      where: {
-        name: { contains: query.q, mode: 'insensitive' },
-        userId: { not: user.id },
-        user: {
-          profile: { leaderboardVisible: true, discoverable: true },
-          blocksReceived: { none: { blockerId: user.id } },
-          blocksGiven: { none: { blockedId: user.id } },
-        },
+    const visible = {
+      userId: { not: user.id },
+      user: {
+        profile: { leaderboardVisible: true, discoverable: true },
+        blocksReceived: { none: { blockerId: user.id } },
+        blocksGiven: { none: { blockedId: user.id } },
       },
-      select: cardSelect,
-      orderBy: { name: 'asc' },
-      take: 20,
-    });
+    };
+    // Names that start with the query are fetched on their own, so a common substring cannot push
+    // the person being looked for out of the first page.
+    const [prefix, anywhere] = await Promise.all([
+      this.prisma.character.findMany({ where: { ...visible, name: { startsWith: query.q, mode: 'insensitive' } }, select: cardSelect, orderBy: { name: 'asc' }, take: 20 }),
+      this.prisma.character.findMany({ where: { ...visible, name: { contains: query.q, mode: 'insensitive' } }, select: cardSelect, orderBy: { name: 'asc' }, take: 20 }),
+    ]);
+    const seen = new Set<string>();
+    const rows = rankByName([...prefix, ...anywhere].filter((row) => !seen.has(row.userId) && seen.add(row.userId)), query.q).slice(0, 20);
     const friends = new Set(await friendIds(this.prisma, user.id));
     return { players: rows.map((row) => { const card = toCard(row); return friends.has(card.userId) ? card : { ...card, photoUrl: null }; }) };
   }
@@ -239,7 +270,7 @@ export class FriendsController {
     return {
       player: toCard(row),
       isMe: userId === user.id,
-      friendship: friendship ? { id: friendship.id, status: friendship.status, outgoing: friendship.requesterId === user.id } : null,
+      friendship: friendship && viewedStatus(friendship, user.id) ? { id: friendship.id, status: viewedStatus(friendship, user.id)!, outgoing: friendship.requesterId === user.id } : null,
       headToHead: { won: rivalries.filter((r) => r.winnerId === user.id).length, lost: rivalries.filter((r) => r.winnerId === userId).length, drawn: rivalries.filter((r) => r.winnerId === null).length },
       publicSummary,
       /** The creator whose code this athlete joined with: a small badge, their perk for entering it. */
@@ -428,7 +459,10 @@ export class FriendsController {
 
   @Get('friends')
   async list(@CurrentUser() user: AuthUser) {
-    const rows = await this.prisma.friendship.findMany({ where: { status: { in: ['accepted', 'pending'] }, OR: [{ requesterId: user.id }, { addresseeId: user.id }] }, orderBy: { createdAt: 'desc' } });
+    const now = new Date();
+    const rows = (await this.prisma.friendship.findMany({ where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] }, orderBy: { createdAt: 'desc' } }))
+      .map((r) => ({ ...r, status: viewedStatus(r, user.id, now) }))
+      .filter((r) => r.status !== null);
     const others = rows.map((r) => (r.requesterId === user.id ? r.addresseeId : r.requesterId));
     const cards = await cardsFor(this.prisma, others);
     const view = rows
@@ -453,15 +487,23 @@ export class FriendsController {
 
     const existing = await this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: body.userId }, { requesterId: body.userId, addresseeId: user.id }] } });
     if (existing?.status === 'accepted') throw new ConflictException('You are already friends.');
+    if (existing && quietlyDeclined(existing, user.id)) {
+      if (!existing.withdrawn) throw new ConflictException('You have already sent a request.');
+      // Sent again after cancelling: it shows as sent once more, without reaching the athlete who declined.
+      await this.prisma.friendship.update({ where: { id: existing.id }, data: { withdrawn: false } });
+      return { status: 'pending' };
+    }
     if (existing?.status === 'pending') {
       if (existing.requesterId === user.id) throw new ConflictException('You have already sent a request.');
       // They asked first: asking back is accepting.
       await this.prisma.friendship.update({ where: { id: existing.id }, data: { status: 'accepted', respondedAt: new Date() } });
+      await this.tellAccepted(existing.requesterId, user.id, me.name);
       return { status: 'accepted' };
     }
+    // A decline from longer ago than the cooldown, or one this athlete gave: start afresh.
     if (existing) await this.prisma.friendship.delete({ where: { id: existing.id } });
     await this.prisma.friendship.create({ data: { requesterId: user.id, addresseeId: body.userId } });
-    const pending = await this.notifications.create([{ userId: body.userId, category: 'guild', title: 'Friend request', body: `${me.name} wants to climb alongside you.`, data: { screen: 'friends' }, actorId: user.id }]);
+    const pending = await this.notifications.create([{ userId: body.userId, category: 'social', title: 'Friend request', body: `${me.name} wants to climb alongside you.`, data: { screen: 'friends' }, actorId: user.id }]);
     void this.notifications.push(pending);
     return { status: 'pending' };
   }
@@ -474,13 +516,29 @@ export class FriendsController {
     const request = await this.prisma.friendship.findFirst({ where: { id, addresseeId: user.id, status: 'pending' } });
     if (!request) throw new NotFoundException('Request not found.');
     await this.prisma.friendship.update({ where: { id }, data: { status: decision === 'accept' ? 'accepted' : 'declined', respondedAt: new Date() } });
+    if (decision === 'accept') {
+      const me = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
+      await this.tellAccepted(request.requesterId, user.id, me?.name ?? 'Your friend');
+    }
+    // A decline is never announced: the sender keeps seeing a pending request (see quietlyDeclined).
     return { status: decision === 'accept' ? 'accepted' : 'declined' };
+  }
+
+  /** Let the athlete who asked know they have a new friend. */
+  private async tellAccepted(requesterId: string, accepterId: string, name: string): Promise<void> {
+    const pending = await this.notifications.create([{ userId: requesterId, category: 'social', title: 'Friend request accepted', body: `${name} accepted your friend request. You can now start a rivalry or a challenge together.`, data: { screen: 'friends' }, actorId: accepterId }]);
+    void this.notifications.push(pending);
   }
 
   @HttpCode(204)
   @Delete('friends/:userId')
   async remove(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string): Promise<void> {
-    await this.prisma.friendship.deleteMany({ where: { OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } });
+    // Unfriend, or cancel a request. A declined request is only hidden from its sender, so cancelling
+    // and asking again cannot reset the cooldown or send another notification.
+    await this.prisma.$transaction([
+      this.prisma.friendship.updateMany({ where: { status: 'declined', requesterId: user.id, addresseeId: userId }, data: { withdrawn: true } }),
+      this.prisma.friendship.deleteMany({ where: { status: { not: 'declined' }, OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } }),
+    ]);
   }
 
   /** Internal helper exposed for other controllers. */

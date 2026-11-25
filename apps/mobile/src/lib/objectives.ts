@@ -1,4 +1,5 @@
 import { getActivityType, getDiscipline, type ActivityFilter, type QuestObjective } from '@ascensis/engine';
+import type { IconName } from '@/components/ui/Icon';
 import { dateLocale } from './i18n/state';
 
 function filterText(filter: ActivityFilter | undefined, fallback: string): string {
@@ -77,21 +78,21 @@ export interface ObjectiveTemplate {
   key: string;
   label: string;
   unit: string;
-  /** Sensible default and ceiling for a week; multi-week challenges scale these. */
+  icon: IconName;
+  /** Sensible default for a week; multi-week challenges scale it. Limits come from `challengeTargetRange` in the engine. */
   weeklyDefault: number;
-  weeklyMax: number;
   build: (target: number) => QuestObjective;
 }
 
-/** The objectives offered when an athlete creates a challenge. Ceilings match the server's safety limits. */
+/** The objectives offered when an athlete creates a challenge. */
 export const OBJECTIVE_TEMPLATES: ObjectiveTemplate[] = [
-  { key: 'sessions', label: 'Training sessions', unit: 'sessions', weeklyDefault: 3, weeklyMax: 6, build: (target) => ({ kind: 'activity_count', filter: { trainingOnly: true, minDurationMin: 20 }, target }) },
-  { key: 'active_days', label: 'Days trained', unit: 'days', weeklyDefault: 3, weeklyMax: 6, build: (target) => ({ kind: 'active_days', target }) },
-  { key: 'run_km', label: 'Running distance', unit: 'km', weeklyDefault: 15, weeklyMax: 75, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['running'] }, target }) },
-  { key: 'ride_km', label: 'Cycling distance', unit: 'km', weeklyDefault: 60, weeklyMax: 300, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['cycling'] }, target }) },
-  { key: 'walk_km', label: 'Walking distance', unit: 'km', weeklyDefault: 20, weeklyMax: 75, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['walking'] }, target }) },
-  { key: 'mobility', label: 'Mobility or stretching sessions', unit: 'sessions', weeklyDefault: 3, weeklyMax: 6, build: (target) => ({ kind: 'activity_count', filter: { recoveryOnly: true, minDurationMin: 10 }, target }) },
-  { key: 'sleep', label: 'Nights of 7–9 h sleep', unit: 'nights', weeklyDefault: 5, weeklyMax: 7, build: (target) => ({ kind: 'habit_days', habit: 'sleep_in_band', target }) },
-  { key: 'water', label: 'Days reaching water target', unit: 'days', weeklyDefault: 5, weeklyMax: 7, build: (target) => ({ kind: 'habit_days', habit: 'hydration_goal', target }) },
-  { key: 'rest', label: 'Rest days taken', unit: 'days', weeklyDefault: 2, weeklyMax: 7, build: (target) => ({ kind: 'rest_days', target }) },
+  { key: 'sessions', label: 'Training sessions', unit: 'sessions', icon: 'dumbbell', weeklyDefault: 3, build: (target) => ({ kind: 'activity_count', filter: { trainingOnly: true, minDurationMin: 20 }, target }) },
+  { key: 'active_days', label: 'Days trained', unit: 'days', icon: 'flame', weeklyDefault: 3, build: (target) => ({ kind: 'active_days', target }) },
+  { key: 'run_km', label: 'Running distance', unit: 'km', icon: 'run', weeklyDefault: 15, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['running'] }, target }) },
+  { key: 'ride_km', label: 'Cycling distance', unit: 'km', icon: 'bike', weeklyDefault: 60, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['cycling'] }, target }) },
+  { key: 'walk_km', label: 'Walking distance', unit: 'km', icon: 'footprint', weeklyDefault: 20, build: (target) => ({ kind: 'distance_km', filter: { typeKeys: ['walking'] }, target }) },
+  { key: 'mobility', label: 'Mobility or stretching sessions', unit: 'sessions', icon: 'leaf', weeklyDefault: 3, build: (target) => ({ kind: 'activity_count', filter: { recoveryOnly: true, minDurationMin: 10 }, target }) },
+  { key: 'sleep', label: 'Nights of 7–9 h sleep', unit: 'nights', icon: 'moon', weeklyDefault: 5, build: (target) => ({ kind: 'habit_days', habit: 'sleep_in_band', target }) },
+  { key: 'water', label: 'Days reaching water target', unit: 'days', icon: 'drop', weeklyDefault: 5, build: (target) => ({ kind: 'habit_days', habit: 'hydration_goal', target }) },
+  { key: 'rest', label: 'Rest days taken', unit: 'days', icon: 'sun', weeklyDefault: 2, build: (target) => ({ kind: 'rest_days', target }) },
 ];

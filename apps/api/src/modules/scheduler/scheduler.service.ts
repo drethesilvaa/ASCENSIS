@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { RemindersService } from '../reminders/reminders.service.js';
 import { GuildSeasonService } from '../social/guild-season.service.js';
@@ -18,7 +19,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService, private readonly guilds: GuildSeasonService) {}
+  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService, private readonly guilds: GuildSeasonService, private readonly notifications: NotificationsService) {}
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -28,7 +29,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
 
-  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number; guildWeeks?: number; duels?: number }> {
+  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number; guildWeeks?: number; duels?: number; heldPushes?: number; deadTokens?: number }> {
     if (this.running) return { trigger, athletes: 0, refreshed: 0, failed: 0 };
     const owner = randomUUID();
     const now = new Date();
@@ -55,7 +56,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       const season = await this.guilds.runOnce(now).catch((error: Error) => { this.logger.error(`Guild season failed: ${error.message}`); return {}; });
       // Reminders read the state the refresh just wrote (new quests, expiry, settled rivalries).
       const sent = await this.reminders.runOnce().catch((error: Error) => { this.logger.error(`Reminders failed: ${error.message}`); return {}; });
-      return { trigger, athletes: ids.size, refreshed, failed, ...sent, ...season };
+      // Pushes held overnight go out once the athlete's morning comes; then clear tokens Expo reports as gone.
+      const heldPushes = await this.notifications.sendDue(now).catch((error: Error) => { this.logger.error(`Held pushes failed: ${error.message}`); return 0; });
+      const deadTokens = await this.notifications.checkReceipts(now);
+      return { trigger, athletes: ids.size, refreshed, failed, ...sent, ...season, heldPushes, deadTokens };
     } finally {
       this.running = false;
       await this.prisma.schedulerLease.updateMany({ where: { id: 1, owner }, data: { owner: null, lockedUntil: null } });

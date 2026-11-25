@@ -41,7 +41,7 @@ export default function Player() {
                     <Button label="Friends" icon="check" variant="secondary" small loading={unfriend.isPending} onPress={() => Alert.alert(`Remove ${p.name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
                   ) : friendship?.status === 'pending' ? (
                     friendship.outgoing
-                      ? <Button label="Requested" variant="secondary" small disabled onPress={() => undefined} style={{ flex: 1 }} />
+                      ? <Button label="Requested" icon="clock" variant="secondary" small loading={unfriend.isPending} onPress={() => Alert.alert('Cancel your request?', `${p.name} will no longer see it.`, [{ text: 'Keep it', style: 'cancel' }, { text: 'Cancel request', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
                       : <Button label="Accept request" small loading={befriend.isPending} onPress={() => befriend.mutate()} style={{ flex: 1 }} />
                   ) : (
                     <Button label="Add friend" icon="plus" small loading={befriend.isPending} onPress={() => befriend.mutate()} style={{ flex: 1 }} />

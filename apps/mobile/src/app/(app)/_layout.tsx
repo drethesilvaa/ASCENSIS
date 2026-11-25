@@ -1,11 +1,16 @@
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { useNotifications } from '@/api/hooks';
 import { PermissionsPrompt } from '@/components/game/PermissionsPrompt';
 import { Tutorial } from '@/components/game/Tutorial';
-import { usePushTapRouting } from '@/services/push';
+import { setAppBadge, usePushTapRouting } from '@/services/push';
 import { colors } from '@/theme';
 
 export default function AppLayout() {
   usePushTapRouting();
+  // The app icon badge follows the inbox: it clears once the inbox is read.
+  const unread = useNotifications().data?.unread;
+  useEffect(() => { if (unread !== undefined) void setAppBadge(unread); }, [unread]);
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

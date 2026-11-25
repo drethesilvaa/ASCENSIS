@@ -29,6 +29,12 @@ describe('translate', () => {
     expect(translate('pt', 'Running · Cycling')).toBe('Corrida · Ciclismo');
   });
 
+  it('translates sentences built separately, so a later template cannot swallow the first one', () => {
+    expect(translate('pt', 'Last week: 300 XP across 4 sessions. 2 new weekly goals are ready. Porto Pack: 3 of 5 trained, streak kept.'))
+      .toBe('Semana passada: 300 XP em 4 sessões. 2 novos objetivos semanais estão prontos. Porto Pack: 3 de 5 treinaram, sequência mantida.');
+    expect(translate('pt', 'Rui accepted. It begins tomorrow.')).toBe('Rui aceitou. Começa amanhã.');
+  });
+
   it('returns unknown text as is', () => {
     expect(translate('pt', 'Maria’s Saturday crew')).toBe('Maria’s Saturday crew');
     expect(translate('pt', '12:30')).toBe('12:30');

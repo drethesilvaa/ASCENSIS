@@ -512,7 +512,7 @@ export class GuildsController {
         this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } }),
         this.prisma.guildMember.findMany({ where: { guildId: id, role: { in: ['leader', 'officer'] } }, select: { userId: true } }),
       ]);
-      const pending = await this.notifications.create(managers.map((m) => ({ userId: m.userId, category: 'guild' as const, title: guild.name, body: `${character.name} asked to join the guild.`, data: { screen: 'guild', guildId: id, tab: 'members' }, actorId: user.id })));
+      const pending = await this.notifications.create(managers.map((m) => ({ userId: m.userId, category: 'social' as const, title: guild.name, body: `${character.name} asked to join the guild.`, data: { screen: 'guild', guildId: id, tab: 'members' }, actorId: user.id, group: `guild-join:${id}` })));
       void this.notifications.push(pending);
     }
     return this.detail(user, id);
@@ -546,7 +546,7 @@ export class GuildsController {
       throw error;
     }
     await this.addMember(guild, userId, 'request');
-    const pending = await this.notifications.create([{ userId, category: 'guild', title: guild.name, body: 'Your request was accepted. Welcome to the guild.', data: { screen: 'guild', guildId: id }, actorId: user.id }]);
+    const pending = await this.notifications.create([{ userId, category: 'social', title: guild.name, body: 'Your request was accepted. Welcome to the guild.', data: { screen: 'guild', guildId: id }, actorId: user.id }]);
     void this.notifications.push(pending);
     return this.requests(user, id);
   }

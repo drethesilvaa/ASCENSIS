@@ -1,4 +1,4 @@
-import { addDays, questSafetyIssues, type QuestCategory, type QuestDefinition, type QuestObjective } from '@ascensis/engine';
+import { addDays, challengeTargetRange, questSafetyIssues, type QuestCategory, type QuestDefinition, type QuestObjective } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
@@ -18,6 +18,8 @@ export const CHALLENGE_RULES = {
   maxActivePerUser: 3,
   /** Flat reward for athlete-created challenges, so creating many small ones cannot farm XP. */
   userCreatedRewardXp: 50,
+  /** Challenges an athlete can create in any seven days, so the flat reward cannot be farmed. */
+  maxCreatedPerWeek: 3,
   maxInvites: 20,
 } as const;
 
@@ -51,22 +53,37 @@ const createSchema = z.object({
   inviteUserIds: z.array(z.uuid()).max(CHALLENGE_RULES.maxInvites).default([]),
   /** Which of your guilds a guild challenge is for. Optional when you are in exactly one. */
   guildId: z.uuid().optional(),
+  /** 0 starts today, 1 starts tomorrow so everyone gets full days. */
+  startsIn: z.number().int().min(0).max(1).default(0),
 });
 
-const communitySchema = createSchema.omit({ scope: true, inviteUserIds: true }).extend({
+const communitySchema = createSchema.omit({ scope: true, inviteUserIds: true, startsIn: true }).extend({
   rewardXp: z.number().int().min(0).max(SOCIAL_REWARDS.maxChallengeRewardXp).default(150),
   startsOn: z.iso.date().optional(),
   universeKey: z.string().max(40).optional(),
 });
 
-/** Run the quest safety guardrails against a challenge objective. */
-export function assertSafeChallenge(objective: QuestObjective, days: number, rewardXp: number, collective: boolean): void {
+/**
+ * Run the quest safety guardrails against a challenge objective. Personal
+ * targets are also held to the range for the challenge's own length, and
+ * athlete-created ones (`minimum`) may not be so small they finish at once.
+ */
+export function assertSafeChallenge(objective: QuestObjective, days: number, rewardXp: number, collective: boolean, { minimum = false }: { minimum?: boolean } = {}): void {
   const category: QuestCategory = collective ? 'community' : days <= 7 ? 'weekly' : 'monthly';
   // Scale weekly limits to the challenge length for multi-week personal challenges.
   const probe: QuestDefinition = { key: 'challenge', category, title: 't', description: 'd', objective, reward: { xp: Math.min(rewardXp, 200) } };
   const issues = questSafetyIssues(probe);
   if (issues.length > 0) {
     throw new BadRequestException({ message: 'This challenge asks for more than is healthy. Ease the target.', issues: issues.map((i) => ({ ...i, field: 'objective' })), code: 'unsafe_challenge' });
+  }
+  if (collective) return;
+  const range = challengeTargetRange(objective, days);
+  const target = (objective as { target?: number }).target ?? 0;
+  if (range && target > range.max) {
+    throw new BadRequestException({ message: 'This challenge asks for more than is healthy. Ease the target.', issues: [{ code: 'over_range', severity: 'error', message: `At most ${range.max} for a ${days}-day challenge.`, field: 'objective' }], code: 'unsafe_challenge' });
+  }
+  if (minimum && range && target < range.min) {
+    throw new BadRequestException({ message: `Aim a little higher: at least ${range.min} for a ${days}-day challenge.`, issues: [{ code: 'under_range', severity: 'error', message: `At least ${range.min} for a ${days}-day challenge.`, field: 'objective' }], code: 'trivial_challenge' });
   }
 }
 
@@ -106,6 +123,7 @@ export class ChallengesController {
     });
     const views = mine.map((m) => shape(m.challenge, m));
     return {
+      capacity: { used: await this.activeCount(user.id, today), max: CHALLENGE_RULES.maxActivePerUser },
       active: views.filter((v) => v.state !== 'ended' && v.myStatus !== 'invited'),
       invitations: views.filter((v) => v.state !== 'ended' && v.myStatus === 'invited'),
       past: views.filter((v) => v.state === 'ended'),
@@ -119,8 +137,10 @@ export class ChallengesController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     const me = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
     if (!me) throw new ConflictException('Create your character first.');
-    assertSafeChallenge(body.objective as QuestObjective, body.durationDays, CHALLENGE_RULES.userCreatedRewardXp, false);
+    assertSafeChallenge(body.objective as QuestObjective, body.durationDays, CHALLENGE_RULES.userCreatedRewardXp, false, { minimum: true });
     await this.assertCapacity(user.id, todayFor(profile.utcOffsetMinutes));
+    const createdThisWeek = await this.prisma.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } });
+    if (createdThisWeek >= CHALLENGE_RULES.maxCreatedPerWeek) throw new ConflictException(`You can create ${CHALLENGE_RULES.maxCreatedPerWeek} challenges a week. Join an open one in the meantime.`);
 
     let guildId: string | null = null;
     let invitees: string[] = [];
@@ -144,7 +164,7 @@ export class ChallengesController {
       if (invitees.some((id) => !friends.has(id))) throw new ForbiddenException('You can only invite your friends.');
     }
 
-    const startsOn = todayFor(profile.utcOffsetMinutes);
+    const startsOn = addDays(todayFor(profile.utcOffsetMinutes), body.startsIn);
     const challenge = await this.prisma.challenge.create({
       data: {
         scope: body.scope, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, creatorId: user.id, guildId,
@@ -179,12 +199,21 @@ export class ChallengesController {
   @Get('challenges/:id')
   async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const challenge = await this.visible(user.id, id);
+    const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { utcOffsetMinutes: true } });
+    const today = todayFor(profile.utcOffsetMinutes);
     const entries = await this.prisma.challengeParticipant.findMany({ where: { challengeId: id, status: { in: ['joined', 'completed'] } }, orderBy: [{ progress: 'desc' }, { joinedAt: 'asc' }], take: 100 });
-    const cards = await cardsFor(this.prisma, entries.map((e) => e.userId));
+    const pending = await this.prisma.challengeParticipant.findMany({ where: { challengeId: id, status: 'invited' }, orderBy: { joinedAt: 'asc' }, take: CHALLENGE_RULES.maxInvites, select: { userId: true } });
+    const cards = await cardsFor(this.prisma, [...entries.map((e) => e.userId), ...pending.map((p) => p.userId), ...(challenge.creatorId ? [challenge.creatorId] : [])]);
     const mine = await this.prisma.challengeParticipant.findUnique({ where: { challengeId_userId: { challengeId: id, userId: user.id } } });
     const target = (challenge.objective as { target?: number }).target ?? 0;
+    // Staff-made community events have no athlete creator worth naming.
+    const creator = challenge.creatorId && challenge.scope !== 'community' ? cards.get(challenge.creatorId) ?? null : null;
     return {
       challenge: { ...challenge, target },
+      state: challenge.endsOn < today ? 'ended' : challenge.startsOn > today ? 'upcoming' : 'running',
+      creator,
+      isCreator: challenge.creatorId === user.id,
+      invited: pending.map((p) => cards.get(p.userId)).filter((c) => !!c),
       myStatus: mine?.status ?? null,
       myProgress: mine?.progress ?? 0,
       standings: entries.map((e, i) => ({ position: i + 1, progress: e.progress, completed: e.status === 'completed', isMe: e.userId === user.id, player: cards.get(e.userId) })).filter((s) => s.player),
@@ -240,8 +269,13 @@ export class ChallengesController {
     throw new NotFoundException('Challenge not found.');
   }
 
+  /** Running challenges you are in, finished or not: finishing one early does not free its place until it ends. */
+  private activeCount(userId: string, today: string): Promise<number> {
+    return this.prisma.challengeParticipant.count({ where: { userId, status: { in: ['joined', 'completed'] }, challenge: { endsOn: { gte: today } } } });
+  }
+
   private async assertCapacity(userId: string, today: string): Promise<void> {
-    const active = await this.prisma.challengeParticipant.count({ where: { userId, status: 'joined', challenge: { endsOn: { gte: today } } } });
+    const active = await this.activeCount(userId, today);
     if (active >= CHALLENGE_RULES.maxActivePerUser) throw new ConflictException(`You can take part in at most ${CHALLENGE_RULES.maxActivePerUser} challenges at once.`);
   }
 }

@@ -41,6 +41,55 @@ describe('social systems', () => {
       expect(hidden.some((p: { userId: string }) => p.userId === bruno.id)).toBe(false);
       await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ leaderboardVisible: true }).expect(200);
     });
+
+    it('lists names that start with the query before other matches', async () => {
+      const name = (await overview(t, carla)).character.name as string;
+      const q = name.slice(0, 3);
+      const found = (await t.api().get('/api/v1/players/search').query({ q }).set(ana.auth).expect(200)).body.players as { name: string }[];
+      const firstOther = found.findIndex((p) => !p.name.toLowerCase().startsWith(q.toLowerCase()));
+      const lastPrefix = found.map((p) => p.name.toLowerCase().startsWith(q.toLowerCase())).lastIndexOf(true);
+      expect(lastPrefix).toBeGreaterThanOrEqual(0);
+      if (firstOther !== -1) expect(lastPrefix).toBeLessThan(firstOther);
+    });
+
+    it('a declined request stays sent to its sender and cannot be repeated for 30 days', async () => {
+      await t.api().post('/api/v1/friends/requests').set(carla.auth).send({ userId: bruno.id }).expect(201);
+      const incoming = (await t.api().get('/api/v1/friends').set(bruno.auth).expect(200)).body.incoming;
+      await t.api().post(`/api/v1/friends/requests/${incoming[0].id}/decline`).set(bruno.auth).expect(200);
+      const notified = () => t.prisma.notification.count({ where: { userId: bruno.id, title: 'Friend request' } });
+      const before = await notified();
+
+      // Carla still sees it as sent; Bruno no longer sees it at all.
+      const sent = (await t.api().get('/api/v1/friends').set(carla.auth).expect(200)).body.outgoing;
+      expect(sent.map((r: { player: { userId: string } }) => r.player.userId)).toEqual([bruno.id]);
+      expect((await t.api().get('/api/v1/friends').set(bruno.auth).expect(200)).body.incoming).toHaveLength(0);
+      expect((await t.api().get(`/api/v1/players/${bruno.id}`).set(carla.auth).expect(200)).body.friendship).toMatchObject({ status: 'pending', outgoing: true });
+      expect((await t.api().get(`/api/v1/players/${carla.id}`).set(bruno.auth).expect(200)).body.friendship).toBeNull();
+
+      // Asking again, or cancelling and asking again, never reaches Bruno.
+      await t.api().post('/api/v1/friends/requests').set(carla.auth).send({ userId: bruno.id }).expect(409);
+      await t.api().delete(`/api/v1/friends/${bruno.id}`).set(carla.auth).expect(204);
+      expect((await t.api().get('/api/v1/friends').set(carla.auth).expect(200)).body.outgoing).toHaveLength(0);
+      await t.api().post('/api/v1/friends/requests').set(carla.auth).send({ userId: bruno.id }).expect(201);
+      expect((await t.api().get('/api/v1/friends').set(carla.auth).expect(200)).body.outgoing).toHaveLength(1);
+      expect((await t.api().get('/api/v1/friends').set(bruno.auth).expect(200)).body.incoming).toHaveLength(0);
+      expect(await notified()).toBe(before);
+
+      // Bruno can still reach out himself.
+      await t.api().post('/api/v1/friends/requests').set(bruno.auth).send({ userId: carla.id }).expect(201);
+      expect((await t.api().get('/api/v1/friends').set(carla.auth).expect(200)).body.incoming).toHaveLength(1);
+      await t.api().delete(`/api/v1/friends/${carla.id}`).set(bruno.auth).expect(204);
+
+      // Once the cooldown is over, a new request goes through.
+      await t.api().post('/api/v1/friends/requests').set(carla.auth).send({ userId: bruno.id }).expect(201);
+      const fresh = (await t.api().get('/api/v1/friends').set(bruno.auth).expect(200)).body.incoming;
+      await t.api().post(`/api/v1/friends/requests/${fresh[0].id}/decline`).set(bruno.auth).expect(200);
+      await t.prisma.friendship.updateMany({ where: { requesterId: carla.id, addresseeId: bruno.id }, data: { respondedAt: ago(31) } });
+      expect((await t.api().get('/api/v1/friends').set(carla.auth).expect(200)).body.outgoing).toHaveLength(0);
+      await t.api().post('/api/v1/friends/requests').set(carla.auth).send({ userId: bruno.id }).expect(201);
+      expect((await t.api().get('/api/v1/friends').set(bruno.auth).expect(200)).body.incoming).toHaveLength(1);
+      await t.api().delete(`/api/v1/friends/${bruno.id}`).set(carla.auth).expect(204);
+    });
   });
 
   describe('guilds', () => {
@@ -162,6 +211,10 @@ describe('social systems', () => {
 
       const mine = (await t.api().get(`/api/v1/rivalries/${rivalryId}`).set(ana.auth).expect(200)).body;
       expect(mine).toMatchObject({ status: 'completed', outcome: 'won', myScore: 170, rivalScore: 30 });
+      // The detail screen's extras: the race day by day, the record between the two, the XP it paid.
+      expect(mine).toMatchObject({ settling: false, xpEarned: 150, headToHead: { won: 1, lost: 0, drawn: 0 }, cheeredToday: false });
+      expect(mine.daily).toHaveLength(8);
+      expect(mine.daily.at(-1)).toMatchObject({ me: 170, rival: 30 });
       const theirs = (await t.api().get(`/api/v1/rivalries/${rivalryId}`).set(bruno.auth).expect(200)).body;
       expect(theirs).toMatchObject({ status: 'completed', outcome: 'lost', myScore: 30, rivalScore: 170 });
 
@@ -184,6 +237,25 @@ describe('social systems', () => {
       expect(achievements.find((x: { key: string }) => x.key === 'rivalry_victor').unlockedAt).not.toBeNull();
     });
 
+    it('a live rivalry can be saluted once a day, and shows as settling after its last day', async () => {
+      const r = (await t.api().post('/api/v1/rivalries').set(carla.auth).send({ opponentId: bruno.id, metric: 'active_days', durationDays: 7 }).expect(201)).body;
+      await t.api().post(`/api/v1/rivalries/${r.id}/cheer`).set(carla.auth).expect(404); // not live yet
+      await t.api().post(`/api/v1/rivalries/${r.id}/accept`).set(bruno.auth).expect(200);
+      await t.api().post(`/api/v1/rivalries/${r.id}/cheer`).set(carla.auth).expect(200);
+      await t.api().post(`/api/v1/rivalries/${r.id}/cheer`).set(carla.auth).expect(409);
+      await t.api().post(`/api/v1/rivalries/${r.id}/cheer`).set(ana.auth).expect(404); // not theirs
+      const inbox = (await t.api().get('/api/v1/notifications').set(bruno.auth).expect(200)).body.items;
+      expect(inbox.some((n: { title: string }) => /salutes you/.test(n.title))).toBe(true);
+      expect((await t.api().get(`/api/v1/rivalries/${r.id}`).set(carla.auth).expect(200)).body.cheeredToday).toBe(true);
+      // The last UTC day has just ended: still active, shown as settling.
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      await t.prisma.rivalry.update({ where: { id: r.id }, data: { startsOn: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10), endsOn: yesterday } });
+      const view = (await t.api().get(`/api/v1/rivalries/${r.id}`).set(carla.auth).expect(200)).body;
+      if (view.status === 'active') expect(view.settling).toBe(true); // settles instead once the grace period is over
+      await t.api().post(`/api/v1/rivalries/${r.id}/cancel`).set(carla.auth).expect(404);
+      await t.prisma.rivalry.delete({ where: { id: r.id } });
+    });
+
     it('a pending challenge can be declined or withdrawn', async () => {
       const r = (await t.api().post('/api/v1/rivalries').set(carla.auth).send({ opponentId: ana.id, metric: 'ascent', durationDays: 14 }).expect(201)).body;
       await t.api().post(`/api/v1/rivalries/${r.id}/cancel`).set(ana.auth).expect(404);
@@ -202,6 +274,38 @@ describe('social systems', () => {
       expect(res.code).toBe('unsafe_challenge');
       await t.api().post('/api/v1/challenges').set(ana.auth).send(body({ scope: 'individual', durationDays: 7, objective: { kind: 'distance_km', filter: { typeKeys: ['running'] }, target: 400 } })).expect(400);
       await t.api().post('/api/v1/challenges').set(ana.auth).send(body({ durationDays: 2, inviteUserIds: [bruno.id] })).expect(400);
+    });
+
+    it('holds targets to the challenge’s own length: never trivial, never impossible', async () => {
+      const send = (over: Record<string, unknown>) => t.api().post('/api/v1/challenges').set(ana.auth).send(body({ scope: 'individual', ...over }));
+      expect((await send({ durationDays: 7, objective: { kind: 'active_days', target: 1 } }).expect(400)).body.code).toBe('trivial_challenge');
+      // A fortnight of water days cannot ask for 20, nor a fortnight of running for a month's distance.
+      expect((await send({ durationDays: 14, objective: { kind: 'habit_days', habit: 'hydration_goal', target: 20 } }).expect(400)).body.code).toBe('unsafe_challenge');
+      expect((await send({ durationDays: 14, objective: { kind: 'distance_km', filter: { typeKeys: ['running'] }, target: 300 } }).expect(400)).body.code).toBe('unsafe_challenge');
+    });
+
+    it('cannot be farmed: a finished challenge keeps its place, and creating is capped each week', async () => {
+      const dana = await createAthlete(t, 'Dana');
+      const mk = () => t.api().post('/api/v1/challenges').set(dana.auth).send(body({ scope: 'individual', durationDays: 7, objective: { kind: 'rest_days', target: 1 } }));
+      for (let i = 0; i < 3; i++) await mk().expect(201);
+      // Three running challenges, even if already complete, fill every place.
+      const board = (await t.api().get('/api/v1/challenges').set(dana.auth).expect(200)).body;
+      expect(board.capacity).toEqual({ used: 3, max: 3 });
+      await mk().expect(409);
+      await t.prisma.challengeParticipant.updateMany({ where: { userId: dana.id }, data: { status: 'completed' } });
+      await mk().expect(409);
+      // Free the places: the weekly creation cap still holds.
+      await t.prisma.challenge.updateMany({ where: { creatorId: dana.id }, data: { endsOn: '2020-01-01' } });
+      expect((await mk().expect(409)).body.message).toMatch(/a week/);
+    });
+
+    it('can start tomorrow and reports its state and creator', async () => {
+      const erin = await createAthlete(t, 'Erin');
+      const res = (await t.api().post('/api/v1/challenges').set(erin.auth).send(body({ scope: 'individual', startsIn: 1, durationDays: 7, objective: { kind: 'rest_days', target: 2 } })).expect(201)).body;
+      expect(res.state).toBe('upcoming');
+      expect(res.isCreator).toBe(true);
+      expect(res.creator.userId).toBe(erin.id);
+      expect(res.challenge.startsOn > localDay(0)).toBe(true);
     });
 
     it('friends-only challenges can only include friends', async () => {
@@ -334,6 +438,10 @@ describe('social systems', () => {
       expect(endurance.you).not.toBeNull();
       expect(endurance.ratio).toBeLessThan(1);
       expect(ysolde.comparison.find((c: { key: string }) => c.key === 'mobility').you).toBeNull(); // unassessed is not zero
+      expect(ysolde.assessed).toBeGreaterThanOrEqual(res.minAssessed); // four tests: enough for a shape match
+      expect(ysolde.resemblance).toBeGreaterThanOrEqual(0);
+      expect(ysolde.progress).toBeGreaterThan(0);
+      expect(ysolde.tier).toBe('elite');
       expect(res.closest).not.toBeNull();
       expect(res.notice).toMatch(/fictional/);
     });

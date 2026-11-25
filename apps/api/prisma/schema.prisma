@@ -422,9 +422,17 @@ model Profile {
   /// Guild mates may send a cheer (a push nudge), at most one per guild per week.
   guildCheers             Boolean   @default(true)
   onboardedAt             DateTime?
+  /// Device the athlete last opened the app on (ios | android | web), from the x-app-platform header.
+  lastPlatform            String?
+  /// App version on that device (e.g. 1.0.0), from the x-app-version header.
+  lastAppVersion          String?
+  /// Last time the app opened a session (app start, sign-in or sign-up).
+  lastSeenAt              DateTime?
   updatedAt               DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lastPlatform])
 }
 
 /// The athlete's profile picture. Each upload gets a fresh random id, so the
@@ -1374,6 +1382,8 @@ model Friendship {
   status      FriendshipStatus @default(pending)
   createdAt   DateTime         @default(now())
   respondedAt DateTime?
+  /// A declined request its sender cancelled: hidden from them, kept so the decline cooldown still applies.
+  withdrawn   Boolean          @default(false)
 
   requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
   addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
@@ -1538,12 +1548,15 @@ model Notification {
   data      Json?
   readAt    DateTime?
   pushedAt  DateTime?
+  /// Held for quiet hours: the push goes out at this time (the athlete's morning) unless it was read in the app first.
+  pushDueAt DateTime?
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, readAt])
+  @@index([pushDueAt])
 }
 
 model NotificationPreference {

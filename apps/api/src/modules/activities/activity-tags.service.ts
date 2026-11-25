@@ -63,7 +63,7 @@ export class ActivityTagsService {
     const typeName = getActivityType(activity.typeKey)?.name ?? 'a workout';
     const pending = await this.notifications.create(ids.map((taggedUserId) => ({
       userId: taggedUserId,
-      category: 'guild' as const,
+      category: 'social' as const,
       title: 'You were tagged in a workout',
       body: `${me?.name ?? 'A friend'} trained ${typeName.toLowerCase()} with you. Add it to your log?`,
       data: { screen: 'activity-tags' },
@@ -137,7 +137,7 @@ export class ActivityTagsService {
     const me = await this.prisma.character.findUnique({ where: { userId }, select: { name: true } });
     const pending = await this.notifications.create([{
       userId: tag.taggerId,
-      category: 'guild',
+      category: 'social',
       title: 'Workout shared',
       body: `${me?.name ?? 'Your friend'} added your ${(getActivityType(source.typeKey)?.name ?? 'session').toLowerCase()} to their log.`,
       data: { screen: 'activity', activityId: source.id },

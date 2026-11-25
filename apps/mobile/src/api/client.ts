@@ -1,4 +1,6 @@
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { getLocale } from '@/lib/i18n';
 import { deleteSecret, getSecret, setSecret } from './storage';
 
@@ -15,6 +17,9 @@ function resolveApiUrl(): string {
 }
 
 export const API_URL = resolveApiUrl();
+
+/** Sent on every request so the API knows which platform and build each athlete uses. */
+const APP_VERSION = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? 'unknown';
 
 const ACCESS_KEY = 'ascensis.access';
 const REFRESH_KEY = 'ascensis.refresh';
@@ -96,6 +101,8 @@ async function raw(path: string, init: RequestInit, token: string | null): Promi
         accept: 'application/json',
         // Error messages and server-built text come back in the app's language.
         'accept-language': getLocale() === 'pt' ? 'pt-PT' : 'en',
+        'x-app-platform': Platform.OS,
+        'x-app-version': APP_VERSION,
         ...(init.body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...init.headers,

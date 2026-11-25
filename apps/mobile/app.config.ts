@@ -1,12 +1,12 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * Ascensis Reality: real-world sport progression. (The fantasy edition, the
+ * Ascensis (bundle id com.ascensis.reality): real-world sport progression. (The fantasy edition, the
  * "Ascensis" app with id com.ascensis.app, is retired and no longer built.)
  *
  * Name, bundle id, URL scheme and API live here; everything else comes from app.json.
  */
-const APP = { name: 'Ascensis Reality', id: 'com.ascensis.reality', scheme: 'ascensisreality', apiUrl: process.env.EXPO_PUBLIC_REALITY_API_URL };
+const APP = { name: 'Ascensis', id: 'com.ascensis.reality', scheme: 'ascensisreality', apiUrl: process.env.EXPO_PUBLIC_REALITY_API_URL };
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const edition = 'reality';

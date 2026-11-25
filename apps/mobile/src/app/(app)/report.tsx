@@ -7,7 +7,6 @@ import type { PeriodTotals, Report } from '@/api/types';
 import { Stat } from '@/components/game';
 import { Async, Button, Card, Icon, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDuration } from '@/lib/format';
-import { isReality } from '@/edition';
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
 
@@ -41,7 +40,7 @@ export default function ReportScreen() {
 
   const share = (r: Report) => {
     const lines = [
-      `My ${label(r.period)}${r.complete ? '' : ' so far'} on ${isReality ? 'Ascensis Reality' : 'Ascensis'}:`,
+      `My ${label(r.period)}${r.complete ? '' : ' so far'} on Ascensis:`,
       `${r.sessions} sessions · ${minutes(r.minutes)} · ${r.activeDays} active days`,
       r.topDiscipline ? `Most trained: ${r.topDiscipline.name} (${minutes(r.topDiscipline.minutes)})` : null,
       r.records.count > 0 ? `${r.records.count} personal record${r.records.count === 1 ? '' : 's'}` : null,

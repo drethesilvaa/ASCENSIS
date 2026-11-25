@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { api } from '@/api/client';
+import { deleteSecret, getSecret, setSecret } from '@/api/storage';
+import { tr } from '@/lib/i18n';
 import { notificationTarget } from '@/lib/notificationTarget';
 
 export type PushState =
@@ -15,6 +17,22 @@ const PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
 /** Expo Go does not ship the native modules remote push needs, so importing expo-notifications there crashes. */
 const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+/** The token this device last registered, so signing out can unregister it. */
+const TOKEN_KEY = 'ascensis.push-token';
+
+/**
+ * Android channels, one per kind of news, so an athlete can silence one in the
+ * system settings without losing the rest. The server picks the channel per
+ * category (apps/api/src/modules/notifications/delivery.ts, ANDROID_CHANNEL).
+ * People waiting on you get HIGH importance (heads-up banner); the rest DEFAULT.
+ */
+const CHANNELS = [
+  { id: 'people', name: 'Friends, rivals and invitations', description: 'Friend requests, tags, kudos, rivalries, challenges and invitations.', high: true },
+  { id: 'progress', name: 'Achievements and milestones', description: 'Achievements, ranks, evolutions and completed quests.', high: false },
+  { id: 'reminders', name: 'Reminders', description: 'XP waiting to be claimed, a goal nearly done, your puzzle streak, weekly recaps.', high: false },
+  { id: 'guild', name: 'Guild news', description: 'Weekly results, leagues and duels.', high: false },
+] as const;
 
 let handlerSet = false;
 /** Loaded on demand so screens that import this file still work where push is unsupported. */
@@ -49,7 +67,16 @@ export async function registerForPush(): Promise<PushState> {
     // Android 13+ shows the permission dialog only once the app has a notification channel:
     // without one, requestPermissionsAsync returns "denied" and nothing appears on screen.
     if (Platform.OS === 'android') {
+      // "default" stays for pushes sent before channels existed.
       await Notifications.setNotificationChannelAsync('default', { name: 'Ascensis', importance: Notifications.AndroidImportance.DEFAULT, lightColor: '#D9B76A' });
+      for (const c of CHANNELS) {
+        await Notifications.setNotificationChannelAsync(c.id, {
+          name: tr(c.name),
+          description: tr(c.description),
+          importance: c.high ? Notifications.AndroidImportance.HIGH : Notifications.AndroidImportance.DEFAULT,
+          lightColor: '#D9B76A',
+        });
+      }
     }
     const current = await Notifications.getPermissionsAsync();
     const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
@@ -57,9 +84,37 @@ export async function registerForPush(): Promise<PushState> {
 
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
     await api('/notifications/push-token', { method: 'POST', body: { token, platform: Platform.OS } });
+    await setSecret(TOKEN_KEY, token).catch(() => undefined);
     return { status: 'registered' };
   } catch (error) {
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'Push registration failed.' };
+  }
+}
+
+/**
+ * Stop this device receiving the signed-in account's pushes. Call before the
+ * session ends (it needs the access token). Best effort: never throws.
+ */
+export async function unregisterPush(): Promise<void> {
+  try {
+    const token = await getSecret(TOKEN_KEY);
+    if (!token) return;
+    await api('/notifications/push-token', { method: 'DELETE', body: { token } });
+    await deleteSecret(TOKEN_KEY);
+    await setAppBadge(0);
+  } catch {
+    // Offline: the server reassigns the token to whoever signs in next on this device.
+  }
+}
+
+/** Show the inbox's unread count on the app icon (iOS, and Android launchers that support it). */
+export async function setAppBadge(count: number): Promise<void> {
+  if (Platform.OS === 'web' || IS_EXPO_GO) return;
+  try {
+    const Notifications = await loadNotifications();
+    await Notifications.setBadgeCountAsync(Math.max(0, count));
+  } catch {
+    // Badges are a nicety; a launcher without them is fine.
   }
 }
 

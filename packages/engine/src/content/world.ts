@@ -22,6 +22,10 @@ export interface HeroDefinition {
   /** Discipline most associated with the hero, if any. */
   disciplineKey?: string;
   palette: { primary: string; secondary: string };
+  /** `club`: a reachable stepping stone; `elite` (default): the top of a sport. */
+  tier?: 'elite' | 'club';
+  /** Real-world figures that make the scores concrete ("Marathon: 2:03–2:10"). */
+  anchors?: readonly string[];
 }
 
 export const DEFAULT_HEROES: readonly HeroDefinition[] = [

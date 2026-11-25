@@ -5,14 +5,16 @@ import { useActivityTags, useApiMutation, useChallenges, useFeed, useFriends, us
 import type { ChallengeSummary, FeedItem, PlayerCard, RivalryView } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { GuildEmblem, GuildListCard } from '@/components/game/Guild';
+import { formatRivalryScore, rivalryStatusLabel } from '@/components/game/Rivalry';
 import { ActivityPost } from '@/components/game/ActivityPost';
 import { DailyPost } from '@/components/game/DailyPost';
 import { WorldBanner } from '@/components/art/WorldBanner';
-import { Button, Card, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import { Button, Card, Dotted, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
-import { trMaybe } from '@/lib/i18n';
+import { tr, trMaybe } from '@/lib/i18n';
+import { timingLabel } from '@/lib/challenges';
 
 /**
  * The Social tab, most personal first: what is waiting on you, the contests
@@ -235,17 +237,17 @@ function ActiveContests({ rivalries, challenges, loaded }: { rivalries: RivalryV
   return (
     <Section title="Active">
       {rivalries.map((r) => {
-        const leading = r.myScore > r.rivalScore ? 'You lead' : r.myScore < r.rivalScore ? `${r.rival?.name ?? 'Rival'} leads` : 'Level';
+        const leading = r.myScore > r.rivalScore ? 'You lead' : r.myScore < r.rivalScore ? `${r.rival?.name ?? 'Rival'} leads` : 'All square';
         return (
-          <Card key={r.id} onPress={() => router.push(`/rivalries/${r.id}`)} label={`Rivalry with ${r.rival?.name ?? 'rival'}`} style={{ marginBottom: space.sm }}>
+          <Card key={r.id} onPress={() => router.push(`/rivalries/${r.id}`)} label={r.rival ? `Rivalry with ${r.rival.name}` : 'Rivalry'} style={{ marginBottom: space.sm }}>
             <Row>
               <Icon name="swords" color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <T variant="heading" numberOfLines={1}>vs {r.rival?.name ?? 'Rival'}</T>
-                <T variant="tiny">{r.metricName}{r.notStarted ? ' · starts soon' : r.daysLeft !== null ? ` · ${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'} left` : ''}</T>
+                <T variant="tiny">{`${tr(r.metricName)} · ${tr(rivalryStatusLabel(r))}`}</T>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <T variant="numberSmall" style={{ fontVariant: ['tabular-nums'] }}>{formatNumber(r.myScore)}–{formatNumber(r.rivalScore)}</T>
+                <T variant="numberSmall" style={{ fontVariant: ['tabular-nums'] }}>{r.notStarted ? '—' : `${tr(formatRivalryScore(r, r.myScore))} – ${tr(formatRivalryScore(r, r.rivalScore))}`}</T>
                 <T variant="tiny" color={r.myScore > r.rivalScore ? colors.success : colors.textMuted}>{leading}</T>
               </View>
             </Row>
@@ -258,7 +260,7 @@ function ActiveContests({ rivalries, challenges, loaded }: { rivalries: RivalryV
             <Icon name="flag" color={c.myStatus === 'completed' ? colors.success : colors.gold} />
             <View style={{ flex: 1 }}>
               <T variant="heading" numberOfLines={1}>{c.title}</T>
-              <T variant="tiny">{c.myStatus === 'completed' ? 'Completed' : c.state === 'upcoming' ? `Starts ${c.startsOn}` : `Ends ${c.endsOn}`} · {c.participants} taking part</T>
+              <T variant="tiny"><Dotted parts={[c.myStatus === 'completed' ? 'Completed' : timingLabel(c.state, c.startsOn, c.endsOn), `${c.participants} taking part`]} /></T>
             </View>
             <T variant="small" color={colors.text}>{Math.min(100, Math.round((c.myProgress / Math.max(1, c.target)) * 100))}%</T>
           </Row>

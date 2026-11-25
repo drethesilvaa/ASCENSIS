@@ -153,6 +153,16 @@ export function Text(props: TextProps) {
   return <RNText {...props}>{localizeChildren(props.children)}</RNText>;
 }
 
+/**
+ * Parts joined with " · ", each translated on its own. Use inside a `<T>` when
+ * a part is itself runtime text ("5 days left"), which a single joined string
+ * would let the wrong dictionary template swallow.
+ */
+export function Dotted({ parts }: { parts: (string | null | undefined | false)[] }) {
+  const shown = parts.filter((p): p is string => !!p);
+  return <>{shown.flatMap((p, i) => (i === 0 ? [<Text key={i}>{p}</Text>] : [' · ', <Text key={i}>{p}</Text>]))}</>;
+}
+
 export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean }) {
   return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color } : null, center ? { textAlign: 'center' } : null, style]} />;
 }

@@ -126,10 +126,19 @@ export const REALITY_COPY: EditionCopy = {
   loreStage: (stage) => (stage === 1 ? 'Become a Trained Athlete' : stage === 2 ? 'Earn an athlete profile' : 'Become a Complete Athlete or a Specialist'),
   rivalryPlaces: ['the local track', 'the club gym', 'the park loop', 'the open water', 'the leaderboard'],
   rivalryNarrative: (a, b, metric, days, place) => `${a} and ${b} agreed to a ${days}-day challenge on ${metric}, settled at ${place}. Each is measured against their own baseline.`,
-  heroesNotice: 'Heroes are archetypes of elite athletes, not real people. Their attributes are reference levels drawn from typical elite performance.',
+  heroesNotice: 'Benchmarks are archetypes, not real people. Their attributes are reference levels drawn from typical performance at that level, and the figures vary with sex and weight class.',
 };
 
 export const REALITY_HEROES: readonly HeroDefinition[] = [
+  {
+    key: 'club_athlete', name: 'The Club Athlete', epithet: 'Committed and competitive', archetype: 'A reachable all-round standard', tier: 'club',
+    raceKey: 'solari', classKey: 'bulwark', rankKey: 'stormcrest',
+    lore: 'Club athletes train four or five times a week, race or compete a few times a year and fit it all around work and family. They are not built for one event, but they are clearly fitter than most people in the gym.',
+    quote: 'Nobody pays me to train. I do it anyway, and it shows.',
+    attributes: { strength: 60, endurance: 62, speed: 56, agility: 56, mobility: 54, explosiveness: 56, coordination: 58, recovery: 60 },
+    palette: { primary: '#5BB98C', secondary: '#173326' },
+    anchors: ['5 km run: around 20–22 minutes', 'Back squat: around 1.5 times bodyweight', 'Four to five training sessions a week'],
+  },
   {
     key: 'brannoch', name: 'The Olympic Weightlifter', epithet: 'World-class strength', archetype: 'Exceptional strength',
     raceKey: 'stoneblood', classKey: 'vanguard', rankKey: 'zenithbound', disciplineKey: 'strength',
@@ -137,6 +146,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'Heavy is a skill. Practise it often, and rest like it matters.',
     attributes: { strength: 96, endurance: 58, speed: 52, agility: 48, mobility: 55, explosiveness: 84, coordination: 62, recovery: 70 },
     palette: { primary: '#C9A36B', secondary: '#3B2E22' },
+    anchors: ['Clean and jerk: over twice bodyweight', 'Snatch: around 1.7 times bodyweight', 'Back squat: around three times bodyweight'],
   },
   {
     key: 'ysolde', name: 'The Marathoner', epithet: 'World-class endurance', archetype: 'Exceptional endurance',
@@ -145,6 +155,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'Anyone can go fast. Go far, and arrive able to go again.',
     attributes: { strength: 54, endurance: 97, speed: 78, agility: 62, mobility: 66, explosiveness: 50, coordination: 68, recovery: 90 },
     palette: { primary: '#7FD6C2', secondary: '#173B3A' },
+    anchors: ['Marathon: about 2:03–2:10 for men, 2:14–2:25 for women', 'Pace: under 3:05 per kilometre for 42.2 km', 'VO₂max: typically 70–85 ml/kg/min'],
   },
   {
     key: 'tavi', name: 'The Pro Boxer', epithet: 'World-class speed', archetype: 'Exceptional speed and agility',
@@ -153,6 +164,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'You do not need to be faster. You need to start sooner.',
     attributes: { strength: 56, endurance: 68, speed: 95, agility: 96, mobility: 74, explosiveness: 86, coordination: 90, recovery: 66 },
     palette: { primary: '#A78BFA', secondary: '#231A47' },
+    anchors: ['Up to twelve rounds of three minutes', 'Roadwork: 5–8 km on most mornings', 'VO₂max: typically 55–65 ml/kg/min'],
   },
   {
     key: 'mirelle', name: 'The Gymnast', epithet: 'World-class mobility', archetype: 'Exceptional mobility and control',
@@ -161,6 +173,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'Range is strength you have not loaded yet.',
     attributes: { strength: 62, endurance: 70, speed: 60, agility: 78, mobility: 97, explosiveness: 58, coordination: 94, recovery: 92 },
     palette: { primary: '#6FA8F0', secondary: '#162A4D' },
+    anchors: ['Full front and side splits', 'Strict pull-ups: 20 or more', 'Freestanding handstand: a minute or longer'],
   },
   {
     key: 'dagna', name: 'The Black Belt Grappler', epithet: 'World-class control', archetype: 'Grappling and positional control',
@@ -169,6 +182,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'You do not need to be stronger. You need them tired, and wrong.',
     attributes: { strength: 82, endurance: 80, speed: 58, agility: 70, mobility: 84, explosiveness: 64, coordination: 86, recovery: 78 },
     palette: { primary: '#D98C5F', secondary: '#3A2418' },
+    anchors: ['Ten years or more to reach black belt', 'Matches of up to ten minutes', 'Five to six training sessions a week'],
   },
   {
     key: 'oryn', name: 'The Decathlete', epithet: 'World-class all-rounder', archetype: 'Balanced excellence',
@@ -177,6 +191,7 @@ export const REALITY_HEROES: readonly HeroDefinition[] = [
     quote: 'No great gift, and no great gap. That turned out to be the same thing.',
     attributes: { strength: 86, endurance: 86, speed: 84, agility: 85, mobility: 86, explosiveness: 85, coordination: 87, recovery: 88 },
     palette: { primary: '#F2C94C', secondary: '#4A3A12' },
+    anchors: ['Elite totals: 8,000 points or more', '100 m: around 10.5–11 s', '1500 m: around 4:20–4:40'],
   },
 ];
 

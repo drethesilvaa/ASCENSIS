@@ -1,7 +1,11 @@
 import {
+  BENCHMARK_MIN_ASSESSED,
+  benchmarkLevel,
+  benchmarkShapeMatch,
   bracketForRank,
   CORE_ATTRIBUTES,
   DISCIPLINES,
+  editionContent,
   editionCopy,
   getDiscipline,
   LEADERBOARD_METRICS,
@@ -232,7 +236,7 @@ export class LeaderboardsController {
   }
 
   /**
-   * Heroes: original fictional benchmarks. The comparison uses the athlete's
+   * Benchmarks (elite archetypes and a club-level reference). The comparison uses the athlete's
    * current core attributes; unassessed attributes are reported as such
    * rather than as zero.
    */
@@ -245,32 +249,34 @@ export class LeaderboardsController {
     const result = character?.snapshot as unknown as ProgressionResult | null;
     const mine = new Map((result?.attributes ?? []).filter((a) => a.layer === 'core').map((a) => [a.key, a]));
 
+    const defs = new Map(editionContent().heroes.map((d) => [d.key, d]));
+
     const view = heroes.map((h) => {
       const benchmark = h.attributes as Record<string, number>;
-      const comparison = CORE_ATTRIBUTES.map((def) => {
-        const a = mine.get(def.key);
-        const hero = benchmark[def.key] ?? 0;
-        return { key: def.key, name: def.name, hero, you: a?.current ?? null, confidenceLevel: a?.confidenceLevel ?? 'none', ratio: a?.current != null && hero > 0 ? Math.round((a.current / hero) * 100) / 100 : null };
+      const def = defs.get(h.key);
+      const comparison = CORE_ATTRIBUTES.map((attr) => {
+        const a = mine.get(attr.key);
+        const hero = benchmark[attr.key] ?? 0;
+        return { key: attr.key, name: attr.name, hero, you: a?.current ?? null, confidenceLevel: a?.confidenceLevel ?? 'none', ratio: a?.current != null && hero > 0 ? Math.round((a.current / hero) * 100) / 100 : null };
       });
-      const assessed = comparison.filter((c) => c.you !== null);
-      // Similarity of *shape*: how alike the two profiles are, ignoring overall level.
-      let resemblance: number | null = null;
-      if (assessed.length >= 3) {
-        const dot = assessed.reduce((s, c) => s + c.you! * c.hero, 0);
-        const na = Math.sqrt(assessed.reduce((s, c) => s + c.you! ** 2, 0));
-        const nb = Math.sqrt(assessed.reduce((s, c) => s + c.hero ** 2, 0));
-        resemblance = na > 0 && nb > 0 ? Math.round((dot / (na * nb)) * 100) : null;
-      }
+      // Shape (are you built like them?) and level (how far toward their numbers) are separate answers.
+      const pairs = comparison.map((c) => ({ you: c.you, benchmark: c.hero }));
       return {
         key: h.key, name: h.name, epithet: h.epithet, archetype: h.archetype, raceKey: h.raceKey, classKey: h.classKey, rankKey: h.rankKey, lore: h.lore, quote: h.quote,
-        disciplineKey: h.disciplineKey, palette: h.palette, art: h.art, comparison, resemblance,
-        progress: assessed.length ? Math.round((assessed.reduce((s, c) => s + Math.min(1, c.ratio ?? 0), 0) / comparison.length) * 100) : 0,
+        disciplineKey: h.disciplineKey, palette: h.palette, art: h.art, comparison,
+        resemblance: benchmarkShapeMatch(pairs),
+        progress: benchmarkLevel(pairs),
+        assessed: comparison.filter((c) => c.you !== null).length,
+        tier: def?.tier ?? 'elite',
+        anchors: def?.anchors ?? [],
       };
     });
-    const ranked = view.filter((v) => v.resemblance !== null).sort((a, b) => b.resemblance! - a.resemblance!);
+    // "Most like you" is about elite archetypes; the club benchmark is a level reference, not a shape.
+    const ranked = view.filter((v) => v.resemblance !== null && v.tier === 'elite').sort((a, b) => b.resemblance! - a.resemblance!);
     return {
       heroes: view,
       closest: ranked[0]?.key ?? null,
+      minAssessed: BENCHMARK_MIN_ASSESSED,
       notice: editionCopy().heroesNotice,
     };
   }

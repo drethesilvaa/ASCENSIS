@@ -565,7 +565,9 @@ export interface RivalryView {
   metricName: string;
   metricDescription?: string;
   unit?: string;
+  disciplineKey: string | null;
   disciplineName: string | null;
+  rivalId: string;
   durationDays: number;
   message: string | null;
   narrative: string | null;
@@ -573,6 +575,9 @@ export interface RivalryView {
   endsOn: string | null;
   daysLeft: number | null;
   notStarted: boolean;
+  /** The last day is over but has not ended everywhere yet: the result is being settled. */
+  settling: boolean;
+  settlesAt: string | null;
   iChallenged: boolean;
   rival: PlayerCard | null;
   me: PlayerCard | null;
@@ -581,7 +586,17 @@ export interface RivalryView {
   outcome: 'won' | 'lost' | 'draw' | null;
 }
 
+/** The detail screen's extra data. */
+export interface RivalryDetail extends RivalryView {
+  /** Running score of both athletes at the end of each day so far. */
+  daily: { date: string; me: number; rival: number }[];
+  headToHead: { won: number; lost: number; drawn: number };
+  cheeredToday: boolean;
+  xpEarned: number;
+}
+
 export interface RivalryBoard {
+  slots: { used: number; max: number };
   active: RivalryView[];
   incoming: RivalryView[];
   outgoing: RivalryView[];
@@ -591,7 +606,7 @@ export interface RivalryBoard {
 
 export interface ChallengeSummary {
   id: string;
-  scope: 'individual' | 'friends' | 'guild' | 'community';
+  scope: 'individual' | 'friends' | 'guild' | 'community' | 'organisation';
   title: string;
   description: string;
   objective: QuestObjective;
@@ -606,6 +621,8 @@ export interface ChallengeSummary {
 }
 
 export interface ChallengeBoard {
+  /** Places taken in running challenges (finished ones keep theirs until they end). Older API builds omit it. */
+  capacity?: { used: number; max: number };
   active: ChallengeSummary[];
   invitations: ChallengeSummary[];
   past: ChallengeSummary[];
@@ -614,6 +631,11 @@ export interface ChallengeBoard {
 
 export interface ChallengeDetail {
   challenge: Omit<ChallengeSummary, 'participants' | 'state' | 'myStatus' | 'myProgress'>;
+  /** Older API builds omit these. */
+  state?: ChallengeSummary['state'];
+  creator?: PlayerCard | null;
+  isCreator?: boolean;
+  invited?: PlayerCard[];
   myStatus: ChallengeSummary['myStatus'];
   myProgress: number;
   standings: { position: number; progress: number; completed: boolean; isMe: boolean; player: PlayerCard }[];
@@ -659,8 +681,14 @@ export interface Hero {
   quote: string;
   palette: { primary: string; secondary: string };
   comparison: { key: string; name: string; hero: number; you: number | null; confidenceLevel: string; ratio: number | null }[];
+  /** Shape match 0–100 (are you built like them?), null until enough is assessed. */
   resemblance: number | null;
+  /** Level 0–100: average share of their numbers reached. */
   progress: number;
+  assessed: number;
+  tier: 'elite' | 'club';
+  /** Real-world figures behind the scores. */
+  anchors: string[];
 }
 
 export interface Universe {

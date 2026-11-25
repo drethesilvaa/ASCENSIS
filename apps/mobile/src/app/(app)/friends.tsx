@@ -1,29 +1,68 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
+import { Alert, Share, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useApiMutation, useFriends, usePlayerSearch } from '@/api/hooks';
+import { useApiMutation, useFriends, useInvite, usePlayerSearch } from '@/api/hooks';
 import { PlayerRow } from '@/components/game';
-import { Appear, Async, Button, Card, EmptyState, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
-import { space } from '@/theme';
+import { Appear, Async, Button, Card, EmptyState, Field, IconButton, ListItem, Notice, Row, Screen, Section, T } from '@/components/ui';
+import { colors, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+
+type Relation = { kind: 'friend' } | { kind: 'outgoing' } | { kind: 'incoming'; requestId: string };
 
 export default function Friends() {
   const friends = useFriends();
+  const invite = useInvite();
   const [q, setQ] = useState('');
   const search = usePlayerSearch(q);
+  const [failure, setFailure] = useState<Error | null>(null);
+  const onError = (error: Error) => setFailure(error);
   const request = useApiMutation<string>((userId) => ({ path: '/friends/requests', method: 'POST', body: { userId } }));
   const respond = useApiMutation<{ id: string; decision: 'accept' | 'decline' }>(({ id, decision }) => ({ path: `/friends/requests/${id}/${decision}`, method: 'POST' }));
-  const known = new Set([...(friends.data?.friends ?? []), ...(friends.data?.outgoing ?? []), ...(friends.data?.incoming ?? [])].map((f) => f.player.userId));
+  const remove = useApiMutation<string>((userId) => ({ path: `/friends/${userId}`, method: 'DELETE' }));
+
+  // Each action clears the previous error, so a notice always describes the last thing tried.
+  const add = (userId: string) => { setFailure(null); request.mutate(userId, { onError }); };
+  const answer = (id: string, decision: 'accept' | 'decline') => { setFailure(null); respond.mutate({ id, decision }, { onError }); };
+  const drop = (userId: string) => { setFailure(null); remove.mutate(userId, { onError }); };
+  const share = () => { if (invite.data) void Share.share({ message: invite.data.message }); };
+  const confirmRemove = (userId: string, name: string) =>
+    Alert.alert(`Remove ${name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => drop(userId) }]);
+  const options = (userId: string, name: string) =>
+    Alert.alert(name, undefined, [
+      { text: 'View profile', onPress: () => router.push(`/players/${userId}`) },
+      { text: 'Remove friend', style: 'destructive', onPress: () => confirmRemove(userId, name) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
+  const relations = new Map<string, Relation>();
+  for (const f of friends.data?.friends ?? []) relations.set(f.player.userId, { kind: 'friend' });
+  for (const f of friends.data?.outgoing ?? []) relations.set(f.player.userId, { kind: 'outgoing' });
+  for (const f of friends.data?.incoming ?? []) relations.set(f.player.userId, { kind: 'incoming', requestId: f.id });
+  const answering = (id: string) => respond.isPending && respond.variables?.id === id;
+
+  const searchRight = (userId: string) => {
+    const relation = relations.get(userId);
+    if (relation?.kind === 'friend') return <T variant="tiny">Friends</T>;
+    if (relation?.kind === 'outgoing') return <T variant="tiny">Requested</T>;
+    if (relation?.kind === 'incoming') return <Button label="Accept" small loading={answering(relation.requestId)} disabled={respond.isPending} onPress={() => answer(relation.requestId, 'accept')} />;
+    return <Button label="Add" small variant="secondary" loading={request.isPending && request.variables === userId} disabled={request.isPending} onPress={() => add(userId)} />;
+  };
 
   return (
-    <Screen title="Friends" back refreshing={friends.isRefetching} onRefresh={() => void friends.refetch()}>
-      {(request.error ?? respond.error) ? <Notice tone="danger">{errorMessage(request.error ?? respond.error)}</Notice> : null}
-      <Field label="Find a climber" value={q} onChangeText={setQ} placeholder={trMaybe('Character name')} autoCorrect={false} style={{ marginTop: space.md }} />
+    <Screen title="Friends" back right={<IconButton name="link" label="Invite friends" onPress={share} />} refreshing={friends.isRefetching} onRefresh={() => void friends.refetch()}>
+      {failure ? <Notice tone="danger">{errorMessage(failure)}</Notice> : null}
+      <Field label="Find a climber" value={q} onChangeText={(text) => { setQ(text); setFailure(null); }} placeholder={trMaybe('Character name')} autoCorrect={false} style={{ marginTop: space.md }} />
       {q.trim().length >= 2 ? (
         <Card style={{ paddingVertical: space.xs, marginBottom: space.lg }}>
-          {search.isLoading ? <T variant="small" center style={{ padding: space.md }}>Searching…</T> : (search.data?.players.length ?? 0) === 0 ? <T variant="small" center style={{ padding: space.md }}>Nobody by that name.</T> : (
-            search.data!.players.map((p) => (
-              <PlayerRow key={p.userId} player={p} right={known.has(p.userId) ? <T variant="tiny">Added</T> : <Button label="Add" small variant="secondary" loading={request.isPending && request.variables === p.userId} onPress={() => request.mutate(p.userId)} />} />
-            ))
+          {search.isLoading ? <T variant="small" center style={{ padding: space.md }}>Searching…</T> : (search.data?.players.length ?? 0) === 0 ? (
+            <View style={{ alignItems: 'center', padding: space.md, gap: space.sm }}>
+              <T variant="small" center>Nobody by that name.</T>
+              <T variant="tiny" center>Not on Ascensis yet? Send them an invite.</T>
+              <Button label="Invite them" icon="link" small variant="secondary" disabled={!invite.data} onPress={share} />
+            </View>
+          ) : (
+            search.data!.players.map((p) => <PlayerRow key={p.userId} player={p} right={searchRight(p.userId)} />)
           )}
         </Card>
       ) : null}
@@ -33,25 +72,50 @@ export default function Friends() {
           <>
             {f.incoming.length > 0 ? (
               <Appear enter={false}>
-              <Section title="Requests" style={{ marginTop: 0 }}>
-                <Card style={{ paddingVertical: space.xs }}>
-                  {f.incoming.map((r) => (
-                    <Appear key={r.id} enter={false}>
-                      <PlayerRow player={r.player} />
-                      <Row style={{ marginLeft: 52, marginBottom: space.sm }}>
-                        <Button label="Decline" variant="ghost" small onPress={() => respond.mutate({ id: r.id, decision: 'decline' })} />
-                        <Button label="Accept" small onPress={() => respond.mutate({ id: r.id, decision: 'accept' })} />
-                      </Row>
-                    </Appear>
-                  ))}
-                </Card>
-              </Section>
+                <Section title="Requests" style={{ marginTop: 0 }}>
+                  <Card style={{ paddingVertical: space.xs }}>
+                    {f.incoming.map((r) => (
+                      <Appear key={r.id} enter={false}>
+                        <PlayerRow
+                          player={r.player}
+                          right={
+                            <Row gap={space.xs}>
+                              <Button label="Decline" variant="ghost" small disabled={respond.isPending} onPress={() => answer(r.id, 'decline')} />
+                              <Button label="Accept" small loading={answering(r.id) && respond.variables?.decision === 'accept'} disabled={respond.isPending} onPress={() => answer(r.id, 'accept')} />
+                            </Row>
+                          }
+                        />
+                      </Appear>
+                    ))}
+                  </Card>
+                </Section>
               </Appear>
             ) : null}
             <Section title="Friends" style={f.incoming.length === 0 ? { marginTop: 0 } : undefined}>
-              {f.friends.length === 0 ? <EmptyState icon="users" title="No friends yet" body="Search for a climber by name. Friends can share challenges and appear on your friends leaderboard." /> : <Card style={{ paddingVertical: space.xs }}>{f.friends.map((r) => <PlayerRow key={r.id} player={r.player} />)}</Card>}
+              {f.friends.length === 0 ? (
+                <EmptyState icon="users" title="No friends yet" body="Search for a climber by name, or invite someone who isn't on Ascensis yet. Friends can share challenges and appear on your friends leaderboard." action={invite.data ? 'Invite friends' : undefined} onAction={share} />
+              ) : (
+                <Card style={{ paddingVertical: space.xs }}>
+                  {f.friends.map((r) => (
+                    <PlayerRow key={r.id} player={r.player} right={<IconButton name="more" label={`Options for ${r.player.name}`} onPress={() => options(r.player.userId, r.player.name)} />} />
+                  ))}
+                </Card>
+              )}
             </Section>
-            {f.outgoing.length > 0 ? <Section title="Sent"><Card style={{ paddingVertical: space.xs }}>{f.outgoing.map((r) => <PlayerRow key={r.id} player={r.player} right={<T variant="tiny">Pending</T>} />)}</Card></Section> : null}
+            {f.outgoing.length > 0 ? (
+              <Section title="Sent">
+                <Card style={{ paddingVertical: space.xs }}>
+                  {f.outgoing.map((r) => (
+                    <PlayerRow key={r.id} player={r.player} right={<Button label="Cancel" variant="ghost" small loading={remove.isPending && remove.variables === r.player.userId} disabled={remove.isPending} onPress={() => drop(r.player.userId)} />} />
+                  ))}
+                </Card>
+              </Section>
+            ) : null}
+            {f.friends.length > 0 ? (
+              <Card style={{ marginTop: space.lg }}>
+                <ListItem icon="link" color={colors.gold} title="Invite friends" detail="Share a link to Ascensis. They can find you by name once they're in." onPress={invite.data ? share : undefined} />
+              </Card>
+            ) : null}
           </>
         )}
       </Async>

@@ -73,11 +73,13 @@ export class ActivityReactionsController {
       const what = (getActivityType(activity.typeKey)?.name ?? 'session').toLowerCase();
       const pending = await this.notifications.create([{
         userId: activity.userId,
-        category: 'guild',
+        category: 'social',
         title: body.emoji === '👏' ? 'Kudos' : `${body.emoji} on your ${what}`,
         body: `${me?.name ?? 'A friend'} reacted ${body.emoji} to your ${what}.`,
         data: { screen: 'activity', activityId: id },
         actorId: user.id,
+        // More reactions on the same workout wait in the inbox while the first push is unread.
+        group: `kudos:${id}`,
       }]);
       void this.notifications.push(pending);
     }

@@ -55,7 +55,9 @@ export * from './potential/estimate.js';
 export * from './evolution/eligibility.js';
 export * from './reassessment/triggers.js';
 export * from './quests/evaluate.js';
+export * from './quests/challenge-limits.js';
 export * from './fairness/compare.js';
+export * from './benchmarks/compare.js';
 export * from './wellbeing/signals.js';
 
 export * from './content/quests.js';

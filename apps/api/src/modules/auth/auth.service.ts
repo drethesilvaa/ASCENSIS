@@ -39,6 +39,24 @@ export interface RegisterResult extends AuthResult {
   verificationEmailSent: boolean;
 }
 
+/** The device the app runs on, sent by the app as x-app-platform / x-app-version on every request. */
+export interface ClientInfo {
+  platform?: string;
+  appVersion?: string;
+}
+
+const PLATFORMS = new Set(['ios', 'android', 'web']);
+
+/** Reads the client headers, dropping anything that is not a known platform or a short version string. */
+export function clientInfo(platform?: string | string[], appVersion?: string | string[]): ClientInfo {
+  const p = (Array.isArray(platform) ? platform[0] : platform)?.trim().toLowerCase();
+  const v = (Array.isArray(appVersion) ? appVersion[0] : appVersion)?.trim();
+  return {
+    platform: p && PLATFORMS.has(p) ? p : undefined,
+    appVersion: v && /^[\w.+-]{1,32}$/.test(v) ? v : undefined,
+  };
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -154,6 +172,17 @@ export class AuthService {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
     if (user.emailVerifiedAt) return { sent: false, alreadyVerified: true };
     return { sent: await this.issueVerificationEmail(userId, user.email), alreadyVerified: false };
+  }
+
+  /**
+   * Remembers which device and app version the athlete last used. Best effort: a failure here
+   * never blocks signing in. Requests without the headers (old builds, scripts) change nothing.
+   */
+  recordClient(userId: string, client: ClientInfo): void {
+    if (!client.platform) return;
+    void this.prisma.profile
+      .updateMany({ where: { userId }, data: { lastPlatform: client.platform, lastAppVersion: client.appVersion ?? null, lastSeenAt: new Date() } })
+      .catch((error: unknown) => this.logger.warn(`Could not record the client for ${userId}: ${String(error)}`));
   }
 
   async sessionUser(userId: string): Promise<SessionUser> {

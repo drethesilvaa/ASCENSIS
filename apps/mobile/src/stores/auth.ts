@@ -4,6 +4,7 @@ import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, refreshTok
 import type { AuthResult, SessionUser } from '@/api/types';
 import { queryClient } from '@/api/query';
 import { identify, track } from '@/services/monitoring';
+import { unregisterPush } from '@/services/push';
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'offline';
 
@@ -79,6 +80,8 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   async signOut() {
+    // First, while still signed in: this device stops receiving the account's pushes.
+    await unregisterPush();
     const token = currentRefreshToken();
     if (token) {
       // Best effort: the local session ends even if the server cannot be reached.

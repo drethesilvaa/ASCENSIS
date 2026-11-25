@@ -32,3 +32,6 @@ dist-reality/
 apps/mobile/release-logs/
 # Google Play upload key, if kept on disk (see apps/mobile/README.md)
 apps/mobile/google-service-account.json
+
+# Gradle cache of local native modules
+apps/mobile/modules/*/android/.gradle/

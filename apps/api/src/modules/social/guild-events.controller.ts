@@ -52,7 +52,7 @@ export class GuildEventsController {
       this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } }),
     ]);
     void this.notifications.push(await this.notifications.create(members.map((m) => ({
-      userId: m.userId, category: 'guild' as const, title: `${guild.name}: ${event.title}`, body: `${character.name} planned a group session. Tap to say you're going.`, data: { screen: 'guild', guildId: id, tab: 'events' }, actorId: user.id,
+      userId: m.userId, category: 'social' as const, title: `${guild.name}: ${event.title}`, body: `${character.name} planned a group session. Tap to say you're going.`, data: { screen: 'guild', guildId: id, tab: 'events' }, actorId: user.id,
     }))));
     return this.list(user, id);
   }
@@ -119,6 +119,6 @@ export class GuildEventsController {
     if (e.createdById !== user.id && me.role === 'member') throw new ForbiddenException('Only whoever planned it, or a leader or officer, can cancel a session.');
     await this.prisma.guildEvent.update({ where: { id: eventId }, data: { cancelledAt: new Date() } });
     const going = await this.prisma.guildEventRsvp.findMany({ where: { eventId, userId: { not: user.id } }, select: { userId: true } });
-    void this.notifications.push(await this.notifications.create(going.map((g) => ({ userId: g.userId, category: 'guild' as const, title: 'Session cancelled', body: `${e.title} is off.`, data: { screen: 'guild', guildId: e.guildId, tab: 'events' }, actorId: user.id }))));
+    void this.notifications.push(await this.notifications.create(going.map((g) => ({ userId: g.userId, category: 'social' as const, title: 'Session cancelled', body: `${e.title} is off.`, data: { screen: 'guild', guildId: e.guildId, tab: 'events' }, actorId: user.id }))));
   }
 }

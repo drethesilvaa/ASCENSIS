@@ -206,8 +206,31 @@ export async function syncGuildRewards(ctx: SyncContext): Promise<void> {
 
 // ───────────────────────── Rivalries ─────────────────────────
 
+type RivalryWindow = Pick<Rivalry, 'metric' | 'disciplineKey' | 'startsOn' | 'endsOn' | 'baseline'>;
+
+const DAY_MS = 86_400_000;
+
+/** UTC instant at which `date` (YYYY-MM-DD) begins on this athlete's clock. */
+async function localMidnight(tx: Tx, userId: string, date: string): Promise<Date> {
+  const profile = await tx.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true } });
+  return new Date(Date.parse(`${date}T00:00:00Z`) - (profile?.utcOffsetMinutes ?? 0) * 60_000);
+}
+
+/**
+ * Overall index when the rivalry began: the last snapshot from before the
+ * first day on the athlete's own clock, so training on the day the challenge
+ * was accepted does not count. Falls back to the value stored at acceptance
+ * (an athlete with no earlier snapshot).
+ */
+async function ascentBaseline(tx: Tx, rivalry: RivalryWindow, userId: string): Promise<number | undefined> {
+  const before = await tx.powerSnapshot.findFirst({ where: { userId, createdAt: { lt: await localMidnight(tx, userId, rivalry.startsOn!) } }, orderBy: { createdAt: 'desc' }, select: { overallIndex: true } });
+  return before?.overallIndex ?? (rivalry.baseline as Record<string, number> | null)?.[userId];
+}
+
+const ascentPercent = (baseline: number, index: number) => Math.round(ascentRate(baseline, index) * 10_000) / 100; // percent of headroom
+
 /** Score one side of a rivalry from that athlete's own data over the rivalry window. */
-export async function rivalryScore(tx: Tx, rivalry: Pick<Rivalry, 'metric' | 'disciplineKey' | 'startsOn' | 'endsOn' | 'baseline'>, userId: string): Promise<number> {
+export async function rivalryScore(tx: Tx, rivalry: RivalryWindow, userId: string): Promise<number> {
   if (!rivalry.startsOn || !rivalry.endsOn) return 0;
   const metric = rivalry.metric as RivalryMetric;
   if (metric === 'xp') {
@@ -215,15 +238,56 @@ export async function rivalryScore(tx: Tx, rivalry: Pick<Rivalry, 'metric' | 'di
     return sum._sum.amount ?? 0;
   }
   if (metric === 'ascent') {
-    const baseline = (rivalry.baseline as Record<string, number> | null)?.[userId];
-    const latest = await tx.powerSnapshot.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' }, select: { overallIndex: true } });
+    const baseline = await ascentBaseline(tx, rivalry, userId);
+    // Only snapshots taken before the last day ended on the athlete's clock: training after the rivalry does not count.
+    const end = await localMidnight(tx, userId, addDays(rivalry.endsOn, 1));
+    const latest = await tx.powerSnapshot.findFirst({ where: { userId, createdAt: { lt: end } }, orderBy: { createdAt: 'desc' }, select: { overallIndex: true } });
     if (baseline === undefined || !latest) return 0;
-    return Math.round(ascentRate(baseline, latest.overallIndex) * 10_000) / 100; // percent of headroom
+    return ascentPercent(baseline, latest.overallIndex);
   }
   const rows = await tx.activity.findMany({ where: { userId, deletedAt: null, status: 'accepted', localDate: { gte: rivalry.startsOn, lte: rivalry.endsOn } } });
   const activities = rows.map((r) => toEngineActivity(r));
   if (metric === 'active_days') return cappedActiveDays(activities, rivalry.startsOn, rivalry.endsOn);
   return cappedDisciplineMinutes(activities, rivalry.disciplineKey ?? '', rivalry.startsOn, rivalry.endsOn);
+}
+
+/**
+ * The running score at the end of each day from the first day to `until`
+ * (inclusive, clipped to the last day), scored exactly as `rivalryScore`.
+ */
+export async function rivalrySeries(tx: Tx, rivalry: RivalryWindow, userId: string, until: string): Promise<{ date: string; score: number }[]> {
+  if (!rivalry.startsOn || !rivalry.endsOn) return [];
+  const last = until < rivalry.endsOn ? until : rivalry.endsOn;
+  const dates: string[] = [];
+  for (let d = rivalry.startsOn; d <= last && dates.length < 60; d = addDays(d, 1)) dates.push(d);
+  if (dates.length === 0) return [];
+  const metric = rivalry.metric as RivalryMetric;
+
+  if (metric === 'xp') {
+    const rows = await tx.xpEntry.groupBy({ by: ['localDate'], where: { userId, localDate: { gte: rivalry.startsOn, lte: last }, sourceType: { not: 'rivalry' } }, _sum: { amount: true } });
+    const perDay = new Map(rows.map((r) => [r.localDate, r._sum.amount ?? 0]));
+    let total = 0;
+    return dates.map((date) => ({ date, score: (total += perDay.get(date) ?? 0) }));
+  }
+  if (metric === 'ascent') {
+    const baseline = await ascentBaseline(tx, rivalry, userId);
+    if (baseline === undefined) return dates.map((date) => ({ date, score: 0 }));
+    const offsetMs = (await localMidnight(tx, userId, dates[0]!)).getTime() - Date.parse(`${dates[0]}T00:00:00Z`);
+    const snaps = await tx.powerSnapshot.findMany({ where: { userId, createdAt: { gte: await localMidnight(tx, userId, dates[0]!), lt: await localMidnight(tx, userId, addDays(last, 1)) } }, orderBy: { createdAt: 'asc' }, select: { overallIndex: true, createdAt: true } });
+    let index = baseline;
+    let i = 0;
+    return dates.map((date) => {
+      const endOfDay = Date.parse(`${addDays(date, 1)}T00:00:00Z`) + offsetMs;
+      while (i < snaps.length && snaps[i]!.createdAt.getTime() < endOfDay) index = snaps[i++]!.overallIndex;
+      return { date, score: ascentPercent(baseline, index) };
+    });
+  }
+  const rows = await tx.activity.findMany({ where: { userId, deletedAt: null, status: 'accepted', localDate: { gte: rivalry.startsOn, lte: last } } });
+  const activities = rows.map((r) => toEngineActivity(r));
+  return dates.map((date) => ({
+    date,
+    score: metric === 'active_days' ? cappedActiveDays(activities, rivalry.startsOn!, date) : cappedDisciplineMinutes(activities, rivalry.disciplineKey ?? '', rivalry.startsOn!, date),
+  }));
 }
 
 /**

@@ -46,7 +46,8 @@ describe('editions', () => {
   });
 
   it('reality seed content keeps the same keys and references valid catalogue entries', () => {
-    expect(REALITY_HEROES.map((h) => h.key)).toEqual(DEFAULT_HEROES.map((h) => h.key));
+    // Reality keeps every fantasy hero key and adds the club-level benchmark.
+    expect(REALITY_HEROES.filter((h) => h.tier !== 'club').map((h) => h.key)).toEqual(DEFAULT_HEROES.map((h) => h.key));
     expect(REALITY_UNIVERSES.map((u) => u.key)).toEqual(DEFAULT_UNIVERSES.map((u) => u.key));
     expect(REALITY_LORE.map((l) => l.key)).toEqual(DEFAULT_LORE.map((l) => l.key));
     for (const h of REALITY_HEROES) {

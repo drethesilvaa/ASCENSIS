@@ -2,16 +2,20 @@ import { addDays, DISCIPLINES, editionCopy, getDiscipline, RIVALRY_LIMITS, RIVAL
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
+import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import type { Rivalry } from '../../generated/prisma/client.js';
+import { Prisma, type Rivalry } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertNotBlocked } from '../moderation/safety.js';
 import { ProgressionService } from '../progression/progression.service.js';
-import { rivalryScore } from '../progression/social-sync.js';
+import { rivalryScore, rivalrySeries } from '../progression/social-sync.js';
 import { cardsFor } from './players.js';
 
 export const RIVALRY_RULES = { maxActivePerUser: 3 } as const;
+
+/** Hours after the last UTC day before a rivalry is settled: the last day has then ended everywhere. */
+const SETTLE_GRACE_MS = 14 * 3600 * 1000;
 
 const metricKeys = RIVALRY_METRICS.map((m) => m.key) as [string, ...string[]];
 const disciplineKeys = DISCIPLINES.map((d) => d.key) as [string, ...string[]];
@@ -48,13 +52,14 @@ export class RivalriesController {
   @Get()
   async list(@CurrentUser() user: AuthUser) {
     // Recalculating settles any rivalry of mine that has run its course.
-    const cutoff = new Date(Date.now() - 14 * 3600 * 1000).toISOString().slice(0, 10);
+    const cutoff = new Date(Date.now() - SETTLE_GRACE_MS).toISOString().slice(0, 10);
     const due = await this.prisma.rivalry.count({ where: { status: 'active', endsOn: { lt: cutoff }, OR: [{ challengerId: user.id }, { opponentId: user.id }] } });
     if (due > 0) await this.progression.recalculate(user.id, { type: 'rivalry_due' });
     else await this.progression.ensureFresh(user.id);
     const rows = await this.prisma.rivalry.findMany({ where: { OR: [{ challengerId: user.id }, { opponentId: user.id }], status: { not: 'cancelled' } }, orderBy: { createdAt: 'desc' }, take: 100 });
     const views = await Promise.all(rows.map((r) => this.view(r, user.id)));
     return {
+      slots: { used: views.filter((v) => v.status === 'active').length, max: RIVALRY_RULES.maxActivePerUser },
       active: views.filter((v) => v.status === 'active'),
       incoming: views.filter((v) => v.status === 'pending' && !v.iChallenged),
       outgoing: views.filter((v) => v.status === 'pending' && v.iChallenged),
@@ -70,9 +75,41 @@ export class RivalriesController {
   @Get(':id')
   async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     // Scoped to the two participants: anyone else gets a 404.
-    const rivalry = await this.prisma.rivalry.findFirst({ where: { id, OR: [{ challengerId: user.id }, { opponentId: user.id }] } });
+    const where = { id, OR: [{ challengerId: user.id }, { opponentId: user.id }] };
+    let rivalry = await this.prisma.rivalry.findFirst({ where });
     if (!rivalry) throw new NotFoundException('Rivalry not found.');
-    return this.view(rivalry, user.id);
+    // Opened straight from a push after the grace period: settle it now rather than show a stale live score.
+    if (rivalry.status === 'active' && rivalry.endsOn && rivalry.endsOn < new Date(Date.now() - SETTLE_GRACE_MS).toISOString().slice(0, 10)) {
+      await this.progression.recalculate(user.id, { type: 'rivalry_due' });
+      rivalry = (await this.prisma.rivalry.findFirst({ where })) ?? rivalry;
+    }
+    return { ...(await this.view(rivalry, user.id)), ...(await this.details(rivalry, user.id)) };
+  }
+
+  /**
+   * A one-tap word of encouragement (or a nudge) to the rival during a live
+   * rivalry. One a day per rivalry, so it never turns into spam.
+   */
+  @HttpCode(200)
+  @Post(':id/cheer')
+  async cheer(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const rivalry = await this.prisma.rivalry.findFirst({ where: { id, status: 'active', OR: [{ challengerId: user.id }, { opponentId: user.id }] } });
+    if (!rivalry) throw new NotFoundException('Rivalry not found.');
+    const rivalId = rivalry.challengerId === user.id ? rivalry.opponentId : rivalry.challengerId;
+    await assertNotBlocked(this.prisma, user.id, rivalId, 'Rivalry not found.');
+    const profile = await this.prisma.profile.findUnique({ where: { userId: user.id }, select: { utcOffsetMinutes: true } });
+    try {
+      await this.prisma.reminderLog.create({ data: { userId: user.id, kind: `rivalry-cheer:${id}`, localDate: todayFor(profile?.utcOffsetMinutes ?? 0) } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('You already sent a word today. Try again tomorrow.');
+      throw error;
+    }
+    const me = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
+    const pending = await this.notifications.create([
+      { userId: rivalId, category: 'rivalry', title: `${me?.name ?? 'Your rival'} salutes you`, body: 'Your rival sends a word from the trail. See you at the finish.', data: { screen: 'rivalry', rivalryId: id }, actorId: user.id },
+    ]);
+    void this.notifications.push(pending);
+    return { ok: true };
   }
 
   /** Challenge another athlete. Nothing starts until they accept. */
@@ -91,7 +128,7 @@ export class RivalriesController {
       where: { status: { in: ['pending', 'active'] }, OR: [{ challengerId: user.id, opponentId: body.opponentId }, { challengerId: body.opponentId, opponentId: user.id }] },
     });
     if (between) throw new ConflictException('You already have an open rivalry with this athlete.');
-    await this.assertCapacity(user.id);
+    await this.assertCapacity(user.id, 'self');
 
     const rivalry = await this.prisma.rivalry.create({
       data: { challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null, durationDays: body.durationDays, message: body.message },
@@ -108,8 +145,8 @@ export class RivalriesController {
   async accept(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const rivalry = await this.prisma.rivalry.findFirst({ where: { id, opponentId: user.id, status: 'pending' } });
     if (!rivalry) throw new NotFoundException('Challenge not found.');
-    await this.assertCapacity(user.id);
-    await this.assertCapacity(rivalry.challengerId);
+    await this.assertCapacity(user.id, 'self');
+    await this.assertCapacity(rivalry.challengerId, 'other');
 
     const cards = await cardsFor(this.prisma, [rivalry.challengerId, rivalry.opponentId]);
     const baseline: Record<string, number> = {};
@@ -150,9 +187,34 @@ export class RivalriesController {
     return this.view(await this.prisma.rivalry.update({ where: { id }, data: { status: 'cancelled' } }), user.id);
   }
 
-  private async assertCapacity(userId: string): Promise<void> {
+  private async assertCapacity(userId: string, who: 'self' | 'other'): Promise<void> {
     const active = await this.prisma.rivalry.count({ where: { status: 'active', OR: [{ challengerId: userId }, { opponentId: userId }] } });
-    if (active >= RIVALRY_RULES.maxActivePerUser) throw new ConflictException(`At most ${RIVALRY_RULES.maxActivePerUser} rivalries can run at once.`);
+    if (active < RIVALRY_RULES.maxActivePerUser) return;
+    throw new ConflictException(who === 'self'
+      ? `At most ${RIVALRY_RULES.maxActivePerUser} rivalries can run at once. Finish one first.`
+      : `Your challenger already has ${RIVALRY_RULES.maxActivePerUser} rivalries running. Accept once one of theirs ends.`);
+  }
+
+  /** What only the detail screen needs: the day-by-day race, today's gains, the record between the two and the XP earned. */
+  private async details(r: Rivalry, me: string) {
+    const rivalId = r.challengerId === me ? r.opponentId : r.challengerId;
+    const [won, lost, drawn] = await Promise.all([
+      this.prisma.rivalry.count({ where: { status: 'completed', winnerId: me, OR: [{ challengerId: me, opponentId: rivalId }, { challengerId: rivalId, opponentId: me }] } }),
+      this.prisma.rivalry.count({ where: { status: 'completed', winnerId: rivalId, OR: [{ challengerId: me, opponentId: rivalId }, { challengerId: rivalId, opponentId: me }] } }),
+      this.prisma.rivalry.count({ where: { status: 'completed', winnerId: null, OR: [{ challengerId: me, opponentId: rivalId }, { challengerId: rivalId, opponentId: me }] } }),
+    ]);
+    let daily: { date: string; me: number; rival: number }[] = [];
+    let cheeredToday = false;
+    if ((r.status === 'active' || r.status === 'completed') && r.startsOn) {
+      const profile = await this.prisma.profile.findUnique({ where: { userId: me }, select: { utcOffsetMinutes: true } });
+      const today = todayFor(profile?.utcOffsetMinutes ?? 0);
+      const until = r.status === 'completed' ? r.endsOn! : today;
+      const [mine, theirs] = await Promise.all([rivalrySeries(this.prisma, r, me, until), rivalrySeries(this.prisma, r, rivalId, until)]);
+      daily = mine.map((d, i) => ({ date: d.date, me: d.score, rival: theirs[i]?.score ?? 0 }));
+      if (r.status === 'active') cheeredToday = !!(await this.prisma.reminderLog.findFirst({ where: { userId: me, kind: `rivalry-cheer:${r.id}`, localDate: today }, select: { id: true } }));
+    }
+    const xp = r.status === 'completed' ? await this.prisma.xpEntry.findFirst({ where: { userId: me, sourceType: 'rivalry', sourceId: r.id }, select: { amount: true } }) : null;
+    return { daily, headToHead: { won, lost, drawn }, cheeredToday, xpEarned: xp?.amount ?? 0 };
   }
 
   private async view(r: Rivalry, me: string) {
@@ -170,6 +232,9 @@ export class RivalriesController {
     const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
     const today = new Date().toISOString().slice(0, 10);
     const daysLeft = r.status === 'active' && r.endsOn ? Math.max(0, Math.round((Date.parse(r.endsOn) - Date.parse(today)) / 86_400_000) + 1) : null;
+    // The last day is over (in UTC) but has not ended everywhere yet: the result is being settled.
+    const settling = r.status === 'active' && !!r.endsOn && r.endsOn < today;
+    const settlesAt = r.endsOn ? new Date(Date.parse(`${r.endsOn}T00:00:00Z`) + 86_400_000 + SETTLE_GRACE_MS).toISOString() : null;
     return {
       id: r.id,
       status: r.status,
@@ -178,6 +243,7 @@ export class RivalriesController {
       metricDescription: metric?.description,
       unit: metric?.unit,
       disciplineKey: r.disciplineKey,
+      rivalId,
       disciplineName: r.disciplineKey ? getDiscipline(r.disciplineKey)?.name : null,
       durationDays: r.durationDays,
       message: r.message,
@@ -186,6 +252,8 @@ export class RivalriesController {
       endsOn: r.endsOn,
       daysLeft,
       notStarted: r.status === 'active' && !!r.startsOn && r.startsOn > today,
+      settling,
+      settlesAt,
       iChallenged,
       rival: cards.get(rivalId) ?? null,
       me: cards.get(me) ?? null,

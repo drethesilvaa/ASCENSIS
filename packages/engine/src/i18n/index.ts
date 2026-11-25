@@ -76,12 +76,21 @@ export function extendDictionary(dict: Record<string, string>): void {
 
 const cache = new Map<string, string>();
 const CACHE_MAX = 4000;
+/** Between two sentences: after . ! or ?, before the next word. */
+const SENTENCE = /(?<=[.!?]) (?=\S)/;
 const NUMERIC = /^[\s\d.,:%+\-−–/×x]*$/;
 
 function lookup(core: string, depth: number): string | undefined {
   const hit = exact.get(core);
   if (hit !== undefined) return hit;
-  if (depth > 3) return undefined;
+  if (depth > 5) return undefined;
+  // Several sentences built separately, each with its own entry: translate them one by one.
+  // Tried before templates, so a template like "{0}: {1} of {2}." cannot swallow the sentences before it.
+  const sentences = core.split(SENTENCE);
+  if (sentences.length > 1) {
+    const done = sentences.map((p) => translateCore(p, depth + 1));
+    if (done.every((d, i) => d !== sentences[i])) return done.join(' ');
+  }
   for (const t of templates) {
     if (t.anchor && !core.includes(t.anchor)) continue;
     const m = t.re.exec(core);
@@ -99,6 +108,11 @@ function lookup(core: string, depth: number): string | undefined {
     const head = translateCore(bracket[1]!, depth + 1);
     const note = translateCore(bracket[2]!, depth + 1);
     if (head !== bracket[1] || note !== bracket[2]) return `${head} (${note})`;
+  }
+  // Otherwise the sentences that do have an entry: "Rui's crew. Fresh start." → "Rui's crew. Novo começo."
+  if (sentences.length > 1) {
+    const done = sentences.map((p) => translateCore(p, depth + 1));
+    if (done.some((d, i) => d !== sentences[i])) return done.join(' ');
   }
   // Composed labels: "Running · 5 km · Today" → translate each part.
   for (const sep of [' · ', ' — ', ': ', ', ']) {

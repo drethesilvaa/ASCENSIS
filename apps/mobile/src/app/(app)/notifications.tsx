@@ -10,7 +10,7 @@ import { notificationTarget } from '@/lib/notificationTarget';
 import { useT, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
-const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
+const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', social: 'heart', cheer: 'heart', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
 
 /** Where a notification leads. Unknown targets simply stay in the inbox. */
 const target = (n: NotificationItem): Href | null => notificationTarget(n.data);

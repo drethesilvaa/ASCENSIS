@@ -45,7 +45,7 @@ import type {
   Progress,
   QuestBoard,
   RivalryBoard,
-  RivalryView,
+  RivalryDetail,
   Universe,
   Assessment,
   ReviewQueueItem,
@@ -138,7 +138,7 @@ export const useReact = () =>
   useApiMutation<{ id: string; emoji: string | null }, { reactions: ReactionSummary }>(({ id, emoji }) => (emoji ? { path: `/activities/${id}/reaction`, method: 'PUT', body: { emoji } } : { path: `/activities/${id}/reaction`, method: 'DELETE' }));
 export const useTrophyRoom = (userId: string | undefined) => get<TrophyRoom>(['trophies', userId], `/players/${userId}/trophies`, undefined, { enabled: !!userId });
 export const useRivalries = () => get<RivalryBoard>(['rivalries'], '/rivalries');
-export const useRivalry = (id: string | undefined) => get<RivalryView>(['rivalry', id], `/rivalries/${id}`, undefined, { enabled: !!id });
+export const useRivalry = (id: string | undefined) => get<RivalryDetail>(['rivalry', id], `/rivalries/${id}`, undefined, { enabled: !!id });
 /** Paid features this user can use. Everything is active while billing is not enforced. */
 export const useEntitlements = () => get<Entitlements>(['entitlements'], '/me/entitlements');
 export const useChallenges = () => get<ChallengeBoard>(['challenges'], '/challenges');
@@ -147,7 +147,7 @@ export const useLeaderboard = (params: { metric: string; universe?: string; disc
   // Keeps the last board on screen while a new filter loads, so the layout does not jump.
   get<Leaderboard>(['leaderboard', params], '/leaderboards', params, { enabled, placeholderData: keepPreviousData });
 export const useUniverses = () => get<{ universes: Universe[] }>(['universes'], '/universes');
-export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; notice: string }>(['heroes'], '/heroes');
+export const useHeroes = () => get<{ heroes: Hero[]; closest: string | null; minAssessed: number; notice: string }>(['heroes'], '/heroes');
 export const useGames = (opts?: Opts<GamesOverview>) => get<GamesOverview>(['games'], '/games', undefined, opts);
 export const useDailyBoard = (gameKey: string) => get<DailyBoard>(['games', 'daily', gameKey], `/games/${gameKey}/daily`);
 export const useLore = () => get<{ entries: LoreEntry[] }>(['lore'], '/lore');
