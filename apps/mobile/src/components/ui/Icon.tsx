@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { colors } from '@/theme';
+import { colors, readable } from '@/theme';
 
 /**
  * Icon set drawn for Ascensis: 24×24, 1.6px stroke, round joins.
@@ -56,6 +56,7 @@ const PATHS = {
   search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20',
   refresh: 'M19.5 12a7.5 7.5 0 0 1-13.2 4.9M4.5 12a7.5 7.5 0 0 1 13.2-4.9M17.5 3.5v4h-4M6.5 20.5v-4h4',
   share: 'M12 15V3.5M7.5 8 12 3.5 16.5 8M8 11.5H6v8.5h12v-8.5h-2',
+  copy: 'M9 8.5h10v11.5H9zM15 8.5V4H5v11.5h4',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   warning: 'M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.3v.2',
   puzzle: 'M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4ZM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16',
@@ -75,8 +76,8 @@ export const hasIcon = (name: string): name is IconName => name in PATHS;
 export function Icon({ name, size = 22, color = colors.text, strokeWidth = 1.6 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...DECORATIVE}>
-      <Path d={PATHS[name]} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
-      {name === 'compass' ? <Circle cx={12} cy={12} r={0.6} fill={color} /> : null}
+      <Path d={PATHS[name]} stroke={readable(color, 3)} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      {name === 'compass' ? <Circle cx={12} cy={12} r={0.6} fill={readable(color, 3)} /> : null}
     </Svg>
   );
 }

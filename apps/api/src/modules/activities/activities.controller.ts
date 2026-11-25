@@ -128,16 +128,11 @@ export class ActivitiesController {
   /** Put the bytes in R2 when it is set up, otherwise keep them for the database row. */
   private async storePhoto(userId: string, bytes: Uint8Array | Buffer) {
     const id = randomUUID();
-    if (!this.storage.enabled) return { id, columns: { data: new Uint8Array(bytes), storageKey: null as string | null } };
-    const storageKey = PhotoStore.keyFor(userId, id);
-    await this.storage.put(storageKey, new Uint8Array(bytes));
-    return { id, columns: { data: null, storageKey: storageKey as string | null } };
+    return { id, columns: await this.storage.stash(PhotoStore.keyFor(userId, id), new Uint8Array(bytes)) };
   }
 
-  /** Remove an object no row points to any more. A failure only leaves an orphan, so it is logged, not thrown. */
-  private async discard(storageKey: string | null | undefined) {
-    if (!storageKey) return;
-    await this.storage.delete(storageKey).catch((error: unknown) => this.storage.logger.warn(`Could not delete ${storageKey}: ${String(error)}`));
+  private discard(storageKey: string | null | undefined) {
+    return this.storage.discard(storageKey);
   }
 
   /**

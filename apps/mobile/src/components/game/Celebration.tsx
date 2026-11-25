@@ -7,6 +7,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
+import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { Portrait } from '@/components/art/Portrait';
 import { Belt } from '@/components/game/Belt';
 import { Button, containerRole, hasIcon, Icon, T, useLinger, type IconName } from '@/components/ui';
@@ -15,6 +16,7 @@ import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { colors, isDark, space } from '@/theme';
 import { copy, isReality } from '@/edition';
 import { trMaybe } from '@/lib/i18n';
+import { classWords } from '@/lib/profileWords';
 
 interface Scene {
   eyebrow: string;
@@ -48,7 +50,9 @@ function scene(event: GameEvent): Scene {
       return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art: <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} /> };
     }
     case 'class_unlocked':
-      return { eyebrow: 'Class unlocked', title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <Icon name="sword" size={88} color={colors.lume} strokeWidth={1.2} /> };
+      return { eyebrow: classWords.unlocked, title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <ProgressionBadge kind="class" badgeKey={String(p.classKey)} size={120} label={String(p.name)} /> };
+    case 'class_chosen':
+      return { eyebrow: classWords.chosen, title: String(p.name), body: String(p.tagline ?? ''), color: String(p.color ?? colors.gold), art: <ProgressionBadge kind="class" badgeKey={String(p.classKey)} size={120} label={String(p.name)} /> };
     case 'evolution_available':
       return { eyebrow: copy.evolutionAvailableEyebrow, title: String(p.name), body: copy.evolutionAvailableBody, color: colors.lume, art: <Icon name="flame" size={88} color={colors.lume} strokeWidth={1.2} /> };
     case 'belt_promoted': {

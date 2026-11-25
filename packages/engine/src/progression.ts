@@ -5,7 +5,7 @@ import { computeMastery, computeRediscovery } from './attributes/mastery.js';
 import { CORE_ATTRIBUTES } from './config/attributes.js';
 import { DISCIPLINES, getDiscipline } from './config/disciplines.js';
 import { masteryTier } from './config/attributes.js';
-import { classAffinities, evolutionOptions } from './evolution/eligibility.js';
+import { classAffinities, evolutionOptions, evolutionPath } from './evolution/eligibility.js';
 import { computeMind } from './games/mind.js';
 import { computeLifestyle } from './lifestyle/compute.js';
 import { estimatePotential } from './potential/estimate.js';
@@ -99,7 +99,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
 
   // ── classes, evolutions ──
   const classes = classAffinities(attributes, notApplicable);
-  const evolutions = evolutionOptions(input.currentRaceKey ?? 'human', {
+  const evolutionFacts = {
     level: level.level,
     rankIndex: rank.rankIndex,
     coreAttributes: core,
@@ -107,7 +107,9 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
     maxDisciplineMasteryHours,
     lifestyleIndex: lifestyle.index,
     notApplicable,
-  });
+  };
+  const evolutions = evolutionOptions(input.currentRaceKey ?? 'human', evolutionFacts);
+  const pathSteps = evolutionPath(input.currentRaceKey ?? 'human', evolutionFacts);
 
   // ── reassessment ── (never for attributes that do not apply)
   const allPrompts = reassessmentPrompts({
@@ -130,6 +132,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
     potential,
     classes,
     evolutions,
+    evolutionPath: pathSteps,
     reassessments,
     rediscovery,
     disciplineMastery,

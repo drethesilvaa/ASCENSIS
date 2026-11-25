@@ -107,8 +107,8 @@ export function SafetyMenu({ userId, name }: { userId: string; name: string }) {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.xl, paddingBottom: space.xxl, maxHeight: '90%' },
-  option: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.sm },
+  option: { borderWidth: 1, borderColor: colors.field, borderRadius: radius.md, padding: space.md, marginBottom: space.sm },
   optionOn: { borderColor: colors.gold, backgroundColor: colors.goldSoft },
-  box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.lineStrong },
+  box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.field },
   boxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
 });

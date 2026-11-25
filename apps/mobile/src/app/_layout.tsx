@@ -10,6 +10,7 @@ import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Inter_900Black } from '@expo-google-fonts/inter/900Black';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack, usePathname } from 'expo-router';
@@ -45,7 +46,7 @@ if (themePreference === 'system') {
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_900Black });
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const bootstrap = useAuth((s) => s.bootstrap);

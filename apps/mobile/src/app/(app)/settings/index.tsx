@@ -138,7 +138,7 @@ export default function Settings() {
 
   return (
     <Screen title="Settings" back>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, marginBottom: space.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceRaised }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, marginBottom: space.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised }}>
         <Icon name="search" size={18} color={colors.textMuted} />
         <TextInput
           value={query}

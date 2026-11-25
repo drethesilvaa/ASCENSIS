@@ -4,7 +4,7 @@ import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
 import Animated from 'react-native-reanimated';
 import { Button, motion, T, Toggle, useLinger } from '@/components/ui';
-import { autoSyncHealth, connectHealth } from '@/services/health/autoSync';
+import { askForNewHealthTypes, autoSyncHealth, connectHealth } from '@/services/health/autoSync';
 import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
 import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
@@ -72,7 +72,12 @@ export function PermissionsPrompt() {
       if (!asked) setNotAskedYet(true);
       else if (await pushAlreadyAllowed()) void registerForPush();
     })();
-    void autoSyncHealth().then((connected) => (connected ? scheduleBackgroundHealthSync() : undefined));
+    void autoSyncHealth().then(async (connected) => {
+      if (!connected) return;
+      await scheduleBackgroundHealthSync();
+      // An update may read a type the athlete has not been asked about yet (steps on Apple Health).
+      await askForNewHealthTypes();
+    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void autoSyncHealth();
     });

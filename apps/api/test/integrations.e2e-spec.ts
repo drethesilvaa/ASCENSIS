@@ -101,3 +101,57 @@ describe('health platform sync', () => {
     await t.api().post('/api/v1/integrations/health/sync').send(payload()).expect(401);
   });
 });
+
+describe('daily step totals from a wearable', () => {
+  let t: TestApp;
+  let a: Athlete;
+  // A device-local day two days back, synced from a phone on UTC.
+  const day = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const steps = (count: number, externalId = `steps-${day}`) => ({
+    provider: 'health_connect',
+    workouts: [{ externalId, typeKey: 'steps', startedAt: `${day}T00:00:00.000Z`, durationSec: 0, utcOffsetMinutes: 0, metrics: { steps: count } }],
+    samples: [],
+  });
+  const sync = async (body: object) => (await t.api().post('/api/v1/integrations/health/sync').set(a.auth).send(body).expect(201)).body.summary;
+  const dayRows = () => t.prisma.activity.findMany({ where: { userId: a.id, typeKey: 'steps', localDate: day } });
+  const xpFor = async (id: string) => (await t.prisma.xpEntry.aggregate({ where: { userId: a.id, OR: [{ sourceId: id }, { sourceId: { startsWith: `${id}:` } }] }, _sum: { amount: true } }))._sum.amount ?? 0;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    await resetData(t.prisma);
+    a = await createAthlete(t, 'Walker');
+  });
+  afterAll(() => t.close());
+
+  it('raises a day already imported when the total has grown, and pays the new tier', async () => {
+    expect(await sync(steps(4500))).toMatchObject({ imported: 1 });
+    const [first] = await dayRows();
+    expect(await xpFor(first!.id)).toBe(5);
+
+    expect(await sync(steps(11_200))).toMatchObject({ imported: 0, updated: 1, alreadyImported: 0 });
+    const rows = await dayRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.id).toBe(first!.id);
+    expect(rows[0]!.metrics).toMatchObject({ steps: 11_200 });
+    expect(await xpFor(first!.id)).toBe(15);
+  });
+
+  it('never lowers a total, e.g. a sync that read only part of the day', async () => {
+    expect(await sync(steps(9000))).toMatchObject({ updated: 0, alreadyImported: 1 });
+    expect((await dayRows())[0]!.metrics).toMatchObject({ steps: 11_200 });
+  });
+
+  it('updates the same day imported under an older id instead of adding a second one', async () => {
+    expect(await sync(steps(12_000, `steps-${day}-com.sec.android.app.shealth`))).toMatchObject({ imported: 0, updated: 1 });
+    const rows = await dayRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.metrics).toMatchObject({ steps: 12_000 });
+  });
+
+  it('keeps a day the athlete deleted deleted', async () => {
+    const [row] = await dayRows();
+    await t.api().delete(`/api/v1/activities/${row!.id}`).set(a.auth).expect((res) => expect(res.status).toBeLessThan(300));
+    expect(await sync(steps(14_000))).toMatchObject({ imported: 0, updated: 0, alreadyImported: 1 });
+    expect((await dayRows()).filter((r) => !r.deletedAt)).toHaveLength(0);
+  });
+});

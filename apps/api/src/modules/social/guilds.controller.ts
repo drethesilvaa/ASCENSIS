@@ -17,10 +17,11 @@ import {
   questWindow,
 } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { todayFor } from '../../common/dates.js';
+import { PhotoStorage, PhotoStore } from '../../common/photo-storage.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { EMPTY_REACTIONS, summariseReactions } from '../activities/reactions.js';
@@ -109,6 +110,7 @@ export class GuildsController {
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
+    private readonly storage: PhotoStorage,
   ) {}
 
   private async today(userId: string): Promise<string> {
@@ -466,13 +468,23 @@ export class GuildsController {
   async uploadPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(photoUploadSchema)) body: z.infer<typeof photoUploadSchema>) {
     await this.requireRole(user.id, id, ['leader', 'officer']);
     const { bytes } = decodePhoto(body.data);
-    const photo = await this.prisma.$transaction(async (tx) => {
-      await tx.guildPhoto.deleteMany({ where: { guildId: id } });
-      const created = await tx.guildPhoto.create({ data: { guildId: id, data: new Uint8Array(bytes), mimeType: 'image/jpeg', byteSize: bytes.length, uploadedById: user.id }, select: { id: true } });
-      await tx.guild.update({ where: { id }, data: { photoId: created.id } });
-      return created;
-    });
-    return { photoUrl: guildPhotoPath(photo.id) };
+    const photoId = randomUUID();
+    const columns = await this.storage.stash(PhotoStore.guildKey(id, photoId), new Uint8Array(bytes));
+    let oldKey: string | null = null;
+    try {
+      const photo = await this.prisma.$transaction(async (tx) => {
+        oldKey = (await tx.guildPhoto.findUnique({ where: { guildId: id }, select: { storageKey: true } }))?.storageKey ?? null;
+        await tx.guildPhoto.deleteMany({ where: { guildId: id } });
+        const created = await tx.guildPhoto.create({ data: { id: photoId, guildId: id, ...columns, mimeType: 'image/jpeg', byteSize: bytes.length, uploadedById: user.id }, select: { id: true } });
+        await tx.guild.update({ where: { id }, data: { photoId: created.id } });
+        return created;
+      });
+      await this.storage.discard(oldKey);
+      return { photoUrl: guildPhotoPath(photo.id) };
+    } catch (error) {
+      await this.storage.discard(columns.storageKey);
+      throw error;
+    }
   }
 
   /** Remove the guild photo (leader or officer); the sigil shows again. */
@@ -480,10 +492,12 @@ export class GuildsController {
   @Delete(':id/photo')
   async removePhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.requireRole(user.id, id, ['leader', 'officer']);
+    const photo = await this.prisma.guildPhoto.findUnique({ where: { guildId: id }, select: { storageKey: true } });
     await this.prisma.$transaction([
       this.prisma.guildPhoto.deleteMany({ where: { guildId: id } }),
       this.prisma.guild.update({ where: { id }, data: { photoId: null } }),
     ]);
+    await this.storage.discard(photo?.storageKey);
   }
 
   @Post(':id/join')
@@ -716,6 +730,7 @@ export class GuildsController {
 
   /** Remove a member, banking what they contributed. Leadership passes on; an empty guild dissolves. */
   private async removeMember(guildId: string, userId: string, removed = false): Promise<void> {
+    let dissolved = false;
     await this.prisma.$transaction(async (tx) => {
       const member = await tx.guildMember.findFirstOrThrow({ where: { userId, guildId } });
       await tx.guildMember.delete({ where: { userId_guildId: { userId, guildId } } });
@@ -724,6 +739,7 @@ export class GuildsController {
       const remaining = await tx.guildMember.findMany({ where: { guildId }, orderBy: [{ joinedAt: 'asc' }] });
       if (remaining.length === 0) {
         await tx.guild.delete({ where: { id: guildId } });
+        dissolved = true;
         return;
       }
       remaining.sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || a.joinedAt.getTime() - b.joinedAt.getTime());
@@ -740,5 +756,7 @@ export class GuildsController {
       // A removal is not announced to the guild; leaving is.
       if (!removed) await logGuild(tx, guildId, 'left', {}, userId);
     });
+    // The last member left: the guild and its photo row are gone, so clear its photos in R2.
+    if (dissolved) await this.storage.discardPrefix(`guild-photos/${guildId}/`);
   }
 }

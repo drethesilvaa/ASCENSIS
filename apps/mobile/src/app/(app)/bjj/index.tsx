@@ -3,37 +3,10 @@ import { View } from 'react-native';
 import { useBjjSummary, type BjjSummary } from '@/api/bjj';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { BjjBand, beltColour, MEDAL_COLOURS, SubmissionMap } from '@/components/game/Bjj';
-import { Async, Button, Card, EmptyState, Icon, Row, Screen, Section, T } from '@/components/ui';
+import { HubHighlight, HubMilestones, HubMonths, HubStat, HubWaiting } from '@/components/game/SportHub';
+import { Async, Card, EmptyState, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate, formatDuration } from '@/lib/format';
-import { colors, radius, space } from '@/theme';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <T variant="title">{value}</T>
-      <T variant="tiny" color={colors.textMuted}>{label}</T>
-    </View>
-  );
-}
-
-/** Six months of sessions, with finishes per roll under each bar. */
-function Months({ months }: { months: BjjSummary['months'] }) {
-  const max = Math.max(1, ...months.map((m) => m.sessions));
-  return (
-    <Row align="flex-end" gap={space.sm} style={{ height: 150 }}>
-      {months.map((m) => (
-        <View key={m.month} style={{ flex: 1, alignItems: 'center' }} accessible accessibilityLabel={`${MONTHS[Number(m.month.slice(5)) - 1]}: ${m.sessions} sessions, ${m.rolls} rolls`}>
-          <T variant="tiny" color={colors.text}>{m.sessions || ''}</T>
-          <View style={{ width: '70%', height: Math.max(3, (m.sessions / max) * 90), borderRadius: 4, backgroundColor: m.sessions ? colors.gold : colors.line, marginTop: 2 }} />
-          <T variant="tiny" style={{ marginTop: space.xs }}>{MONTHS[Number(m.month.slice(5)) - 1]}</T>
-          <T variant="tiny" color={colors.textFaint}>{m.subsPerRoll != null ? m.subsPerRoll.toFixed(1) : '–'}</T>
-        </View>
-      ))}
-    </Row>
-  );
-}
+import { colors, space } from '@/theme';
 
 function Ranked({ items, tint }: { items: { key: string; name: string; count: number }[]; tint: string }) {
   const max = Math.max(1, ...items.map((i) => i.count));
@@ -55,22 +28,20 @@ function Ranked({ items, tint }: { items: { key: string; name: string; count: nu
 }
 
 function Game({ s }: { s: BjjSummary }) {
-  const nextMilestone = s.milestones.find((m) => !m.reached);
-  const reached = s.milestones.filter((m) => m.reached);
   const comps = s.competitions;
   return (
     <>
       <BjjBand gi={s.gi >= s.nogi ? 'gi' : 'nogi'} belt={s.belt} height={52} />
       <Card style={{ marginTop: space.md }}>
         <Row>
-          <Stat value={`${s.matHours} h`} label="on the mat" />
-          <Stat value={String(s.sessions)} label="sessions" />
-          <Stat value={String(s.rolls)} label="rolls" />
+          <HubStat value={`${s.matHours} h`} label="on the mat" />
+          <HubStat value={String(s.sessions)} label="sessions" />
+          <HubStat value={String(s.rolls)} label="rolls" />
         </Row>
         <Row style={{ marginTop: space.lg }}>
-          <Stat value={String(s.subs)} label="subs" />
-          <Stat value={String(s.taps)} label="taps" />
-          <Stat value={s.subsPerRoll != null ? s.subsPerRoll.toFixed(2) : '–'} label="subs per roll" />
+          <HubStat value={String(s.subs)} label="subs" />
+          <HubStat value={String(s.taps)} label="taps" />
+          <HubStat value={s.subsPerRoll != null ? s.subsPerRoll.toFixed(2) : '–'} label="subs per roll" />
         </Row>
         {s.gi + s.nogi > 0 ? (
           <View style={{ marginTop: space.lg }}>
@@ -86,32 +57,15 @@ function Game({ s }: { s: BjjSummary }) {
         ) : null}
       </Card>
 
-      {s.waitingForRolls.length > 0 ? (
-        <Section title="Waiting for rolls">
-          <Card>
-            <T variant="small" style={{ marginBottom: space.sm }}>Sessions from your watch or a quick log. Add the rolls and they count here.</T>
-            {s.waitingForRolls.map((w) => (
-              <Row key={w.id} style={{ paddingVertical: space.xs }}>
-                <T variant="body" style={{ flex: 1 }}>{formatDate(w.startedAt)} · {formatDuration(w.durationSec)}</T>
-                <Button label="Add rolls" small variant="secondary" onPress={() => router.push({ pathname: '/bjj/rolls/[id]', params: { id: w.id } })} />
-              </Row>
-            ))}
-          </Card>
-        </Section>
-      ) : null}
+      <HubWaiting
+        title="Waiting for rolls"
+        body="Sessions from your watch or a quick log. Add the rolls and they count here."
+        items={s.waitingForRolls.map((w) => ({ id: w.id, label: `${formatDate(w.startedAt)} · ${formatDuration(w.durationSec)}` }))}
+        action="Add rolls"
+        onOpen={(id) => router.push({ pathname: '/bjj/rolls/[id]', params: { id } })}
+      />
 
-      {s.subOfTheMonth ? (
-        <Card accent={colors.gold} style={{ marginTop: space.lg }}>
-          <Row>
-            <Icon name="trophy" color={colors.gold} size={28} />
-            <View style={{ flex: 1 }}>
-              <T variant="label">Sub of the month</T>
-              <T variant="title">{s.subOfTheMonth.name}</T>
-              <T variant="tiny">{s.subOfTheMonth.count === 1 ? 'Finished once this month' : `Finished ${s.subOfTheMonth.count} times this month`}</T>
-            </View>
-          </Row>
-        </Card>
-      ) : null}
+      {s.subOfTheMonth ? <HubHighlight label="Sub of the month" title={s.subOfTheMonth.name} detail={s.subOfTheMonth.count === 1 ? 'Finished once this month' : `Finished ${s.subOfTheMonth.count} times this month`} /> : null}
 
       <Section title="Body map">
         <Card><SubmissionMap areas={s.areas} /></Card>
@@ -128,25 +82,14 @@ function Game({ s }: { s: BjjSummary }) {
 
       <Section title="Last six months">
         <Card>
-          <Months months={s.months} />
-          <T variant="tiny" style={{ marginTop: space.sm }}>Bars show sessions. The number under each month is subs per roll.</T>
+          <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.sessions, sub: m.subsPerRoll != null ? m.subsPerRoll.toFixed(1) : '–' }))} caption="Bars show sessions. The number under each month is subs per roll." />
         </Card>
       </Section>
 
-      <Section title="Mat hours">
-        <Card>
-          <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
-            {s.milestones.map((m) => (
-              <View key={m.hours} style={{ alignItems: 'center', width: 64, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: m.reached ? colors.gold : colors.line, backgroundColor: m.reached ? colors.goldSoft : 'transparent' }}>
-                <Icon name={m.reached ? 'crest' : 'lock'} size={18} color={m.reached ? colors.gold : colors.textFaint} />
-                <T variant="bodyStrong" color={m.reached ? colors.text : colors.textFaint}>{m.hours} h</T>
-              </View>
-            ))}
-          </Row>
-          {nextMilestone ? <T variant="small" style={{ marginTop: space.md }}>{Math.max(0, Math.round((nextMilestone.hours - s.matHours) * 10) / 10)} h to {nextMilestone.hours} h on the mat.</T> : null}
-          {reached.length ? <T variant="tiny" style={{ marginTop: space.xs }}>Reached {reached[reached.length - 1]!.hours} h on {formatDate(reached[reached.length - 1]!.reachedOn!, false)}.</T> : null}
-        </Card>
-      </Section>
+      <HubMilestones
+        title="Mat hours"
+        items={s.milestones.map((m) => ({ key: `mat_${m.hours}`, label: `${m.hours} h on the mat`, reached: m.reached, reachedOn: m.reachedOn, progress: m.reached ? 1 : Math.min(1, s.matHours / m.hours) }))}
+      />
 
       {comps.events > 0 ? (
         <Section title="Competitions">

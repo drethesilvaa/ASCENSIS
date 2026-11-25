@@ -1,4 +1,4 @@
-import { BJJ_AREA_NAMES, BJJ_AREAS, BJJ_KIND_NAMES, BJJ_LIMITS, BJJ_SUBMISSIONS, bjjSubmissionName, rollOutcome, type BjjKind, type BjjMatch, type BjjMatchMethod, type BjjMedal, type BjjRoll, type BjjSession } from '@ascensis/engine';
+import { BJJ_AREA_NAMES, BJJ_AREAS, BJJ_KIND_NAMES, BJJ_LIMITS, BJJ_SUBMISSIONS, bjjSubmissionName, type BjjKind, type BjjMatch, type BjjMatchMethod, type BjjMedal, type BjjRoll, type BjjSession } from '@ascensis/engine';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFriends } from '@/api/hooks';
@@ -7,7 +7,7 @@ import { Button, Chip, Field, Icon, IconButton, Row, Segmented, T } from '@/comp
 import { trMaybe } from '@/lib/i18n';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { colors, radius, space } from '@/theme';
-import { beltColour, MEDAL_COLOURS, MEDAL_NAMES, OUTCOME_COLOURS } from './Bjj';
+import { beltColour, MEDAL_COLOURS, MEDAL_NAMES } from './Bjj';
 
 /**
  * The BJJ part of the log form: gi or no-gi, what kind of session, the
@@ -108,9 +108,8 @@ export function BjjEditor({ value, onChange }: { value: BjjSession; onChange: (n
           <Field label="Technique of the day (optional)" value={value.technique ?? ''} onChangeText={(technique) => set({ technique })} maxLength={BJJ_LIMITS.textMax} placeholder={trMaybe('e.g. Knee cut pass')} />
           <T variant="label" style={{ marginBottom: space.sm }}>Rolls</T>
           {rolls.map((r, i) => {
-            const outcome = rollOutcome(r);
             return (
-              <View key={i} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: OUTCOME_COLOURS[outcome] }]}>
+              <View key={i} style={styles.card}>
                 <Row>
                   <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(r.partnerName ? `Partner: ${r.partnerName}` : 'Choose a partner')} onPress={() => setPartnerFor(i)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                     <View style={[styles.beltDot, { backgroundColor: beltColour(r.partnerBelt) ?? colors.surfaceSunken }]} />

@@ -28,7 +28,7 @@ import { useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ApiError, errorMessage } from '@/api/client';
 import { localizeChildren, trMaybe } from '@/lib/i18n';
-import { colors, HIT, isDark, radius, space, type as typography, type TypeVariant } from '@/theme';
+import { colors, HIT, isDark, radius, readable, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { useTabBarOverlap } from '@/components/nav/tabBar';
@@ -164,7 +164,7 @@ export function Dotted({ parts }: { parts: (string | null | undefined | false)[]
 }
 
 export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean }) {
-  return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color } : null, center ? { textAlign: 'center' } : null, style]} />;
+  return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color: readable(color) } : null, center ? { textAlign: 'center' } : null, style]} />;
 }
 
 // ───────────────────────── Screen ─────────────────────────
@@ -201,6 +201,8 @@ export interface ScreenProps {
   /** Extra space at the bottom (e.g. above the tab bar). */
   bottomInset?: number;
   contentStyle?: StyleProp<ViewStyle>;
+  /** Lets the screen scroll itself, e.g. back to the top after an action. */
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
 }
 
 const LIVE_BANNER_HEIGHT = 48;
@@ -265,13 +267,14 @@ function useResetScrollOnTabReturn(ref: React.RefObject<ScrollViewInstance | nul
   }, [navigation, ref]);
 }
 
-export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle }: ScreenProps) {
+export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle, scrollRef: outerRef }: ScreenProps) {
   const insets = useScreenInsets();
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
   const showLiveBanner = hasLiveActivity && pathname !== '/start';
   const tabBarOverlap = useTabBarOverlap();
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const innerRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = outerRef ?? innerRef;
   // Tapping the tab you are already on scrolls back to the top.
   useScrollToTop(scrollRef);
   useResetScrollOnTabReturn(scrollRef);
@@ -784,7 +787,7 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
       onPress={() => { tap(); onPress?.(); }}
       style={[styles.chip, selected ? { borderColor: `${color}AA`, backgroundColor: `${color}14` } : null]}>
       {icon ? <Icon name={icon} size={14} color={selected ? color : colors.textMuted} /> : null}
-      <Text style={[styles.chipLabel, selected ? { color } : null]}>{label}</Text>
+      <Text style={[styles.chipLabel, selected ? { color: readable(color) } : null]}>{label}</Text>
     </Pressable>
   );
 }
@@ -950,8 +953,8 @@ const styles = StyleSheet.create({
   button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, flexShrink: 1 },
   buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
-  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
-  chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
+  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
+  chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
   segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: SEGMENT_PAD },
   segmentIndicator: { position: 'absolute', top: SEGMENT_PAD, bottom: SEGMENT_PAD, left: SEGMENT_PAD, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },

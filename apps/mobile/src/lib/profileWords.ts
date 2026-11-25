@@ -39,6 +39,41 @@ export const profileWords = isReality
     report: 'Chronicles',
   };
 
+/** Words for classes ("athlete types" in Reality): the Classes screen, its celebration and the progress log. */
+export const classWords = isReality
+  ? {
+    title: 'Athlete types',
+    subtitle: 'Your type comes from your tested results. It is earned, not picked.',
+    yours: 'Your athlete type',
+    none: 'No athlete type yet',
+    noneBody: 'Types unlock from tested results. Do an assessment to get your first one.',
+    unlocked: 'Athlete type unlocked',
+    unlockedLog: (name: string) => `Athlete type unlocked: ${name}`,
+    chosen: 'Your new athlete type',
+    take: (name: string) => `Switch to ${name}`,
+    takeFirst: (name: string) => `Choose ${name}`,
+    confirmTitle: (name: string) => `Switch to ${name}?`,
+    confirmBody: 'Your profile and badge will show this type. You can switch back any time to a type you have unlocked.',
+    keepNote: 'A type you unlock stays yours, even if your results change later. You can switch between any you have unlocked.',
+    others: 'All athlete types',
+  }
+  : {
+    title: 'Classes',
+    subtitle: 'A class is offered when your measured attributes match it. It cannot simply be picked.',
+    yours: 'Your class',
+    none: 'No class yet',
+    noneBody: 'Classes are offered from measured attributes. Complete an assessment to be offered your first.',
+    unlocked: 'Class unlocked',
+    unlockedLog: (name: string) => `Class unlocked: ${name}`,
+    chosen: 'Class taken up',
+    take: (name: string) => `Take up ${name}`,
+    takeFirst: (name: string) => `Take up ${name}`,
+    confirmTitle: (name: string) => `Take up ${name}?`,
+    confirmBody: 'Your profile and badge will show this class. You can return to any class you have unlocked.',
+    keepNote: 'A class you hold stays yours even if your attributes change later. You can switch between any you have unlocked.',
+    others: 'All classes',
+  };
+
 const REALITY_TIERS: Record<string, string> = {
   Untested: 'Not started',
   Novice: 'Beginner',

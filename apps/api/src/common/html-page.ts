@@ -20,8 +20,8 @@ export function sendHtmlPage(res: Response, status: number, page: { title: strin
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${page.index ? '' : '<meta name="robots" content="noindex">\n'}<title>${escapeHtml(page.title)} · ${product}</title>
 <style>
-  :root { color-scheme: light dark; --bg: #F4F0E9; --card: #FBF9F5; --text: #2B2A27; --muted: #6E6A63; --gold: #A87945; --line: #E4DED3; --danger: #B3412F; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #15130F; --card: #1E1B17; --text: #EEE8DE; --muted: #B3AB9E; --gold: #C99A62; --line: #2E2A24; --danger: #E07A66; } }
+  :root { color-scheme: light dark; --bg: #F5F3F7; --card: #FCFBFD; --text: #1B1A24; --muted: #5E586C; --gold: #7E5A1C; --line: #DAD4E2; --field: #857E92; --danger: #B0504A; --on-gold: #FFFFFF; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0B0D14; --card: #15141D; --text: #EEEAF2; --muted: #B1A9BD; --gold: #F2C97F; --line: #2A2735; --field: #857D93; --danger: #E08A80; --on-gold: #0B0D14; } }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
   main { max-width: 520px; margin: 0 auto; padding: 40px 16px; }
   .card { background: var(--card); border-radius: 14px; padding: 24px 20px; }
@@ -38,12 +38,12 @@ ${page.index ? '' : '<meta name="robots" content="noindex">\n'}<title>${escapeHt
   .fill { width: 100%; min-height: 2px; background: var(--gold); border-radius: 4px 4px 0 0; order: 1; }
   .n { order: 0; } .w { order: 2; margin-top: 4px; }
   .small { font-size: 13px; color: var(--muted); }
-  .button { display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 13px 16px; margin-top: 12px; border: 0; border-radius: 10px; background: var(--gold); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
-  .button.danger { background: var(--danger); }
+  .button { display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 13px 16px; margin-top: 12px; border: 0; border-radius: 10px; background: var(--gold); color: var(--on-gold); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .button.danger { background: var(--danger); color: var(--on-gold); }
   .notice { background: var(--bg); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
   .error { color: var(--danger); }
   label { display: block; margin-top: 12px; font-size: 14px; color: var(--muted); }
-  input[type=email], input[type=password] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
+  input[type=email], input[type=password] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 12px; border: 1px solid var(--field); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
   .check { display: flex; gap: 8px; align-items: flex-start; color: var(--text); }
 </style>
 </head>

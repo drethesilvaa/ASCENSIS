@@ -1,7 +1,7 @@
 import { CLASSES } from '../config/classes.js';
 import { getRace, RACES, REATTUNE_COOLDOWN_DAYS, type RaceDef } from '../config/races.js';
 import { RANKS } from '../config/ranks.js';
-import type { AttributeResult, ClassAffinity, EvolutionOption, RequirementCheck } from '../types.js';
+import type { AttributeResult, ClassAffinity, EvolutionOption, EvolutionPathStep, RequirementCheck } from '../types.js';
 import { DAY_MS, round, toMs } from '../util/math.js';
 import { editionCopy } from '../edition/index.js';
 
@@ -85,6 +85,21 @@ export function evolutionOptions(currentRaceKey: string, facts: EvolutionFacts):
   });
 }
 
+/**
+ * The whole path: every profile after the starting one, each with its
+ * requirements checked, so an athlete can see what any profile takes long
+ * before it is the next step. `eligible` only matters when `reachable`.
+ */
+export function evolutionPath(currentRaceKey: string, facts: EvolutionFacts): EvolutionPathStep[] {
+  const reachable = new Map(evolutionOptions(currentRaceKey, facts).map((o) => [o.raceKey, o]));
+  return RACES.filter((race) => race.stage > 0).map((race) => {
+    const option = reachable.get(race.key);
+    if (option) return { ...option, reachable: true };
+    const requirements = checkEvolution(race, facts);
+    return { raceKey: race.key, name: race.name, stage: race.stage, eligible: requirements.every((c) => c.met), requirements, reachable: false };
+  });
+}
+
 export interface EvolveDecision {
   allowed: boolean;
   reason?: string;
@@ -135,13 +150,16 @@ export function classAffinities(attributes: readonly AttributeResult[], notAppli
     const totalWeight = drivers.reduce((s, d) => s + d.weight, 0);
     const affinity = totalWeight > 0 ? drivers.reduce((s, d) => s + d.weight * d.value, 0) / totalWeight : 0;
     const assessed = drivers.filter((d) => d.assessed).length;
-    const required = (c.requires ?? []).every((k) => na.has(k) || drivers.some((d) => d.attributeKey === k && d.assessed));
+    // A14 again: a class never asks for more assessed drivers than still apply.
+    const minAssessed = Math.min(c.minAssessed, drivers.length);
+    const missingRequired = (c.requires ?? []).filter((k) => !na.has(k) && !drivers.some((d) => d.attributeKey === k && d.assessed));
     return {
       classKey: c.key,
       name: c.name,
       affinity: round(affinity, 1),
-      unlocked: affinity >= c.unlockAffinity && assessed >= c.minAssessed && required,
-      drivers: drivers.map(({ attributeKey, value, weight }) => ({ attributeKey, value: round(value, 1), weight })),
+      unlocked: drivers.length > 0 && affinity >= c.unlockAffinity && assessed >= minAssessed && missingRequired.length === 0,
+      drivers: drivers.map(({ attributeKey, value, weight, assessed: tested }) => ({ attributeKey, value: round(value, 1), weight, assessed: tested })),
+      requirement: { unlockAffinity: c.unlockAffinity, minAssessed, assessed, missingRequired },
     };
   }).sort((a, b) => b.affinity - a.affinity);
 }

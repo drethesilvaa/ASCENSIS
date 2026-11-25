@@ -7,7 +7,11 @@ import { ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { Stat } from '@/components/game';
 import { ProfileView } from '@/components/game/ProfileView';
 import { SafetyMenu } from '@/components/game/SafetyMenu';
-import { useBjjTogether } from '@/api/bjj';
+import { useBjjPlayerGame, useBjjTogether } from '@/api/bjj';
+import { FriendBjjGame } from '@/components/game/BjjGameCard';
+import { FriendSport } from '@/components/game/SportHomeCard';
+import { hubsFor } from '@/components/game/SportHub';
+import type { HubSport } from '@/api/sports';
 import { formatDate } from '@/lib/format';
 import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -70,6 +74,8 @@ export default function Player() {
                     <TrainingCalendar calendar={progress.data.calendar} title="Training calendar" />
                   </View>
                 ) : null}
+                {isFriend ? <TheirGame userId={p.userId} name={p.name} /> : null}
+                {isFriend ? hubsFor((publicSummary?.activity?.disciplines ?? []).map((d) => ({ disciplineKey: d.key, isPrimary: d.primary }))).filter((h) => h !== 'bjj').map((h) => <FriendSport key={h} sport={h as HubSport} userId={p.userId} name={p.name} />) : null}
                 {isFriend ? <RolledTogether userId={p.userId} name={p.name} /> : null}
                 <Card style={{ marginTop: space.lg }}>
                   <T variant="label" center style={{ marginBottom: space.sm }}>Your rivalries with {p.name}</T>
@@ -83,6 +89,13 @@ export default function Player() {
       </Async>
     </Screen>
   );
+}
+
+/** A friend's BJJ game, in counts and finishes. Hidden when they have no BJJ or keep their training summary private. */
+function TheirGame({ userId, name }: { userId: string; name: string }) {
+  const data = useBjjPlayerGame(userId).data;
+  if (!data?.shared || !data.game) return null;
+  return <FriendBjjGame name={name} game={data.game} belt={data.belt} />;
 }
 
 /** BJJ friends: how often you have rolled together. Counts only, never who tapped whom. */

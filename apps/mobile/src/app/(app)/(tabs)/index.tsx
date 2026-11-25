@@ -18,6 +18,8 @@ import type { Overview, Quest } from '@/api/types';
 import { copy, isReality } from '@/edition';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
+import { SportHomeCard } from '@/components/game/SportHomeCard';
+import { hubsFor } from '@/components/game/SportHub';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -26,6 +28,8 @@ export default function Dashboard() {
   const { t } = useT();
   const overview = useOverview();
   const me = useMe();
+  // One card on Home for the athlete's primary sport that has a hub; nobody else fetches one.
+  const primaryHub = hubsFor(me.data?.disciplines)[0] ?? null;
   const quests = useQuests();
   const daily = useDaily(7);
   const recent = useActivities();
@@ -242,6 +246,7 @@ export default function Dashboard() {
                 <RankCard o={o} />
                 {attentionBlock}
                 {weekBlock}
+                <SportHomeCard hub={primaryHub} style={{ marginTop: space.lg }} />
                 {shownQuests.length > 0 ? <Appear enter={false}>{questsBlock}</Appear> : null}
                 {recentBlock}
                 <MindRow />
@@ -257,6 +262,7 @@ export default function Dashboard() {
               {levelRowBlock}
               {attentionBlock}
               {weekBlock}
+              <SportHomeCard hub={primaryHub} style={{ marginTop: space.lg }} />
               {mindBlock}
               {friendsBlock}
               {questsBlock}

@@ -23,6 +23,25 @@ export async function connectHealth(): Promise<boolean> {
 }
 
 /**
+ * After an update that reads a new data type (e.g. steps on Apple Health),
+ * show the permission screen once for the new type, then re-read the last
+ * 30 days so its history is imported too. Foreground only: never call this
+ * from the background task.
+ */
+export async function askForNewHealthTypes(): Promise<void> {
+  if (!healthProvider.key || !healthProvider.hasUnaskedTypes) return;
+  try {
+    if (!(await healthProvider.hasUnaskedTypes())) return;
+    const { granted, scopes } = await healthProvider.requestPermissions();
+    if (!granted) return;
+    await api(`/integrations/health/${healthProvider.key}`, { method: 'PUT', body: { status: 'connected', scopes } });
+    await syncHealth(null, true);
+  } catch {
+    // Best-effort: the athlete can still reconnect from settings.
+  }
+}
+
+/**
  * Called on launch and whenever the app returns to the foreground. If health
  * data is connected and the last sync is stale, sync quietly. Each sync reads
  * from the last sync time, so days the app was not opened are still imported.

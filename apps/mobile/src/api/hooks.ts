@@ -100,7 +100,7 @@ export const useCreateMilestone = () => useApiMutation<Record<string, unknown>, 
 export const useUpdateMilestone = (id: string) => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: `/milestones/${id}`, method: 'PATCH', body }));
 export const useDeleteMilestone = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/milestones/${id}`, method: 'DELETE' }));
 export const useCharacterHistory = () =>
-  get<{ createdAt: string; evolutions: { id: string; from: string; to: string; reattunement: boolean; createdAt: string }[]; ranks: { id: string; name: string; tier: number; achievedAt: string; revokedAt: string | null }[]; classes: { id: string; name: string; selectedAt: string; endedAt: string | null }[] }>(['character-history'], '/character/history');
+  get<{ createdAt: string; evolutions: { id: string; fromRaceKey: string; toRaceKey: string; from: string; to: string; reattunement: boolean; createdAt: string }[]; ranks: { id: string; name: string; tier: number; achievedAt: string; revokedAt: string | null }[]; classes: { id: string; classKey: string; name: string; selectedAt: string; endedAt: string | null }[] }>(['character-history'], '/character/history');
 export const useTitles = () => get<{ current: string | null; titles: { title: string; source: string }[] }>(['titles'], '/character/titles');
 export interface GuildFilter { q?: string; focus?: string; country?: string; open?: 'true'; sort?: 'lifetime' | 'active' | 'new' }
 export const useGuilds = (filter: GuildFilter | string = {}) => {

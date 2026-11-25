@@ -94,15 +94,15 @@ ${desktop}`,
 ${openUrl ? `<meta http-equiv="refresh" content="0;url=${openUrl}">` : ''}
 <title>${escapeHtml(title)} · ${product}</title>
 <style>
-  :root { color-scheme: light dark; --bg: #F4F0E9; --card: #FBF9F5; --text: #2B2A27; --muted: #6E6A63; --gold: #A87945; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #15130F; --card: #1E1B17; --text: #EEE8DE; --muted: #B3AB9E; --gold: #C99A62; } }
+  :root { color-scheme: light dark; --bg: #F5F3F7; --card: #FCFBFD; --text: #1B1A24; --muted: #5E586C; --gold: #7E5A1C; --on-gold: #FFFFFF; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0B0D14; --card: #15141D; --text: #EEEAF2; --muted: #B1A9BD; --gold: #F2C97F; --on-gold: #0B0D14; } }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
   main { max-width: 440px; margin: 0 auto; padding: 48px 16px; }
   .card { background: var(--card); border-radius: 14px; padding: 28px 24px; }
   .brand { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); font-weight: 700; }
   h1 { font-size: 22px; margin: 8px 0 12px; }
   .button, button { display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 13px 16px; margin-top: 16px; border-radius: 10px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
-  .button { background: var(--gold); color: #fff; border: 0; }
+  .button { background: var(--gold); color: var(--on-gold); border: 0; }
   button.secondary { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
   .small { font-size: 13px; color: var(--muted); margin-top: 16px; }
 </style>

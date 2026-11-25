@@ -48,6 +48,12 @@ export interface HealthProvider {
   availability(): Promise<HealthAvailability>;
   /** Ask the athlete for read access. Resolves with the data types requested. */
   requestPermissions(): Promise<{ granted: boolean; scopes: string[] }>;
+  /**
+   * Whether a data type was added since the athlete last answered the
+   * permission screen (Apple Health asks per type, e.g. steps added in an
+   * update). Only defined where the platform can tell.
+   */
+  hasUnaskedTypes?(): Promise<boolean>;
   /** Read everything since `since`. Only ever reads, Ascensis writes nothing back. */
   read(since: Date): Promise<HealthReadResult>;
   /** Open the platform's own permission screen, where access can be changed or revoked. */

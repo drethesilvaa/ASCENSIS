@@ -1,5 +1,5 @@
 /**
- * Move event photos from Postgres to Cloudflare R2 by hand.
+ * Move photos (event, profile and guild) from Postgres to Cloudflare R2 by hand.
  *
  *   pnpm --filter @ascensis/api photos:to-r2 --dry-run    # list what would move
  *   pnpm --filter @ascensis/api photos:to-r2              # move them

@@ -9,7 +9,7 @@ import { conditionMet, DEFAULT_ACHIEVEMENTS, newlyUnlocked, noLongerEarned, type
 import { correctedImportType, correctedPlatformType, sourceAppName } from '../src/activities/sourceApps.js';
 import { DEFAULT_QUESTS } from '../src/content/quests.js';
 import { DEFAULT_HEROES, DEFAULT_LORE, DEFAULT_UNIVERSES } from '../src/content/world.js';
-import { canEvolve, classAffinities, evolutionOptions } from '../src/evolution/eligibility.js';
+import { canEvolve, classAffinities, evolutionOptions, evolutionPath } from '../src/evolution/eligibility.js';
 import { ascentRate, cappedActiveDays, cappedDisciplineMinutes, isRankable, percentile } from '../src/fairness/compare.js';
 import { estimatePotential, weeklyTrend } from '../src/potential/estimate.js';
 import { computeProgression } from '../src/progression.js';
@@ -289,6 +289,19 @@ describe('evolutions and classes', () => {
     expect(canEvolve('stoneblood', 'galeborn', both, daysAgo(70), NOW)).toMatchObject({ allowed: true, reattunement: true });
   });
 
+  it('the full path shows every profile and its requirements, not only the next step', () => {
+    const lifter = facts({ level: 20, rankIndex: 4, coreAttributes: withPeaks({ strength: 70 }) });
+    const path = evolutionPath('human', lifter);
+    expect(path.map((s) => s.raceKey)).toEqual(RACES.filter((r) => r.stage > 0).map((r) => r.key));
+    const strength = path.find((s) => s.raceKey === 'stoneblood')!;
+    expect(strength.reachable).toBe(false);
+    expect(strength.requirements.length).toBeGreaterThan(0);
+    expect(strength.requirements.find((r) => r.key === 'attribute:strength')!.met).toBe(true);
+    // Reachable steps match the options exactly, so notifications and the evolve gate stay unchanged.
+    const reachable = path.filter((s) => s.reachable).map(({ reachable: _r, ...o }) => o);
+    expect(reachable).toEqual(evolutionOptions('human', lifter));
+  });
+
   it('every non-human race is reachable from another race', () => {
     for (const race of RACES.filter((r) => r.stage > 0)) {
       expect(race.from.length, race.key).toBeGreaterThan(0);
@@ -305,6 +318,27 @@ describe('evolutions and classes', () => {
     expect(strong[0]!.classKey).toBe('vanguard');
     expect(strong[0]!.unlocked).toBe(true);
     expect(strong.find((c) => c.classKey === 'pathfinder')!.unlocked).toBe(false);
+  });
+
+  it('says why a class is still locked: which drivers are tested and what is required', () => {
+    const none = classAffinities(CORE_ATTRIBUTES.map((d) => computeAttribute(d, [], NOW)));
+    const seer = none.find((c) => c.classKey === 'seer')!;
+    expect(seer.drivers.every((d) => d.assessed === false)).toBe(true);
+    expect(seer.requirement).toMatchObject({ unlockAffinity: 50, minAssessed: 2, assessed: 0, missingRequired: ['discipline'] });
+
+    const ev = [evidence('e1rm_squat', 180), evidence('e1rm_squat', 180, { daysAgo: 8 }), evidence('vertical_jump', 70), evidence('vertical_jump', 70, { daysAgo: 8 })];
+    const vanguard = classAffinities(CORE_ATTRIBUTES.map((d) => computeAttribute(d, ev, NOW))).find((c) => c.classKey === 'vanguard')!;
+    expect(vanguard.drivers.filter((d) => d.assessed).map((d) => d.attributeKey).sort()).toEqual(['explosiveness', 'strength']);
+    expect(vanguard.requirement!.assessed).toBe(2);
+  });
+
+  it('never asks for more assessed drivers than still apply', () => {
+    // Explosiveness does not apply: Vanguard rests on Strength alone, so one assessed driver is enough.
+    const ev = [evidence('e1rm_squat', 220), evidence('e1rm_squat', 220, { daysAgo: 8 }), evidence('max_pullups', 25), evidence('plank_hold', 300)];
+    const vanguard = classAffinities(CORE_ATTRIBUTES.map((d) => computeAttribute(d, ev, NOW)), ['explosiveness']).find((c) => c.classKey === 'vanguard')!;
+    expect(vanguard.requirement!.minAssessed).toBe(1);
+    expect(vanguard.drivers.map((d) => d.attributeKey)).toEqual(['strength']);
+    expect(vanguard.unlocked).toBe(vanguard.affinity >= 40);
   });
 });
 

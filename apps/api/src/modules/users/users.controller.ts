@@ -106,7 +106,7 @@ export class UsersController {
     const [account, profile, photo, character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, runs] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { id: true, email: true, role: true, createdAt: true } }),
       this.prisma.profile.findUnique({ where }),
-      this.prisma.profilePhoto.findUnique({ where, select: { mimeType: true, byteSize: true, createdAt: true, data: true } }),
+      this.prisma.profilePhoto.findUnique({ where, select: { mimeType: true, byteSize: true, createdAt: true, data: true, storageKey: true } }),
       this.prisma.character.findUnique({ where, include: { evolutions: true, ranks: true, classes: true } }),
       this.prisma.userDiscipline.findMany({ where }),
       this.prisma.activity.findMany({ where, include: { sets: true } }),
@@ -131,7 +131,7 @@ export class UsersController {
       exportedAt: new Date().toISOString(),
       account,
       profile,
-      photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: Buffer.from(photo.data).toString('base64') } : null,
+      photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: (await this.storage.load(photo))?.toString('base64') ?? null } : null,
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
       guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived },
       leaderboardPositions: leaderboardSnapshots };

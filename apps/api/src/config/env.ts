@@ -72,7 +72,7 @@ export const envSchema = z
     /** Sentry project DSN. Crash reporting is off when unset. */
     SENTRY_DSN: optional,
     /**
-     * Cloudflare R2 bucket for event photos (private; the API signs short-lived links).
+     * Cloudflare R2 bucket for event, profile and guild photos (private; the API signs links or serves the bytes).
      * All four are needed to turn it on; without them photos stay in Postgres. R2_ENDPOINT
      * is only for EU-jurisdiction buckets (https://<account>.eu.r2.cloudflarestorage.com).
      */

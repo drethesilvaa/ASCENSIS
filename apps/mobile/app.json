@@ -14,7 +14,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you choose Save Image.",
-        "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
+        "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
         "CFBundleAllowMixedLocalizations": true,
         "CFBundleLocalizations": [
           "en",
@@ -102,7 +102,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Ascensis reads your workouts, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
+          "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
           "NSHealthUpdateUsageDescription": "Ascensis does not write to Health.",
           "background": false
         }

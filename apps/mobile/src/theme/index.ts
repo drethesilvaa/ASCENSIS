@@ -7,6 +7,8 @@ import { scheme } from './scheme';
  * Night navy, lavender and dusk-violet mountains, and the gold of the ring
  * and trail. Gold is the primary accent, violet (`lume`) the second. Surfaces are
  * separated by tone, not by borders; type does the work of hierarchy.
+ * Every text token meets WCAG AA (4.5:1) on every surface and on its own
+ * soft tint, in both schemes; `readable()` holds data colours to the same bar.
  * Colour still means something: rank, race, confidence, state, and is
  * never decoration. The fantasy lives in the art and the words, not in
  * ornament.
@@ -19,24 +21,26 @@ const light = {
   surfaceSunken: '#E6E2EC',
   line: '#DAD4E2',
   lineStrong: '#B5ADC2',
+  /** Outline of inputs and other controls: 3:1 against every surface (WCAG 1.4.11). */
+  field: '#857E92',
 
   text: '#1B1A24',
   textMuted: '#5E586C',
-  textFaint: '#857E92',
+  textFaint: '#676271',
   textInverse: '#FCFBFD',
 
-  gold: '#A67A2E',
-  goldDeep: '#7E5A1C',
-  goldSoft: 'rgba(166,122,46,0.14)',
-  lume: '#746081',
-  lumeSoft: 'rgba(116,96,129,0.14)',
+  gold: '#805E23',
+  goldDeep: '#664815',
+  goldSoft: 'rgba(128,94,35,0.14)',
+  lume: '#715D7D',
+  lumeSoft: 'rgba(113,93,125,0.14)',
 
-  success: '#3F7D5F',
-  successSoft: 'rgba(63,125,95,0.14)',
-  warning: '#A5652A',
-  warningSoft: 'rgba(165,101,42,0.14)',
-  danger: '#B0504A',
-  dangerSoft: 'rgba(176,80,74,0.14)',
+  success: '#386F55',
+  successSoft: 'rgba(56,111,85,0.14)',
+  warning: '#8F5724',
+  warningSoft: 'rgba(143,87,36,0.14)',
+  danger: '#A14944',
+  dangerSoft: 'rgba(161,73,68,0.14)',
 
   overlay: 'rgba(27,26,36,0.58)',
 };
@@ -50,10 +54,11 @@ const dark: Record<keyof typeof light, string> = {
   surfaceSunken: '#090B10',
   line: '#2A2735',
   lineStrong: '#3E3A4C',
+  field: '#857D93',
 
   text: '#EEEAF2',
   textMuted: '#B1A9BD',
-  textFaint: '#857D93',
+  textFaint: '#8A8398',
   textInverse: '#0B0D14',
 
   gold: '#F2C97F',
@@ -74,6 +79,44 @@ const dark: Record<keyof typeof light, string> = {
 
 export const colors: Record<keyof typeof light, string> = scheme === 'dark' ? dark : light;
 export const isDark = scheme === 'dark';
+
+const channel = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+const luminance = (h: string) => {
+  const [r, g, b] = [0, 1, 2].map((i) => { const v = channel(h, i) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const contrast = (a: string, b: string) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+const THEME_VALUES = new Set(Object.values(colors).map((c) => c.toUpperCase()));
+const readableCache = new Map<string, string>();
+
+/**
+ * A data colour (rank, class, race, league, medal) as close to itself as it can
+ * stay while meeting WCAG contrast on this scheme's surfaces: 4.5:1 for text,
+ * 3:1 for icons and other graphics. The identity palettes were drawn for the
+ * night ground, so in light mode the pale ones are deepened toward the text
+ * colour, keeping their hue. Theme tokens already pass and are returned as is,
+ * and so are white, black and anything that is not a plain #RRGGBB, which are
+ * set deliberately on a fill or a photo.
+ */
+export function readable(color: string, min = 4.5): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color) || THEME_VALUES.has(color.toUpperCase())) return color;
+  const key = `${color}|${min}`;
+  const hit = readableCache.get(key);
+  if (hit) return hit;
+  const lum = luminance(color);
+  let out = color;
+  if (lum > 0.01 && lum < 0.9) {
+    const grounds = [colors.surface, colors.bg, colors.surfaceRaised];
+    const toward = colors.text;
+    for (let k = 0; k <= 1.0001; k += 0.02) {
+      const c = '#' + [0, 1, 2].map((i) => Math.round(channel(color, i) + (channel(toward, i) - channel(color, i)) * k).toString(16).padStart(2, '0')).join('');
+      out = c;
+      if (grounds.every((g) => contrast(c, g) >= min)) break;
+    }
+  }
+  readableCache.set(key, out);
+  return out;
+}
 export { scheme, themePreference, setThemePreference, type ThemePreference } from './scheme';
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
@@ -90,6 +133,8 @@ export const fonts = {
   bodyMedium: 'Inter_500Medium',
   bodySemiBold: 'Inter_600SemiBold',
   bodyBold: 'Inter_700Bold',
+  /** Poster numerals on share cards. */
+  poster: 'Inter_900Black',
 } as const;
 
 export const type = {

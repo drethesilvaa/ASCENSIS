@@ -13,6 +13,8 @@ import type { PlayerCard } from '@/api/types';
 import { copy, isReality } from '@/edition';
 import { Async, Button, Card, Icon, IconButton, ListItem, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
+import { BeltGameLine } from '@/components/game/BjjGameCard';
+import { hubsFor, SPORT_META } from '@/components/game/SportHub';
 import { colors, space } from '@/theme';
 import { dateLocale } from '@/lib/i18n';
 
@@ -153,8 +155,17 @@ export default function ProfileTab() {
                       ) : (
                         <T variant="small" style={{ marginTop: space.xs }}>Record your belt to start your belt journey.</T>
                       )}
+                      {b.disciplineKey === 'bjj' ? <BeltGameLine enabled /> : null}
                     </Card>
                   ))}
+                </Section>
+              ) : null}
+
+              {hubsFor(me.data?.disciplines).length ? (
+                <Section title="My sports">
+                  <Card style={{ paddingVertical: space.xs }}>
+                    {hubsFor(me.data?.disciplines).map((h) => <ListItem key={h} icon={SPORT_META[h].icon} title={SPORT_META[h].title} detail={SPORT_META[h].sport} onPress={() => router.push(SPORT_META[h].route)} />)}
+                  </Card>
                 </Section>
               ) : null}
 

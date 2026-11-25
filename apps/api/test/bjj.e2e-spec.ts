@@ -64,6 +64,22 @@ describe('brazilian jiu-jitsu sessions', () => {
     await t.api().get(`/api/v1/bjj/together/${ana.id}`).set(stranger.auth).expect(404);
   });
 
+  it('shows a friend the game in counts and finishes, never partners or what caught them', async () => {
+    const seen = (await t.api().get(`/api/v1/bjj/players/${ana.id}`).set(rui.auth).expect(200)).body;
+    expect(seen.shared).toBe(true);
+    expect(seen.game).toMatchObject({ sessions: 1, rolls: 2, subs: 2 });
+    expect(seen.game.favourites[0].key).toBe('armbar');
+    expect(seen.belt).toEqual({ stepKey: 'blue', stripes: 2 });
+    expect(JSON.stringify(seen)).not.toMatch(/Mallory|Rui|kimura|caught|partner|taps/);
+    await t.api().get(`/api/v1/bjj/players/${ana.id}`).set(stranger.auth).expect(404);
+
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicActivitySummary: false }).expect(200);
+    expect((await t.api().get(`/api/v1/bjj/players/${ana.id}`).set(rui.auth).expect(200)).body).toEqual({ shared: false, game: null, belt: null });
+    // Your own view is never hidden from you.
+    expect((await t.api().get(`/api/v1/bjj/players/${ana.id}`).set(ana.auth).expect(200)).body.shared).toBe(true);
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicActivitySummary: true }).expect(200);
+  });
+
   it('adds rolls to a session a watch recorded, without touching its time', async () => {
     const sync = {
       provider: 'apple_health',

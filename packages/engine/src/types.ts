@@ -298,13 +298,29 @@ export interface EvolutionOption {
   requirements: RequirementCheck[];
 }
 
+/** One profile on the full path, whether or not it can be taken from where the athlete is now. */
+export interface EvolutionPathStep extends EvolutionOption {
+  /** True when it can be taken from the current profile (the same as being in `evolutions`). */
+  reachable: boolean;
+}
+
 export interface ClassAffinity {
   classKey: string;
   name: string;
   /** 0–100. */
   affinity: number;
   unlocked: boolean;
-  drivers: { attributeKey: string; value: number; weight: number }[];
+  /** `assessed` is missing on snapshots made before it existed. */
+  drivers: { attributeKey: string; value: number; weight: number; assessed?: boolean }[];
+  /** What the class still needs, so a locked class can say why. Missing on snapshots made before it existed. */
+  requirement?: {
+    unlockAffinity: number;
+    /** Drivers that must be assessed, capped at how many apply. */
+    minAssessed: number;
+    assessed: number;
+    /** Drivers that must be assessed whatever the others say, and are not yet. */
+    missingRequired: string[];
+  };
 }
 
 // ───────────────────────── Potential ─────────────────────────
@@ -419,6 +435,8 @@ export interface ProgressionResult {
   potential: PotentialEstimate;
   classes: ClassAffinity[];
   evolutions: EvolutionOption[];
+  /** Every profile except the starting one, with its requirements checked. Missing on snapshots made before it existed. */
+  evolutionPath?: EvolutionPathStep[];
   reassessments: ReassessmentPrompt[];
   rediscovery: RediscoveryState[];
   disciplineMastery: { disciplineKey: string; name: string; hours: number; tier: string; lastActivityAt: string | null }[];

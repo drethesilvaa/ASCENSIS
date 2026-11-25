@@ -146,7 +146,7 @@ const REALITY: Copy = {
   codexDetail: 'How Ascensis measures you, and how to progress.',
   evolutionTitle: 'Athlete profile',
   evolutionSubtitle: 'Your profile describes how you train. None is better than another, and you can switch when you qualify for another.',
-  stages: ['Everyday', 'Trained', 'Athlete profiles', 'Top profiles'],
+  stages: ['Starting out', 'Trained', 'Sport profiles', 'Top profiles'],
   evolutionAwaits: 'A new profile is available',
   evolve: 'Confirm',
   reattune: 'Switch',

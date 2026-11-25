@@ -5,6 +5,7 @@ import { useProgressionEvents, useXpLog, type ProgressionEventRow, type XpEntry 
 import { Async, Card, Chip, EmptyState, hasIcon, Icon, Row, Screen, Segmented, T, type IconName } from '@/components/ui';
 import { copy } from '@/edition';
 import { formatDate, formatNumber } from '@/lib/format';
+import { classWords } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
 
 type Tab = 'xp' | 'highlights';
@@ -103,7 +104,7 @@ function describe(e: ProgressionEventRow): { icon: IconName; title: string; body
     case 'evolution_available': return { icon: 'flame', title: copy.evolutionAvailableEyebrow, body: s('name'), color: colors.lume };
     case 'achievement_unlocked': return { icon: hasIcon(s('icon') ?? '') ? (s('icon') as IconName) : 'trophy', title: s('title') ?? 'Achievement unlocked', body: s('description'), color: colors.gold };
     case 'achievement_removed': return { icon: hasIcon(s('icon') ?? '') ? (s('icon') as IconName) : 'trophy', title: `Achievement removed: ${s('title') ?? ''}`, body: [Number(s('xp') ?? 0) ? `−${s('xp')} XP` : null, s('reason')].filter(Boolean).join('. '), color: colors.textMuted };
-    case 'class_unlocked': return { icon: 'sword', title: `Class unlocked: ${s('name') ?? ''}`, body: s('tagline'), color: colors.lume };
+    case 'class_unlocked': return { icon: 'star', title: classWords.unlockedLog(s('name') ?? ''), body: s('tagline'), color: colors.lume };
     case 'personal_record': return { icon: 'bolt', title: `Personal record: ${s('label') ?? ''}`, body: s('value') ? `${s('value')} ${s('unit') ?? ''}` : undefined, color: colors.gold };
     case 'quest_completed': return { icon: 'scroll', title: `Quest completed${s('title') ? `: ${s('title')}` : ''}`, color: colors.success };
     case 'challenge_completed': return { icon: 'flag', title: `Challenge completed${s('title') ? `: ${s('title')}` : ''}`, color: colors.success };

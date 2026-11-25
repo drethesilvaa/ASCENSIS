@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSHealthShareUsageDescription": "O Ascensis lê os teus treinos, sono, água, frequência cardíaca, distância e percursos de treino para que o teu treino conte para a tua personagem sem teres de o escrever. Nada é escrito no app Saúde.",
+    "NSHealthShareUsageDescription": "O Ascensis lê os teus treinos, passos, sono, água, frequência cardíaca, distância e percursos de treino para que o teu treino conte para a tua personagem sem teres de o escrever. Nada é escrito no app Saúde.",
     "NSHealthUpdateUsageDescription": "O Ascensis não escreve no app Saúde.",
     "NSPhotoLibraryAddUsageDescription": "O Ascensis guarda na tua biblioteca as imagens de partilha que crias, como o cartão de um treino, quando escolhes Guardar imagem.",
     "NSPhotoLibraryUsageDescription": "O Ascensis deixa-te escolher fotos da tua biblioteca para a tua foto de perfil e para associar às tuas atividades. Só são usadas as fotos que escolheres."

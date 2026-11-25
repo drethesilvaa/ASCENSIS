@@ -441,8 +441,10 @@ model Profile {
 model ProfilePhoto {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @unique @db.Uuid
-  /// JPEG bytes with metadata (EXIF, GPS) stripped.
-  data      Bytes
+  /// JPEG bytes with metadata (EXIF, GPS) stripped, until moved to R2 (then null).
+  data      Bytes?
+  /// Object key in the R2 bucket, e.g. profile-photos/<userId>/<id>.jpg.
+  storageKey String? @unique
   mimeType  String
   byteSize  Int
   createdAt DateTime @default(now())
@@ -1154,8 +1156,10 @@ model Guild {
 model GuildPhoto {
   id           String   @id @default(uuid()) @db.Uuid
   guildId      String   @unique @db.Uuid
-  /// JPEG bytes with metadata (EXIF, GPS) stripped.
-  data         Bytes
+  /// JPEG bytes with metadata (EXIF, GPS) stripped, until moved to R2 (then null).
+  data         Bytes?
+  /// Object key in the R2 bucket, e.g. guild-photos/<guildId>/<id>.jpg.
+  storageKey   String?  @unique
   mimeType     String
   byteSize     Int
   uploadedById String?  @db.Uuid

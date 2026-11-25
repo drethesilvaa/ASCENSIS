@@ -301,3 +301,49 @@ export function bjjGameSummary(items: readonly BjjHistoryItem[], today: string):
     waitingForRolls: [...sorted].reverse().filter((i) => bjjNeedsRolls('bjj', i.bjj)).slice(0, 5).map((i) => ({ id: i.id, startedAt: i.startedAt, durationSec: i.durationSec })),
   };
 }
+
+// ───────────── What friends see of someone's game ─────────────
+
+/**
+ * "Your game" as friends see it: the positive side, in counts. Never a partner,
+ * never what caught the athlete or where, and never the sessions still waiting
+ * for rolls. Built from the athlete's own summary, so the two always agree.
+ */
+export interface PublicBjjGame {
+  sessions: number;
+  matHours: number;
+  rolls: number;
+  subs: number;
+  subsPerRoll: number | null;
+  gi: number;
+  nogi: number;
+  /** The athlete's most-used finishes, at most three. */
+  favourites: { key: string; name: string; count: number }[];
+  subOfTheMonth: { key: string; name: string; count: number } | null;
+  /** Where their finishes land on the body. Where they get caught is theirs alone. */
+  finishAreas: Partial<Record<BjjArea, number>>;
+  /** The current calendar month so far. */
+  thisMonth: { sessions: number; rolls: number; subs: number };
+  /** The highest mat-hour milestone reached, if any. */
+  matHoursMilestone: number | null;
+  competitions: { events: number; gold: number; silver: number; bronze: number };
+}
+
+export function publicBjjGame(s: BjjGameSummary): PublicBjjGame {
+  const month = s.months.at(-1);
+  return {
+    sessions: s.sessions,
+    matHours: s.matHours,
+    rolls: s.rolls,
+    subs: s.subs,
+    subsPerRoll: s.subsPerRoll,
+    gi: s.gi,
+    nogi: s.nogi,
+    favourites: s.favourites.slice(0, 3).map(({ key, name, count }) => ({ key, name, count })),
+    subOfTheMonth: s.subOfTheMonth,
+    finishAreas: { ...s.areas.finish },
+    thisMonth: { sessions: month?.sessions ?? 0, rolls: month?.rolls ?? 0, subs: month?.subs ?? 0 },
+    matHoursMilestone: s.milestones.filter((m) => m.reached).at(-1)?.hours ?? null,
+    competitions: { events: s.competitions.events, gold: s.competitions.gold, silver: s.competitions.silver, bronze: s.competitions.bronze },
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaCounts, bjjGameSummary, bjjNeedsRolls, publicBjj, rollOutcome, type BjjHistoryItem } from '../src/index.js';
+import { areaCounts, bjjGameSummary, bjjNeedsRolls, publicBjj, publicBjjGame, rollOutcome, type BjjHistoryItem } from '../src/index.js';
 
 describe('rollOutcome', () => {
   it('wins on more finishes, loses on more taps, and a points roll with no finish wins', () => {
@@ -71,5 +71,12 @@ describe('bjjGameSummary', () => {
     expect(bjjNeedsRolls('bjj', null)).toBe(true);
     expect(bjjNeedsRolls('bjj', { kind: 'competition', competition: { matches: [{ result: 'win', method: 'points' }] } })).toBe(false);
     expect(bjjNeedsRolls('running', null)).toBe(false);
+  });
+  it('shows friends the counts and finishes, never partners, taps or what caught you', () => {
+    const pub = publicBjjGame(s);
+    expect(pub).toMatchObject({ sessions: 4, matHours: 13.5, rolls: 4, subs: 4, matHoursMilestone: 10, thisMonth: { sessions: 2, rolls: 1, subs: 1 } });
+    expect(pub.favourites[0]).toEqual({ key: 'armbar', name: 'Armbar', count: 3 });
+    const text = JSON.stringify(pub);
+    for (const secret of ['Rui', 'rui', 'Ana', 'kimura', 'caught', 'taps', 'partner', 'waiting']) expect(text).not.toContain(secret);
   });
 });

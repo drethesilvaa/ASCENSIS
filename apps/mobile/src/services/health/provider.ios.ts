@@ -24,6 +24,7 @@ const READ = [
   'HKQuantityTypeIdentifierDistanceCycling',
   'HKQuantityTypeIdentifierDistanceSwimming',
   'HKWorkoutRouteTypeIdentifier',
+  'HKQuantityTypeIdentifierStepCount',
 ] as const;
 
 const toKm = (quantity: number, unit: string): number | null => {
@@ -49,7 +50,7 @@ const SLEEP_GAP_MS = 90 * 60_000;
 export const healthProvider: HealthProvider = {
   key: 'apple_health',
   name: 'Apple Health',
-  reads: ['Workouts', 'Sleep', 'Resting heart rate', 'Water', 'Workout heart rate and distance', 'Workout routes (GPS)'],
+  reads: ['Workouts', 'Sleep', 'Steps', 'Resting heart rate', 'Water', 'Workout heart rate and distance', 'Workout routes (GPS)'],
 
   async availability() {
     const hk = load();
@@ -66,6 +67,13 @@ export const healthProvider: HealthProvider = {
     if (!hk) return { granted: false, scopes: [] };
     const granted = await hk.requestAuthorization({ toRead: READ });
     return { granted, scopes: [...READ] };
+  },
+
+  async hasUnaskedTypes() {
+    const hk = load();
+    if (!hk) return false;
+    // AuthorizationRequestStatus.shouldRequest: at least one type has never been shown to the athlete.
+    return (await hk.getRequestStatusForAuthorization({ toRead: READ })) === 1;
   },
 
   async read(since: Date): Promise<HealthReadResult> {
@@ -158,6 +166,20 @@ export const healthProvider: HealthProvider = {
     // ── resting heart rate ──
     const resting = await hk.queryQuantitySamples('HKQuantityTypeIdentifierRestingHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter });
     for (const s of resting) samples.push({ externalId: s.uuid, kind: 'resting_hr', value: Math.round(s.quantity), measuredAt: new Date(s.startDate).toISOString(), sourceApp: s.sourceRevision?.source?.name });
+
+    // ── steps: one running total per local day ──
+    // A statistics query merges iPhone and Apple Watch without counting a step twice.
+    // The same id is sent on every sync; the server raises the stored total as the day grows.
+    const midnight = new Date(since);
+    midnight.setHours(0, 0, 0, 0);
+    const days = await hk.queryStatisticsCollectionForQuantity('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], midnight, { day: 1 }, { unit: 'count', filter: { date: { startDate: midnight } } });
+    for (const d of days) {
+      const count = Math.round(d.sumQuantity?.quantity ?? 0);
+      if (!(count > 0) || !d.startDate) continue;
+      const start = new Date(d.startDate);
+      const day = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+      workouts.push({ externalId: `steps-${day}`, typeKey: 'steps', startedAt: start.toISOString(), durationSec: 0, utcOffsetMinutes: -start.getTimezoneOffset(), metrics: { steps: count, label: 'Apple Health daily total' } });
+    }
 
     return { workouts, samples };
   },

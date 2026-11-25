@@ -114,6 +114,7 @@ export default function Integrations() {
                 <View style={{ marginTop: space.md }}>
                   <Notice tone="success" title="Sync complete">
                     {`${summary.imported + summary.samplesImported} new · ${summary.alreadyImported} already imported · ${summary.duplicates} matched something you logged by hand` +
+                      (summary.updated ? ` · ${summary.updated} step ${summary.updated === 1 ? 'total' : 'totals'} updated` : '') +
                       (summary.flagged ? ` · ${summary.flagged} held for review` : '') +
                       (summary.rejected ? ` · ${summary.rejected} rejected as implausible` : '')}
                   </Notice>

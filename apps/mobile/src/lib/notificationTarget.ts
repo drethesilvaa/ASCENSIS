@@ -12,6 +12,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'report': return typeof d.period === 'string' ? { pathname: '/report', params: { period: d.period } } : '/report';
     case 'power': return '/power';
     case 'evolution': return '/evolution';
+    case 'classes': return '/classes';
     case 'achievements': return '/achievements';
     case 'friends': return '/friends';
     case 'activity-tags': return '/activity-tags';

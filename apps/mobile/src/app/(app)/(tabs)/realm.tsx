@@ -19,9 +19,9 @@ import { tr, trMaybe } from '@/lib/i18n';
 import { timingLabel } from '@/lib/challenges';
 
 /**
- * The Social tab, most personal first: what is waiting on you, the contests
- * you are in, today's puzzles, your friends, your guild, then everything else
- * to explore.
+ * The Social tab, friends first: your friends and what they have been doing,
+ * then what is waiting on you, the contests you are in, today's puzzles,
+ * your guild, then everything else to explore.
  * Sections with nothing to show stay out of the way.
  */
 export default function Realm() {
@@ -44,17 +44,6 @@ export default function Realm() {
       refreshing={guild.isRefetching || friends.isRefetching}
       onRefresh={() => { void guild.refetch(); void rivalries.refetch(); void challenges.refetch(); void friends.refetch(); void tags.refetch(); void feed.refetch(); void client.invalidateQueries({ queryKey: ['games'] }); }}>
       <WorldBanner screen="realm" />
-
-      <WaitingForYou
-        friendRequests={friends.data?.incoming ?? []}
-        rivalries={rivalries.data?.incoming ?? []}
-        invitations={challenges.data?.invitations ?? []}
-        taggedWorkouts={tags.data?.items.length ?? 0}
-      />
-
-      <ActiveContests rivalries={rivalries.data?.active ?? []} challenges={(challenges.data?.active ?? []).filter((c) => c.state !== 'ended')} loaded={!!rivalries.data && !!challenges.data} />
-
-      <PuzzlesToday />
 
       <Section title="Friends" action={friends.data?.friends.length ? 'See all' : undefined} onAction={() => router.push('/friends')}>
         {friends.data?.friends.length ? (
@@ -84,6 +73,17 @@ export default function Realm() {
       </Section>
 
       <FriendsActivity items={feed.data?.pages[0]?.items} hasMore={!!feed.data?.pages[0]?.nextCursor} hasFriends={!!friends.data?.friends.length} />
+
+      <WaitingForYou
+        friendRequests={friends.data?.incoming ?? []}
+        rivalries={rivalries.data?.incoming ?? []}
+        invitations={challenges.data?.invitations ?? []}
+        taggedWorkouts={tags.data?.items.length ?? 0}
+      />
+
+      <ActiveContests rivalries={rivalries.data?.active ?? []} challenges={(challenges.data?.active ?? []).filter((c) => c.state !== 'ended')} loaded={!!rivalries.data && !!challenges.data} />
+
+      <PuzzlesToday />
 
       {guild.data?.guilds.length ? (
         <Section title={guild.data.guilds.length > 1 ? 'Guilds' : 'Guild'}>

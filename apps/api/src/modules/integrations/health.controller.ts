@@ -119,7 +119,7 @@ export class HealthController {
       const { value } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const athlete = toAthleteProfile(profile);
-      const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0 };
+      const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0, updated: 0 };
       const rejectedDetails: { externalId: string; issues: unknown }[] = [];
       const dates = new Set<string>();
       const recordKeys: string[] = [];
@@ -131,7 +131,7 @@ export class HealthController {
         const fixed = correctedImportType({ typeKey: raw.typeKey, sourceApp: raw.sourceApp, label: typeof raw.metrics.label === 'string' ? raw.metrics.label : null });
         const w = fixed ? { ...raw, typeKey: fixed, metrics: { ...raw.metrics, label: undefined } } : raw;
         const { route, ...workout } = w;
-        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider });
+        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider }, { refreshDailyTotals: true });
         // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
         if (route && result.outcome !== 'rejected') await this.storeRoute(tx, user.id, body.provider, w.externalId, route);
         if (result.outcome === 'already_imported') summary.alreadyImported++;
@@ -139,7 +139,11 @@ export class HealthController {
           summary.rejected++;
           if (rejectedDetails.length < 20) rejectedDetails.push({ externalId: w.externalId, issues: result.validation.issues });
         } else if (result.outcome === 'duplicate') summary.duplicates++;
-        else {
+        else if (result.outcome === 'updated') {
+          summary.updated++;
+          dates.add(result.activity.localDate).add(result.previousLocalDate);
+          recordKeys.push(...result.recordKeys);
+        } else {
           summary.imported++;
           if (result.validation.status === 'flagged') summary.flagged++;
           dates.add(result.activity.localDate);
@@ -185,7 +189,7 @@ export class HealthController {
         create: { userId: user.id, provider: body.provider, status: 'connected', scopes: body.grantedScopes ? json(body.grantedScopes) : undefined, lastSyncAt: new Date(), lastSummary: json(summary), lastError: null },
         update: { status: 'connected', lastSyncAt: new Date(), lastSummary: json(summary), lastError: null, ...(body.grantedScopes ? { scopes: json(body.grantedScopes) } : {}) },
       });
-      await tx.syncBatch.create({ data: { userId: user.id, provider: body.provider, received: summary.received, imported: summary.imported + summary.samplesImported, duplicates: summary.duplicates + summary.alreadyImported, flagged: summary.flagged, rejected: summary.rejected } });
+      await tx.syncBatch.create({ data: { userId: user.id, provider: body.provider, received: summary.received, imported: summary.imported + summary.samplesImported + summary.updated, duplicates: summary.duplicates + summary.alreadyImported, flagged: summary.flagged, rejected: summary.rejected } });
 
       const changed = await recomputeRecords({ tx, userId: user.id }, recordKeys);
       return { value: { summary, rejectedDetails }, trigger: { type: 'health_sync', ref: body.provider, dates: [...dates, ...changed] } };

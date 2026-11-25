@@ -37,7 +37,7 @@ export interface EmailContent {
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const COLORS = { bg: '#F4F0E9', card: '#FBF9F5', text: '#2B2A27', muted: '#6E6A63', faint: '#8A8379', gold: '#A87945', line: '#D8D0C5' };
+const COLORS = { bg: '#F5F3F7', card: '#FCFBFD', text: '#1B1A24', muted: '#5E586C', faint: '#5E586C', gold: '#7E5A1C', line: '#DAD4E2' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 export function renderEmail(content: EmailContent): RenderedEmail {

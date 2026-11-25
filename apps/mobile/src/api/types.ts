@@ -7,6 +7,7 @@ import type {
   AttributeResult,
   ClassAffinity,
   EvolutionOption,
+  EvolutionPathStep,
   LevelInfo,
   PotentialEstimate,
   PowerResult,
@@ -125,6 +126,8 @@ export interface Overview {
   attributes: AttributeResult[];
   classes: ClassAffinity[];
   evolutions: EvolutionOption[];
+  /** Every profile with its requirements. Empty until the snapshot is next recalculated. */
+  evolutionPath: EvolutionPathStep[];
   reassessments: ReassessmentPrompt[];
   rediscovery: RediscoveryState[];
   disciplineMastery: { disciplineKey: string; name: string; hours: number; tier: string; lastActivityAt: string | null }[];

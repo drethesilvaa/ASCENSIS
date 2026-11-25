@@ -125,8 +125,9 @@ const SPOTS: Record<BjjArea, { x: number; y: number }[]> = {
  * Where you finish people and where you get caught: a figure with a glowing
  * ring on each joint, brighter the more it has been attacked.
  */
-export function SubmissionMap({ areas, width = 120, initial = 'finish' }: { areas: BjjAreaCounts; width?: number; initial?: 'finish' | 'caught' }) {
-  const [mode, setMode] = useState<'finish' | 'caught'>(initial);
+export function SubmissionMap({ areas, width = 120, initial = 'finish', finishOnly = false, emptyText }: { areas: BjjAreaCounts; width?: number; initial?: 'finish' | 'caught'; /** Someone else's map: their finishes only, no toggle. */ finishOnly?: boolean; emptyText?: string }) {
+  const [picked, setMode] = useState<'finish' | 'caught'>(initial);
+  const mode = finishOnly ? 'finish' : picked;
   const counts = areas[mode];
   const max = Math.max(0, ...BJJ_AREAS.map((a) => counts[a] ?? 0));
   const tint = mode === 'finish' ? colors.gold : colors.danger;
@@ -134,9 +135,9 @@ export function SubmissionMap({ areas, width = 120, initial = 'finish' }: { area
   const list = BJJ_AREAS.filter((a) => (counts[a] ?? 0) > 0).sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
   return (
     <View>
-      <Segmented options={[{ value: 'finish', label: 'Where I finish' }, { value: 'caught', label: 'Where I get caught' }]} value={mode} onChange={setMode} />
-      <Row align="flex-start" gap={space.lg} style={{ marginTop: space.md }}>
-        <Svg width={width} height={width * 2} viewBox="0 0 100 200" accessibilityLabel={trMaybe(mode === 'finish' ? 'Body map of your finishes' : 'Body map of the submissions that caught you')}>
+      {finishOnly ? null : <Segmented options={[{ value: 'finish', label: 'Where I finish' }, { value: 'caught', label: 'Where I get caught' }]} value={mode} onChange={setMode} />}
+      <Row align="flex-start" gap={space.lg} style={{ marginTop: finishOnly ? 0 : space.md }}>
+        <Svg width={width} height={width * 2} viewBox="0 0 100 200" accessibilityLabel={trMaybe(finishOnly ? 'Body map of their finishes' : mode === 'finish' ? 'Body map of your finishes' : 'Body map of the submissions that caught you')}>
           <G fill={body}>
             <Circle cx={50} cy={16} r={11} />
             <Rect x={45} y={26} width={10} height={10} rx={3} />
@@ -158,7 +159,7 @@ export function SubmissionMap({ areas, width = 120, initial = 'finish' }: { area
         </Svg>
         <View style={{ flex: 1, paddingTop: space.sm }}>
           {list.length === 0 ? (
-            <T variant="small">{mode === 'finish' ? 'Log the submissions you hit and they light up here.' : 'Nothing has caught you yet. Or you have not logged it.'}</T>
+            <T variant="small">{emptyText ?? (mode === 'finish' ? 'Log the submissions you hit and they light up here.' : 'Nothing has caught you yet. Or you have not logged it.')}</T>
           ) : list.map((area) => (
             <Row key={area} style={{ paddingVertical: space.xs }}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tint, opacity: 0.4 + ((counts[area] ?? 0) / max) * 0.6 }} />

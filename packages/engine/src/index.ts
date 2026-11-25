@@ -38,6 +38,7 @@ export * from './assessments/score.js';
 export * from './assessments/age.js';
 export * from './belts/journey.js';
 export * from './bjj/bjj.js';
+export * from './sports/hubs.js';
 export * from './pause/pause.js';
 export * from './config/adaptive.js';
 export * from './attributes/compute.js';

@@ -10,6 +10,7 @@ import {
   ENGINE_VERSION,
   getAssessmentType,
   getClass,
+  getEdition,
   getDiscipline,
   getRace,
   getRank,
@@ -437,6 +438,7 @@ export class ProgressionService {
     const wasUnlocked = new Set((previous?.classes ?? []).filter((c) => c.unlocked).map((c) => c.classKey));
     for (const c of result.classes.filter((x) => x.unlocked && !wasUnlocked.has(x.classKey))) {
       events.push({ type: 'class_unlocked', payload: { classKey: c.classKey, name: c.name, tagline: getClass(c.classKey)?.tagline } });
+      ctx.notifications.push({ userId, category: 'milestone', title: getEdition() === 'reality' ? 'New athlete type unlocked' : 'A class is offered', body: getEdition() === 'reality' ? `Your results now match ${c.name}. Take it up from your profile.` : `Your attributes now match the ${c.name}. Take it up from your profile.`, data: { screen: 'classes' } });
     }
     const wasEligible = new Set((previous?.evolutions ?? []).filter((e) => e.eligible).map((e) => e.raceKey));
     for (const e of result.evolutions.filter((x) => x.eligible && !wasEligible.has(x.raceKey))) {

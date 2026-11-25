@@ -3,12 +3,27 @@ import { ConfigService } from '@nestjs/config';
 import { PhotoStorage, PhotoStore } from '../../common/photo-storage.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Env } from '../../config/env.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
 
 export interface MigrationReport { moved: number; failed: number; remaining: number }
 
+/** The three photo tables and where each one's photos go in the bucket. */
+export const PHOTO_KINDS = {
+  activity: { table: 'activityPhoto', owner: 'userId', key: PhotoStore.keyFor },
+  profile: { table: 'profilePhoto', owner: 'userId', key: PhotoStore.profileKey },
+  guild: { table: 'guildPhoto', owner: 'guildId', key: PhotoStore.guildKey },
+} as const;
+export type PhotoKind = keyof typeof PHOTO_KINDS;
+
+/** What the move needs from each photo table (the Prisma delegates all fit this). */
+interface PhotoTable {
+  findMany(args: { where: object; orderBy: object; take: number; select: object }): Promise<Record<string, unknown>[]>;
+  updateMany(args: { where: object; data: { storageKey: string; data: null } }): Promise<{ count: number }>;
+  count(args: { where: object }): Promise<number>;
+}
+
 /**
- * Move event photos still held in Postgres into R2, oldest first.
+ * Move photos still held in Postgres into R2, oldest first: event photos,
+ * profile pictures and guild photos.
  *
  * Safe to run again and again, and alongside live traffic: each photo is
  * uploaded, its size checked against the bytes in the database, and only then
@@ -16,45 +31,55 @@ export interface MigrationReport { moved: number; failed: number; remaining: num
  * meanwhile (replaced or deleted) is left alone and the upload is removed.
  */
 export async function migratePhotosToR2(
-  prisma: Pick<PrismaClient, 'activityPhoto'>,
+  prisma: Partial<Record<(typeof PHOTO_KINDS)[PhotoKind]['table'], unknown>>,
   storage: PhotoStore,
-  options: { batch?: number; limit?: number; dryRun?: boolean; log?: (line: string) => void } = {},
+  options: { batch?: number; limit?: number; dryRun?: boolean; kinds?: PhotoKind[]; log?: (line: string) => void } = {},
 ): Promise<MigrationReport> {
   if (!storage.enabled) throw new Error('R2 is not configured: set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET.');
-  const { batch = 20, limit = Infinity, dryRun = false, log = () => undefined } = options;
+  const { batch = 20, limit = Infinity, dryRun = false, kinds = Object.keys(PHOTO_KINDS) as PhotoKind[], log = () => undefined } = options;
   const pending = { storageKey: null, data: { not: null } } as const;
-  const failedIds: string[] = [];
-  let moved = 0;
+  const total: MigrationReport = { moved: 0, failed: 0, remaining: 0 };
 
-  while (moved + failedIds.length < limit) {
-    const rows = await prisma.activityPhoto.findMany({
-      where: { ...pending, id: { notIn: failedIds } },
-      orderBy: { createdAt: 'asc' },
-      take: Math.min(batch, limit - moved - failedIds.length),
-      select: { id: true, userId: true, data: true },
-    });
-    if (rows.length === 0) break;
-    for (const row of rows) {
-      const key = PhotoStore.keyFor(row.userId, row.id);
-      const bytes = new Uint8Array(row.data!);
-      if (dryRun) { log(`would move ${row.id} (${bytes.length} bytes) to ${key}`); moved += 1; continue; }
-      try {
-        await storage.put(key, bytes);
-        const size = await storage.size(key);
-        if (size !== bytes.length) throw new Error(`size check failed: stored ${size}, expected ${bytes.length}`);
-        const switched = await prisma.activityPhoto.updateMany({ where: { id: row.id, storageKey: null }, data: { storageKey: key, data: null } });
-        if (switched.count === 0) { await storage.delete(key); continue; }
-        moved += 1;
-      } catch (error) {
-        failedIds.push(row.id);
-        log(`failed ${row.id}: ${String(error)}`);
+  for (const kind of kinds) {
+    const spec = PHOTO_KINDS[kind];
+    const table = prisma[spec.table] as PhotoTable | undefined;
+    if (!table) continue;
+    const failedIds: string[] = [];
+    let moved = 0;
+    while (total.moved + moved + total.failed + failedIds.length < limit) {
+      const rows = await table.findMany({
+        where: { ...pending, id: { notIn: failedIds } },
+        orderBy: { createdAt: 'asc' },
+        take: Math.min(batch, limit - total.moved - moved - total.failed - failedIds.length),
+        select: { id: true, [spec.owner]: true, data: true },
+      });
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        const id = row.id as string;
+        const key = spec.key(row[spec.owner] as string, id);
+        const bytes = new Uint8Array(row.data as Uint8Array);
+        if (dryRun) { log(`would move ${kind} photo ${id} (${bytes.length} bytes) to ${key}`); moved += 1; continue; }
+        try {
+          await storage.put(key, bytes);
+          const size = await storage.size(key);
+          if (size !== bytes.length) throw new Error(`size check failed: stored ${size}, expected ${bytes.length}`);
+          const switched = await table.updateMany({ where: { id, storageKey: null }, data: { storageKey: key, data: null } });
+          if (switched.count === 0) { await storage.delete(key); continue; }
+          moved += 1;
+        } catch (error) {
+          failedIds.push(id);
+          log(`failed ${kind} photo ${id}: ${String(error)}`);
+        }
       }
+      if (dryRun) break;
     }
-    if (dryRun) break;
-    log(`moved ${moved} so far`);
+    const remaining = await table.count({ where: pending });
+    if (moved || failedIds.length) log(`${kind} photos: ${moved} moved, ${failedIds.length} failed, ${remaining} still in Postgres`);
+    total.moved += moved;
+    total.failed += failedIds.length;
+    total.remaining += remaining;
   }
-  const remaining = await prisma.activityPhoto.count({ where: pending });
-  return { moved, failed: failedIds.length, remaining };
+  return total;
 }
 
 /** Once R2 is configured, quietly finish moving old photos after each start-up. */

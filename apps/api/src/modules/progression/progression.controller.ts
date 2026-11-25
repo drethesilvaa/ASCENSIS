@@ -63,6 +63,7 @@ export class ProgressionController {
       attributes: result.attributes.filter((a) => a.layer !== 'specialization' || a.current !== null || result.power.specializations.some((s) => s.disciplineKey === a.disciplineKey)),
       classes: result.classes,
       evolutions: result.evolutions,
+      evolutionPath: result.evolutionPath ?? [],
       reassessments: result.reassessments,
       rediscovery: result.rediscovery.filter((r) => r.active),
       disciplineMastery: result.disciplineMastery,

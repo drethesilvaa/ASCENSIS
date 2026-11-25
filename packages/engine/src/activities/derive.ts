@@ -26,7 +26,7 @@ export interface DerivationResult {
   records: RecordCandidate[];
 }
 
-const RUN_DISTANCES: readonly { km: number; type: string; label: string; recordKey: string }[] = [
+export const RUN_DISTANCES: readonly { km: number; type: string; label: string; recordKey: string }[] = [
   { km: 1, type: 'run_1k', label: '1 km', recordKey: 'run:1k' },
   { km: 5, type: 'run_5k', label: '5 km', recordKey: 'run:5k' },
   { km: 10, type: 'run_10k', label: '10 km', recordKey: 'run:10k' },
@@ -35,7 +35,7 @@ const RUN_DISTANCES: readonly { km: number; type: string; label: string; recordK
 ];
 
 /** Riegel's endurance exponent, used only to convert *down* to the nearest standard distance. */
-const RIEGEL_RUN = 1.06;
+export const RIEGEL_RUN = 1.06;
 const RIEGEL_SWIM = 1.03;
 
 function evidenceSourceFor(activity: ActivityInput, structured: boolean): EvidenceSource {

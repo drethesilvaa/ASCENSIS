@@ -1,4 +1,4 @@
-import { bjjGameSummary, localDateFor, publicBjj, type BjjSession } from '@ascensis/engine';
+import { bjjGameSummary, localDateFor, publicBjj, publicBjjGame, type BjjSession } from '@ascensis/engine';
 import { Controller, Get, NotFoundException, Param, ParseUUIDPipe } from '@nestjs/common';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -26,17 +26,7 @@ export class BjjController {
   /** "Your game": totals, favourite finishes, the body map, months, milestones and training partners. Yours only. */
   @Get('summary')
   async summary(@CurrentUser() user: AuthUser) {
-    const [profile, rows, belt] = await Promise.all([
-      this.prisma.profile.findUnique({ where: { userId: user.id }, select: { utcOffsetMinutes: true } }),
-      this.prisma.activity.findMany({
-        where: { userId: user.id, typeKey: 'bjj', deletedAt: null, status: 'accepted' },
-        orderBy: { startedAt: 'asc' },
-        select: { id: true, startedAt: true, localDate: true, durationSec: true, source: true, metrics: true },
-      }),
-      currentBjjBelt(this.prisma, user.id),
-    ]);
-    const today = localDateFor(new Date(), profile?.utcOffsetMinutes ?? 0);
-    const summary = bjjGameSummary(rows.map((r) => ({ id: r.id, startedAt: r.startedAt.toISOString(), localDate: r.localDate, durationSec: r.durationSec, source: r.source, bjj: bjjOf(r.metrics) })), today);
+    const { summary, belt } = await this.gameOf(user.id);
     // Partners who are friends show with their current card (name and photo).
     const cards = await cardsFor(this.prisma, summary.partners.flatMap((p) => (p.userId ? [p.userId] : [])));
     return {
@@ -44,6 +34,40 @@ export class BjjController {
       belt,
       partners: summary.partners.map((p) => ({ ...p, player: p.userId ? cards.get(p.userId) ?? null : null })),
     };
+  }
+
+  /**
+   * A friend's game, as `publicBjjGame` shapes it: counts, favourite finishes
+   * and where they land. Open to the athlete and accepted friends, unless the
+   * athlete keeps their training summary private. Partners, taps and what
+   * caught them never leave their own summary.
+   */
+  @Get('players/:userId')
+  async playerGame(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
+    if (userId !== user.id) {
+      if (!(await friendIds(this.prisma, user.id)).includes(userId) || (await isBlockedBetween(this.prisma, user.id, userId))) {
+        throw new NotFoundException('Athlete not found.');
+      }
+      const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { publicActivitySummary: true } });
+      if (profile && !profile.publicActivitySummary) return { shared: false, game: null, belt: null };
+    }
+    const { summary, belt } = await this.gameOf(userId);
+    return { shared: true, game: summary.sessions > 0 ? publicBjjGame(summary) : null, belt };
+  }
+
+  private async gameOf(userId: string) {
+    const [profile, rows, belt] = await Promise.all([
+      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true } }),
+      this.prisma.activity.findMany({
+        where: { userId, typeKey: 'bjj', deletedAt: null, status: 'accepted' },
+        orderBy: { startedAt: 'asc' },
+        select: { id: true, startedAt: true, localDate: true, durationSec: true, source: true, metrics: true },
+      }),
+      currentBjjBelt(this.prisma, userId),
+    ]);
+    const today = localDateFor(new Date(), profile?.utcOffsetMinutes ?? 0);
+    const summary = bjjGameSummary(rows.map((r) => ({ id: r.id, startedAt: r.startedAt.toISOString(), localDate: r.localDate, durationSec: r.durationSec, source: r.source, bjj: bjjOf(r.metrics) })), today);
+    return { summary, belt };
   }
 
   /**

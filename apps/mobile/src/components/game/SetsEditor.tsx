@@ -361,7 +361,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
 
 const styles = StyleSheet.create({
   exercise: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radius.md, padding: space.md, marginBottom: space.md, backgroundColor: colors.surface },
-  cell: { minHeight: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceSunken, color: colors.text, fontSize: 16, textAlign: 'center' },
+  cell: { minHeight: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceSunken, color: colors.text, fontSize: 16, textAlign: 'center' },
   setIndex: { width: 32, height: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.goldDeep, alignItems: 'center', justifyContent: 'center' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: { flex: 1, maxHeight: '88%', backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, overflow: 'hidden' },

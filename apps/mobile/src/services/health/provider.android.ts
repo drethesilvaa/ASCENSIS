@@ -122,29 +122,33 @@ export const healthProvider: HealthProvider = {
       }
     }
 
-    // Steps are not exercise sessions: phones and watches commonly publish
-    // them as standalone interval records. Keep them separate from workouts
-    // so we never pretend that a step total was a run or a walk session.
+    // Steps are not exercise sessions: keep them as one running total per
+    // local day, never as a run or a walk. Health Connect's daily aggregate
+    // merges phone and watch without double counting and is not limited by
+    // page size. The same id is sent on every sync and the server raises the
+    // stored total as the day grows.
     if (granted.has('Steps')) {
-      const { records } = await hc.readRecords('Steps', { timeRangeFilter: range, ascendingOrder: true, pageSize: 1000 });
-      const daily = new Map<string, { count: number; startedAt: string; source?: string }>();
-      for (const r of records) {
-        const id = r.metadata?.id;
-        if (!id || !Number.isFinite(r.count) || r.count <= 0) continue;
-        const day = r.startTime.slice(0, 10);
-        const current = daily.get(day);
-        if (current) current.count += r.count;
-        else daily.set(day, { count: r.count, startedAt: r.startTime, source: r.metadata?.dataOrigin });
-      }
-      for (const [day, value] of daily) {
+      const midnight = new Date(since);
+      midnight.setHours(0, 0, 0, 0);
+      const days = await hc.aggregateGroupByPeriod({
+        recordType: 'Steps',
+        timeRangeFilter: { operator: 'between', startTime: midnight.toISOString(), endTime: new Date().toISOString() },
+        timeRangeSlicer: { period: 'DAYS', length: 1 },
+      });
+      for (const d of days) {
+        const count = Math.round(d.result.COUNT_TOTAL ?? 0);
+        // Buckets are device-local times without a zone, e.g. "2026-11-25T00:00".
+        const day = d.startTime.slice(0, 10);
+        if (!(count > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+        const [y, m, dd] = day.split('-').map(Number);
+        const start = new Date(y!, m! - 1, dd!);
         workouts.push({
-          externalId: `steps-${day}-${value.source ?? 'health-connect'}`,
+          externalId: `steps-${day}`,
           typeKey: 'steps',
-          startedAt: value.startedAt,
+          startedAt: start.toISOString(),
           durationSec: 0,
-          utcOffsetMinutes: offsetMinutes(undefined, value.startedAt),
-          metrics: { steps: Math.round(value.count), label: 'Health Connect daily total' },
-          sourceApp: value.source,
+          utcOffsetMinutes: -start.getTimezoneOffset(),
+          metrics: { steps: count, label: 'Health Connect daily total' },
         });
       }
     }

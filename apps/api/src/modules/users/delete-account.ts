@@ -7,6 +7,7 @@ import type { PrismaService } from '../../common/prisma.service.js';
  * in-app "Delete account" and by the public web page for people without the app.
  */
 export async function deleteAccount(prisma: PrismaService, userId: string, storage?: PhotoStore): Promise<void> {
+  const dissolvedGuilds: string[] = [];
   await prisma.$transaction(async (tx) => {
     // A guild cannot outlive its leader without one: hand it on or dissolve it.
     const led = await tx.guild.findMany({ where: { leaderId: userId }, include: { members: { where: { userId: { not: userId } }, orderBy: { joinedAt: 'asc' }, take: 1 } } });
@@ -17,6 +18,7 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
         await tx.guildMember.update({ where: { userId_guildId: { userId: heir.userId, guildId: guild.id } }, data: { role: 'leader' } });
       } else {
         await tx.guild.delete({ where: { id: guild.id } });
+        dissolvedGuilds.push(guild.id);
       }
     }
     // Guild feed moments about them go too (memberships, RSVPs, cheers and requests cascade with the account).
@@ -25,11 +27,14 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
     await tx.referral.updateMany({ where: { userId }, data: { accountDeletedAt: new Date() } });
     await tx.user.delete({ where: { id: userId } }); // cascades to every owned row; Referral.userId becomes null
   });
-  // Event photos kept in R2 sit under the account's own prefix. A failure is reported so it can be retried by hand.
+  // Photos kept in R2 sit under the account's (or the dissolved guild's) own prefix.
   if (storage?.enabled) {
-    await storage.deletePrefix(`activity-photos/${userId}/`).catch((error: unknown) => {
-      console.error(`R2: could not delete photos of deleted account ${userId}`, error);
-      reportServerError(error, { method: 'DELETE', path: 'r2:activity-photos' });
-    });
+    const prefixes = [`activity-photos/${userId}/`, `profile-photos/${userId}/`, ...dissolvedGuilds.map((id) => `guild-photos/${id}/`)];
+    for (const prefix of prefixes) {
+      await storage.deletePrefix(prefix).catch((error: unknown) => {
+        console.error(`R2: could not delete ${prefix} of deleted account ${userId}`, error);
+        reportServerError(error, { method: 'DELETE', path: 'r2:account-photos' });
+      });
+    }
   }
 }

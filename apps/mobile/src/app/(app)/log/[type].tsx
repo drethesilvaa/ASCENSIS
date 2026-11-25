@@ -9,6 +9,7 @@ import { useActivity, useLogActivity, useMe, useUpdateActivity, useUploadActivit
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
+import { SessionRecap } from '@/components/game/SessionRecap';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
@@ -270,7 +271,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   // ───────────── result ─────────────
   if (queued) {
     return (
-      <Screen title={type.name} back="close">
+      <Screen key="queued" title={type.name} back="close">
         <Card accent={colors.warning}>
           <Row><Icon name="link" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading">{t('a.form.savedDevice')}</T><T variant="small">{existing ? t('a.form.offlineEdit') : t('a.form.offlineNew')}</T></View></Row>
         </Card>
@@ -283,16 +284,27 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     const gained = result.progress.xp.gained;
     const warnings = result.validation.issues.filter((i) => i.severity === 'warning');
     const noted = result.progress.events.filter((e) => ['quest_completed', 'personal_record', 'collective_quest_completed', 'challenge_completed', 'quest_reward_revoked'].includes(e.type));
+    // A new training session gets its recap: the share card, played in. Held sessions wait for review first.
+    const recap = !existing && type.isTraining && result.activity.status === 'accepted';
+    const powerChanged = result.progress.power.after !== result.progress.power.before;
     return (
-      <Screen title={existing ? t('a.form.saved') : t('a.form.logged')} back="close">
+      // Its own key: a fresh screen starts at the top, not where the form was scrolled to.
+      <Screen key="result" title={existing ? t('a.form.saved') : t('a.form.logged')} back="close">
+        {recap ? (
+          <>
+            <SessionRecap activityId={result.activity.id} photoDone={photoState === 'done'} shareable={photoState !== 'sending'} />
+            {powerChanged ? <T variant="small" center style={{ marginBottom: space.md }}>{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T> : null}
+          </>
+        ) : (
         <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>
           <Icon name={activityIcon(typeKey)} size={36} color={colors.gold} />
           <T variant="heading" style={{ marginTop: space.sm }}>{type.name}</T>
           <T variant="number" color={gained > 0 ? colors.gold : colors.textMuted} style={{ marginTop: space.sm }}>{gained > 0 ? '+' : ''}{formatNumber(gained)} XP</T>
-          {result.progress.power.after !== result.progress.power.before ? (
+          {powerChanged ? (
             <T variant="small">{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T>
           ) : null}
         </Card>
+        )}
         {result.validation.status === 'flagged' ? (
           <Notice tone="warning" title={t('a.form.heldTitle')}>{t('a.form.heldBody')}</Notice>
         ) : null}
@@ -349,13 +361,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
           }}
           style={{ marginTop: space.xl }}
         />
-        {/* Right after logging is when people share. A meal is only worth sharing with its photo. */}
-        {!existing && canShareImages && result.activity.status === 'accepted' && (type.isTraining || photoState === 'done') ? (
+        {/* Training shares from its recap above. A meal is only worth sharing with its photo. */}
+        {!existing && !recap && canShareImages && result.activity.status === 'accepted' && photoState === 'done' ? (
           <Button
             label={t('a.act.share')}
             icon="share"
             variant="secondary"
-            disabled={photoState === 'sending'}
             onPress={() => { const id = result.activity.id; router.dismissAll(); router.push({ pathname: '/activities/[id]', params: { id, share: '1' } }); }}
             style={{ marginTop: space.sm }}
           />

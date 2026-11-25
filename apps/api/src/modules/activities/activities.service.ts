@@ -31,6 +31,9 @@ import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateAc
 import { withEffort } from './effort.js';
 import { storedBjj } from '../bjj/bjj-belt.js';
 
+/** Imported as one running total per day, refreshed on every sync (see refreshDailyTotal). */
+const DAILY_TOTAL_TYPE = 'steps';
+
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue;
 
 export interface IngestInput {
@@ -53,6 +56,8 @@ export type IngestResult =
   | { outcome: 'stored'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[] }
   | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string }
   | { outcome: 'already_imported' }
+  /** A wearable's daily total grew since the last sync; the stored activity now carries the new total. */
+  | { outcome: 'updated'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[]; previousLocalDate: string }
   | { outcome: 'rejected'; validation: ActivityValidationResult };
 
 export interface ActivityWriteResponse {
@@ -81,10 +86,15 @@ export class ActivitiesService {
    * Validate and store one activity inside a transaction. Used by manual
    * logging and by health imports, so both follow exactly the same rules.
    */
-  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean } = {}): Promise<IngestResult> {
+  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean; refreshDailyTotals?: boolean } = {}): Promise<IngestResult> {
     const type = getActivityType(input.typeKey);
     const offset = input.utcOffsetMinutes ?? profileOffset;
     const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics, indoor: input.indoor, assisted: input.assisted, sessionGroupId: input.sessionGroupId };
+
+    if (opts.refreshDailyTotals && input.typeKey === DAILY_TOTAL_TYPE && input.externalId) {
+      const refreshed = await this.refreshDailyTotal(tx, userId, athlete, offset, input, engineInput);
+      if (refreshed) return refreshed;
+    }
 
     if (input.externalId) {
       const seen = await tx.activity.findFirst({ where: { userId, source: input.source, externalId: input.externalId }, select: { id: true } });
@@ -142,6 +152,59 @@ export class ActivitiesService {
 
     const recordKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'stored', activity, validation, recordKeys };
+  }
+
+  /**
+   * A wearable's step count for a day keeps growing until midnight, but each
+   * sync sends it under the same id. Instead of skipping a day that was
+   * already imported, raise its stored total when the new one is higher.
+   * Matches by id, or by the same source and local day (builds before the
+   * daily aggregate keyed days differently). Returns null when the day has
+   * not been imported yet, so the caller stores it as usual. A day the
+   * athlete deleted stays deleted.
+   */
+  private async refreshDailyTotal(tx: Tx, userId: string, athlete: AthleteProfile, offset: number, input: IngestInput, engineInput: ActivityInput): Promise<IngestResult | null> {
+    const start = new Date(input.startedAt);
+    if (!Number.isFinite(start.getTime())) return null;
+    const localDate = localDateFor(start, offset);
+    const rows = await tx.activity.findMany({
+      where: { userId, source: input.source, typeKey: DAILY_TOTAL_TYPE, OR: [{ externalId: input.externalId }, { localDate }] },
+      include: { sets: true },
+    });
+    if (rows.length === 0) return null;
+    if (rows.some((r) => r.externalId === input.externalId && r.deletedAt)) return { outcome: 'already_imported' };
+    const stepsOf = (metrics: unknown) => Number((metrics as ActivityMetrics | null)?.steps ?? 0);
+    const target = rows
+      .filter((r) => !r.deletedAt && (r.status === 'accepted' || r.status === 'flagged'))
+      .sort((a, b) => stepsOf(b.metrics) - stepsOf(a.metrics))[0];
+    if (!target || stepsOf(input.metrics) <= stepsOf(target.metrics)) return { outcome: 'already_imported' };
+
+    const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate, id: { not: target.id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
+    const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
+    if (validation.status === 'rejected') return { outcome: 'rejected', validation };
+
+    const oldKeys = (await tx.recordEntry.findMany({ where: { activityId: target.id }, select: { key: true } })).map((r) => r.key);
+    await tx.assessment.deleteMany({ where: { activityId: target.id } });
+    await tx.recordEntry.deleteMany({ where: { activityId: target.id } });
+    const { sets: _sets, ...metrics } = input.metrics;
+    // Adopt the current id unless another row of this day already holds it (ids are unique per source).
+    const adoptId = !rows.some((r) => r.externalId === input.externalId && r.id !== target.id);
+    const activity = await tx.activity.update({
+      where: { id: target.id },
+      data: {
+        startedAt: start,
+        durationSec: Math.round(input.durationSec),
+        localDate,
+        utcOffsetMinutes: offset,
+        metrics: json(metrics),
+        ...(adoptId ? { externalId: input.externalId } : {}),
+        ...(input.sourceApp !== undefined ? { sourceApp: input.sourceApp } : {}),
+        status: validation.status,
+        validationIssues: validation.issues.length > 0 ? json(validation.issues) : json([]),
+      },
+    });
+    const newKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
+    return { outcome: 'updated', activity, validation, recordKeys: [...oldKeys, ...newKeys], previousLocalDate: target.localDate };
   }
 
   /** Evidence and record candidates derived from an activity. Returns the record keys touched. */

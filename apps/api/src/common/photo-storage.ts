@@ -13,7 +13,7 @@ export interface R2Settings {
 }
 
 /**
- * Event photos in a private Cloudflare R2 bucket (S3 API).
+ * Photos (event, profile and guild) in a private Cloudflare R2 bucket (S3 API).
  *
  * The bucket is never public: photos are friends-only, so the API checks who
  * is asking and hands out a short-lived signed link. Objects live under
@@ -35,8 +35,47 @@ export class PhotoStore {
     return !!this.client;
   }
 
+  /** Event photo: activity-photos/<userId>/<photoId>.jpg. */
   static keyFor(userId: string, photoId: string): string {
     return `activity-photos/${userId}/${photoId}.jpg`;
+  }
+
+  /** Profile picture: profile-photos/<userId>/<photoId>.jpg. */
+  static profileKey(userId: string, photoId: string): string {
+    return `profile-photos/${userId}/${photoId}.jpg`;
+  }
+
+  /** Guild photo: guild-photos/<guildId>/<photoId>.jpg. */
+  static guildKey(guildId: string, photoId: string): string {
+    return `guild-photos/${guildId}/${photoId}.jpg`;
+  }
+
+  /**
+   * The columns for a new photo row: the bytes go to R2 under `key` when it is
+   * set up, otherwise they stay in the row as before.
+   */
+  async stash(key: string, bytes: Uint8Array): Promise<{ data: Uint8Array<ArrayBuffer> | null; storageKey: string | null }> {
+    if (!this.enabled) return { data: new Uint8Array(bytes), storageKey: null };
+    await this.put(key, bytes);
+    return { data: null, storageKey: key };
+  }
+
+  /** A photo's bytes, wherever they are kept. */
+  async load(row: { data: Uint8Array | null; storageKey: string | null }): Promise<Buffer | null> {
+    if (row.storageKey && this.enabled) return this.get(row.storageKey);
+    return row.data ? Buffer.from(row.data) : null;
+  }
+
+  /** Remove an object no row points to any more. A failure only leaves an orphan, so it is logged, not thrown. */
+  async discard(key: string | null | undefined): Promise<void> {
+    if (!key || !this.enabled) return;
+    await this.delete(key).catch((error: unknown) => console.warn(`R2: could not delete ${key}: ${String(error)}`));
+  }
+
+  /** Best-effort removal of everything under a prefix (a deleted account or guild). */
+  async discardPrefix(prefix: string): Promise<void> {
+    if (!this.enabled) return;
+    await this.deletePrefix(prefix).catch((error: unknown) => console.error(`R2: could not clear ${prefix}`, error));
   }
 
   async put(key: string, bytes: Uint8Array, contentType = 'image/jpeg'): Promise<void> {
