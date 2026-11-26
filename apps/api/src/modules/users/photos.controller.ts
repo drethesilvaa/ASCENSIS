@@ -65,6 +65,16 @@ export class PhotosController {
     return this.file(photo);
   }
 
+  /** Serves a club photo. Public for the same reason as guild photos: a creator club's page is shown before joining. */
+  @Public()
+  @Get('organisation-photos/:id')
+  @Header('Cache-Control', 'public, max-age=31536000, immutable')
+  @Header('Cross-Origin-Resource-Policy', 'cross-origin')
+  async serveOrganisation(@Param('id', new ParseUUIDPipe()) id: string): Promise<StreamableFile> {
+    const photo = await this.prisma.organisationPhoto.findUnique({ where: { id }, select: { data: true, storageKey: true, mimeType: true } });
+    return this.file(photo);
+  }
+
   private async file(photo: { data: Uint8Array | null; storageKey: string | null; mimeType: string } | null): Promise<StreamableFile> {
     const bytes = photo ? await this.storage.load(photo) : null;
     if (!photo || !bytes) throw new NotFoundException('Photo not found.');

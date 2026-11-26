@@ -1,11 +1,12 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import { organisationPhotoPath } from '../users/photo.js';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
 import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js';
-import { sendHtmlPage } from '../../common/html-page.js';
-import { type Lang, requestLang } from '../../common/i18n.js';
+import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
+import { type Lang, requestLang, trFor } from '../../common/i18n.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { codeSchema, findActiveInfluencer, hashReportToken, newReportToken, normaliseCode, REFERRAL_WINDOW_DAYS } from './codes.js';
@@ -19,6 +20,8 @@ const attachSchema = z.object({ code: codeSchema });
 const clubSchema = z
   .object({ userId: z.uuid().optional(), email: z.string().trim().toLowerCase().pipe(z.email()).optional(), name: z.string().trim().min(2).max(100).optional() })
   .refine((b) => !!b.userId !== !!b.email, { message: 'Give the account id or its email.', path: ['email'] });
+/** What anyone can see of a creator club before joining: it is a public figure's community. */
+interface ClubPreview { id: string; name: string; bio: string; photoUrl: string | null; accentColor: string | null; members: number }
 const REPORT_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 /** Link previews and crawlers open links too; they are not people tapping. */
 const BOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|discord|slack|embedly|curl|wget/i;
@@ -39,9 +42,54 @@ export class ReferralsController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('creators/codes/:code')
-  async check(@Param('code') code: string): Promise<{ valid: boolean; code: string; name: string | null; club: { name: string } | null }> {
+  async check(@Param('code') code: string): Promise<{ valid: boolean; code: string; name: string | null; club: ClubPreview | null }> {
     const influencer = await findActiveInfluencer(this.prisma, code);
-    return { valid: !!influencer, code: normaliseCode(code), name: influencer?.name ?? null, club: influencer?.club ? { name: influencer.club.name } : null };
+    return { valid: !!influencer, code: normaliseCode(code), name: influencer?.name ?? null, club: influencer?.club ? await this.clubPreview(influencer.club.id) : null };
+  }
+
+  /**
+   * A creator club's share link (bio, stories, QR code). The page opens the club
+   * in the app, where joining is one tap; without the app it offers the stores
+   * and the code to enter at sign-up. Taps count like the store link's.
+   */
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('c/:code')
+  async clubLink(@Req() req: Request, @Param('code') raw: string, @Headers('user-agent') userAgent: string | undefined, @Res() res: Response): Promise<void> {
+    const lang = requestLang(req);
+    const t = (text: string) => escapeHtml(trFor(lang, text));
+    const influencer = await findActiveInfluencer(this.prisma, raw);
+    const agent = userAgent ?? '';
+    if (!influencer?.club) {
+      this.page(res, 404, trFor(lang, 'Club not found'), `<p>${t('This club link is not valid any more. Ask the creator for a new one.')}</p>`, lang, this.links.product);
+      return;
+    }
+    const platform = /iPhone|iPad|iPod/i.test(agent) ? 'ios' : /Android/i.test(agent) ? 'android' : 'web';
+    if (!BOT.test(agent)) {
+      const field = platform === 'ios' ? 'iosTaps' : platform === 'android' ? 'androidTaps' : 'webTaps';
+      await this.prisma.influencer.update({ where: { id: influencer.id }, data: { [field]: { increment: 1 } } }).catch(() => undefined);
+    }
+    const preview = await this.clubPreview(influencer.club.id);
+    const appStore = this.links.appStoreUrl(influencer.code);
+    const playStore = this.links.playStoreUrl(influencer.code);
+    const stores = [
+      platform !== 'android' ? (appStore ? `<a class="button secondary" href="${escapeHtml(appStore)}">${t('Download on the App Store')}</a>` : `<p class="small">${t('Coming soon to the App Store.')}</p>`) : '',
+      platform !== 'ios' ? `<a class="button secondary" href="${escapeHtml(playStore)}">${t('Get it on Google Play')}</a>` : '',
+    ].join('\n');
+    const members = preview.members === 1 ? t('1 member') : escapeHtml(trFor(lang, `${preview.members} members`));
+    const name = escapeHtml(influencer.club.name);
+    this.page(
+      res,
+      200,
+      influencer.club.name,
+      `<p class="small">${escapeHtml(trFor(lang, `A creator club by ${influencer.name}`))} · ${members}</p>
+${preview.bio ? `<p>${escapeHtml(preview.bio)}</p>` : ''}
+<a class="button" href="${escapeHtml(this.links.clubAppLink(influencer.code))}">${t('Open the club in the app')}</a>
+<p class="small">${escapeHtml(trFor(lang, `No app yet? Get it, then enter the creator code ${influencer.code} when you sign up and tick Join ${influencer.club.name}.`)).replace(escapeHtml(influencer.code), `<b>${escapeHtml(influencer.code)}</b>`).replace(name, `<b>${name}</b>`)}</p>
+${stores}`,
+      lang,
+      this.links.product,
+    );
   }
 
   /** Which creator code this account used, and whether one can still be added. */
@@ -210,6 +258,11 @@ export class ReferralsController {
     }
     const stats = await this.referrals.stats(influencer.id);
     this.page(res, 200, influencer.name, reportBody(lang, influencer, stats, this.links.creatorStoreLink(influencer.code)), lang);
+  }
+
+  private async clubPreview(id: string): Promise<ClubPreview> {
+    const club = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, bio: true, photoId: true, accentColor: true, _count: { select: { members: true } } } });
+    return { id: club.id, name: club.name, bio: club.bio, photoUrl: organisationPhotoPath(club.photoId), accentColor: club.accentColor, members: club._count.members };
   }
 
   private async findOrThrow(id: string) {

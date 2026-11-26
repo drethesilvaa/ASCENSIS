@@ -50,6 +50,11 @@ export class PhotoStore {
     return `guild-photos/${guildId}/${photoId}.jpg`;
   }
 
+  /** Organisation (club) photo: organisation-photos/<organisationId>/<photoId>.jpg. */
+  static organisationKey(organisationId: string, photoId: string): string {
+    return `organisation-photos/${organisationId}/${photoId}.jpg`;
+  }
+
   /**
    * The columns for a new photo row: the bytes go to R2 under `key` when it is
    * set up, otherwise they stay in the row as before.

@@ -11,6 +11,7 @@ export const PHOTO_KINDS = {
   activity: { table: 'activityPhoto', owner: 'userId', key: PhotoStore.keyFor },
   profile: { table: 'profilePhoto', owner: 'userId', key: PhotoStore.profileKey },
   guild: { table: 'guildPhoto', owner: 'guildId', key: PhotoStore.guildKey },
+  organisation: { table: 'organisationPhoto', owner: 'organisationId', key: PhotoStore.organisationKey },
 } as const;
 export type PhotoKind = keyof typeof PHOTO_KINDS;
 

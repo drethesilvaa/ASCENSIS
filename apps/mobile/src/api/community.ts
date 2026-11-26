@@ -117,8 +117,14 @@ export interface MyOrganisation {
 export interface OrganisationObjective { kind: string; target: number; [key: string]: unknown }
 export interface OrganisationDetail {
   organisation: { id: string; name: string; kind: string; createdAt: string };
-  /** Set on a creator club, which fans join with the creator's code. */
-  creator: { code: string; name: string; active: boolean } | null;
+  /** Set on a creator club, which fans join with the creator's code. `clubUrl` is its share link (older API builds omit it). */
+  creator: { code: string; name: string; active: boolean; clubUrl?: string } | null;
+  /** The club's face: bio, social handles, brand colour and photo. Older API builds omit it. */
+  profile?: ClubProfile;
+  memberCount?: number;
+  /** You chose to appear on the club leaderboard. */
+  shownOnLeaderboard?: boolean;
+  pinnedPost?: ClubPost | null;
   /** You signed up with the creator's code. */
   foundingMember: boolean;
   /** Creator-club members see the organisers only, not each other. */
@@ -127,12 +133,55 @@ export interface OrganisationDetail {
   isOwner: boolean;
   canManage: boolean;
   members: { userId: string; role: string; joinedAt: string; isOwner: boolean; founding: boolean; player: PlayerCard | null }[];
-  templates: { id: string; title: string; description: string; objective: OrganisationObjective; rewardXp: number; createdAt: string }[];
-  challenges: { id: string; title: string; startsOn: string; endsOn: string; participants: number }[];
+  templates: { id: string; title: string; description: string; objective: OrganisationObjective; rewardXp: number; prize?: string; createdAt: string }[];
+  challenges: OrganisationChallenge[];
   invitations: { id: string; userId: string; role: string; createdAt: string; player: PlayerCard | null }[];
   /** Creator clubs: guilds linked to the club, best score this week first. Older API builds omit it. */
   guilds?: { id: string; name: string; tag: string; emblem: { sigil: string; color: string }; photoUrl?: string | null; frame: string; level: number; members: number; isOpen: boolean; weekScore: number }[];
 }
+export interface OrganisationChallenge {
+  id: string;
+  title: string;
+  startsOn: string;
+  endsOn: string;
+  participants: number;
+  /** Newer API builds: */
+  description?: string;
+  objective?: OrganisationObjective;
+  rewardXp?: number;
+  prize?: string;
+  target?: number;
+  state?: 'upcoming' | 'running' | 'ended';
+  myStatus?: 'joined' | 'completed' | 'invited' | null;
+  myProgress?: number;
+}
+export interface ClubLinks { instagram?: string; tiktok?: string; youtube?: string; website?: string }
+export interface ClubProfile { bio: string; links: ClubLinks; accentColor: string | null; photoUrl: string | null }
+export interface ClubPost { id: string; body: string; pinned: boolean; createdAt: string; author: PlayerCard | null; reactions: number; reacted: boolean }
+export interface ClubLeaderboard {
+  week: { start: string; end: string };
+  shown: boolean;
+  /** How many members are on the table this week. */
+  ranked: number;
+  entries: { position: number; xp: number; isMe: boolean; player: PlayerCard }[];
+  /** Where you are, or would be if you turned it on (null with no XP yet this week). */
+  me: { position: number | null; xp: number; shown: boolean; player: PlayerCard | null };
+}
+export interface ClubInsights {
+  members: number;
+  newThisWeek: number;
+  activeThisWeek: number;
+  activeRate: number;
+  sessionsLast30Days: number;
+  leaderboardOptIns: number;
+  growth: { weekStart: string; joined: number; members: number }[];
+  challenges: { id: string; title: string; startsOn: string; endsOn: string; participants: number; completed: number; completionRate: number }[];
+  bestChallenge: ClubInsights['challenges'][number] | null;
+  averageReactions: number | null;
+}
+/** What anyone sees of a creator club before joining (from its code). */
+export interface ClubPreview { valid: boolean; code: string; name: string | null; club: { id?: string; name: string; bio?: string; photoUrl?: string | null; accentColor?: string | null; members?: number } | null }
+
 export interface OrganisationTotals { members: number; challenges: number; participants: number; totalProgress: number }
 
 export const useMyOrganisations = () => get<MyOrganisation[]>(['organisations'], '/organisations/mine');
@@ -140,14 +189,29 @@ export const useOrganisation = (id: string | undefined) => get<OrganisationDetai
 export const useOrganisationTotals = (id: string | undefined) => get<OrganisationTotals>(['organisation-totals', id], `/organisations/${id}/totals`, undefined, !!id);
 export const useCreateOrganisation = () =>
   useApiMutation<{ name: string; kind: string }, { organisation: { id: string } }>((body) => ({ path: '/organisations', method: 'POST', body }));
-/** Join a creator's club with their code. */
+/** Join a creator's club with their code; `showOnLeaderboard` is the member's own choice. */
 export const useJoinCreatorClub = () =>
-  useApiMutation<{ code: string }, { organisationId: string; organisation: { id: string; name: string } }>((body) => ({ path: '/organisations/join', method: 'POST', body }));
+  useApiMutation<{ code: string; showOnLeaderboard?: boolean }, { organisationId: string; organisation: { id: string; name: string } }>((body) => ({ path: '/organisations/join', method: 'POST', body }));
+export const useClubPreview = (code: string | undefined) =>
+  useQuery<ClubPreview, Error>({ queryKey: ['club-preview', code], queryFn: () => api<ClubPreview>(`/creators/codes/${encodeURIComponent(code ?? '')}`, { anonymous: true }), enabled: !!code && /^[A-Z0-9]{3,20}$/.test(code) });
+export const useClubLeaderboard = (id: string | undefined) => get<ClubLeaderboard>(['club-leaderboard', id], `/organisations/${id}/leaderboard`, undefined, !!id);
+export const useSetClubLeaderboard = (id: string) => useApiMutation<boolean, { shown: boolean }>((show) => ({ path: `/organisations/${id}/leaderboard`, method: 'PUT', body: { show } }));
+export const useClubPosts = (id: string | undefined) => get<{ posts: ClubPost[]; canPost: boolean; next: string | null }>(['club-posts', id], `/organisations/${id}/posts`, undefined, !!id);
+export const useCreateClubPost = (id: string) => useApiMutation<{ body: string; pinned: boolean; notify: boolean }, ClubPost>((body) => ({ path: `/organisations/${id}/posts`, method: 'POST', body }));
+export const usePinClubPost = (id: string) => useApiMutation<{ postId: string; pinned: boolean }>(({ postId, pinned }) => ({ path: `/organisations/${id}/posts/${postId}`, method: 'PATCH', body: { pinned } }));
+export const useDeleteClubPost = (id: string) => useApiMutation<string>((postId) => ({ path: `/organisations/${id}/posts/${postId}`, method: 'DELETE' }));
+export const useReactToClubPost = (id: string) =>
+  useApiMutation<{ postId: string; on: boolean }, { reacted: boolean; reactions: number }>(({ postId, on }) => ({ path: `/organisations/${id}/posts/${postId}/reaction`, method: on ? 'PUT' : 'DELETE' }));
+export const useClubInsights = (id: string | undefined, enabled: boolean) => get<ClubInsights>(['club-insights', id], `/organisations/${id}/insights`, undefined, !!id && enabled);
+export const useUpdateClubProfile = (id: string) =>
+  useApiMutation<{ bio?: string; links?: ClubLinks; accentColor?: string | null }, ClubProfile>((body) => ({ path: `/organisations/${id}/profile`, method: 'PATCH', body }));
+export const useUploadClubPhoto = (id: string) => useApiMutation<string, { photoUrl: string }>((data) => ({ path: `/organisations/${id}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
+export const useRemoveClubPhoto = (id: string) => useApiMutation<void>(() => ({ path: `/organisations/${id}/photo`, method: 'DELETE' }));
 export const useInviteMember = (id: string) =>
   useApiMutation<{ userId: string; role: 'member' | 'organiser' }>((body) => ({ path: `/organisations/${id}/members`, method: 'POST', body }));
 export const useRemoveMember = (id: string) => useApiMutation<string>((userId) => ({ path: `/organisations/${id}/members/${userId}`, method: 'DELETE' }));
 export const useCreateTemplate = (id: string) =>
-  useApiMutation<{ title: string; description: string; objective: OrganisationObjective; rewardXp: number }>((body) => ({ path: `/organisations/${id}/templates`, method: 'POST', body }));
+  useApiMutation<{ title: string; description: string; objective: OrganisationObjective; rewardXp: number; prize?: string }>((body) => ({ path: `/organisations/${id}/templates`, method: 'POST', body }));
 export const useRetireTemplate = (id: string) => useApiMutation<string>((templateId) => ({ path: `/organisations/${id}/templates/${templateId}`, method: 'DELETE' }));
 export const useLaunchTemplate = (id: string) =>
   useApiMutation<{ templateId: string; startsOn: string; durationDays: number }, { id: string }>(({ templateId, ...body }) => ({ path: `/organisations/${id}/templates/${templateId}/launch`, method: 'POST', body }));

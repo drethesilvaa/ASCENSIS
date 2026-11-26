@@ -1,13 +1,14 @@
 import { addDays, currentGrade, DISCIPLINES, getDiscipline, gradeLabel, gradeOutlook, ladderStep, matHoursSince } from '@ascensis/engine';
 import { toGradeRecord } from '../assessments/belts.js';
 import { toEngineActivity } from '../progression/mappers.js';
-import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, BadRequestException, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
+import { AppLinks } from '../../common/app-links.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { assertSafeChallenge, objectiveSchema } from '../social/challenges.controller.js';
@@ -15,15 +16,18 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { assertNotBlocked } from '../moderation/safety.js';
 import { guildWeekStats, utcToday, weekOf } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
-import { guildPhotoPath } from '../users/photo.js';
+import { guildPhotoPath, organisationPhotoPath } from '../users/photo.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
-import { RequiresFeature, subscriptionRequired } from '../billing/requires-feature.js';
+import { RequiresFeature } from '../billing/requires-feature.js';
 import { codeSchema, findActiveInfluencer } from '../referrals/codes.js';
+import { readLinks } from './club.js';
+import { assertOrgOrganiser, notifyMembers, orgMember } from './org-access.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
-const templateSchema = z.object({ title: z.string().trim().min(3).max(60), description: z.string().trim().max(400).default(''), objective: objectiveSchema, rewardXp: z.number().int().min(0).max(50).default(0) });
-const joinSchema = z.object({ code: codeSchema });
+const templateSchema = z.object({ title: z.string().trim().min(3).max(60), description: z.string().trim().max(400).default(''), objective: objectiveSchema, rewardXp: z.number().int().min(0).max(50).default(0), prize: z.string().trim().max(120).default('') });
+/** `showOnLeaderboard`: the member chose, while joining, to appear on the club leaderboard. */
+const joinSchema = z.object({ code: codeSchema, showOnLeaderboard: z.boolean().optional() });
 const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number().int().min(1).max(31) });
 
 const beltsQuery = z.object({ discipline: z.enum(DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => d.key) as [string, ...string[]]).default('bjj') });
@@ -32,7 +36,7 @@ const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`
 
 @Controller('organisations')
 export class OrgsController {
-  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService, private readonly links: AppLinks) {}
 
   /** Starting an organisation needs the Organisations subscription. Joining one is free. */
   @RequiresFeature('organisations')
@@ -94,9 +98,9 @@ export class OrgsController {
     if (minor(mine?.birthYear) && !minor(owner?.birthYear) && owner?.hideFromMinors) throw new NotFoundException(notFound);
     const membership = await this.prisma.organisationMember.upsert({
       where: { organisationId_userId: { organisationId: club.id, userId: user.id } },
-      create: { organisationId: club.id, userId: user.id },
-      update: {},
-      select: { organisationId: true, role: true, joinedAt: true },
+      create: { organisationId: club.id, userId: user.id, showOnLeaderboard: body.showOnLeaderboard ?? false },
+      update: body.showOnLeaderboard === undefined ? {} : { showOnLeaderboard: body.showOnLeaderboard },
+      select: { organisationId: true, role: true, joinedAt: true, showOnLeaderboard: true },
     });
     return { ...membership, organisation: { id: club.id, name: club.name } };
   }
@@ -132,18 +136,22 @@ export class OrgsController {
   @Get(':id')
   async detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const me = await this.member(id, user.id);
-    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, kind: true, ownerId: true, createdAt: true, influencer: { select: { id: true, code: true, name: true, active: true } } } });
+    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, kind: true, ownerId: true, createdAt: true, bio: true, links: true, accentColor: true, photoId: true, influencer: { select: { id: true, code: true, name: true, active: true } } } });
+    const profile = await this.prisma.profile.findUnique({ where: { userId: user.id }, select: { utcOffsetMinutes: true } });
+    const today = todayFor(profile?.utcOffsetMinutes ?? 0);
     const organiser = organisation.ownerId === user.id || me.role === 'organiser';
     const creator = organisation.influencer;
     // A creator club is a public figure's audience: members see the organisers, not each other.
     const memberWhere = creator && !organiser ? { organisationId: id, OR: [{ role: 'organiser' }, { userId: organisation.ownerId }] } : { organisationId: id };
-    const [members, templates, challenges, invitations, founders] = await Promise.all([
+    const [members, templates, challenges, invitations, founders, pinned, memberCount] = await Promise.all([
       this.prisma.organisationMember.findMany({ where: memberWhere, orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true, joinedAt: true } }),
-      this.prisma.organisationChallengeTemplate.findMany({ where: { organisationId: id, active: true }, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, description: true, objective: true, rewardXp: true, createdAt: true } }),
-      this.prisma.challenge.findMany({ where: { organisationId: id }, orderBy: { startsOn: 'desc' }, take: 20, select: { id: true, title: true, startsOn: true, endsOn: true, _count: { select: { participants: true } } } }),
+      this.prisma.organisationChallengeTemplate.findMany({ where: { organisationId: id, active: true }, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, description: true, objective: true, rewardXp: true, prize: true, createdAt: true } }),
+      this.prisma.challenge.findMany({ where: { organisationId: id }, orderBy: { startsOn: 'desc' }, take: 20, select: { id: true, title: true, description: true, objective: true, rewardXp: true, prize: true, startsOn: true, endsOn: true, _count: { select: { participants: true } }, participants: { where: { userId: user.id }, select: { status: true, progress: true } } } }),
       organiser ? this.prisma.organisationInvitation.findMany({ where: { organisationId: id, acceptedAt: null, declinedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true, userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
       // Founding members: they signed up with the creator's code, then joined the club.
       creator ? this.prisma.referral.findMany({ where: { influencerId: creator.id, user: { organisationMemberships: { some: { organisationId: id } } } }, select: { userId: true } }) : Promise.resolve([]),
+      this.prisma.organisationPost.findFirst({ where: { organisationId: id, pinned: true }, select: { id: true, body: true, createdAt: true, authorId: true, _count: { select: { reactions: true } }, reactions: { where: { userId: user.id }, select: { userId: true } } } }),
+      this.prisma.organisationMember.count({ where: { organisationId: id } }),
     ]);
     const founding = new Set(founders.map((f) => f.userId));
     // A creator club's guilds, ranked by this week's score (XP per member): the club's own league table.
@@ -152,10 +160,14 @@ export class OrgsController {
     const guilds = clubGuilds
       .map((g) => ({ id: g.id, name: g.name, tag: g.tag, emblem: g.emblem, photoUrl: guildPhotoPath(g.photoId), frame: g.frame, level: g.level, members: g._count.members, isOpen: g.isOpen, weekScore: clubStats.get(g.id)?.score ?? 0 }))
       .sort((a, b) => b.weekScore - a.weekScore || b.members - a.members);
-    const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId)]);
+    const cards = await cardsFor(this.prisma, [...members.map((m) => m.userId), ...invitations.map((i) => i.userId), ...(pinned?.authorId ? [pinned.authorId] : [])]);
     return {
       organisation: { id: organisation.id, name: organisation.name, kind: organisation.kind, createdAt: organisation.createdAt },
-      creator: creator ? { code: creator.code, name: creator.name, active: creator.active } : null,
+      profile: { bio: organisation.bio, links: readLinks(organisation.links), accentColor: organisation.accentColor, photoUrl: organisationPhotoPath(organisation.photoId) },
+      memberCount,
+      shownOnLeaderboard: me.showOnLeaderboard,
+      pinnedPost: pinned ? { id: pinned.id, body: pinned.body, pinned: true, createdAt: pinned.createdAt, author: pinned.authorId ? cards.get(pinned.authorId) ?? null : null, reactions: pinned._count.reactions, reacted: pinned.reactions.length > 0 } : null,
+      creator: creator ? { code: creator.code, name: creator.name, active: creator.active, clubUrl: this.links.creatorClubLink(creator.code) } : null,
       foundingMember: founding.has(user.id),
       membersHidden: !!creator && !organiser,
       myRole: me.role,
@@ -163,7 +175,14 @@ export class OrgsController {
       canManage: organiser,
       members: members.map((m) => ({ ...m, isOwner: m.userId === organisation.ownerId, founding: founding.has(m.userId), player: cards.get(m.userId) ?? null })),
       templates,
-      challenges: challenges.map(({ _count, ...c }) => ({ ...c, participants: _count.participants })),
+      challenges: challenges.map(({ _count, participants, ...c }) => ({
+        ...c,
+        participants: _count.participants,
+        target: (c.objective as { target?: number } | null)?.target ?? 0,
+        state: c.endsOn < today ? 'ended' : c.startsOn > today ? 'upcoming' : 'running',
+        myStatus: participants[0]?.status ?? null,
+        myProgress: participants[0]?.progress ?? 0,
+      })),
       invitations: invitations.map((i) => ({ ...i, player: cards.get(i.userId) ?? null })),
       guilds,
     };
@@ -195,7 +214,7 @@ export class OrgsController {
   async createTemplate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(templateSchema)) body: z.infer<typeof templateSchema>) {
     await this.assertOrganiser(user.id, id);
     assertSafeChallenge(body.objective, 31, body.rewardXp, true);
-    return this.prisma.organisationChallengeTemplate.create({ data: { organisationId: id, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, rewardXp: body.rewardXp } });
+    return this.prisma.organisationChallengeTemplate.create({ data: { organisationId: id, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, rewardXp: body.rewardXp, prize: body.prize } });
   }
 
   @Post(':id/templates/:templateId/launch')
@@ -205,7 +224,12 @@ export class OrgsController {
     if (!template) throw new NotFoundException('Challenge template not found.');
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { utcOffsetMinutes: true } });
     if (body.startsOn < todayFor(profile.utcOffsetMinutes)) throw new BadRequestException('An organisation challenge must start today or later.');
-    return this.prisma.challenge.create({ data: { scope: 'organisation', title: template.title, description: template.description, objective: template.objective as Prisma.InputJsonValue, creatorId: user.id, organisationId: id, startsOn: body.startsOn, endsOn: addDays(body.startsOn, body.durationDays - 1), rewardXp: template.rewardXp } });
+    const challenge = await this.prisma.challenge.create({ data: { scope: 'organisation', title: template.title, description: template.description, objective: template.objective as Prisma.InputJsonValue, creatorId: user.id, organisationId: id, startsOn: body.startsOn, endsOn: addDays(body.startsOn, body.durationDays - 1), rewardXp: template.rewardXp, prize: template.prize } });
+    // Members hear about it straight away; a club of thousands is told in the background.
+    const org = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { name: true } });
+    const starts = body.startsOn === todayFor(profile.utcOffsetMinutes) ? `${challenge.title} starts today. Join in.` : `${challenge.title} starts on ${body.startsOn}.`;
+    void notifyMembers(this.prisma, this.notifications, id, user.id, { category: 'challenge', title: `New challenge from ${org.name}`, body: starts, data: { screen: 'challenge', challengeId: challenge.id }, actorId: user.id });
+    return challenge;
   }
 
   @Get(':id/roster.csv')
@@ -287,29 +311,11 @@ export class OrgsController {
     return { members, challenges, participants, totalProgress: progress._sum.progress ?? 0, anonymous: true };
   }
 
-  private async member(organisationId: string, userId: string) {
-    const row = await this.prisma.organisationMember.findUnique({ where: { organisationId_userId: { organisationId, userId } } });
-    if (!row) throw new NotFoundException('Organisation not found.');
-    return row;
+  private member(organisationId: string, userId: string) {
+    return orgMember(this.prisma, organisationId, userId);
   }
 
-  /**
-   * The caller organises this organisation, and (unless `plan` is false) its owner's
-   * Organisations subscription is active (once billing is enforced). The owner pays for the organisation:
-   * co-organisers and members never need their own subscription.
-   */
-  private async assertOrganiser(userId: string, organisationId: string, { plan = true }: { plan?: boolean } = {}) {
-    const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId }, select: { ownerId: true, owner: { select: { role: true } } } });
-    if (!organisation) throw new NotFoundException('Organisation not found.');
-    if (organisation.ownerId !== userId) {
-      const member = await this.member(organisationId, userId);
-      if (member.role !== 'organiser') throw new ForbiddenException('Only organisation organisers can manage this organisation.');
-    }
-    // Before the plans are on sale, organisations that already exist keep working.
-    if (plan && this.entitlements.enforced && !(await this.entitlements.has({ id: organisation.ownerId, role: organisation.owner.role }, 'organisations'))) {
-      throw subscriptionRequired('organisations', organisation.ownerId === userId
-        ? 'Running an organisation needs the Organisations subscription.'
-        : 'This organisation’s plan is not active. Its owner needs to renew the Organisations subscription.');
-    }
+  private assertOrganiser(userId: string, organisationId: string, options: { plan?: boolean } = {}) {
+    return assertOrgOrganiser(this.prisma, this.entitlements, userId, organisationId, options);
   }
 }

@@ -28,6 +28,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'staff-reviews': return '/staff/reviews';
     case 'staff-verification': return '/staff/verification';
     case 'staff-reports': return '/staff/reports';
+    case 'organisation': return typeof d.organisationId === 'string' ? `/organisations/${d.organisationId}` : '/organisations';
     case 'belt': return typeof d.disciplineKey === 'string' ? { pathname: '/belt/[discipline]', params: { discipline: d.disciplineKey } } : '/milestones';
     case 'guild':
       if (typeof d.guildId !== 'string') return '/guilds';

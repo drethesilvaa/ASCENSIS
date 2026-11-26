@@ -11,6 +11,11 @@ export function photoPath(photoId: string | null | undefined): string | null {
   return photoId ? `/photos/${photoId}` : null;
 }
 
+/** Where an organisation (club) photo is served, relative to the API root. */
+export function organisationPhotoPath(photoId: string | null | undefined): string | null {
+  return photoId ? `/organisation-photos/${photoId}` : null;
+}
+
 /** Where a guild photo is served, relative to the API root. */
 export function guildPhotoPath(photoId: string | null | undefined): string | null {
   return photoId ? `/guild-photos/${photoId}` : null;

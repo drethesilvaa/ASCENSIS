@@ -44,6 +44,17 @@ export class AppLinks {
     return `${base}/api/v1/r/${encodeURIComponent(code.toLowerCase())}`;
   }
 
+  /** A creator club's join link: a page that opens the club in the app, or offers the stores. */
+  creatorClubLink(code: string): string {
+    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    return `${base}/api/v1/c/${encodeURIComponent(code.toLowerCase())}`;
+  }
+
+  /** The in-app link that opens a creator's club and offers to join it. */
+  clubAppLink(code: string): string {
+    return `${this.scheme}://join?code=${encodeURIComponent(code)}`;
+  }
+
   /** App Store page for a creator, tagged so App Store Connect reports it per creator. Null until APP_STORE_ID is set. */
   appStoreUrl(code?: string): string | null {
     const id = this.config.get('APP_STORE_ID', { infer: true });
