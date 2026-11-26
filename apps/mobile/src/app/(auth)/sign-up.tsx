@@ -1,10 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Linking, Pressable, View } from 'react-native';
 import { useEffect, useState } from 'react';
-import { api as request, ApiError, errorMessage } from '@/api/client';
-import { Button, Field, Notice, Screen, T, Toggle } from '@/components/ui';
+import { api as request, API_URL, ApiError, errorMessage } from '@/api/client';
+import { AuthLink } from '@/components/AuthLink';
+import { Button, Field, Icon, Notice, PasswordField, Row, Screen, T, Toggle } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
-import { useT } from '@/lib/i18n';
-import { space } from '@/theme';
+import { getLocale, useT } from '@/lib/i18n';
+import { colors, space } from '@/theme';
+
+const MIN_PASSWORD = 10;
+const legalPage = (path: string) => `${API_URL}${path}${getLocale() === 'pt' ? '?lang=pt' : ''}`;
 
 export default function SignUp() {
   const register = useAuth((s) => s.register);
@@ -12,14 +17,15 @@ export default function SignUp() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const mismatch = !!password && !!confirm && password !== confirm;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   // A creator's link can open sign-up with their code filled in: …://sign-up?code=MARIA
   const params = useLocalSearchParams<{ code?: string }>();
   const [referralCode, setReferralCode] = useState(() => (typeof params.code === 'string' ? params.code.toUpperCase() : ''));
   const code = referralCode.trim().toUpperCase();
+  // Most people have no creator code: keep the field folded away unless a creator's link filled it in.
+  const [showCode, setShowCode] = useState(() => !!referralCode);
+  const passwordOk = password.length >= MIN_PASSWORD;
   const [codeCheck, setCodeCheck] = useState<{ code: string; valid: boolean; name: string | null; club: { name: string } | null } | null>(null);
   // Off until the person turns it on: joining shows their character name to the creator.
   const [joinClub, setJoinClub] = useState(false);
@@ -39,7 +45,7 @@ export default function SignUp() {
   const codeFormatError = code && !/^[A-Z0-9]{3,20}$/.test(code) ? 'Creator codes are 3–20 letters and digits.' : undefined;
 
   const submit = async () => {
-    if (password.length < 10 || password !== confirm) return;
+    if (!passwordOk || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -54,20 +60,54 @@ export default function SignUp() {
   const codeRejected = api?.code === 'REFERRAL_CODE_NOT_FOUND';
   const codeError = codeFormatError ?? (checked && !checked.valid ? 'That creator code was not found. Check it, or leave it empty.' : undefined) ?? (codeRejected ? errorMessage(error) : undefined) ?? api?.issueFor('referralCode');
   return (
-    <Screen title="Begin your Ascent" back>
-      <T variant="small" style={{ marginBottom: space.xl }}>{t('auth.createAccount')}. Your character comes next.</T>
+    <Screen title={t('auth.createAccount')} back>
+      <T variant="small" style={{ marginBottom: space.xl }}>Takes a minute. Your athlete profile comes next.</T>
       {error && !api?.issues.length && !codeRejected ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
-      <Field label="Your name" value={displayName} onChangeText={setDisplayName} autoComplete="name" textContentType="name" error={api?.issueFor('displayName')} hint="How we address you. Your character gets its own name." returnKeyType="next" />
-      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} returnKeyType="next" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={api?.issueFor('password')} hint="At least 10 characters." returnKeyType="next" />
-      <Field label="Confirm password" value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={mismatch ? 'Passwords do not match.' : undefined} onSubmitEditing={submit} returnKeyType="go" />
-      <Field label="Creator code (optional)" value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint={checked?.valid ? `Code from ${checked.name}. You get a "Joined with ${checked.name}" badge on your profile.` : 'Got a code from a creator? Enter it to support them and get a badge on your profile. It can only be added in your first week.'} returnKeyType="go" onSubmitEditing={submit} />
-      {checked?.valid && checked.club ? (
-        <Toggle label={`Join ${checked.club.name}`} description={`Members-only challenges from ${checked.name}. ${checked.name} sees your character name; other members don’t.`} value={joinClub} onChange={setJoinClub} />
-      ) : null}
-      <Button label="Create account" onPress={submit} loading={busy} disabled={!displayName || !email || password.length < 10 || password !== confirm || !!codeFormatError || (!!checked && !checked.valid)} />
-      <Button label="I already have an account" variant="ghost" onPress={() => router.replace('/sign-in')} style={{ marginTop: space.sm }} />
-      <T variant="tiny" center style={{ marginTop: space.xl }}>Ascensis stores the training and health information you choose to log, to calculate your character&apos;s progression. You can export or delete all of it at any time from Settings. {t('auth.verifyEmail')}</T>
+      <Field label="Your name" value={displayName} onChangeText={setDisplayName} autoComplete="name" textContentType="name" error={api?.issueFor('displayName')} returnKeyType="next" />
+      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} hint={t('auth.verifyEmail')} returnKeyType="next" />
+      <PasswordField
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        error={api?.issueFor('password')}
+        onSubmitEditing={() => void submit()}
+        returnKeyType="go"
+        below={
+          <Row gap={6} style={{ marginTop: space.xs }}>
+            <Icon name={passwordOk ? 'check' : 'lock'} size={14} color={passwordOk ? colors.success : colors.textFaint} />
+            <T variant="tiny" color={passwordOk ? colors.success : colors.textMuted}>{`At least ${MIN_PASSWORD} characters`}</T>
+          </Row>
+        }
+      />
+
+      {showCode ? (
+        <>
+          <Field label="Creator code (optional)" value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint={checked?.valid ? `Code from ${checked.name}. You get a "Joined with ${checked.name}" badge on your profile.` : 'Supports the creator and adds a badge to your profile. It can only be added in your first week.'} returnKeyType="go" onSubmitEditing={() => void submit()} />
+          {checked?.valid && checked.club ? (
+            <Toggle label={`Join ${checked.club.name}`} description={`Members-only challenges from ${checked.name}. ${checked.name} sees your character name; other members don’t.`} value={joinClub} onChange={setJoinClub} />
+          ) : null}
+        </>
+      ) : (
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setShowCode(true)} style={{ alignSelf: 'flex-start', marginTop: -space.sm, marginBottom: space.lg }}>
+          <T variant="small" color={colors.gold}>Have a creator code?</T>
+        </Pressable>
+      )}
+
+      <Button label="Create account" onPress={() => void submit()} loading={busy} disabled={!displayName || !email || !passwordOk || !!codeFormatError || (!!checked && !checked.valid)} />
+      <AuthLink lead="Already have an account?" action="Sign in" onPress={() => router.replace('/sign-in')} />
+
+      <View style={{ marginTop: space.lg }}>
+        <T variant="tiny" center>
+          <T variant="tiny">By creating an account you agree to the</T>{' '}
+          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(legalPage('/terms'))} accessibilityRole="link">Terms of use</T>{' '}
+          <T variant="tiny">and the</T>{' '}
+          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(legalPage('/privacy'))} accessibilityRole="link">Privacy policy</T>
+          <T variant="tiny">.</T>
+        </T>
+        <T variant="tiny" center style={{ marginTop: space.sm }}>You can export or delete everything you log at any time from Settings.</T>
+      </View>
     </Screen>
   );
 }

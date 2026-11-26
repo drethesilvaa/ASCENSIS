@@ -437,23 +437,44 @@ export function IconButton({ name, onPress, label, color = colors.textMuted, bad
 
 // ───────────────────────── Inputs ─────────────────────────
 
-export function Field({ label, error, hint, style, ...rest }: TextInputProps & { label: string; error?: string; hint?: string }) {
+export function Field({ label, error, hint, style, accessory, below, ...rest }: TextInputProps & { label: string; error?: string; hint?: string; /** Control inside the field on the right, such as a show-password button. */ accessory?: ReactNode; /** Content under the field in place of the hint, such as live password rules. */ below?: ReactNode }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ marginBottom: space.lg }}>
       <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <TextInput
-        accessibilityLabel={trMaybe(label)}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.gold}
-        {...rest}
-        placeholder={trMaybe(rest.placeholder)}
-        onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
-        onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-        style={[styles.input, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
-      />
-      {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }} accessibilityLiveRegion="polite">{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
+      <View>
+        <TextInput
+          accessibilityLabel={trMaybe(label)}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.gold}
+          {...rest}
+          placeholder={trMaybe(rest.placeholder)}
+          onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
+          onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
+          style={[styles.input, accessory ? { paddingRight: 52 } : null, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
+        />
+        {accessory ? <View style={styles.fieldAccessory}>{accessory}</View> : null}
+      </View>
+      {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }} accessibilityLiveRegion="polite">{error}</T> : below ?? (hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null)}
     </View>
+  );
+}
+
+/** A password field with a show/hide toggle, so people can check what they typed instead of typing it twice. */
+export function PasswordField(props: Omit<TextInputProps, 'secureTextEntry'> & { label: string; error?: string; hint?: string; below?: ReactNode }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <Field
+      {...props}
+      secureTextEntry={!visible}
+      autoCapitalize="none"
+      autoCorrect={false}
+      accessory={
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(visible ? 'Hide password' : 'Show password')} hitSlop={10} onPress={() => setVisible((v) => !v)} style={{ padding: space.xs }}>
+          <Icon name="eye" size={20} color={visible ? colors.gold : colors.textMuted} />
+        </Pressable>
+      }
+    />
   );
 }
 
@@ -953,6 +974,7 @@ const styles = StyleSheet.create({
   button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, flexShrink: 1 },
   buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
+  fieldAccessory: { position: 'absolute', right: space.sm, top: 0, bottom: 0, justifyContent: 'center' },
   input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },

@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { Button, Field, Notice, Screen, T } from '@/components/ui';
+import { Button, Field, Notice, PasswordField, Screen, T } from '@/components/ui';
+import { AuthLink } from '@/components/AuthLink';
 import { useAuth } from '@/stores/auth';
-import { space } from '@/theme';
+import { colors, space } from '@/theme';
 
 export default function SignIn() {
   const signIn = useAuth((s) => s.signIn);
@@ -13,6 +15,7 @@ export default function SignIn() {
   const [error, setError] = useState<unknown>(null);
 
   const submit = async () => {
+    if (!email || !password || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -27,13 +30,28 @@ export default function SignIn() {
   const api = error instanceof ApiError ? error : null;
   return (
     <Screen title="Welcome back" back>
-      <T variant="small" style={{ marginBottom: space.xl }}>Sign in to return to your character.</T>
+      <T variant="small" style={{ marginBottom: space.xl }}>Sign in to pick up where you left off.</T>
       {error && !api?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} returnKeyType="next" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" error={api?.issueFor('password')} onSubmitEditing={submit} returnKeyType="go" />
-      <Button label="Sign in" onPress={submit} loading={busy} disabled={!email || !password} />
-      <Button label="Forgot password?" variant="ghost" onPress={() => router.push('/forgot-password')} style={{ marginTop: space.sm }} />
-      <Button label="Create an account instead" variant="ghost" onPress={() => router.replace('/sign-up')} style={{ marginTop: space.sm }} />
+      <PasswordField
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        autoComplete="current-password"
+        textContentType="password"
+        error={api?.issueFor('password')}
+        onSubmitEditing={() => void submit()}
+        returnKeyType="go"
+        below={
+          <View style={{ alignItems: 'flex-end', marginTop: space.xs }}>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/forgot-password')}>
+              <T variant="small" color={colors.gold}>Forgot password?</T>
+            </Pressable>
+          </View>
+        }
+      />
+      <Button label="Sign in" onPress={() => void submit()} loading={busy} disabled={!email || !password} />
+      <AuthLink lead="New to Ascensis?" action="Create an account" onPress={() => router.replace('/sign-up')} />
     </Screen>
   );
 }
