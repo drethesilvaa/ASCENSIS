@@ -1,11 +1,17 @@
 import { ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
+import { TurboModuleRegistry } from 'react-native';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
 type HK = typeof HealthKit;
 
-/** Loaded lazily: in a build without the native module (Expo Go) requiring it throws. */
+/**
+ * Loaded lazily: in a build without the native module (Expo Go, an older dev build)
+ * requiring it throws, and the dev error screen shows that even though it is caught.
+ * HealthKit runs on Nitro, so look for Nitro first and never require the library without it.
+ */
 function load(): HK | null {
+  if (!TurboModuleRegistry.get('NitroModules')) return null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('@kingstinct/react-native-healthkit') as HK;
