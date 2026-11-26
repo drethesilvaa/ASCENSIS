@@ -72,8 +72,8 @@ export const useMyReferral = () =>
 export const useOverview = (opts?: Opts<Overview>) => get<Overview>(['overview'], '/progression', undefined, opts);
 export const useAttribute = (key: string) => get<AttributeDetail>(['attribute', key], `/progression/attributes/${encodeURIComponent(key)}`);
 export const usePower = () => get<PowerDetail>(['power'], '/progression/power');
-export const useHistory = () => get<{ runs: CalculationRun[] }>(['history'], '/progression/history', { limit: 40 });
-export const useRecords = () => get<{ bests: { id: string; key: string; label: string; value: number; unit: string; achievedAt: string }[]; recent: { id: string; label: string; value: number; unit: string; achievedAt: string }[] }>(['records'], '/progression/records');
+export const useHistory = () => get<{ runs: CalculationRun[] }>(['history'], '/progression/history', { limit: 100 });
+export const useRecords = () => get<{ bests: { id: string; key: string; label: string; value: number; unit: string; achievedAt: string }[]; recent: { id: string; key: string; label: string; value: number; unit: string; achievedAt: string }[] }>(['records'], '/progression/records');
 export const useDaily = (days = 7) => get<{ days: { date: string; sessions: number; trainingMinutes: number; logs: number; xp: number }[] }>(['daily', days], '/activities/daily', { days });
 export const useActivities = (filter: { category?: string; typeKey?: string } = {}) =>
   get<{ items: Activity[]; nextCursor: string | null }>(['activities', filter], '/activities', { ...filter, limit: 60 });
@@ -163,7 +163,7 @@ export const useOrganisationInvitations = () => get<OrganisationInvitation[]>(['
 export const useNotificationPrefs = () => get<{ preferences: { category: string; inApp: boolean; push: boolean }[] }>(['notification-prefs'], '/notifications/preferences');
 export const useHealthStatus = () => get<HealthStatus>(['health'], '/integrations/health');
 export const useImportJobs = () => get<ImportJob[]>(['imports'], '/imports');
-export const useReviewQueue = () => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews');
+export const useReviewQueue = (enabled = true) => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews', undefined, { enabled });
 export const useReviewDecision = () => useApiMutation<{ id: string; status: 'approved' | 'rejected'; note?: string }, ReviewQueueItem>((input) => ({ path: `/staff/reviews/${input.id}/decision`, method: 'POST', body: { status: input.status, note: input.note } }));
 
 // ───────────────────────── mutations ─────────────────────────

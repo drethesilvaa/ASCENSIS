@@ -200,12 +200,14 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
             const related = sel !== null && (sel.r === r || sel.c === c || (Math.floor(sel.r / 3) === Math.floor(r / 3) && Math.floor(sel.c / 3) === Math.floor(c / 3)));
             const same = sel !== null && sel.d !== '0' && ch === sel.d;
             const notes = ch === '0' ? notesOf(s.notes[i]!) : [];
+            const clash = ch !== '0' && conflicts.has(i) && !given;
             return (
               <Pressable
                 key={i}
                 onPress={() => setSelected(i)}
                 accessibilityRole="button"
-                accessibilityLabel={`Row ${r + 1}, column ${c + 1}, ${ch === '0' ? (notes.length ? `notes ${notes.join(' ')}` : 'empty') : ch}${given ? ', given' : ''}`}
+                accessibilityLabel={`Row ${r + 1}, column ${c + 1}, ${ch === '0' ? (notes.length ? `notes ${notes.join(' ')}` : 'empty') : ch}${given ? ', given' : ''}${clash ? ', clashes' : ''}`}
+                accessibilityState={{ selected: isSel }}
                 style={{
                   width: cell,
                   height: cell,
@@ -214,10 +216,18 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
                   backgroundColor: isSel ? colors.goldSoft : same ? colors.lumeSoft : related ? colors.surfaceRaised : colors.surface,
                   borderRightWidth: c === 8 ? 0 : c % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
                   borderBottomWidth: r === 8 ? 0 : r % 3 === 2 ? 2 : StyleSheet.hairlineWidth,
-                  borderColor: c % 3 === 2 || r % 3 === 2 ? colors.lineStrong : colors.line,
+                  // Box edges use the control outline colour (3:1 on every surface); the thin lines inside a box stay quiet.
+                  borderRightColor: c % 3 === 2 ? colors.field : colors.line,
+                  borderBottomColor: r % 3 === 2 ? colors.field : colors.line,
                 }}>
+                {/* The selected cell gets a gold ring, not only a tint, so it stands out from the highlighted row and column. */}
+                {isSel ? <View pointerEvents="none" style={styles.selected} /> : null}
                 {ch !== '0' ? (
-                  <T style={{ fontSize: cell * 0.5, lineHeight: cell * 0.62, fontFamily: given ? fonts.bodyBold : fonts.body, color: conflicts.has(i) && !given ? colors.danger : given ? colors.text : colors.gold }}>{ch}</T>
+                  <>
+                    <T style={{ fontSize: cell * 0.5, lineHeight: cell * 0.62, fontFamily: given || clash ? fonts.bodyBold : fonts.body, color: clash ? colors.danger : given ? colors.text : colors.gold }}>{ch}</T>
+                    {/* A clash is marked by a bar under the digit as well as by colour, for colour-blind players. */}
+                    {clash ? <View pointerEvents="none" style={[styles.clash, { bottom: cell * 0.1, width: cell * 0.42 }]} /> : null}
+                  </>
                 ) : notes.length ? (
                   <View style={styles.notes}>
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
@@ -277,7 +287,7 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
             <Button label={`Hint (${hintsLeft(s)})`} small variant="ghost" icon="sparkle" disabled={hintsLeft(s) <= 0} onPress={hint} />
             {!daily ? <Button label="New puzzle" small variant="ghost" icon="refresh" onPress={next} /> : null}
           </Row>
-          {conflicts.size > 0 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Numbers in red clash with a row, column or box.</T> : null}
+          {conflicts.size > 0 ? <T variant="tiny" center style={{ marginTop: space.sm }}>Underlined red numbers clash with a row, column or box.</T> : null}
           <T variant="tiny" center style={{ marginTop: space.sm }}>
             Up to {GAMES_CONFIG.maxHints} hints. A hinted solve still earns points, but sets no best time.
           </T>
@@ -288,7 +298,9 @@ function Game({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: GameLe
 }
 
 const styles = StyleSheet.create({
-  board: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 2, borderColor: colors.lineStrong, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surface },
+  board: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 2, borderColor: colors.field, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surface },
+  selected: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: colors.gold },
+  clash: { position: 'absolute', height: 2, borderRadius: 1, backgroundColor: colors.danger },
   notes: { flexDirection: 'row', flexWrap: 'wrap', width: '100%', paddingHorizontal: 1 },
   pad: { flexDirection: 'row', justifyContent: 'center', gap: space.xxs, marginTop: space.lg },
   key: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surfaceRaised, borderWidth: 1 },

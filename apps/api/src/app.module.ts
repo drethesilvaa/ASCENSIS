@@ -30,6 +30,7 @@ import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
 import { ReferralsModule } from './modules/referrals/referrals.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { StaffModule } from './modules/staff/staff.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -48,6 +49,7 @@ import { UsersModule } from './modules/users/users.module.js';
     BillingModule,
     AuthModule,
     NotificationsModule,
+    StaffModule,
     OrgsModule,
     ProgressionModule,
     ProfileModule,

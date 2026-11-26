@@ -12,7 +12,7 @@ export function setsFromTemplate(t: WorkoutTemplate): StrengthSet[] {
   return t.payload.exercises.flatMap((e) => e.sets.map((s) => ({ exerciseKey: e.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, isWarmup: false })));
 }
 
-function payloadFrom(sets: StrengthSet[]): WorkoutTemplate['payload'] {
+export function payloadFrom(sets: StrengthSet[]): WorkoutTemplate['payload'] {
   const order = [...new Set(sets.map((s) => s.exerciseKey))];
   return {
     exercises: order.map((exerciseKey) => ({

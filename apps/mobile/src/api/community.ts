@@ -71,7 +71,9 @@ export interface CoachRelationship {
   athleteId: string;
   disciplineKey: string;
   note: string | null;
-  status: 'pending' | 'accepted' | 'verified' | 'declined' | string;
+  status: 'pending' | 'accepted' | 'verified' | 'declined' | 'rejected' | string;
+  /** Staff's note when they could not verify the relationship. */
+  decisionNote?: string | null;
   expiresAt: string | null;
   createdAt: string;
   role: 'coach' | 'athlete';

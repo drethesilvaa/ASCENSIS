@@ -45,7 +45,8 @@ export class NotificationsController {
   async preferences(@CurrentUser() user: AuthUser) {
     const stored = await this.prisma.notificationPreference.findMany({ where: { userId: user.id } });
     return {
-      preferences: NOTIFICATION_CATEGORIES.map((category) => {
+      // Staff notifications exist only for admins.
+      preferences: NOTIFICATION_CATEGORIES.filter((category) => category !== 'staff' || user.role === 'ADMIN').map((category) => {
         const s = stored.find((p) => p.category === category);
         return { category, inApp: s?.inApp ?? DEFAULT_PREFERENCES[category].inApp, push: s?.push ?? DEFAULT_PREFERENCES[category].push };
       }),

@@ -15,6 +15,8 @@ export const envSchema = z
     EDITION: z.enum(['fantasy', 'reality']).default('fantasy'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3333),
     CORS_ORIGINS: z.string().default('*'),
+    // Proxies in front of the API (Render's load balancer is one), so rate limits see each person's IP.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),

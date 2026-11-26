@@ -12,7 +12,9 @@ import { TagFriendsPicker } from '@/components/game/Kudos';
 import { SessionRecap } from '@/components/game/SessionRecap';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
-import { TemplateBar } from '@/components/game/TemplateBar';
+import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
+import { useMyCoachWorkout, type CoachWorkout } from '@/api/coachWorkouts';
+import { WorkoutView } from '@/components/coach/WorkoutView';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
@@ -57,18 +59,20 @@ const RECOVERY_KINDS = ['rest', 'sauna', 'massage', 'cold', 'meditation', 'nap']
 
 export default function LogActivity() {
   const { t } = useT();
-  const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string }>();
+  const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets, coachWorkoutId } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string; coachWorkoutId?: string }>();
   const type = getActivityType(typeKey);
   const editing = useActivity(id);
   // Units come from the profile; wait for it so the form starts in the athlete's own units.
   const me = useMe();
+  // Logging a workout from the athlete's coach: its plan is shown and its sets filled in.
+  const coachWorkout = useMyCoachWorkout(id ? undefined : coachWorkoutId);
   if (!type) return <Screen title={t('a.log.title')} back="close"><EmptyState icon="warning" title={t('a.form.unknown')} body={t('a.form.unknownBody')} /></Screen>;
-  if ((id && editing.isLoading) || me.isLoading) return <Screen title={type.name} back="close"><Loading /></Screen>;
+  if ((id && editing.isLoading) || me.isLoading || (coachWorkoutId && !id && coachWorkout.isLoading)) return <Screen title={type.name} back="close"><Loading /></Screen>;
   // Remount when the record to edit arrives, so the form starts from its values.
-  return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} />;
+  return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}-${coachWorkout.data?.id ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} coachWorkout={!id && coachWorkout.data?.status !== 'done' ? coachWorkout.data : undefined} />;
 }
 
-function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string }) {
+function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets, coachWorkout }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string; coachWorkout?: CoachWorkout }) {
   const { t } = useT();
   /** Meal names are stored in English; only the label is translated. */
   const mealName = (name: string) => ((MEAL_NAMES as readonly string[]).includes(name) ? t(`a.form.meal.${name as (typeof MEAL_NAMES)[number]}`) : name);
@@ -104,7 +108,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [sleepQuality, setSleepQuality] = useState<number | null>(m0.sleepQuality ?? null);
   const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
-  const [label, setLabel] = useState(m0.label ?? '');
+  const [label, setLabel] = useState(m0.label ?? (coachWorkout?.kind === 'hybrid' || coachWorkout?.kind === 'bjj' ? coachWorkout.name : ''));
   // BJJ: rolls, gi or no-gi, technique of the day, competition (replaces the bare rounds count).
   const isBjj = typeKey === 'bjj';
   const [bjj, setBjj] = useState<BjjSession>(() => m0.bjj ?? { gi: 'gi', kind: 'class', rolls: [] });
@@ -141,6 +145,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
   const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
     if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }));
+    if (coachWorkout?.kind === 'strength') return setsFromTemplate({ payload: coachWorkout.payload } as never);
     if (!startedSets) return [];
     try {
       const parsed = JSON.parse(startedSets) as StrengthSet[];
@@ -248,6 +253,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
     if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;
+    if (coachWorkout && !existing) body.coachWorkoutId = coachWorkout.id;
     if (existing && !imported) Object.assign(body, { indoor, assisted });
 
     try {
@@ -290,6 +296,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
     return (
       // Its own key: a fresh screen starts at the top, not where the form was scrolled to.
       <Screen key="result" title={existing ? t('a.form.saved') : t('a.form.logged')} back="close">
+        {result.coachWorkoutDone ? <View style={{ marginBottom: space.md }}><Notice title="Sent to your coach">Your coach can now see how this workout went.</Notice></View> : null}
         {recap ? (
           <>
             <SessionRecap activityId={result.activity.id} photoDone={photoState === 'done'} shareable={photoState !== 'sending'} />
@@ -407,6 +414,13 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets 
         </Notice>
       ) : null}
 
+      {coachWorkout ? (
+        <View style={{ marginBottom: space.lg }}>
+          <T variant="label" style={{ marginBottom: space.sm }}>{`From your coach: ${coachWorkout.name}`}</T>
+          {coachWorkout.kind === 'strength' ? (coachWorkout.note ? <Notice>{`“${coachWorkout.note}”`}</Notice> : null) : <WorkoutView workout={coachWorkout} />}
+          <T variant="tiny" style={{ marginTop: space.xs }}>Your coach will see this session.</T>
+        </View>
+      ) : null}
       {!imported ? (
         <>
           <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.when')}</T>

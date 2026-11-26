@@ -1,11 +1,15 @@
 import { getDiscipline } from '@ascensis/engine';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useCoaching, useGrantCoachAccess, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
-import { useFeatureAccess } from '@/components/billing/PaidGate';
+import { useEntitlements } from '@/api/hooks';
+import { addDays, useMyCoachPlans, useMyCoachWorkouts, useSentWorkouts, type CoachWorkout } from '@/api/coachWorkouts';
+import { localToday } from '@/lib/challenges';
+import { KIND_ICON } from '@/components/coach/WorkoutView';
 import { PlayerRow } from '@/components/game';
-import { Async, Button, Card, EmptyState, ListItem, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { Async, Button, Card, EmptyState, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -14,69 +18,159 @@ const STATUS: Record<string, { label: string; color: string }> = {
   accepted: { label: 'Waiting for verification', color: colors.lume },
   verified: { label: 'Verified', color: colors.success },
   declined: { label: 'Declined', color: colors.textFaint },
+  rejected: { label: 'Not verified', color: colors.danger },
 };
 const statusOf = (r: CoachRelationship) => (r.expired ? { label: 'Expired', color: colors.textFaint } : STATUS[r.status] ?? { label: r.status, color: colors.textMuted });
 const discipline = (key: string) => getDiscipline(key)?.name ?? key;
 
+type Side = 'coaches' | 'athletes';
+
+/** Things to act on first, then working relationships, then the ones still waiting or expired. */
+const ORDER: Record<string, number> = { pending: 0, verified: 1, accepted: 2 };
+const rank = (r: CoachRelationship, actionable: boolean) => (r.expired ? 9 : actionable && r.status === 'pending' ? -1 : ORDER[r.status] ?? 5);
+
+const SUBTITLE: Record<Side, string> = {
+  coaches: 'A verified coach can record your competition results. You choose whether they also see your sessions.',
+  athletes: 'Athletes you coach. Once a relationship is verified, you can record their results and promotions.',
+};
+
+const STEPS: Record<Side, [string, string][]> = {
+  coaches: [
+    ['1. Your coach invites you', 'For one sport, from their own Ascensis account. You get a notification and an email.'],
+    ['2. You accept', 'Ascensis then checks that the coach is real.'],
+    ['3. Verified results', 'Your coach records your competition results. They count as verified once staff confirm them.'],
+    ['4. Your sessions, if you want', 'Only if you turn it on, your coach can read your recent sessions. Turn it off at any time.'],
+  ],
+  athletes: [
+    ['1. Invite', 'Invite an athlete you coach, for one sport. They get a notification and an email.'],
+    ['2. They accept', 'Ascensis then verifies the relationship.'],
+    ['3. Record results', 'Record their competition results and belt promotions. Staff confirm them before they count as verified.'],
+    ['4. Sessions (optional)', 'If the athlete chooses, you can read their recent sessions.'],
+  ],
+};
+
 /**
- * Coaching, both ways: coaches who confirm your competition results (and, if you allow it,
- * read your sessions), and athletes you coach.
+ * Coaching, both ways. Most people only have coaches, so they see just that. People who
+ * coach (a Coach plan, or athletes already invited) switch between their coaches and their athletes.
  */
 export default function Coaching() {
   const coaching = useCoaching();
-  const canCoach = useFeatureAccess('coach');
+  // Unlike useFeatureAccess, unknown means no: the coach side never flashes up for athletes.
+  const hasCoachPlan = useEntitlements().data?.features.coach.active === true;
+  const rows = coaching.data ?? [];
+  const myCoaches = rows.filter((r) => r.role === 'athlete' && r.status !== 'declined' && !r.expired).sort((a, b) => rank(a, true) - rank(b, true));
+  const myAthletes = rows.filter((r) => r.role === 'coach' && r.status !== 'declined').sort((a, b) => rank(a, false) - rank(b, false));
+  const invitations = myCoaches.filter((r) => r.status === 'pending').length;
+  const coachMode = hasCoachPlan || myAthletes.length > 0;
+  const fromCoach = useMyCoachWorkouts();
+  const sent = useSentWorkouts(hasCoachPlan);
+  const myPlans = useMyCoachPlans();
+  const today = localToday();
+  // Plan workouts show here from the day before; the rest of the plan lives on its own screen.
+  const openWorkouts = (fromCoach.data?.open ?? []).filter((w) => !w.planId || (w.dueOn != null && w.dueOn <= addDays(today, 1)));
+  const currentPlans = (myPlans.data ?? []).filter((p) => (p.endsOn ?? p.startsOn) >= today);
+  // One workouts list per athlete, on their first card (an athlete coached in two sports has two cards).
+  const firstCard = new Map<string, string>();
+  for (const r of myAthletes) if (r.status === 'verified' && !firstCard.has(r.athleteId)) firstCard.set(r.athleteId, r.id);
+  const verifiedAthletes = firstCard.size;
+
+  const [picked, setPicked] = useState<Side | null>(null);
+  // Open where there is something to do: an invitation to answer, else the athletes they coach.
+  const side: Side = !coachMode ? 'coaches' : picked ?? (invitations > 0 || (myAthletes.length === 0 && myCoaches.length > 0) ? 'coaches' : 'athletes');
+
   return (
     <Screen
       title="Coaching"
-      subtitle="A verified coach can record your competition results. You choose whether they also see your sessions."
+      subtitle={SUBTITLE[side]}
       back
       refreshing={coaching.isRefetching}
       onRefresh={() => void coaching.refetch()}
-      footer={<Button label="Invite an athlete I coach" icon={canCoach ? 'plus' : 'lock'} variant="secondary" onPress={() => router.push('/coaching/invite')} />}>
+      footer={side === 'athletes' ? <Button label="Invite an athlete" icon={hasCoachPlan ? 'plus' : 'lock'} onPress={() => router.push('/coaching/invite')} /> : undefined}>
       <Async query={coaching}>
-        {(rows) => {
-          const myCoaches = rows.filter((r) => r.role === 'athlete' && r.status !== 'declined');
-          const myAthletes = rows.filter((r) => r.role === 'coach' && r.status !== 'declined');
-          return (
-            <>
-              <Section title="My coaches" style={{ marginTop: 0 }}>
-                {myCoaches.length === 0 ? (
-                  <Card><T variant="small" center>No coaches yet. A coach invites you from their own Ascensis account, and the invitation appears here.</T></Card>
-                ) : myCoaches.map((r) => <CoachCard key={r.id} relationship={r} />)}
-              </Section>
+        {() => (
+          <>
+            {coachMode ? (
+              <View style={{ marginBottom: space.md }}>
+                <Segmented<Side>
+                  options={[
+                    { value: 'coaches', label: 'My coaches', dot: side !== 'coaches' && invitations > 0 },
+                    { value: 'athletes', label: 'My athletes' },
+                  ]}
+                  value={side}
+                  onChange={setPicked}
+                />
+              </View>
+            ) : null}
 
-              <Section title="Athletes I coach">
-                {myAthletes.length === 0 ? (
-                  <EmptyState icon="users" title="No athletes yet" body="Invite an athlete you coach. Once they accept and Ascensis verifies the relationship, you can record their competition results." />
-                ) : myAthletes.map((r) => <AthleteCard key={r.id} relationship={r} />)}
-              </Section>
-
-              <Section title="How it works">
-                <Card>
-                  {[
-                    ['1. Invite', 'The coach invites the athlete for one discipline. The athlete gets an email and an in-app invitation.'],
-                    ['2. Accept', 'The athlete accepts. Ascensis then verifies that the coach is real.'],
-                    ['3. Record results', 'A verified coach can submit competition results. Staff confirm them before they count as verified.'],
-                    ['4. Session access (optional)', 'Only if the athlete turns it on, the coach can read their recent sessions. It can be turned off at any time.'],
-                  ].map(([title, body]) => (
-                    <View key={title} style={{ paddingVertical: space.xs }}>
-                      <T variant="bodyStrong">{title}</T>
-                      <T variant="small">{body}</T>
-                    </View>
+            {side === 'coaches' && openWorkouts.length > 0 ? (
+              <Section title="Workouts from your coach" style={{ marginTop: 0 }}>
+                <Card style={{ paddingVertical: space.xs }}>
+                  {openWorkouts.map((w) => (
+                    <ListItem key={w.id} icon={KIND_ICON[w.kind]} title={w.name} detail={`${w.coach?.name ?? 'Your coach'}${w.dueOn ? ` · for ${formatDate(w.dueOn, false)}` : ''}${w.editedAt ? ' · updated' : ''}`} onPress={() => router.push(`/coach-workouts/${w.id}`)} />
                   ))}
                 </Card>
               </Section>
-
-              <Section title="For coaches">
+            ) : null}
+            {side === 'coaches' && currentPlans.length > 0 ? (
+              <Section title="Plans from your coach" style={{ marginTop: openWorkouts.length ? undefined : 0 }}>
                 <Card style={{ paddingVertical: space.xs }}>
-                  <ListItem icon="ruler" title="Coach plan" detail={canCoach ? 'What your plan includes' : 'Coach your athletes in Ascensis'} onPress={() => router.push('/plans')} />
+                  {currentPlans.map((p) => (
+                    <ListItem key={p.id} icon="scroll" title={p.name} detail={`${p.coach?.name ?? 'Your coach'} · ${p.counts.done} of ${p.counts.total} done`} onPress={() => router.push(`/coach-plans/${p.id}`)} />
+                  ))}
                 </Card>
               </Section>
-            </>
-          );
-        }}
+            ) : null}
+            {side === 'athletes' && hasCoachPlan && verifiedAthletes > 0 ? (
+              <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
+                {verifiedAthletes > 1 ? <ListItem icon="bolt" title="Send a workout" detail="To several athletes or an organisation" onPress={() => router.push('/coaching/workout')} /> : null}
+                <ListItem icon="scroll" title="Send a plan" detail="Workouts on their days, over several weeks" onPress={() => router.push('/coaching/plan')} />
+                <ListItem icon="share" title="Plans you sent" onPress={() => router.push('/coaching/plans')} />
+                <ListItem icon="book" title="Your library" detail="Saved workouts and plans" onPress={() => router.push('/coaching/library')} />
+                <ListItem icon="mountain" title="Athlete progress" detail="Completion, week by week" onPress={() => router.push('/coaching/progress')} />
+              </Card>
+            ) : null}
+
+            {side === 'coaches' ? (
+              myCoaches.length === 0 ? (
+                <>
+                  <EmptyState icon="ruler" title="No coaches yet" body="When a coach invites you from their Ascensis account, the invitation appears here and in your notifications." />
+                  <HowItWorks side="coaches" />
+                </>
+              ) : myCoaches.map((r) => <CoachCard key={r.id} relationship={r} />)
+            ) : myAthletes.length === 0 ? (
+              <>
+                <EmptyState icon="users" title="No athletes yet" body="Invite an athlete you coach. Once they accept and Ascensis verifies the relationship, you can record their competition results." />
+                <HowItWorks side="athletes" />
+              </>
+            ) : myAthletes.map((r) => <AthleteCard key={r.id} relationship={r} canSend={hasCoachPlan} workouts={firstCard.get(r.athleteId) === r.id ? (sent.data ?? []).filter((w) => w.athleteId === r.athleteId) : undefined} />)}
+
+            {!coachMode ? (
+              <Section title="Are you a coach?">
+                <Card style={{ paddingVertical: space.xs }}>
+                  <ListItem icon="ruler" title="Coach plan" detail="Invite your athletes and record their verified results" onPress={() => router.push('/plans')} />
+                </Card>
+              </Section>
+            ) : null}
+          </>
+        )}
       </Async>
     </Screen>
+  );
+}
+
+/** The steps, written for the side being looked at. Only while that side is empty. */
+function HowItWorks({ side }: { side: Side }) {
+  return (
+    <Section title="How it works">
+      <Card>
+        {STEPS[side].map(([title, body]) => (
+          <View key={title} style={{ paddingVertical: space.xs }}>
+            <T variant="bodyStrong">{title}</T>
+            <T variant="small">{body}</T>
+          </View>
+        ))}
+      </Card>
+    </Section>
   );
 }
 
@@ -106,6 +200,7 @@ function CoachCard({ relationship: r }: { relationship: CoachRelationship }) {
           </Row>
         </>
       ) : null}
+      {r.status === 'rejected' ? <T variant="tiny" style={{ marginTop: space.sm }}>Ascensis could not verify this coach.</T> : null}
       {r.status === 'accepted' ? <T variant="tiny" style={{ marginTop: space.sm }}>Ascensis is verifying this coach. You will be able to share your sessions once it is verified.</T> : null}
       {r.status === 'verified' ? (
         <Toggle
@@ -126,7 +221,7 @@ function CoachCard({ relationship: r }: { relationship: CoachRelationship }) {
   );
 }
 
-function AthleteCard({ relationship: r }: { relationship: CoachRelationship }) {
+function AthleteCard({ relationship: r, canSend, workouts }: { relationship: CoachRelationship; canSend: boolean; workouts?: CoachWorkout[] }) {
   const status = statusOf(r);
   return (
     <Card style={{ marginBottom: space.md }}>
@@ -138,6 +233,15 @@ function AthleteCard({ relationship: r }: { relationship: CoachRelationship }) {
       {r.status === 'pending' && !r.expired ? <T variant="tiny" style={{ marginTop: space.sm }}>Waiting for the athlete to accept.</T> : null}
       {r.expired ? <T variant="tiny" style={{ marginTop: space.sm }}>This invitation expired. Invite them again if you still coach them.</T> : null}
       {r.status === 'accepted' ? <T variant="tiny" style={{ marginTop: space.sm }}>Accepted. Ascensis is verifying the relationship.</T> : null}
+      {r.status === 'rejected' ? <T variant="tiny" style={{ marginTop: space.sm }}>{r.decisionNote ? `Ascensis could not verify this relationship: ${r.decisionNote}` : 'Ascensis could not verify this relationship. You can invite the athlete again.'}</T> : null}
+      {r.status === 'verified' && workouts ? (
+        <>
+          {canSend ? <Button label="Send a workout" icon="bolt" small onPress={() => router.push({ pathname: '/coaching/workout', params: { athleteIds: r.athleteId } })} style={{ marginTop: space.sm }} /> : null}
+          {workouts.slice(0, 3).map((w) => (
+            <ListItem key={w.id} icon={KIND_ICON[w.kind]} title={w.name} detail={w.status === 'done' ? `Done ${w.completedAt ? formatDate(w.completedAt, false) : ''}`.trim() : w.status === 'skipped' ? 'Skipped' : w.dueOn ? `Not done yet · for ${formatDate(w.dueOn, false)}` : 'Not done yet'} onPress={() => router.push(`/coaching/sent/${w.id}`)} />
+          ))}
+        </>
+      ) : null}
       {r.status === 'verified' ? (
         <Row style={{ marginTop: space.sm }}>
           <Button label="Record a result" icon="trophy" small onPress={() => router.push({ pathname: '/coaching/result', params: { athleteId: r.athleteId, disciplineKey: r.disciplineKey, name: r.athlete?.name ?? '' } })} style={{ flex: 1 }} />

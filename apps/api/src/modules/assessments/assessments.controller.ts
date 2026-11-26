@@ -11,6 +11,7 @@ import {
   ASSESSMENT_TYPES,
   assessmentXpDue,
   ENGINE_VERSION,
+  getActivityType,
   getAssessmentType,
   getDiscipline,
   localDateFor,
@@ -30,6 +31,8 @@ import { ageGradedFor } from '../progression/age-grade.js';
 import { weightAt } from '../progression/bodyweight.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { resolveActivity, resolveAssessment } from './review-decision.js';
+import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
+import { type StaffKind, StaffService } from '../staff/staff.service.js';
 
 const instant = z.iso.datetime({ offset: true });
 
@@ -81,6 +84,8 @@ export class AssessmentsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
+    private readonly staff: StaffService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Record a test result. The score is computed here; a client-supplied score is not accepted. */
@@ -355,10 +360,13 @@ export class AssessmentsController {
     if (query.email && !owner) throw new NotFoundException('No athlete with that email.');
     const userId = owner?.id;
     const user = { select: { id: true, email: true } } as const;
+    // Snoozed items stay out of the everyone view; a search for one athlete shows all of theirs.
+    const [snA, snB, snM] = userId ? [[], [], []] : await Promise.all([this.staff.snoozed('assessment'), this.staff.snoozed('activity'), this.staff.snoozed('milestone')]);
+    const not = (ids: string[]) => (ids.length ? { id: { notIn: ids } } : {});
     const [flaggedAssessments, flaggedActivities, milestones, unverified] = await Promise.all([
-      this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
-      this.prisma.activity.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, select: { id: true, typeKey: true, startedAt: true, durationSec: true, notes: true, validationIssues: true, user }, orderBy: { startedAt: 'asc' }, take: 100 }),
-      this.prisma.milestone.findMany({ where: { userId, deletedAt: null, verification: { in: ['self_reported', 'pending'] } }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: 'flagged', ...not(snA) }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.activity.findMany({ where: { userId, deletedAt: null, status: 'flagged', ...not(snB) }, select: { id: true, typeKey: true, startedAt: true, durationSec: true, notes: true, validationIssues: true, user }, orderBy: { startedAt: 'asc' }, take: 100 }),
+      this.prisma.milestone.findMany({ where: { userId, deletedAt: null, verification: { in: ['self_reported', 'pending'] }, ...not(snM) }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
       userId ? this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: { notIn: ['verified', 'flagged', 'rejected'] } }, include: { user }, orderBy: { measuredAt: 'desc' }, take: 50 }) : Promise.resolve([]),
     ]);
     return { flaggedAssessments, flaggedActivities, milestones, unverifiedAssessments: unverified };
@@ -379,6 +387,7 @@ export class AssessmentsController {
     if (!scored.ok || scored.score === undefined) throw new UnprocessableEntityException('This result cannot be scored.');
     await this.prisma.assessment.update({ where: { id }, data: { source: 'verified_competition', status: 'verified', score: scored.score } });
     await this.progression.recalculate(existing.userId, { type: 'assessment_verified', ref: id });
+    await this.settled('assessment', id);
     return { verified: true };
   }
 
@@ -386,7 +395,10 @@ export class AssessmentsController {
   @Roles('ADMIN')
   @Post('admin/assessments/:id/review')
   async reviewAssessment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
-    return resolveAssessment(this.prisma, this.progression, id, body.decision);
+    const result = await resolveAssessment(this.prisma, this.progression, id, body.decision);
+    const row = await this.prisma.assessment.findUnique({ where: { id }, select: { userId: true, typeKey: true } });
+    await this.settled('assessment', id, body.decision === 'reject' && row ? { userId: row.userId, category: 'milestone', title: 'Result not accepted', body: `Your ${getAssessmentType(row.typeKey)?.name ?? row.typeKey} result was checked and does not count toward progression.` } : undefined);
+    return result;
   }
 
   @Roles('ADMIN')
@@ -401,6 +413,7 @@ export class AssessmentsController {
       if (scored.ok && scored.score !== undefined) await this.prisma.assessment.update({ where: { id: a.id }, data: { source: 'verified_competition', status: 'verified', score: scored.score } });
     }
     await this.progression.recalculate(existing.userId, { type: 'milestone_verified', ref: id });
+    await this.settled('milestone', id, { userId: existing.userId, category: 'milestone', title: 'Milestone verified', body: `${existing.label} is now verified.`, data: { screen: 'belt', disciplineKey: existing.disciplineKey } });
     return { verified: true };
   }
 
@@ -411,13 +424,14 @@ export class AssessmentsController {
   @Roles('ADMIN')
   @Post('admin/milestones/:id/reject')
   async rejectMilestone(@Param('id', ParseUUIDPipe) id: string) {
-    const existing = await this.prisma.milestone.findFirst({ where: { id, deletedAt: null }, select: { id: true, userId: true } });
+    const existing = await this.prisma.milestone.findFirst({ where: { id, deletedAt: null }, select: { id: true, userId: true, label: true, disciplineKey: true } });
     if (!existing) throw new NotFoundException('Milestone not found.');
     await this.prisma.$transaction([
       this.prisma.milestone.update({ where: { id }, data: { verification: 'rejected' } }),
       this.prisma.assessment.updateMany({ where: { milestoneId: id, deletedAt: null }, data: { status: 'rejected' } }),
     ]);
     await this.progression.recalculate(existing.userId, { type: 'milestone_rejected', ref: id });
+    await this.settled('milestone', id, { userId: existing.userId, category: 'milestone', title: 'Milestone not verified', body: `${existing.label} could not be verified. It stays on your record but does not count.`, data: { screen: 'belt', disciplineKey: existing.disciplineKey } });
     return { rejected: true };
   }
 
@@ -425,6 +439,16 @@ export class AssessmentsController {
   @Roles('ADMIN')
   @Post('admin/activities/:id/review')
   async reviewActivity(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ decision: z.enum(['accept', 'reject']) }))) body: { decision: 'accept' | 'reject' }) {
-    return resolveActivity(this.prisma, this.progression, id, body.decision);
+    const result = await resolveActivity(this.prisma, this.progression, id, body.decision);
+    const row = await this.prisma.activity.findUnique({ where: { id }, select: { userId: true, typeKey: true } });
+    await this.settled('activity', id, body.decision === 'reject' && row ? { userId: row.userId, category: 'milestone', title: 'Session not accepted', body: `Your ${getActivityType(row.typeKey)?.name ?? row.typeKey} session was checked and does not count toward progression.`, data: { screen: 'activity', activityId: id } } : undefined);
+    return result;
+  }
+
+  /** A staff decision is final: the item leaves every admin's inbox and snooze list, and the athlete may be told. */
+  private async settled(kind: StaffKind, id: string, tell?: NewNotification): Promise<void> {
+    await this.prisma.staffSnooze.deleteMany({ where: { kind, itemId: id } });
+    await this.staff.clear(kind, id);
+    if (tell) void this.notifications.push(await this.notifications.create([tell]));
   }
 }

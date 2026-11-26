@@ -3,12 +3,12 @@ import { useT } from '@/lib/i18n';
 import type { AgeGraded } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation, useAssessmentCatalog, useMe } from '@/api/hooks';
 import type { Assessment, Progress } from '@/api/types';
-import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
-import { formatAssessmentValue, formatDate, formatNumber } from '@/lib/format';
+import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { formatAssessmentValue, formatDate, formatNumber, retestIn } from '@/lib/format';
 import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
 import { colors, space } from '@/theme';
 
@@ -34,10 +34,13 @@ export default function RecordAssessment() {
   const [value, setValue] = useState<number | null>(null);
   const [source, setSource] = useState<'standardized_test' | 'self_reported'>('standardized_test');
   const [result, setResult] = useState<Result | null>(null);
+  const [protocolOpen, setProtocolOpen] = useState<boolean | null>(null);
   const record = useApiMutation<Record<string, unknown>, Result>((body) => ({ path: '/assessments', method: 'POST', body }));
 
   if (!def) return <Screen title={t('a.asm.assessment')} back><EmptyState icon="warning" title={t('a.asm.unknown')} /></Screen>;
   const latest = catalog.data?.types.find((t) => t.key === def.key)?.latest ?? null;
+  const wait = retestIn(latest, def.retestDays);
+  const showProtocol = protocolOpen ?? !latest;
   const needsBodyweight = def.normalize === 'per_bodyweight' && me.data && !me.data.profile.bodyweightKg;
   const derivedOnly = !def.standardized && def.inputKind !== 'rating' && def.inputKind !== 'load';
   const apiError = record.error instanceof ApiError ? record.error : null;
@@ -79,25 +82,29 @@ export default function RecordAssessment() {
 
   return (
     <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported' }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
+      {/* Where you stand on this test, first: last result and when it is worth repeating. */}
       <Card>
-        <Row gap={space.sm} style={{ marginBottom: space.sm }}>
-          <Icon name={def.standardized ? 'ruler' : 'edit'} size={18} color={colors.gold} />
-          <T variant="label" color={colors.gold}>{def.standardized ? t('a.asm.standardized') : def.inputKind === 'rating' ? t('a.asm.rating') : t('a.asm.derived')}</T>
+        <Row gap={space.sm}>
+          <Icon name={def.standardized ? 'ruler' : 'edit'} size={16} color={colors.gold} />
+          <T variant="label" color={colors.gold} style={{ flex: 1 }}>{def.standardized ? t('a.asm.standardized') : def.inputKind === 'rating' ? t('a.asm.rating') : t('a.asm.derived')}</T>
+          {wait === 0 ? <Pill label={t('a.asm.due')} color={colors.success} icon="refresh" /> : wait !== null ? <T variant="tiny">{t('a.asm.nextIn', { days: wait })}</T> : null}
         </Row>
-        <T variant="body">{def.protocol}</T>
-        <T variant="tiny" style={{ marginTop: space.sm }}>Retest no sooner than every {def.retestDays} days.</T>
+        {latest ? (
+          <Row style={{ justifyContent: 'space-between', marginTop: space.md }}>
+            <View style={{ flex: 1 }}>
+              <T variant="tiny">{t('a.asm.last')}</T>
+              <T variant="heading">{formatAssessmentValue(latest.rawValue, latest.unit, units)}</T>
+              <T variant="tiny">{formatDate(latest.measuredAt)}</T>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <T variant="number" color={colors.gold} style={{ fontSize: 34, lineHeight: 40 }}>{Math.round(latest.score)}</T>
+              <T variant="label">{t('a.asm.score')}</T>
+            </View>
+          </Row>
+        ) : (
+          <T variant="small" style={{ marginTop: space.sm }}>{def.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}</T>
+        )}
       </Card>
-
-      {latest ? (
-        <Section title={t('a.asm.last')}>
-          <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View><T variant="heading">{formatAssessmentValue(latest.rawValue, latest.unit, units)}</T><T variant="tiny">{formatDate(latest.measuredAt)}</T></View>
-              <T variant="numberSmall" color={colors.gold}>{Math.round(latest.score)}</T>
-            </Row>
-          </Card>
-        </Section>
-      ) : null}
 
       {derivedOnly ? (
         <View style={{ marginTop: space.lg }}>
@@ -105,7 +112,7 @@ export default function RecordAssessment() {
           <Button label={t('a.asm.logActivity')} variant="secondary" onPress={() => router.push('/log')} />
         </View>
       ) : (
-        <Section title={t('a.asm.yourResult')}>
+        <Section title={t('a.asm.yourResult')} style={{ marginTop: space.lg }}>
           {needsBodyweight ? (
             <Notice tone="warning" title={t('a.asm.bwNeeded')}>
               <View>
@@ -142,6 +149,23 @@ export default function RecordAssessment() {
           )}
         </Section>
       )}
+
+      {/* The protocol: open until you have done the test once, then one tap away. */}
+      <Card style={{ marginTop: space.lg }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showProtocol }} hitSlop={8} onPress={() => setProtocolOpen(!showProtocol)}>
+          <Row gap={space.sm}>
+            <Icon name="book" size={16} color={colors.textMuted} />
+            <T variant="bodyStrong" style={{ flex: 1 }}>{t('a.asm.protocolTitle')}</T>
+            <Icon name={showProtocol ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textMuted} />
+          </Row>
+        </Pressable>
+        {showProtocol ? (
+          <>
+            <T variant="body" style={{ marginTop: space.md }}>{def.protocol}</T>
+            <T variant="tiny" style={{ marginTop: space.sm }}>Retest no sooner than every {def.retestDays} days.</T>
+          </>
+        ) : null}
+      </Card>
     </Screen>
   );
 }

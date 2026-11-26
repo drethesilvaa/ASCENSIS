@@ -7,9 +7,10 @@ import { Button, Card, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame } 
 import { copy } from '@/edition';
 import { colors, space } from '@/theme';
 import { formatProgress, hoursUntilReset } from './index';
-import { trMaybe } from '@/lib/i18n';
+import { trMaybe, getLocale } from '@/lib/i18n';
 
-const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+// Sunday first. Portuguese: domingo, segunda, terça, quarta, quinta, sexta, sábado.
+const WEEKDAY = getLocale() === 'pt' ? ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const weekdayOf = (date: string) => WEEKDAY[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
 
 function BonusAction({ quest, onClaim, claiming }: { quest: Quest; onClaim: () => void; claiming: boolean }) {

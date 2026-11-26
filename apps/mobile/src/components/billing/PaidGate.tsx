@@ -29,6 +29,7 @@ export const PAID_FEATURES: Record<PaidFeature, PlanInfo> = {
     audience: 'Personal trainers, sport coaches and instructors',
     perks: [
       'Invite the athletes you coach, one discipline at a time',
+      'Send run, strength and hybrid workouts, and see how they went',
       'Record their competition results as verified results',
       'Record belt and grade promotions',
       'Read the sessions your athletes choose to share with you',

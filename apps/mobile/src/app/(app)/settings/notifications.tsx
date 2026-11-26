@@ -18,6 +18,7 @@ const CATEGORY: Record<string, { label: string; description: string }> = {
   achievement: { label: 'Achievements', description: 'An achievement was unlocked.' },
   milestone: { label: 'Milestones', description: copy.milestoneNotice },
   organisation: { label: 'Organisations', description: 'Invitations to join a club, team or organisation.' },
+  staff: { label: 'Staff tasks', description: 'Coaches to verify, review requests, coach results, user reports and newly flagged results. Only staff see this.' },
 };
 
 export default function NotificationSettings() {

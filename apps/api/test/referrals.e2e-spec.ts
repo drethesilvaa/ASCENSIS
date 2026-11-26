@@ -122,6 +122,15 @@ describe('creator codes', () => {
 
     const page = await t.api().get(new URL(creator.reportUrl).pathname).expect(200);
     expect(page.text).toContain('Counted for payout');
+    // Portuguese by browser language or by ?lang=pt (the page links to the other language).
+    const pt = await t.api().get(new URL(creator.reportUrl).pathname).set('Accept-Language', 'pt-PT,pt;q=0.9').expect(200);
+    expect(pt.text).toContain('<html lang="pt-PT">');
+    expect(pt.text).toContain('Contam para pagamento');
+    expect(pt.text).toContain('href="?lang=en"');
+    const byQuery = await t.api().get(`${new URL(creator.reportUrl).pathname}?lang=pt`).expect(200);
+    expect(byQuery.text).toContain('Registos por semana');
+    const missing = await t.api().get('/api/v1/creators/report/not-a-real-token-but-long-enough?lang=pt').expect(404);
+    expect(missing.text).toContain('Relatório não encontrado');
   });
 
   it('sends store-link taps to the right store with the creator tag, and counts them', async () => {
@@ -138,6 +147,9 @@ describe('creator codes', () => {
     // No App Store ID configured in tests: iPhones get the page with the code to enter.
     const iphone = await t.api().get(path).set('User-Agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)').expect(200);
     expect(iphone.text).toContain('LEO');
+    // A link preview (not counted as a tap), in Portuguese.
+    const iphonePt = await t.api().get(path).set('User-Agent', 'WhatsApp/2.24 iPhone').set('Accept-Language', 'pt-PT').expect(200);
+    expect(iphonePt.text).toContain('introduz o código de criador <b>LEO</b>');
     await t.api().get(path).set('User-Agent', 'WhatsApp/2.24 A').expect(200);
     await t.api().get('/api/v1/r/unknown').set('User-Agent', 'Mozilla/5.0 (Linux; Android 14)').expect(302);
 

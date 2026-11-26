@@ -11,6 +11,16 @@ const quest = (over: Partial<ReminderQuest> = {}): ReminderQuest => ({
 });
 
 describe('pickReminder', () => {
+  it('tells the athlete in the morning about a workout their coach planned for today, before anything else', () => {
+    const coachToday = { id: 'w1', name: 'Track intervals', coach: 'Rita', count: 1 };
+    const r = pickReminder(base({ hour: 9, today: '2026-11-23', coachToday, lastWeek: { xp: 100, sessions: 3, newWeekly: 1 } }), words);
+    expect(r).toMatchObject({ kind: 'coach_workout', title: 'Today from your coach', body: 'Rita planned Track intervals for today.', data: { screen: 'coach-workout', id: 'w1' } });
+    expect(pickReminder(base({ hour: 9, coachToday: { ...coachToday, count: 2 } }), words)?.body).toBe('Rita planned 2 workouts for today, starting with Track intervals.');
+    // One morning reminder a day, and none in the evening for it.
+    expect(pickReminder(base({ hour: 9, coachToday, sentToday: new Set(['weekly_recap']) }), words)).toBeNull();
+    expect(pickReminder(base({ hour: 19, coachToday }), words)).toBeNull();
+  });
+
   it('stays quiet outside the morning and evening windows', () => {
     const facts = base({ hour: 14, quests: [quest({ status: 'completed', progress: 5 })] });
     expect(pickReminder(facts, words)).toBeNull();

@@ -6,13 +6,14 @@ import { addDays } from '@ascensis/engine';
  * Pure: the service gathers the facts, this decides. Every reminder points at
  * something the athlete can gain today (XP waiting, a goal nearly done, a
  * puzzle streak to extend, a fresh week). None is about a day they missed,
- * and none asks anyone to train: rest days stay free.
+ * and none asks anyone to train: rest days stay free. The one exception is a
+ * workout the athlete's own coach planned for today, which they asked for.
  *
  * At most one reminder per slot per local day: one on Monday morning (the
  * recap), and one in the evening, chosen by priority.
  */
 
-export type ReminderKind = 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting';
+export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting';
 export type ReminderSlot = 'morning' | 'evening';
 
 /** Local hours (inclusive start, exclusive end) when each slot may send. */
@@ -25,6 +26,7 @@ export const REMINDER_WINDOWS: Record<ReminderSlot, { from: number; to: number }
 export const RIVALRY_HOURS = { from: 9, to: 21 };
 
 export const SLOT_OF: Record<ReminderKind, ReminderSlot> = {
+  coach_workout: 'morning',
   monthly_report: 'morning',
   weekly_recap: 'morning',
   claim_expiring: 'evening',
@@ -65,6 +67,8 @@ export interface ReminderFacts {
   lastWeek?: { xp: number; sessions: number; newWeekly: number; guild?: { name: string; trained: number; members: number; streakKept: boolean } };
   /** The 1st of the month only: last month's (or, on 1 January, last year's) totals. */
   lastPeriod?: { period: string; sessions: number; activeDays: number };
+  /** Workouts from the athlete's coach due today and not done yet. */
+  coachToday?: { id: string; name: string; coach: string; count: number };
   /** Kinds already sent today (from the reminder log). */
   sentToday: ReadonlySet<string>;
 }
@@ -104,6 +108,16 @@ function guildLine(g: { name: string; trained: number; members: number; streakKe
 /** Pick the one reminder to send now, or null. */
 export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder | null {
   const candidates = new Map<ReminderKind, Reminder>();
+
+  if (inWindow(f.hour, 'morning') && !slotUsed(f.sentToday, 'morning') && f.coachToday) {
+    const { id, name, coach, count } = f.coachToday;
+    candidates.set('coach_workout', {
+      kind: 'coach_workout',
+      title: 'Today from your coach',
+      body: count === 1 ? `${coach} planned ${name} for today.` : `${coach} planned ${count} workouts for today, starting with ${name}.`,
+      data: count === 1 ? { screen: 'coach-workout', id } : { screen: 'coaching' },
+    });
+  }
 
   if (inWindow(f.hour, 'morning') && !slotUsed(f.sentToday, 'morning') && f.today.endsWith('-01') && f.lastPeriod && f.lastPeriod.sessions > 0) {
     const { period, sessions, activeDays } = f.lastPeriod;
@@ -179,7 +193,7 @@ export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder |
     }
   }
 
-  for (const kind of ['monthly_report', 'weekly_recap', ...EVENING_ORDER] as ReminderKind[]) {
+  for (const kind of ['coach_workout', 'monthly_report', 'weekly_recap', ...EVENING_ORDER] as ReminderKind[]) {
     const r = candidates.get(kind);
     if (r && !f.sentToday.has(kind)) return r;
   }

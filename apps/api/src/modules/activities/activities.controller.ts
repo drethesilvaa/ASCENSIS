@@ -1,3 +1,4 @@
+import { CoachWorkoutsService } from '../coach/coach-workouts.service.js';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -34,16 +35,17 @@ const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).defau
 
 @Controller('activities')
 export class ActivitiesController {
-  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService, private readonly storage: PhotoStorage) {}
+  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService, private readonly storage: PhotoStorage, private readonly coachWorkouts: CoachWorkoutsService) {}
 
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
-    const { tagUserIds, ...dto } = body;
+    const { tagUserIds, coachWorkoutId, ...dto } = body;
     // Checked first, so a tag that cannot be sent never leaves a half-done log.
     const tagged = await this.tags.assertTaggable(user.id, dto.typeKey, tagUserIds ?? []);
     const result = await this.activities.create(user.id, dto);
     await this.tags.tag(user.id, result.activity, tagged);
-    return result;
+    const coachWorkoutDone = coachWorkoutId && result.activity.status !== 'rejected' ? await this.coachWorkouts.complete(user.id, coachWorkoutId, result.activity) : false;
+    return coachWorkoutId ? { ...result, coachWorkoutDone } : result;
   }
 
   /** "Log the week" or a brick session, in one transaction (A6). */

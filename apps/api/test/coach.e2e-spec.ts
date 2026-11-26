@@ -33,6 +33,10 @@ describe('coach verification', () => {
     const coach = await grantPlan(t, await createAthlete(t, 'NamedCoach'), ['coach']);
     const athlete = await createAthlete(t, 'NamedClient');
     await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running', note: 'Club coach' }).expect(201);
+    // The athlete hears about it in the app, not only by email.
+    const inbox = await t.prisma.notification.findMany({ where: { userId: athlete.id, category: 'social' } });
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0]).toMatchObject({ title: 'Coach invitation', data: { screen: 'coaching' } });
     await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(409);
 
     const list = (await t.api().get('/api/v1/coach/attestations').set(athlete.auth).expect(200)).body;

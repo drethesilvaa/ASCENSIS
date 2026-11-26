@@ -137,7 +137,12 @@ async function refresh(): Promise<boolean> {
  * Get a fresh access token now. Used right after the email is verified, so the
  * new token no longer carries the "unverified" flag. False when the session is gone.
  */
-export const refreshTokens = (): Promise<boolean> => refresh();
+export const refreshTokens = async (): Promise<boolean> => {
+  // A refresh already in flight (the app coming back to the foreground) may have started before
+  // the email was verified, and would hand back a token still marked unverified: wait it out, then ask again.
+  if (refreshing) await refreshing.catch(() => false);
+  return refresh();
+};
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

@@ -96,6 +96,8 @@ export const createActivitySchema = z.object({
   assisted: z.boolean().default(false),
   /** Friends who trained too. Each is asked whether to add it to their own log. */
   tagUserIds: z.array(z.uuid()).max(10).optional(),
+  /** Logged from a workout the athlete's coach sent: marks it done and tells the coach. */
+  coachWorkoutId: z.uuid().optional(),
 });
 
 /**
@@ -105,7 +107,7 @@ export const createActivitySchema = z.object({
  */
 export const batchActivitiesSchema = z
   .object({
-    items: z.array(createActivitySchema.omit({ tagUserIds: true })).min(1).max(21),
+    items: z.array(createActivitySchema.omit({ tagUserIds: true, coachWorkoutId: true })).min(1).max(21),
     brick: z.boolean().default(false),
   })
   .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });

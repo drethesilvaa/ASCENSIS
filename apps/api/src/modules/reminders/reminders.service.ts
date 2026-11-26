@@ -82,10 +82,27 @@ export class RemindersService {
       lastPeriod = { period, sessions, activeDays: days.length };
     }
 
-    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, sentToday: new Set(logs.map((l) => l.kind)) }, words);
+    const coachToday = await this.coachToday(userId, today);
+    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, coachToday, sentToday: new Set(logs.map((l) => l.kind)) }, words);
     if (!reminder) return false;
     if (!(await this.claim(userId, reminder.kind, today))) return false;
     return this.send([{ userId, category: 'reminder', title: reminder.title, body: reminder.body, data: { ...reminder.data, reminder: reminder.kind } }]);
+  }
+
+  /** Workouts from a coach the athlete still works with (or an organisation they belong to), due today. */
+  private async coachToday(userId: string, today: string): Promise<ReminderFacts['coachToday']> {
+    const [coaches, orgs] = await Promise.all([
+      this.prisma.coachAttestation.findMany({ where: { athleteId: userId, status: 'verified' }, select: { coachId: true } }),
+      this.prisma.organisationMember.findMany({ where: { userId }, select: { organisationId: true } }),
+    ]);
+    if (coaches.length === 0 && orgs.length === 0) return undefined;
+    const due = await this.prisma.coachWorkout.findMany({
+      where: { athleteId: userId, status: 'assigned', dueOn: today, OR: [{ organisationId: null, coachId: { in: coaches.map((c) => c.coachId) } }, { organisationId: { in: orgs.map((o) => o.organisationId) } }] },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, coach: { select: { profile: { select: { displayName: true } } } } },
+    });
+    if (due.length === 0) return undefined;
+    return { id: due[0]!.id, name: due[0]!.name, coach: due[0]!.coach.profile?.displayName ?? 'Your coach', count: due.length };
   }
 
   /** Last week in the athlete's first guild, for the Monday recap. Live numbers: the league settles later in the day. */

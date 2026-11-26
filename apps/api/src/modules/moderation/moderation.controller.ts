@@ -7,6 +7,8 @@ import { Role } from '../../generated/prisma/client.js';
 import { resolveActivity, resolveAssessment } from '../assessments/review-decision.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { cardsFor } from '../social/players.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { StaffService } from '../staff/staff.service.js';
 
 const targetSchema = z.object({ userId: z.uuid() });
 const reportSchema = z.object({ userId: z.uuid(), category: z.enum(['harassment', 'spam', 'unsafe', 'impersonation', 'other']), details: z.string().trim().max(2000).optional() });
@@ -16,7 +18,7 @@ const decisionSchema = z.object({ status: z.enum(['approved', 'rejected']), note
 
 @Controller()
 export class ModerationController {
-  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly staff: StaffService, private readonly notifications: NotificationsService) {}
 
   /** The athletes you have blocked or muted, for Settings › Privacy. */
   @Get('safety')
@@ -59,7 +61,9 @@ export class ModerationController {
   @Post('safety/report')
   async report(@CurrentUser() user: AuthUser, @Body(new ZodPipe(reportSchema)) body: z.infer<typeof reportSchema>) {
     await this.assertOther(user.id, body.userId);
-    return this.prisma.report.create({ data: { reporterId: user.id, reportedId: body.userId, category: body.category, details: body.details } , select: { id: true, status: true, createdAt: true } });
+    const report = await this.prisma.report.create({ data: { reporterId: user.id, reportedId: body.userId, category: body.category, details: body.details }, select: { id: true, status: true, createdAt: true } });
+    await this.staff.tell({ kind: 'report', itemId: report.id, title: 'User reported', body: `A user was reported for ${body.category}.` });
+    return report;
   }
 
   /** Your review requests, newest first, with the proof you attached and the result they are about. */
@@ -85,6 +89,7 @@ export class ModerationController {
     const open = await this.prisma.reviewItem.findFirst({ where: { userId: user.id, status: 'pending', OR: [...(body.activityId ? [{ activityId: body.activityId }] : []), ...(body.assessmentId ? [{ assessmentId: body.assessmentId }] : [])] } });
     if (open) throw new ConflictException('A review of this result is already waiting.');
     const review = await this.prisma.reviewItem.create({ data: { userId: user.id, activityId: body.activityId, assessmentId: body.assessmentId, reason: body.reason }, include: { proofs: true } });
+    await this.staff.tell({ kind: 'review', itemId: review.id, title: 'Review requested', body: body.reason });
     return { review, next: 'A staff reviewer will check the evidence and update this result. Until then it remains flagged and does not award normal progression.' };
   }
 
@@ -92,12 +97,18 @@ export class ModerationController {
   async addProof(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(proofSchema)) body: z.infer<typeof proofSchema>) {
     const review = await this.prisma.reviewItem.findFirst({ where: { id, userId: user.id, status: 'pending' } });
     if (!review) throw new NotFoundException('Review request not found or already decided.');
-    return this.prisma.reviewProof.create({ data: { reviewItemId: id, ...body } });
+    const proof = await this.prisma.reviewProof.create({ data: { reviewItemId: id, ...body } });
+    // Same group as the request, so a burst of proof gives one push.
+    await this.staff.tell({ kind: 'review', itemId: id, title: 'New proof on a review', body: review.reason });
+    return proof;
   }
 
   @Get('staff/reviews')
   @Roles(Role.ADMIN)
-  async queue() { return this.prisma.reviewItem.findMany({ where: { status: 'pending' }, include: { proofs: true, user: { select: { id: true, email: true } } }, orderBy: { createdAt: 'asc' } }); }
+  async queue() {
+    const snoozed = await this.staff.snoozed('review');
+    return this.prisma.reviewItem.findMany({ where: { status: 'pending', ...(snoozed.length ? { id: { notIn: snoozed } } : {}) }, include: { proofs: true, user: { select: { id: true, email: true } } }, orderBy: { createdAt: 'asc' } });
+  }
 
   @Post('staff/reviews/:id/decision')
   @Roles(Role.ADMIN)
@@ -109,7 +120,21 @@ export class ModerationController {
     const decision = body.status === 'approved' ? 'accept' : 'reject';
     if (review.activityId) await resolveActivity(this.prisma, this.progression, review.activityId, decision);
     else if (review.assessmentId) await resolveAssessment(this.prisma, this.progression, review.assessmentId, decision);
-    return this.prisma.reviewItem.update({ where: { id }, data: { status: body.status, decisionNote: body.note, decidedAt: new Date() }, include: { proofs: true } });
+    const decided = await this.prisma.$transaction(async (tx) => {
+      await tx.staffSnooze.deleteMany({ where: { kind: 'review', itemId: id } });
+      await this.staff.clear('review', id, tx);
+      return tx.reviewItem.update({ where: { id }, data: { status: body.status, decisionNote: body.note, decidedAt: new Date() }, include: { proofs: true } });
+    });
+    const approved = body.status === 'approved';
+    const data = review.activityId ? { screen: 'activity', activityId: review.activityId } : { screen: 'reviews' };
+    void this.notifications.push(await this.notifications.create([{
+      userId: review.userId,
+      category: 'milestone',
+      title: approved ? 'Review approved' : 'Review rejected',
+      body: body.note ?? (approved ? 'Your result was approved and counts again.' : 'Your result was not approved. It stays on your record but does not count.'),
+      data,
+    }]));
+    return decided;
   }
 
   private async assertOther(userId: string, targetId: string) { if (userId === targetId) throw new ConflictException('You cannot apply this action to yourself.'); const target = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true } }); if (!target) throw new NotFoundException('Athlete not found.'); }

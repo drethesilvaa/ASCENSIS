@@ -9,7 +9,7 @@
  *   another join request for one guild) stays in the inbox while the first is unread.
  */
 
-export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'social', 'guild', 'cheer', 'organisation', 'rivalry', 'achievement', 'milestone'] as const;
+export const NOTIFICATION_CATEGORIES = ['quest', 'reminder', 'challenge', 'social', 'guild', 'cheer', 'organisation', 'rivalry', 'achievement', 'milestone', 'staff'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /** Local hours (inclusive start, exclusive end) when a push may reach the lock screen. */
@@ -28,7 +28,7 @@ export const GROUP_WINDOW_MS = 3 * 3600 * 1000;
 export const DIRECT: ReadonlySet<NotificationCategory> = new Set(['organisation', 'rivalry', 'challenge', 'social']);
 
 /** Order within one batch when the cap cannot fit them all. */
-const PRIORITY: NotificationCategory[] = ['organisation', 'rivalry', 'challenge', 'social', 'milestone', 'cheer', 'achievement', 'reminder', 'guild', 'quest'];
+const PRIORITY: NotificationCategory[] = ['organisation', 'staff', 'rivalry', 'challenge', 'social', 'milestone', 'cheer', 'achievement', 'reminder', 'guild', 'quest'];
 
 /** Android notification channels the app creates (services/push.ts); each category posts to one. */
 export const ANDROID_CHANNEL: Record<NotificationCategory, 'people' | 'progress' | 'reminders' | 'guild'> = {
@@ -42,6 +42,8 @@ export const ANDROID_CHANNEL: Record<NotificationCategory, 'people' | 'progress'
   quest: 'progress',
   reminder: 'reminders',
   guild: 'guild',
+  /** Admins only: work waiting in a staff queue. Shares the people channel so no new channel (and no app build) is needed. */
+  staff: 'people',
 };
 
 const localMinutes = (now: Date, utcOffsetMinutes: number) => {

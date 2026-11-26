@@ -1,5 +1,5 @@
 import { getClass, getRace, getRank } from '@ascensis/engine';
-import { useT, trMaybe } from '@/lib/i18n';
+import { useT, trMaybe, getLocale } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
@@ -11,6 +11,7 @@ import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { BeltReminderCard } from '@/components/game/BeltReminderCard';
+import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
 import { Appear, Async, Button, Card, CountUp, EmptyState, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
@@ -22,7 +23,8 @@ import { SportHomeCard } from '@/components/game/SportHomeCard';
 import { hubsFor } from '@/components/game/SportHub';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+// Sunday first. Portuguese: domingo, segunda, terça, quarta, quinta, sexta, sábado.
+const WEEKDAYS = getLocale() === 'pt' ? ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export default function Dashboard() {
   const { t } = useT();
@@ -123,6 +125,7 @@ export default function Dashboard() {
               {/* Things that need attention, at most a couple, never a wall */}
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
+              <CoachWorkoutCard />
               <WellbeingCard />
               <BeltReminderCard />
             </>

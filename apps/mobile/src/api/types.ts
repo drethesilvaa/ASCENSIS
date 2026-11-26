@@ -244,6 +244,8 @@ export interface ActivityWriteResponse {
   activity: Activity;
   validation: { status: string; issues: ValidationIssue[] };
   progress: Progress;
+  /** Present when it was logged from a coach's workout: whether that workout is now done. */
+  coachWorkoutDone?: boolean;
 }
 
 export interface Quest {

@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, TextInput, View } from 'react-native';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
-import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
+import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
+import { useStaffCounts } from '@/api/staff';
 import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
@@ -72,6 +73,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'sign-out', title: 'Sign out', where: 'Account', icon: 'close', keywords: 'log out logout leave', go: actions.signOut },
     { id: 'delete', title: 'Delete account', where: 'Account', icon: 'trash', keywords: 'remove close erase', go: actions.deleteAccount },
     { id: 'staff-reviews', title: 'Review queue', where: 'Staff', icon: 'warning', staff: true, go: go('/staff/reviews') },
+    { id: 'staff-reports', title: 'Reports', where: 'Staff', icon: 'flag', keywords: 'report harassment spam abuse moderation', staff: true, go: go('/staff/reports') },
     { id: 'staff-verification', title: 'Result verification', where: 'Staff', icon: 'check', staff: true, go: go('/staff/verification') },
     { id: 'staff-content', title: 'World content', where: 'Staff', icon: 'scroll', keywords: 'quests lore heroes realms', staff: true, go: go('/staff/content') },
     { id: 'staff-challenges', title: 'Community challenge', where: 'Staff', icon: 'trophy', staff: true, go: go('/staff/challenges') },
@@ -124,6 +126,7 @@ export default function Settings() {
     deleteAccount: () => { setQuery(''); setDeleting(true); },
     tutorial: showTutorial,
   }), [signOut, showTutorial]);
+  const staffCounts = useStaffCounts(me.data?.role === 'ADMIN');
   const searching = query.trim().length > 0;
   const results = searchSettings(index.filter((e) => !e.staff || me.data?.role === 'ADMIN'), query);
 
@@ -190,8 +193,9 @@ export default function Settings() {
       {me.data?.role === 'ADMIN' ? (
         <Section title="Staff">
           <Card style={{ paddingVertical: space.xs }}>
-            <ListItem icon="warning" title="Review queue" detail="Review requests, proof and coach checks" onPress={() => router.push('/staff/reviews')} />
-            <ListItem icon="check" title="Result verification" detail="Flagged results, activities and milestones" onPress={() => router.push('/staff/verification')} />
+            <ListItem icon="warning" title="Review queue" detail="Review requests, proof and coach checks" right={<Waiting count={staffCounts.data?.reviews} />} onPress={() => router.push('/staff/reviews')} />
+            <ListItem icon="check" title="Result verification" detail="Flagged results, activities and milestones" right={<Waiting count={staffCounts.data?.verification} />} onPress={() => router.push('/staff/verification')} />
+            <ListItem icon="flag" title="Reports" detail="Users reported by other users" right={<Waiting count={staffCounts.data?.reports} />} onPress={() => router.push('/staff/reports')} />
             <ListItem icon="scroll" title="World content" detail="Quests, lore, heroes and realms" onPress={() => router.push('/staff/content')} />
             <ListItem icon="trophy" title="Community challenge" detail="Create an event open to everyone" onPress={() => router.push('/staff/challenges')} />
             <ListItem icon="refresh" title="Scheduler" detail="Refresh all progression now" onPress={() => router.push('/staff/scheduler')} />
@@ -298,5 +302,15 @@ export default function Settings() {
       <T variant="tiny" center style={{ marginTop: space.xl }}>Ascensis · rules v{ENGINE_VERSION}</T>
       <T variant="tiny" center>{API_URL}</T>
     </Screen>
+  );
+}
+
+/** How many items wait in a staff queue (snoozed ones left out), beside the chevron. */
+function Waiting({ count }: { count?: number }) {
+  return (
+    <Row gap={space.xs}>
+      {count ? <Pill label={String(count)} color={colors.warning} /> : null}
+      <Icon name="chevronRight" size={16} color={colors.textFaint} />
+    </Row>
   );
 }

@@ -2,7 +2,11 @@ import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import Animated from 'react-native-reanimated';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useActivityTags, useApiMutation, useNotifications, useOverview } from '@/api/hooks';
+import { useActivityTags, useApiMutation, useMe, useNotifications, useOverview, useReviewDecision, useReviewQueue } from '@/api/hooks';
+import { useCoachVerificationQueue } from '@/api/community';
+import { errorMessage } from '@/api/client';
+import { type StaffKind, useRejectCoach, useReportDecision, useStaffReports } from '@/api/staff';
+import { confirmReject, SnoozeButton } from '@/components/staff/actions';
 import type { NotificationItem } from '@/api/types';
 import { Async, Button, Card, EmptyState, Icon, type IconName, motion, Row, Screen, T } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
@@ -10,7 +14,7 @@ import { notificationTarget } from '@/lib/notificationTarget';
 import { useT, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
-const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', social: 'heart', cheer: 'heart', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest' };
+const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', social: 'heart', cheer: 'heart', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest', staff: 'warning' };
 
 /** Where a notification leads. Unknown targets simply stay in the inbox. */
 const target = (n: NotificationItem): Href | null => notificationTarget(n.data);
@@ -56,11 +60,48 @@ function RightNow() {
   );
 }
 
+/** The staff item a notification is about ("coach:<id>"), when staff can act on it from here. */
+function staffItem(n: NotificationItem): { kind: StaffKind; itemId: string } | null {
+  const raw = n.category === 'staff' ? n.data?.staffItem : null;
+  if (typeof raw !== 'string') return null;
+  const [kind, itemId] = raw.split(':');
+  return (kind === 'coach' || kind === 'review' || kind === 'report') && itemId ? { kind, itemId } : null;
+}
+
+/**
+ * Snooze and Reject (Dismiss for a report) under a staff notification, shown
+ * only while the item still waits in its queue. Approving stays on the queue
+ * screen, where the proof is.
+ */
+function useStaffActions(enabled: boolean) {
+  const coaches = useCoachVerificationQueue(enabled);
+  const reviews = useReviewQueue(enabled);
+  const reports = useStaffReports('open', enabled);
+  const rejectCoach = useRejectCoach();
+  const decideReview = useReviewDecision();
+  const decideReport = useReportDecision();
+  const open = new Set<string>([
+    ...(coaches.data ?? []).map((r) => `coach:${r.id}`),
+    ...(reviews.data ?? []).map((r) => `review:${r.id}`),
+    ...(reports.data ?? []).map((r) => `report:${r.id}`),
+  ]);
+  const error = rejectCoach.error ?? decideReview.error ?? decideReport.error;
+  const reject = ({ kind, itemId }: { kind: StaffKind; itemId: string }) => {
+    if (kind === 'coach') confirmReject('Reject this coach?', 'The coach and the athlete are told it could not be verified. The coach can invite again.', (note) => rejectCoach.mutate({ id: itemId, note }));
+    else if (kind === 'review') confirmReject('Reject this result?', 'It stays on the athlete’s record but does not count.', (note) => decideReview.mutate({ id: itemId, status: 'rejected', note }));
+    else confirmReject('Dismiss this report?', 'Use this when nothing breaks the rules.', (note) => decideReport.mutate({ id: itemId, status: 'dismissed', note }));
+  };
+  const busy = (itemId: string) => (rejectCoach.isPending && rejectCoach.variables?.id === itemId) || (decideReview.isPending && decideReview.variables?.id === itemId) || (decideReport.isPending && decideReport.variables?.id === itemId);
+  return { isOpen: (item: { kind: StaffKind; itemId: string }) => open.has(`${item.kind}:${item.itemId}`), reject, busy, error };
+}
+
 export default function NotificationsInbox() {
   const notifications = useNotifications();
   const readAll = useApiMutation<void>(() => ({ path: '/notifications/read-all', method: 'POST' }));
   const read = useApiMutation<string>((id) => ({ path: `/notifications/${id}/read`, method: 'POST' }));
   const unread = notifications.data?.unread ?? 0;
+  const me = useMe();
+  const staff = useStaffActions(me.data?.role === 'ADMIN');
 
   // Opening the inbox is reading it, but only after a moment, so new items are visibly new.
   useEffect(() => {
@@ -73,6 +114,7 @@ export default function NotificationsInbox() {
   return (
     <Screen title="Notifications" back refreshing={notifications.isRefetching} onRefresh={() => void notifications.refetch()} right={<Button label="Settings" variant="ghost" small onPress={() => router.push('/settings/notifications')} />}>
       <RightNow />
+      {staff.error ? <View style={{ marginBottom: space.md }}><T variant="small" color={colors.danger}>{errorMessage(staff.error)}</T></View> : null}
       <Async query={notifications}>
         {({ items }) =>
           items.length === 0 ? (
@@ -81,6 +123,8 @@ export default function NotificationsInbox() {
             <Card style={{ paddingVertical: space.xs }}>
               {items.map((n, i) => {
                 const href = target(n);
+                const item = staffItem(n);
+                const act = item && staff.isOpen(item) ? item : null;
                 return (
                   <Pressable
                     key={n.id}
@@ -98,6 +142,12 @@ export default function NotificationsInbox() {
                         <T variant="tiny">{relativeTime(n.createdAt)}</T>
                       </Row>
                       <T variant="small">{n.body}</T>
+                      {act ? (
+                        <Row style={{ marginTop: space.sm }} gap={space.sm}>
+                          <Button label={act.kind === 'report' ? 'Dismiss' : 'Reject'} variant="danger" small loading={staff.busy(act.itemId)} onPress={() => staff.reject(act)} style={{ flex: 1 }} />
+                          <SnoozeButton kind={act.kind} itemId={act.itemId} style={{ flex: 1 }} />
+                        </Row>
+                      ) : null}
                     </View>
                     {!n.readAt ? <Animated.View exiting={motion.exit} style={styles.dot} /> : null}
                   </Pressable>

@@ -1,16 +1,17 @@
 import { ADAPTIVE_ASSESSMENTS, CORE_ATTRIBUTES, DISCIPLINES } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { trMaybe, useT } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useAssessmentCatalog, useMe } from '@/api/hooks';
 import { useTrainingPreferences } from '@/api/training';
-import { Async, Card, Field, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
-import { formatAssessmentValue, relativeTime } from '@/lib/format';
+import { Async, Card, Chip, Icon, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { formatAssessmentValue, relativeTime, retestIn } from '@/lib/format';
 import { useUnits } from '@/lib/units';
-import { colors, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 
 type Tab = 'physical' | 'discipline';
+type Filter = 'all' | 'due' | 'new';
 
 /** The catalogue of tests, grouped by the attribute they measure. */
 export default function Assessments() {
@@ -19,6 +20,7 @@ export default function Assessments() {
   const catalog = useAssessmentCatalog();
   const me = useMe();
   const [tab, setTab] = useState<Tab>('physical');
+  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const enrolled = new Set(me.data?.disciplines.map((d) => d.disciplineKey));
   const prefs = useTrainingPreferences();
@@ -26,9 +28,25 @@ export default function Assessments() {
   const notApplicable = new Set(prefs.data?.notApplicableAttributes ?? []);
 
   return (
-    <Screen title={t('a.asm.title')} subtitle={t('a.asm.subtitle')} back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
+    <Screen title={t('a.asm.title')} back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'physical', label: t('a.asm.physical') }, { value: 'discipline', label: t('a.asm.disciplines') }]} />
-      <Field label={t('a.asm.search')} value={query} onChangeText={setQuery} placeholder={t('a.asm.searchPlaceholder')} autoCorrect={false} returnKeyType="search" style={{ marginTop: space.md }} />
+
+      <View style={styles.search}>
+        <Icon name="search" size={18} color={colors.textMuted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={trMaybe(t('a.asm.searchPlaceholder'))}
+          accessibilityLabel={t('a.asm.search')}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.gold}
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          style={styles.searchInput}
+        />
+      </View>
+
       <Async query={catalog}>
         {({ types }) => {
           const groups =
@@ -38,39 +56,70 @@ export default function Assessments() {
           if (groups.length === 0) {
             return <Card style={{ marginTop: space.lg }}><T variant="small" center>{t('a.asm.noDiscipline')}</T></Card>;
           }
+          const needle = query.trim().toLowerCase();
+          const applicable = groups.filter((g) => !notApplicable.has(g.key));
+          const inGroup = (g: (typeof groups)[number]) =>
+            types.filter((x) => x.indicators.some((i) => g.indicators.includes(i.key)) && (x.standardized || x.inputKind === 'rating'));
+          // Counts for the whole tab, before search and filter, so the chips say what each filter holds.
+          const tabTests = [...new Map(applicable.flatMap(inGroup).map((x) => [x.key, x])).values()];
+          const dueCount = tabTests.filter((x) => retestIn(x.latest, x.retestDays) === 0).length;
+          const newCount = tabTests.filter((x) => !x.latest).length;
+          const matches = (x: (typeof types)[number]) =>
+            filter === 'due' ? retestIn(x.latest, x.retestDays) === 0 : filter === 'new' ? !x.latest : true;
+
+          const sections = groups.map((g) => {
+            if (notApplicable.has(g.key)) {
+              return needle || filter !== 'all' ? null : <T key={g.key} variant="tiny" style={{ marginTop: space.md }}>{t('a.asm.na', { name: g.name })}</T>;
+            }
+            const items = inGroup(g)
+              .filter((x) => matches(x) && (!needle || `${x.name} ${g.name} ${x.key}`.toLowerCase().includes(needle)))
+              // Adaptive athletes see seated alternatives first (A14).
+              .sort((x, y) => (adaptive ? Number(ADAPTIVE_ASSESSMENTS.has(y.key)) - Number(ADAPTIVE_ASSESSMENTS.has(x.key)) : 0));
+            if (items.length === 0) return null;
+            return (
+              <Section key={g.key} title={g.name} style={{ marginTop: space.lg }}>
+                <Card style={{ paddingVertical: space.xs }}>
+                  {items.map((test, i) => {
+                    const wait = retestIn(test.latest, test.retestDays);
+                    return (
+                      <Pressable
+                        key={test.key}
+                        accessibilityRole="button"
+                        accessibilityLabel={trMaybe(test.name)}
+                        onPress={() => router.push(`/assessments/${test.key}`)}
+                        style={({ pressed }) => [styles.row, i > 0 ? styles.divider : null, pressed ? { opacity: 0.6 } : null]}>
+                        <View style={{ flex: 1 }}>
+                          <T variant="bodyStrong" numberOfLines={2}>{test.name}</T>
+                          <T variant="tiny" numberOfLines={1}>
+                            {test.latest
+                              ? `${formatAssessmentValue(test.latest.rawValue, test.latest.unit, units)} · ${relativeTime(test.latest.measuredAt)}`
+                              : test.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}
+                          </T>
+                        </View>
+                        {ADAPTIVE_ASSESSMENTS.has(test.key) ? <Pill label={t('a.asm.seated')} color={colors.lume} /> : null}
+                        {wait === 0 ? <Pill label={t('a.asm.due')} color={colors.success} icon="refresh" /> : null}
+                        {test.latest ? <T variant="numberSmall" color={colors.gold} style={styles.score}>{Math.round(test.latest.score)}</T> : null}
+                        <Icon name="chevronRight" size={16} color={colors.textFaint} />
+                      </Pressable>
+                    );
+                  })}
+                </Card>
+              </Section>
+            );
+          });
+
           return (
             <>
-              {groups.map((g) => {
-                const needle = query.trim().toLowerCase();
-                if (notApplicable.has(g.key)) {
-                  return needle ? null : <T key={g.key} variant="tiny" style={{ marginTop: space.md }}>{t('a.asm.na', { name: g.name })}</T>;
-                }
-                const items = types
-                  .filter((t) => t.indicators.some((i) => g.indicators.includes(i.key)) && (t.standardized || t.inputKind === 'rating') && (!needle || `${t.name} ${g.name} ${t.key}`.toLowerCase().includes(needle)))
-                  // Adaptive athletes see seated alternatives first (A14).
-                  .sort((x, y) => (adaptive ? Number(ADAPTIVE_ASSESSMENTS.has(y.key)) - Number(ADAPTIVE_ASSESSMENTS.has(x.key)) : 0));
-                if (items.length === 0) return null;
-                return (
-                  <Section key={g.key} title={g.name}>
-                    <Card style={{ paddingVertical: space.xs }}>
-                      {items.map((test, i) => (
-                        <Row key={test.key} style={[{ paddingVertical: space.md }, i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line } : null]}>
-                          <View style={{ flex: 1 }}>
-                            <T variant="bodyStrong" onPress={() => router.push(`/assessments/${test.key}`)} accessibilityRole="link">{test.name}</T>
-                            <T variant="tiny">
-                              {test.latest ? t('a.asm.latest', { value: formatAssessmentValue(test.latest.rawValue, test.latest.unit, units), score: Math.round(test.latest.score), when: relativeTime(test.latest.measuredAt) }) : test.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}
-                            </T>
-                          </View>
-                          {ADAPTIVE_ASSESSMENTS.has(test.key) ? <Pill label={t('a.asm.seated')} color={colors.lume} /> : null}
-                          {test.latest ? <Pill label={String(Math.round(test.latest.score))} color={colors.gold} /> : null}
-                          <Icon name="chevronRight" size={16} color={colors.textFaint} />
-                        </Row>
-                      ))}
-                    </Card>
-                  </Section>
-                );
-              })}
-              <T variant="tiny" center style={{ marginTop: space.lg }}>{t('a.asm.footer')}</T>
+              <Row gap={space.xs} style={{ flexWrap: 'wrap', marginTop: space.md }}>
+                <Chip label={t('a.asm.fAll')} selected={filter === 'all'} onPress={() => setFilter('all')} />
+                <Chip label={t('a.asm.fDue', { count: dueCount })} selected={filter === 'due'} onPress={() => setFilter('due')} />
+                <Chip label={t('a.asm.fNew', { count: newCount })} selected={filter === 'new'} onPress={() => setFilter('new')} />
+              </Row>
+              {sections.some(Boolean) ? sections : (
+                <Card style={{ marginTop: space.lg }}><T variant="small" center>{t('a.asm.noMatch')}</T></Card>
+              )}
+              <T variant="tiny" center style={{ marginTop: space.xl }}>{t('a.asm.subtitle')}</T>
+              <T variant="tiny" center style={{ marginTop: space.xs }}>{t('a.asm.footer')}</T>
             </>
           );
         }}
@@ -78,3 +127,11 @@ export default function Assessments() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, paddingHorizontal: space.md, minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised },
+  searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, minHeight: 56 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  score: { minWidth: 28, textAlign: 'right' },
+});

@@ -119,6 +119,7 @@ export class UsersController {
       this.prisma.powerSnapshot.findMany({ where }),
       this.prisma.calculationRun.findMany({ where }),
     ]);
+    const coachWorkouts = await this.prisma.coachWorkout.findMany({ where: { athleteId: user.id }, omit: { athleteId: true }, orderBy: { createdAt: 'asc' } });
     const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
     const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
       this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
@@ -134,7 +135,8 @@ export class UsersController {
       photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: (await this.storage.load(photo))?.toString('base64') ?? null } : null,
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
       guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived },
-      leaderboardPositions: leaderboardSnapshots };
+      leaderboardPositions: leaderboardSnapshots,
+      coachWorkouts };
   }
 
   @Get('event-photos')

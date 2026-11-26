@@ -1,14 +1,16 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
 import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js';
-import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
+import { sendHtmlPage } from '../../common/html-page.js';
+import { type Lang, requestLang } from '../../common/i18n.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { codeSchema, findActiveInfluencer, hashReportToken, newReportToken, normaliseCode, REFERRAL_WINDOW_DAYS } from './codes.js';
-import { type InfluencerStats, ReferralsService } from './referrals.service.js';
+import { ReferralsService } from './referrals.service.js';
+import { notFoundBody, reportBody, reportCopy, storeLinkBody } from './report-page.js';
 
 const createSchema = z.object({ code: codeSchema, name: z.string().trim().min(1).max(80) });
 const updateSchema = z.object({ name: z.string().trim().min(1).max(80).optional(), active: z.boolean().optional() });
@@ -101,7 +103,7 @@ export class ReferralsController {
   @Public()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('r/:code')
-  async storeLink(@Param('code') raw: string, @Headers('user-agent') userAgent: string | undefined, @Res() res: Response): Promise<void> {
+  async storeLink(@Req() req: Request, @Param('code') raw: string, @Headers('user-agent') userAgent: string | undefined, @Res() res: Response): Promise<void> {
     const influencer = await findActiveInfluencer(this.prisma, raw);
     const code = influencer?.code;
     const agent = userAgent ?? '';
@@ -118,14 +120,9 @@ export class ReferralsController {
       res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(302, target);
       return;
     }
-    const product = escapeHtml(this.links.product);
-    const buttons = [
-      appStore ? `<a class="button" href="${escapeHtml(appStore)}">Download on the App Store</a>` : '<p class="small">Coming soon to the App Store.</p>',
-      `<a class="button" href="${escapeHtml(playStore)}">Get it on Google Play</a>`,
-    ].join('\n');
-    const club = influencer?.club ? ` and tick <b>Join ${escapeHtml(influencer.club.name)}</b>` : '';
-    const tip = code ? `<p>When you create your account, enter the creator code <b>${escapeHtml(code)}</b>${club}.</p>` : '';
-    this.page(res, 200, `Get ${this.links.product}`, `${influencer ? `<p>${escapeHtml(influencer.name)} invited you to ${product}.</p>` : ''}${tip}${buttons}`, this.links.product);
+    const lang = requestLang(req);
+    const body = storeLinkBody(lang, { product: this.links.product, name: influencer?.name ?? null, code: code ?? null, club: influencer?.club?.name ?? null, appStore, playStore });
+    this.page(res, 200, reportCopy(lang).store.title(this.links.product), body, lang, this.links.product);
   }
 
   // ───────────── Staff ─────────────
@@ -201,16 +198,18 @@ export class ReferralsController {
   @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('creators/report/:token')
-  async report(@Param('token') token: string, @Res() res: Response): Promise<void> {
+  async report(@Req() req: Request, @Param('token') token: string, @Res() res: Response): Promise<void> {
+    const lang = requestLang(req);
+    const copy = reportCopy(lang);
     const influencer = REPORT_TOKEN.test(token)
       ? await this.prisma.influencer.findUnique({ where: { reportTokenHash: hashReportToken(token) }, select: { id: true, code: true, name: true, active: true } })
       : null;
     if (!influencer) {
-      this.page(res, 404, 'Report not found', '<p>This report link is not valid. Ask for a new one.</p>');
+      this.page(res, 404, copy.notFoundTitle, notFoundBody(lang), lang);
       return;
     }
     const stats = await this.referrals.stats(influencer.id);
-    this.page(res, 200, `${influencer.name} · code ${influencer.code}`, this.reportBody(influencer, stats));
+    this.page(res, 200, influencer.name, reportBody(lang, influencer, stats, this.links.creatorStoreLink(influencer.code)), lang);
   }
 
   private async findOrThrow(id: string) {
@@ -220,41 +219,7 @@ export class ReferralsController {
     return row;
   }
 
-  private reportBody(influencer: { code: string; active: boolean }, s: InfluencerStats): string {
-    const pct = (n: number) => (s.signups ? ` <span class="small">${Math.round((n / s.signups) * 100)}%</span>` : '');
-    const row = (label: string, value: string) => `<tr><th>${escapeHtml(label)}</th><td>${value}</td></tr>`;
-    const max = Math.max(1, ...s.weekly.map((w) => w.signups));
-    const bars = s.weekly
-      .map((w) => `<div class="bar"><span class="fill" style="height:${Math.round((w.signups / max) * 100)}%"></span><span class="n">${w.signups}</span><span class="w">${escapeHtml(w.week.slice(5))}</span></div>`)
-      .join('');
-    return `${influencer.active ? '' : '<p class="notice">This code is no longer accepted for new sign-ups. Past sign-ups still count.</p>'}
-<table>
-${row('Sign-ups with your code', `<b>${s.signups}</b>`)}
-${row('In the last 30 days', String(s.signupsLast30Days))}
-${row('Verified their email', String(s.verified) + pct(s.verified))}
-${row('Set up their profile', String(s.setUp) + pct(s.setUp))}
-${row('Trained in the last 30 days', String(s.activeLast30Days) + pct(s.activeLast30Days))}
-${row('Paid at least once', String(s.paidEver) + pct(s.paidEver))}
-${row('Paying subscribers now', String(s.payingNow) + pct(s.payingNow))}
-${row('Taps on your store link', `${s.linkTaps.ios + s.linkTaps.android + s.linkTaps.web} <span class="small">iPhone ${s.linkTaps.ios} · Android ${s.linkTaps.android} · other ${s.linkTaps.web}</span>`)}
-</table>
-<h2>Counted for payout</h2>
-<table>
-${s.payable.map((p, i) => row(`${monthName(p.month)}${i === 0 ? ' (so far)' : ''}`, i === 0 ? String(p.count) : `<b>${p.count}</b>`)).join('\n')}
-${row('Still in their first 30 days', String(s.payableOnHold))}
-</table>
-<p class="small">An account counts once it has finished setting up and is still active 30 days later, in the month those 30 days end.</p>
-<h2>Sign-ups per week</h2>
-<div class="chart">${bars}</div>
-<p class="small">Totals only: you never see who used your code. People who later delete their account still count for the sign-up and anything they paid. Revenue will appear here once in-app purchases launch. Updated live; times in UTC.</p>`;
+  private page(res: Response, status: number, title: string, body: string, lang: Lang, brand = reportCopy(lang).brand(this.links.product)): void {
+    sendHtmlPage(res, status, { title, brand, body, product: this.links.product, lang });
   }
-
-  private page(res: Response, status: number, title: string, body: string, brand = `${this.links.product} · creator report`): void {
-    sendHtmlPage(res, status, { title, brand, body, product: this.links.product });
-  }
-}
-
-/** "2026-11" → "November 2026". */
-function monthName(month: string): string {
-  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }

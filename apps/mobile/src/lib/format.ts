@@ -121,3 +121,9 @@ export function formatMonth(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+/** Days until a test can usefully be repeated: 0 when it is due now, null when it was never taken. */
+export function retestIn(latest: { measuredAt: string } | null, retestDays: number, now = Date.now()): number | null {
+  if (!latest) return null;
+  return Math.max(0, Math.ceil((Date.parse(latest.measuredAt) + retestDays * 86_400_000 - now) / 86_400_000));
+}

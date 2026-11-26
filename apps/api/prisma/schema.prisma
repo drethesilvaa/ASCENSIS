@@ -33,16 +33,16 @@ enum Sex {
 }
 
 model User {
-  id              String    @id @default(uuid()) @db.Uuid
-  email           String    @unique
-  passwordHash    String
-  emailVerifiedAt DateTime?
+  id                        String    @id @default(uuid()) @db.Uuid
+  email                     String    @unique
+  passwordHash              String
+  emailVerifiedAt           DateTime?
   /// Accounts created from this flag onward cannot use the app until `emailVerifiedAt` is set.
   /// Existing accounts keep `false`, so nobody who signed up before the rule is locked out.
-  emailVerificationRequired Boolean @default(false)
-  role            Role      @default(USER)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  emailVerificationRequired Boolean   @default(false)
+  role                      Role      @default(USER)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
   /// The creator code this account signed up with (see Referral).
   referral              Referral?
@@ -69,8 +69,8 @@ model User {
   guildMemberships      GuildMember[]
   guildJoinRequests     GuildJoinRequest[]
   guildEventRsvps       GuildEventRsvp[]
-  guildCheersSent       GuildCheer[]     @relation("CheerFrom")
-  guildCheersReceived   GuildCheer[]     @relation("CheerTo")
+  guildCheersSent       GuildCheer[]             @relation("CheerFrom")
+  guildCheersReceived   GuildCheer[]             @relation("CheerTo")
   leaderboardSnapshots  LeaderboardSnapshot[]
   collectiveContribs    CollectiveContribution[]
   friendshipsSent       Friendship[]             @relation("FriendshipRequester")
@@ -103,24 +103,29 @@ model User {
   pauseReason String?
   pauseUntil  DateTime?
 
-  emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens     PasswordResetToken[]
-  blocksGiven             Block[]                  @relation("Blocker")
-  blocksReceived          Block[]                  @relation("Blocked")
-  mutesGiven              Mute[]                   @relation("Muter")
-  mutesReceived           Mute[]                   @relation("Muted")
-  reportsFiled            Report[]                 @relation("Reporter")
-  reportsReceived         Report[]                 @relation("Reported")
-  reviewItems             ReviewItem[]
-  attestationsGiven       CoachAttestation[]       @relation("AttestationCoach")
-  attestationsReceived    CoachAttestation[]       @relation("AttestationAthlete")
-  externalConnections     ExternalConnection[]
-  importJobs              ImportJob[]
-  coachConsentsGiven      CoachConsent[]           @relation("CoachConsents")
-  coachConsentsReceived   CoachConsent[]           @relation("ClientConsents")
-  organisationMemberships OrganisationMember[]
-  organisationsLed        Organisation[]           @relation("OrganisationOwner")
-  organisationInvitesSent OrganisationInvitation[] @relation("OrganisationInviteSender")
+  emailVerificationTokens     EmailVerificationToken[]
+  passwordResetTokens         PasswordResetToken[]
+  blocksGiven                 Block[]                  @relation("Blocker")
+  blocksReceived              Block[]                  @relation("Blocked")
+  mutesGiven                  Mute[]                   @relation("Muter")
+  mutesReceived               Mute[]                   @relation("Muted")
+  reportsFiled                Report[]                 @relation("Reporter")
+  reportsReceived             Report[]                 @relation("Reported")
+  reviewItems                 ReviewItem[]
+  attestationsGiven           CoachAttestation[]       @relation("AttestationCoach")
+  attestationsReceived        CoachAttestation[]       @relation("AttestationAthlete")
+  coachWorkoutsSent           CoachWorkout[]           @relation("CoachWorkoutCoach")
+  coachWorkoutsReceived       CoachWorkout[]           @relation("CoachWorkoutAthlete")
+  coachPlansSent              CoachPlan[]              @relation("CoachPlanCoach")
+  coachPlansReceived          CoachPlan[]              @relation("CoachPlanAthlete")
+  coachLibrary                CoachLibraryItem[]
+  externalConnections         ExternalConnection[]
+  importJobs                  ImportJob[]
+  coachConsentsGiven          CoachConsent[]           @relation("CoachConsents")
+  coachConsentsReceived       CoachConsent[]           @relation("ClientConsents")
+  organisationMemberships     OrganisationMember[]
+  organisationsLed            Organisation[]           @relation("OrganisationOwner")
+  organisationInvitesSent     OrganisationInvitation[] @relation("OrganisationInviteSender")
   organisationInvitesReceived OrganisationInvitation[] @relation("OrganisationInviteRecipient")
 }
 
@@ -178,16 +183,19 @@ enum ReportStatus {
 }
 
 model Report {
-  id         String       @id @default(uuid()) @db.Uuid
-  reporterId String       @db.Uuid
-  reportedId String       @db.Uuid
-  category   String
-  details    String?
-  status     ReportStatus @default(open)
-  createdAt  DateTime     @default(now())
-  resolvedAt DateTime?
-  reporter   User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reported   User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  id             String       @id @default(uuid()) @db.Uuid
+  reporterId     String       @db.Uuid
+  reportedId     String       @db.Uuid
+  category       String
+  details        String?
+  status         ReportStatus @default(open)
+  createdAt      DateTime     @default(now())
+  resolvedAt     DateTime?
+  /// The admin who resolved or dismissed it, and what they noted.
+  resolvedById   String?      @db.Uuid
+  resolutionNote String?
+  reporter       User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported       User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@index([reportedId, createdAt])
@@ -216,6 +224,19 @@ model ReviewItem {
   @@index([userId, status])
 }
 
+/// An item a staff member put off for later. It is hidden from its queue until `until`, then comes back with a fresh notification.
+/// kind: coach | review | milestone | assessment | activity | report
+model StaffSnooze {
+  kind        String
+  itemId      String   @db.Uuid
+  until       DateTime
+  snoozedById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  @@id([kind, itemId])
+  @@index([until])
+}
+
 model ReviewProof {
   id           String     @id @default(uuid()) @db.Uuid
   reviewItemId String     @db.Uuid
@@ -237,11 +258,94 @@ model CoachAttestation {
   status          String    @default("pending")
   inviteTokenHash String?   @unique
   expiresAt       DateTime?
+  /// Set when staff verify or reject the relationship.
+  decisionNote    String?
+  decidedAt       DateTime?
   createdAt       DateTime  @default(now())
   coach           User      @relation("AttestationCoach", fields: [coachId], references: [id], onDelete: Cascade)
   athlete         User      @relation("AttestationAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
 
   @@index([athleteId, status])
+}
+
+/// A workout a coach sends to an athlete they coach (strength, run or hybrid).
+model CoachWorkout {
+  id             String        @id @default(uuid()) @db.Uuid
+  coachId        String        @db.Uuid
+  athleteId      String        @db.Uuid
+  /// strength | run | hybrid
+  kind           String
+  name           String
+  /// The activity type it is logged as: strength_training, running or wod.
+  typeKey        String
+  /// The workout itself; its shape depends on `kind` (see coach-workouts.schemas.ts).
+  payload        Json
+  restSec        Int?
+  note           String?
+  /// Optional day it is meant for, as YYYY-MM-DD in the athlete's calendar.
+  dueOn          String?
+  /// assigned | done | skipped
+  status         String        @default("assigned")
+  /// The session that completed it. The coach may read this one session.
+  activityId     String?       @unique @db.Uuid
+  /// Last time the coach changed it after sending ("Updated by your coach").
+  editedAt       DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  coach          User          @relation("CoachWorkoutCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete        User          @relation("CoachWorkoutAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  activity       Activity?     @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  /// Part of a training plan: its week (1-based) and day (0 = Monday).
+  planId         String?       @db.Uuid
+  week           Int?
+  day            Int?
+  plan           CoachPlan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  /// Sent to a whole organisation: the athlete sees it while still a member.
+  organisationId String?       @db.Uuid
+  organisation   Organisation? @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([athleteId, status])
+  @@index([coachId, createdAt])
+  @@index([planId])
+}
+
+/// A training plan sent to one athlete: workouts over several weeks (the workouts carry week and day).
+model CoachPlan {
+  id             String         @id @default(uuid()) @db.Uuid
+  coachId        String         @db.Uuid
+  athleteId      String         @db.Uuid
+  organisationId String?        @db.Uuid
+  name           String
+  note           String?
+  weeks          Int
+  /// Monday of week 1, YYYY-MM-DD.
+  startsOn       String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  coach          User           @relation("CoachPlanCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete        User           @relation("CoachPlanAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  organisation   Organisation?  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  workouts       CoachWorkout[]
+
+  @@index([athleteId])
+  @@index([coachId, createdAt])
+}
+
+/// A coach's saved workouts and plans, to send again.
+model CoachLibraryItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  coachId   String   @db.Uuid
+  /// workout | plan
+  kind      String
+  name      String
+  /// The workout (as sent) or the plan ({ weeks, note, items: [{ week, day, workout }] }).
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  coach     User     @relation(fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@index([coachId, updatedAt])
 }
 
 model ExternalConnection {
@@ -291,21 +395,23 @@ model CoachConsent {
 }
 
 model Organisation {
-  id        String               @id @default(uuid()) @db.Uuid
-  ownerId   String               @db.Uuid
-  name      String
-  kind      String               @default("club")
+  id                 String                          @id @default(uuid()) @db.Uuid
+  ownerId            String                          @db.Uuid
+  name               String
+  kind               String                          @default("club")
   /// Set on a creator club: anyone with the creator's code can join it, at any time.
-  influencerId String?           @unique @db.Uuid
-  createdAt DateTime             @default(now())
-  owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  influencer Influencer?         @relation(fields: [influencerId], references: [id], onDelete: SetNull)
-  members   OrganisationMember[]
-  invitations OrganisationInvitation[]
+  influencerId       String?                         @unique @db.Uuid
+  createdAt          DateTime                        @default(now())
+  owner              User                            @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  influencer         Influencer?                     @relation(fields: [influencerId], references: [id], onDelete: SetNull)
+  members            OrganisationMember[]
+  invitations        OrganisationInvitation[]
   challengeTemplates OrganisationChallengeTemplate[]
-  challenges Challenge[]
+  challenges         Challenge[]
   /// Guilds affiliated with this club (creator clubs).
-  guilds    Guild[]
+  guilds             Guild[]
+  coachPlans         CoachPlan[]
+  coachWorkouts      CoachWorkout[]
 
   @@index([ownerId])
 }
@@ -439,29 +545,29 @@ model Profile {
 /// public URL (/photos/:id) is unguessable, cacheable forever, and stops
 /// working the moment the photo is replaced or removed.
 model ProfilePhoto {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @unique @db.Uuid
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid
   /// JPEG bytes with metadata (EXIF, GPS) stripped, until moved to R2 (then null).
-  data      Bytes?
+  data       Bytes?
   /// Object key in the R2 bucket, e.g. profile-photos/<userId>/<id>.jpg.
-  storageKey String? @unique
-  mimeType  String
-  byteSize  Int
-  createdAt DateTime @default(now())
+  storageKey String?  @unique
+  mimeType   String
+  byteSize   Int
+  createdAt  DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model UserDiscipline {
-  id            String   @id @default(uuid()) @db.Uuid
-  userId        String   @db.Uuid
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
   disciplineKey String
-  isPrimary     Boolean  @default(false)
+  isPrimary     Boolean   @default(false)
   /// Self-declared years of practice before Ascensis. Recognised, never converted to power.
   declaredYears Float?
   /// "declared" at onboarding/settings, or "practised" (auto-enrolled by logging).
-  origin        String   @default("declared")
-  createdAt     DateTime @default(now())
+  origin        String    @default("declared")
+  createdAt     DateTime  @default(now())
   /// Current belt or grade on the discipline's ladder, kept by the progression run from milestones.
   beltKey       String?
   beltStripes   Int?
@@ -469,7 +575,7 @@ model UserDiscipline {
   beltSince     DateTime?
   /// When the latest stripe, degree or belt was recorded.
   beltMarkAt    DateTime?
-  beltVerified  Boolean  @default(false)
+  beltVerified  Boolean   @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -480,39 +586,39 @@ model UserDiscipline {
 // ───────────────────────── Character ─────────────────────────
 
 model Character {
-  id              String    @id @default(uuid()) @db.Uuid
-  userId          String    @unique @db.Uuid
-  name            String
-  raceKey         String    @default("human")
-  classKey        String?
-  title           String?
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @db.Uuid
+  name             String
+  raceKey          String    @default("human")
+  classKey         String?
+  title            String?
   /// Which badge sits on the profile photo: "profile" (athlete profile) or "class".
-  featuredBadge   String    @default("profile")
+  featuredBadge    String    @default("profile")
   /// Appearance customisation (see docs/ART_PIPELINE.md for the schema).
-  appearance      Json
-  universeKey     String    @default("common_realm")
+  appearance       Json
+  universeKey      String    @default("common_realm")
   // ── cached engine output ──
   /// Achievement facts from the last recalculation: how far each trophy is (see conditionProgress).
   achievementFacts Json?
-  level           Int       @default(1)
-  totalXp         Int       @default(0)
-  rankKey         String    @default("dormant")
-  rankTier        Int       @default(1)
-  bracketKey      String    @default("foothills")
-  overallPower    Int       @default(0)
-  physicalPower   Int       @default(0)
-  rankPower       Int       @default(0)
-  powerConfidence String    @default("none")
-  potentialScore  Int       @default(0)
+  level            Int       @default(1)
+  totalXp          Int       @default(0)
+  rankKey          String    @default("dormant")
+  rankTier         Int       @default(1)
+  bracketKey       String    @default("foothills")
+  overallPower     Int       @default(0)
+  physicalPower    Int       @default(0)
+  rankPower        Int       @default(0)
+  powerConfidence  String    @default("none")
+  potentialScore   Int       @default(0)
   /// Share of own headroom closed over the last 28 days (fair-progress leaderboard).
-  ascentRate      Float     @default(0)
+  ascentRate       Float     @default(0)
   /// Full ProgressionResult of the last calculation.
-  snapshot        Json?
-  engineVersion   String?
-  calculatedAt    DateTime?
-  lastEvolvedAt   DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  snapshot         Json?
+  engineVersion    String?
+  calculatedAt     DateTime?
+  lastEvolvedAt    DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   evolutions EvolutionHistory[]
@@ -619,17 +725,18 @@ model Activity {
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sets        ActivitySet[]
-  assessments Assessment[]
-  records     RecordEntry[]
-  photos      ActivityPhoto[]
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sets         ActivitySet[]
+  assessments  Assessment[]
+  records      RecordEntry[]
+  photos       ActivityPhoto[]
   /// Friends tagged on this session.
-  tags        ActivityTag[]   @relation("TagSource")
+  tags         ActivityTag[]      @relation("TagSource")
   /// Set when this session is a tagged friend's own copy of someone else's.
-  taggedFrom  ActivityTag[]   @relation("TagCopy")
-  reactions   ActivityReaction[]
-  route       ActivityRoute?
+  taggedFrom   ActivityTag[]      @relation("TagCopy")
+  reactions    ActivityReaction[]
+  coachWorkout CoachWorkout?
+  route        ActivityRoute?
 
   @@unique([userId, source, externalId])
   @@index([userId, localDate])
@@ -1096,58 +1203,58 @@ model UserAchievement {
 // ───────────────────────── Social ─────────────────────────
 
 model Guild {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String   @unique
-  tag         String   @unique
-  description String   @default("")
-  emblem      Json
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @unique
+  tag             String    @unique
+  description     String    @default("")
+  emblem          Json
   /// Id of the guild's uploaded photo (GuildPhoto). When set it is shown inside the frame instead of the sigil.
   photoId         String?   @db.Uuid
   /// Banner frame drawn around the emblem; unlocked by guild level (GUILD_FRAMES).
-  frame       String   @default("plain")
-  leaderId    String   @db.Uuid
-  universeKey String   @default("common_realm")
+  frame           String    @default("plain")
+  leaderId        String    @db.Uuid
+  universeKey     String    @default("common_realm")
   /// Open guilds can be joined directly; closed ones need the invite code or an accepted request.
-  isOpen      Boolean  @default(true)
-  inviteCode  String   @unique
+  isOpen          Boolean   @default(true)
+  inviteCode      String    @unique
   /// What the guild trains for: discipline keys or "general" (GUILD_FOCUS).
-  focus       String[] @default([])
+  focus           String[]  @default([])
   /// ISO 3166-1 alpha-2 country and ISO 639-1 language, for discovery. Optional.
-  country     String?
-  language    String?
+  country         String?
+  language        String?
   /// A short note from the leader, shown at the top of the guild.
-  pinnedMessage String @default("")
-  pinnedAt    DateTime?
+  pinnedMessage   String    @default("")
+  pinnedAt        DateTime?
   /// Link to the guild's own group chat (WhatsApp, Discord…). Members only.
-  chatUrl     String?
+  chatUrl         String?
   /// This week's shared goals (quest keys) and the set the leader picked for next week.
-  goalKeys    String[] @default(["guild_forty_sessions", "guild_shared_road"])
-  nextGoalKeys String[] @default([])
+  goalKeys        String[]  @default(["guild_forty_sessions", "guild_shared_road"])
+  nextGoalKeys    String[]  @default([])
   /// Monday the next set takes over.
-  nextGoalsFrom String?
+  nextGoalsFrom   String?
   /// League tier (GUILD_LEAGUES), changed by weekly settlement.
-  leagueTier  Int      @default(1)
+  leagueTier      Int       @default(1)
   /// Consecutive settled weeks in which enough members trained.
-  streakWeeks Int      @default(0)
-  bestStreakWeeks Int  @default(0)
+  streakWeeks     Int       @default(0)
+  bestStreakWeeks Int       @default(0)
   /// A creator club this guild belongs to.
-  organisationId String? @db.Uuid
+  organisationId  String?   @db.Uuid
   /// XP contributed by members who have since left.
-  bankedXp    Int      @default(0)
-  xp          Int      @default(0)
-  level       Int      @default(1)
-  createdAt   DateTime @default(now())
+  bankedXp        Int       @default(0)
+  xp              Int       @default(0)
+  level           Int       @default(1)
+  createdAt       DateTime  @default(now())
 
-  members      GuildMember[]
-  joinRequests GuildJoinRequest[]
-  weeks        GuildWeek[]
-  duelsSent    GuildDuel[] @relation("DuelChallenger")
-  duelsReceived GuildDuel[] @relation("DuelOpponent")
-  events       GuildEvent[]
-  cheers       GuildCheer[]
-  log          GuildLog[]
+  members       GuildMember[]
+  joinRequests  GuildJoinRequest[]
+  weeks         GuildWeek[]
+  duelsSent     GuildDuel[]        @relation("DuelChallenger")
+  duelsReceived GuildDuel[]        @relation("DuelOpponent")
+  events        GuildEvent[]
+  cheers        GuildCheer[]
+  log           GuildLog[]
   photo         GuildPhoto?
-  organisation Organisation? @relation(fields: [organisationId], references: [id], onDelete: SetNull)
+  organisation  Organisation?      @relation(fields: [organisationId], references: [id], onDelete: SetNull)
 
   @@index([xp(sort: Desc)])
   @@index([leagueTier])
@@ -1186,23 +1293,23 @@ model GuildJoinRequest {
 
 /// One settled week of a guild: its league result and streak. Written once, by the scheduler.
 model GuildWeek {
-  guildId      String   @db.Uuid
+  guildId        String   @db.Uuid
   /// Monday of the settled week.
-  weekStart    String
-  members      Int
-  trained      Int
-  xp           Int
-  score        Int
-  tier         Int
+  weekStart      String
+  members        Int
+  trained        Int
+  xp             Int
+  score          Int
+  tier           Int
   /// Position in the tier, 1-based; null when the guild was too small to rank.
-  position     Int?
-  rankedInTier Int      @default(0)
-  outcome      String   @default("stayed")
-  streakKept   Boolean
-  streakWeeks  Int
+  position       Int?
+  rankedInTier   Int      @default(0)
+  outcome        String   @default("stayed")
+  streakKept     Boolean
+  streakWeeks    Int
   /// Members who trained that week: who a promotion pays.
   trainedUserIds String[] @db.Uuid
-  createdAt    DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
@@ -1220,23 +1327,23 @@ enum GuildDuelStatus {
 
 /// A week-long contest between two guilds, scored as XP per member.
 model GuildDuel {
-  id            String          @id @default(uuid()) @db.Uuid
-  challengerId  String          @db.Uuid
-  opponentId    String          @db.Uuid
-  createdById   String          @db.Uuid
-  status        GuildDuelStatus @default(pending)
-  durationDays  Int             @default(7)
-  startsOn      String?
-  endsOn        String?
-  challengerScore Int           @default(0)
-  opponentScore Int             @default(0)
-  winnerId      String?         @db.Uuid
+  id                String          @id @default(uuid()) @db.Uuid
+  challengerId      String          @db.Uuid
+  opponentId        String          @db.Uuid
+  createdById       String          @db.Uuid
+  status            GuildDuelStatus @default(pending)
+  durationDays      Int             @default(7)
+  startsOn          String?
+  endsOn            String?
+  challengerScore   Int             @default(0)
+  opponentScore     Int             @default(0)
+  winnerId          String?         @db.Uuid
   /// Members of each side who earned XP during the duel: who the result pays.
-  challengerUserIds String[]    @db.Uuid
-  opponentUserIds String[]      @db.Uuid
-  createdAt     DateTime        @default(now())
-  respondedAt   DateTime?
-  completedAt   DateTime?
+  challengerUserIds String[]        @db.Uuid
+  opponentUserIds   String[]        @db.Uuid
+  createdAt         DateTime        @default(now())
+  respondedAt       DateTime?
+  completedAt       DateTime?
 
   challenger Guild @relation("DuelChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
   opponent   Guild @relation("DuelOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
@@ -1450,20 +1557,20 @@ enum ChallengeScope {
 }
 
 model Challenge {
-  id          String         @id @default(uuid()) @db.Uuid
-  scope       ChallengeScope
-  title       String
-  description String         @default("")
+  id             String         @id @default(uuid()) @db.Uuid
+  scope          ChallengeScope
+  title          String
+  description    String         @default("")
   /// A QuestObjective (same vocabulary and safety limits as quests).
-  objective   Json
-  creatorId   String?        @db.Uuid
-  guildId     String?        @db.Uuid
-  organisationId String?      @db.Uuid
-  universeKey String?
-  startsOn    String
-  endsOn      String
-  rewardXp    Int            @default(0)
-  createdAt   DateTime       @default(now())
+  objective      Json
+  creatorId      String?        @db.Uuid
+  guildId        String?        @db.Uuid
+  organisationId String?        @db.Uuid
+  universeKey    String?
+  startsOn       String
+  endsOn         String
+  rewardXp       Int            @default(0)
+  createdAt      DateTime       @default(now())
 
   creator      User?                  @relation(fields: [creatorId], references: [id], onDelete: SetNull)
   organisation Organisation?          @relation(fields: [organisationId], references: [id], onDelete: SetNull)
@@ -1644,10 +1751,10 @@ model ReminderLog {
 }
 
 model SchedulerLease {
-  id         Int      @id @default(1)
-  owner      String?
+  id          Int       @id @default(1)
+  owner       String?
   lockedUntil DateTime?
-  updatedAt  DateTime @updatedAt
+  updatedAt   DateTime  @updatedAt
 }
 
 // ───────────────────────── Track A (wave 0) ─────────────────────────

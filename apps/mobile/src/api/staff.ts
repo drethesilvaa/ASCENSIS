@@ -59,3 +59,21 @@ export interface StaffSubscription { id: string; feature: PaidFeature; source: '
 interface FeatureTotals { total: number; store: number; comp: number }
 export interface StaffSubscriptions { enforced: boolean; totals: Record<PaidFeature, FeatureTotals>; subscriptions: StaffSubscription[] }
 export const useStaffSubscriptions = (status: 'active' | 'all') => get<StaffSubscriptions>(['staff-subscriptions', status], '/admin/subscriptions', { status });
+
+// ── Staff inbox: counts, snooze, user reports ──
+export type StaffKind = 'coach' | 'review' | 'milestone' | 'assessment' | 'activity' | 'report';
+export interface StaffCounts { reviews: number; coach: number; verification: number; reports: number; snoozed: number }
+export const useStaffCounts = (enabled = true) => get<StaffCounts>(['staff-counts'], '/staff/counts', undefined, enabled);
+
+export type SnoozeDays = 1 | 3 | 7;
+export const useSnooze = () => useApiMutation<{ kind: StaffKind; itemId: string; days: SnoozeDays }>((body) => ({ path: '/staff/snooze', method: 'POST', body }));
+export const useUnsnooze = () => useApiMutation<{ kind: StaffKind; itemId: string }>(({ kind, itemId }) => ({ path: `/staff/snooze/${kind}/${itemId}`, method: 'DELETE' }));
+export interface SnoozedItem { kind: StaffKind; itemId: string; title: string; detail: string; open: boolean; until: string }
+export const useSnoozed = () => get<SnoozedItem[]>(['staff-snoozed'], '/staff/snoozed');
+
+interface ReportParty { email: string; player: { name: string } | null }
+export interface StaffReport { id: string; reporterId: string; reportedId: string; category: string; details: string | null; status: 'open' | 'triaged' | 'resolved' | 'dismissed'; createdAt: string; resolvedAt: string | null; resolutionNote: string | null; reporter: ReportParty; reported: ReportParty; reportsAgainst: number }
+export const useStaffReports = (status: 'open' | 'all', enabled = true) => get<StaffReport[]>(['staff-reports', status], '/staff/reports', { status }, enabled);
+export const useReportDecision = () => useApiMutation<{ id: string; status: 'resolved' | 'dismissed'; note?: string }>(({ id, ...body }) => ({ path: `/staff/reports/${id}/decision`, method: 'POST', body }));
+
+export const useRejectCoach = () => useApiMutation<{ id: string; note?: string }>(({ id, note }) => ({ path: `/coach/attestations/${id}/reject`, method: 'POST', body: { note } }));

@@ -29,6 +29,8 @@ export const DEFAULT_PREFERENCES: Record<NotificationCategory, { inApp: boolean;
   rivalry: { inApp: true, push: true },
   achievement: { inApp: true, push: true },
   milestone: { inApp: true, push: true },
+  /** Admins only: a coach to verify, a review request, a user report. Never sent to anyone else. */
+  staff: { inApp: true, push: true },
 };
 
 export interface NewNotification {

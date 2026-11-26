@@ -1,7 +1,8 @@
 import { dailySeed, generateMathSprint, getMathLevel, MATH_SPRINT, newSeed, type GameLevelKey } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useSubmitGame } from '@/api/hooks';
 import { deviceToday } from '@/lib/games';
@@ -134,7 +135,10 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
       const q = questions[answers.length]!;
       setAnswers((a) => [...a, [value, Date.now() - startedAt]]);
       setTyped('');
-      setFlash(value === q.answer ? 'right' : 'wrong');
+      const right = value === q.answer;
+      setFlash(right ? 'right' : 'wrong');
+      // Felt as well as seen: right and wrong differ by more than the border colour.
+      if (Platform.OS !== 'web') void Haptics.notificationAsync(right ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => undefined);
       setTimeout(() => setFlash(null), 250);
       return;
     }
@@ -239,6 +243,11 @@ function Sprint({ levelKey, seed, daily, slot, saved, onNext }: { levelKey: Game
       </View>
 
       <Card style={{ marginTop: space.lg, alignItems: 'center', borderColor: flash === 'right' ? colors.success : flash === 'wrong' ? colors.danger : undefined, borderWidth: flash ? 2 : undefined }}>
+        {flash ? (
+          <View pointerEvents="none" style={styles.flash} accessibilityLabel={trMaybe(flash === 'right' ? 'Correct' : 'Wrong')} accessibilityLiveRegion="assertive">
+            <Icon name={flash === 'right' ? 'check' : 'close'} size={22} color={flash === 'right' ? colors.success : colors.danger} strokeWidth={2.6} />
+          </View>
+        ) : null}
         <T style={{ fontSize: 40, lineHeight: 50, fontFamily: fonts.bodyBold, color: colors.text }} accessibilityLiveRegion="polite">{q.text}</T>
         <T style={{ fontSize: 32, lineHeight: 42, fontFamily: fonts.bodySemiBold, color: colors.gold, marginTop: space.sm, minHeight: 42, fontVariant: ['tabular-nums'] }}>{typed || ' '}</T>
       </Card>
@@ -278,6 +287,7 @@ function Figure({ label, value, detail, good }: { label: string; value: string; 
 
 const styles = StyleSheet.create({
   pad: { gap: space.sm, marginTop: space.lg },
+  flash: { position: 'absolute', top: space.sm, right: space.sm },
   row: { flexDirection: 'row', gap: space.sm },
   key: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: colors.surfaceRaised },
 });
