@@ -8,6 +8,7 @@ import type { PrismaService } from '../../common/prisma.service.js';
  */
 export async function deleteAccount(prisma: PrismaService, userId: string, storage?: PhotoStore): Promise<void> {
   const dissolvedGuilds: string[] = [];
+  const ownedOrganisations: string[] = [];
   await prisma.$transaction(async (tx) => {
     // A guild cannot outlive its leader without one: hand it on or dissolve it.
     const led = await tx.guild.findMany({ where: { leaderId: userId }, include: { members: { where: { userId: { not: userId } }, orderBy: { joinedAt: 'asc' }, take: 1 } } });
@@ -21,6 +22,8 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
         dissolvedGuilds.push(guild.id);
       }
     }
+    // Organisations they own are deleted with the account (cascade); their photos go from R2 below.
+    ownedOrganisations.push(...(await tx.organisation.findMany({ where: { ownerId: userId }, select: { id: true } })).map((o) => o.id));
     // Guild feed moments about them go too (memberships, RSVPs, cheers and requests cascade with the account).
     await tx.guildLog.deleteMany({ where: { actorId: userId } });
     // The creator keeps the credit for this sign-up: the Referral row stays, without the account.
@@ -29,7 +32,7 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
   });
   // Photos kept in R2 sit under the account's (or the dissolved guild's) own prefix.
   if (storage?.enabled) {
-    const prefixes = [`activity-photos/${userId}/`, `profile-photos/${userId}/`, ...dissolvedGuilds.map((id) => `guild-photos/${id}/`)];
+    const prefixes = [`activity-photos/${userId}/`, `profile-photos/${userId}/`, ...dissolvedGuilds.map((id) => `guild-photos/${id}/`), ...ownedOrganisations.map((id) => `organisation-photos/${id}/`)];
     for (const prefix of prefixes) {
       await storage.deletePrefix(prefix).catch((error: unknown) => {
         console.error(`R2: could not delete ${prefix} of deleted account ${userId}`, error);

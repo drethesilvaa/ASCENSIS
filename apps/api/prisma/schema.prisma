@@ -120,6 +120,8 @@ model User {
   coachConsentsReceived   CoachConsent[]           @relation("ClientConsents")
   organisationMemberships OrganisationMember[]
   organisationsLed        Organisation[]           @relation("OrganisationOwner")
+  organisationPosts       OrganisationPost[]
+  organisationPostReactions OrganisationPostReaction[]
   organisationInvitesSent OrganisationInvitation[] @relation("OrganisationInviteSender")
   organisationInvitesReceived OrganisationInvitation[] @relation("OrganisationInviteRecipient")
 }
@@ -297,6 +299,14 @@ model Organisation {
   kind      String               @default("club")
   /// Set on a creator club: anyone with the creator's code can join it, at any time.
   influencerId String?           @unique @db.Uuid
+  /// Club home: a short bio, social handles and a brand colour, set by the organisers.
+  bio       String               @default("")
+  /// { instagram?, tiktok?, youtube?, website? }: handles or an https link.
+  links     Json?
+  /// One of the app's accent colour keys (see the mobile theme), or null for gold.
+  accentColor String?
+  /// The club photo (OrganisationPhoto.id), shown as the club's avatar.
+  photoId   String?              @db.Uuid
   createdAt DateTime             @default(now())
   owner     User                 @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   influencer Influencer?         @relation(fields: [influencerId], references: [id], onDelete: SetNull)
@@ -306,6 +316,8 @@ model Organisation {
   challenges Challenge[]
   /// Guilds affiliated with this club (creator clubs).
   guilds    Guild[]
+  photo     OrganisationPhoto?
+  posts     OrganisationPost[]
 
   @@index([ownerId])
 }
@@ -317,6 +329,8 @@ model OrganisationChallengeTemplate {
   description    String       @default("")
   objective      Json
   rewardXp       Int          @default(0)
+  /// What the organiser offers the best finishers, in their words ("Top 3 get a shout-out"). Never paid out by the app.
+  prize          String       @default("")
   active         Boolean      @default(true)
   createdAt      DateTime     @default(now())
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
@@ -329,10 +343,55 @@ model OrganisationMember {
   userId         String       @db.Uuid
   role           String       @default("member")
   joinedAt       DateTime     @default(now())
+  /// Creator clubs: the member chose to appear, by character name, on the club leaderboard. Off until they turn it on.
+  showOnLeaderboard Boolean   @default(false)
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([organisationId, userId])
+}
+
+model OrganisationPhoto {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @unique @db.Uuid
+  /// JPEG bytes with metadata stripped, when R2 is not set up (then storageKey is set instead).
+  data           Bytes?
+  /// Object key in the R2 bucket: organisation-photos/<organisationId>/<id>.jpg.
+  storageKey     String?  @unique
+  mimeType       String
+  byteSize       Int
+  uploadedById   String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+}
+
+/// An organiser's announcement to the club: one-way, members can react but not reply.
+model OrganisationPost {
+  id             String    @id @default(uuid()) @db.Uuid
+  organisationId String    @db.Uuid
+  authorId       String?   @db.Uuid
+  body           String
+  pinned         Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  organisation Organisation               @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  author       User?                      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  reactions    OrganisationPostReaction[]
+
+  @@index([organisationId, pinned, createdAt(sort: Desc)])
+}
+
+/// A member's "fire" on a club post. One per member per post.
+model OrganisationPostReaction {
+  postId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  post OrganisationPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
 }
 
 model OrganisationInvitation {
@@ -1461,6 +1520,10 @@ model Challenge {
   startsOn    String
   endsOn      String
   rewardXp    Int            @default(0)
+  /// Organisation challenges: the organiser's own prize for the best finishers, as text.
+  prize       String         @default("")
+  /// When the "3 days left" reminder went to its participants (organisation challenges).
+  endingNudgeAt DateTime?
   createdAt   DateTime       @default(now())
 
   creator      User?                  @relation(fields: [creatorId], references: [id], onDelete: SetNull)

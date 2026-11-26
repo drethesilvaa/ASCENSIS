@@ -11,6 +11,7 @@
  * translation shows English rather than breaking.
  */
 import { PT } from './pt.js';
+import { PT_CLUBS } from './pt-clubs.js';
 
 export type Lang = 'en' | 'pt';
 export const LANGS: readonly Lang[] = ['en', 'pt'];
@@ -68,6 +69,7 @@ function load(dict: Record<string, string>) {
   templates.sort((a, b) => b.weight - a.weight);
 }
 load(PT);
+load(PT_CLUBS);
 
 /** Add or override entries (the app and the API keep a few of their own). */
 export function extendDictionary(dict: Record<string, string>): void {

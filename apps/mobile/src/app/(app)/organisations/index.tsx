@@ -1,24 +1,22 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { errorMessage } from '@/api/client';
-import { useJoinCreatorClub, useMyOrganisations } from '@/api/community';
+import { useMyOrganisations } from '@/api/community';
 import { useOrganisationInvitations } from '@/api/hooks';
 import { Async, Button, Card, EmptyState, Field, ListItem, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
 const roleLabel = (role: string) => (role === 'organiser' ? 'Organiser' : 'Member');
 
-/** A creator's club is joined with their code, any time. */
+/** A creator's club is joined with their code, any time. The join screen shows the club first. */
 function JoinCreatorClub() {
-  const join = useJoinCreatorClub();
   const [code, setCode] = useState('');
   const valid = /^[A-Z0-9]{3,20}$/.test(code.trim());
   return (
     <Section title="Join a creator club">
       <Card>
         <T variant="small" style={{ marginBottom: space.md }}>Got a code from a creator? Use it to join their club and take part in their members-only challenges. The creator sees your character name; other members don’t.</T>
-        <Field label="Creator code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={join.error ? errorMessage(join.error) : undefined} />
-        <Button label="Join club" small disabled={!valid} loading={join.isPending} onPress={() => join.mutate({ code: code.trim() }, { onSuccess: (r) => { setCode(''); router.push(`/organisations/${r.organisationId}`); } })} style={{ alignSelf: 'flex-start' }} />
+        <Field label="Creator code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" />
+        <Button label="Find club" small disabled={!valid} onPress={() => { router.push({ pathname: '/organisations/join', params: { code: code.trim() } }); setCode(''); }} style={{ alignSelf: 'flex-start' }} />
       </Card>
     </Section>
   );

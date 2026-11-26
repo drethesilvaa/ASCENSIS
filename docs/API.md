@@ -59,7 +59,19 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | DELETE | `/me` | `{ password }`. Permanent. |
 | GET | `/me/referral` | `{ code, name, referredAt, canAdd, club }` — the creator code used, whether one can still be added, and that creator's club (`{ id, name, member }` or null) |
 | POST | `/me/referral` | `{ code }`. Once per account, within 7 days of sign-up. 400 unknown code, 409 already set, 403 window closed. |
-| POST | `/organisations/join` | `{ code }` → join a creator's club. Any account, any time, any number of clubs. 404 when no active creator club uses the code, the creator blocked you, or the minor rule applies. Joining twice is harmless. Members of a creator club see only its organisers; organisers see everyone, with `founding` (signed up with the code). |
+| POST | `/organisations/join` | `{ code, showOnLeaderboard? }` → join a creator's club. Any account, any time, any number of clubs. 404 when no active creator club uses the code, the creator blocked you, or the minor rule applies. Joining twice is harmless. Members of a creator club see only its organisers; organisers see everyone, with `founding` (signed up with the code). |
+| GET | `/organisations/:id` | Members: the organisation, plus `profile` (`bio`, `links`, `accentColor`, `photoUrl`), `memberCount`, `shownOnLeaderboard`, `pinnedPost`, and each challenge's `state`, `prize`, `target`, `myStatus`, `myProgress`. Creator clubs add `creator.clubUrl` (the share link). |
+| PATCH | `/organisations/:id/profile` | Organisers: `{ bio? (≤280), links? { instagram?, tiktok?, youtube? (handles), website? (https) }, accentColor? }`. An empty link removes it. |
+| PUT / DELETE | `/organisations/:id/photo` | Organisers: the club photo (`{ mimeType: image/jpeg, data }`), served publicly at `/organisation-photos/:id` |
+| GET | `/organisations/:id/leaderboard` | Members: this UTC week's XP (since joining, guild rewards left out) of the members who opted in, top 25, ties share a place. `me` is where you are, or would be if you opted in. |
+| PUT | `/organisations/:id/leaderboard` | `{ show }`: appear on the club leaderboard by character name, or not. Off until the member turns it on. |
+| GET | `/organisations/:id/posts?before=` | Members: organisers' posts, pinned first, 20 per page, with `reactions` and `reacted` |
+| POST | `/organisations/:id/posts` | Organisers: `{ body (≤1000), pinned?, notify? (default true) }`. One pinned post at a time. `notify` sends every member an `organisation` notification. 10 per hour. |
+| PATCH / DELETE | `/organisations/:id/posts/:postId` | Organisers: `{ pinned }`, or delete |
+| PUT / DELETE | `/organisations/:id/posts/:postId/reaction` | Members: a "fire" on a post, once each |
+| GET | `/organisations/:id/insights` | Organisers, counts only: members, growth over 8 weeks, active this week, sessions in 30 days, leaderboard opt-ins, last 10 challenges with completion rate, average fires per post |
+| POST | `/organisations/:id/templates` | Organisers: `{ title, description?, objective, rewardXp? (0–50), prize? (≤120, text only: the app never pays it out) }` |
+| POST | `/organisations/:id/templates/:templateId/launch` | Organisers: `{ startsOn, durationDays (1–31) }`. Every member gets a `challenge` notification. Organisation challenges of a week or more remind unfinished participants 3 days before the end (scheduler, once). |
 
 ## Character
 
@@ -212,4 +224,4 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 
 ## Public
 
-`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name, club }`), `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).
+`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name, club }`; `club` has `id`, `name`, `bio`, `photoUrl`, `accentColor`, `members`), `GET /c/:code` (a creator club's share link: a page that opens `<scheme>://join?code=…` in the app, with store buttons and the code for people without it; taps count like `/r/:code`), `GET /organisation-photos/:id`, `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).

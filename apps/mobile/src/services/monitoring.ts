@@ -183,6 +183,10 @@ type AnalyticsEvent =
   | 'guild_left'
   | 'organisation_created'
   | 'organisation_invite_answered'
+  | 'club_joined'
+  | 'club_shared'
+  | 'club_posted'
+  | 'club_leaderboard_set'
   | 'coach_invited'
   | 'coach_consent_given'
   | 'user_reported'
@@ -251,6 +255,9 @@ const WRITES: { method: string; path: RegExp; event: AnalyticsEvent; props?: (bo
   { method: 'POST', path: /^\/guilds\/[^/]+\/leave$/, event: 'guild_left' },
   { method: 'POST', path: /^\/organisations$/, event: 'organisation_created' },
   { method: 'POST', path: /^\/organisations\/invitations\/[^/]+\/(accept|decline)$/, event: 'organisation_invite_answered', props: (_, m) => props({ decision: m[1] }) },
+  { method: 'POST', path: /^\/organisations\/join$/, event: 'club_joined' },
+  { method: 'POST', path: /^\/organisations\/[^/]+\/posts$/, event: 'club_posted' },
+  { method: 'PUT', path: /^\/organisations\/[^/]+\/leaderboard$/, event: 'club_leaderboard_set' },
   { method: 'POST', path: /^\/coach\/attestations\/invite$/, event: 'coach_invited' },
   { method: 'POST', path: /^\/coach\/consent$/, event: 'coach_consent_given' },
   { method: 'POST', path: /^\/safety\/report$/, event: 'user_reported', props: (b) => props({ category: pick(b, 'category') }) },

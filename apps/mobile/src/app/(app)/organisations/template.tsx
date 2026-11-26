@@ -17,12 +17,13 @@ export default function NewTemplate() {
   const goal = OBJECTIVE_TEMPLATES.find((g) => g.key === goalKey)!;
   const [target, setTarget] = useState<number | null>(goal.weeklyDefault * 2);
   const [rewardXp, setRewardXp] = useState<number | null>(30);
+  const [prize, setPrize] = useState('');
   const apiError = create.error instanceof ApiError ? create.error : null;
 
   const valid = title.trim().length >= 3 && !!target && target > 0 && rewardXp !== null && rewardXp >= 0 && rewardXp <= 50;
   const save = () =>
     create.mutate(
-      { title: title.trim(), description: description.trim(), objective: goal.build(target ?? 0) as unknown as OrganisationObjective, rewardXp: rewardXp ?? 0 },
+      { title: title.trim(), description: description.trim(), objective: goal.build(target ?? 0) as unknown as OrganisationObjective, rewardXp: rewardXp ?? 0, prize: prize.trim() },
       { onSuccess: () => router.back() },
     );
 
@@ -40,6 +41,8 @@ export default function NewTemplate() {
       </Section>
 
       <NumberField label="Reward (XP)" value={rewardXp} onChange={setRewardXp} decimals={false} error={rewardXp !== null && rewardXp > 50 ? 'At most 50 XP.' : undefined} hint="0 to 50 XP for members who complete it." />
+      <Field label="Your prize (optional)" value={prize} onChangeText={setPrize} maxLength={120} placeholder={trMaybe('Top 3 get a shout-out on my stories')}
+        hint="What you offer the best finishers. You deliver it yourself; Ascensis only shows it." style={{ marginTop: space.lg }} />
       <T variant="tiny" style={{ marginTop: space.sm }}>Launch the template from the organisation page, choosing when it starts and how long it runs.</T>
     </Screen>
   );
