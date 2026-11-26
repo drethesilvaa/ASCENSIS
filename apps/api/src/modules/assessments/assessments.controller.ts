@@ -358,7 +358,7 @@ export class AssessmentsController {
     const [flaggedAssessments, flaggedActivities, milestones, unverified] = await Promise.all([
       this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
       this.prisma.activity.findMany({ where: { userId, deletedAt: null, status: 'flagged' }, select: { id: true, typeKey: true, startedAt: true, durationSec: true, notes: true, validationIssues: true, user }, orderBy: { startedAt: 'asc' }, take: 100 }),
-      this.prisma.milestone.findMany({ where: { userId, deletedAt: null, verification: { not: 'verified' } }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.milestone.findMany({ where: { userId, deletedAt: null, verification: { in: ['self_reported', 'pending'] } }, include: { user }, orderBy: { createdAt: 'asc' }, take: 100 }),
       userId ? this.prisma.assessment.findMany({ where: { userId, deletedAt: null, status: { notIn: ['verified', 'flagged', 'rejected'] } }, include: { user }, orderBy: { measuredAt: 'desc' }, take: 50 }) : Promise.resolve([]),
     ]);
     return { flaggedAssessments, flaggedActivities, milestones, unverifiedAssessments: unverified };
@@ -402,6 +402,23 @@ export class AssessmentsController {
     }
     await this.progression.recalculate(existing.userId, { type: 'milestone_verified', ref: id });
     return { verified: true };
+  }
+
+  /**
+   * Reject a milestone: it stays on the athlete's record marked rejected, and the
+   * results attached to it stop counting as evidence.
+   */
+  @Roles('ADMIN')
+  @Post('admin/milestones/:id/reject')
+  async rejectMilestone(@Param('id', ParseUUIDPipe) id: string) {
+    const existing = await this.prisma.milestone.findFirst({ where: { id, deletedAt: null }, select: { id: true, userId: true } });
+    if (!existing) throw new NotFoundException('Milestone not found.');
+    await this.prisma.$transaction([
+      this.prisma.milestone.update({ where: { id }, data: { verification: 'rejected' } }),
+      this.prisma.assessment.updateMany({ where: { milestoneId: id, deletedAt: null }, data: { status: 'rejected' } }),
+    ]);
+    await this.progression.recalculate(existing.userId, { type: 'milestone_rejected', ref: id });
+    return { rejected: true };
   }
 
   /** Resolve a flagged activity (and the evidence derived from it). */

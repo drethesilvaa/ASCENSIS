@@ -111,6 +111,15 @@ export class HealthController {
     await tx.activityRoute.create({ data: { activityId: activity.id, userId, polyline: encoded, points: points.length } });
   }
 
+  private async storeSplits(tx: Tx, userId: string, source: z.infer<typeof provider>, externalId: string, splits: number[]) {
+    const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true, metrics: true, durationSec: true } });
+    const metrics = (activity?.metrics ?? {}) as Record<string, unknown>;
+    if (!activity || (Array.isArray(metrics.splitsSecPerKm) && metrics.splitsSecPerKm.length > 0)) return;
+    // The same bounds manual splits are held to.
+    if (splits.some((v) => v < 130 || v > 1800) || splits.reduce((a, b) => a + b, 0) > activity.durationSec * 1.05) return;
+    await tx.activity.update({ where: { id: activity.id }, data: { metrics: json({ ...metrics, splitsSecPerKm: splits }) } });
+  }
+
   @Post('sync')
   async sync(@CurrentUser() user: AuthUser, @Body(new ZodPipe(syncSchema)) body: z.infer<typeof syncSchema>) {
     if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character before syncing health data.');
@@ -134,6 +143,8 @@ export class HealthController {
         const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider }, { refreshDailyTotals: true });
         // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
         if (route && result.outcome !== 'rejected') await this.storeRoute(tx, user.id, body.provider, w.externalId, route);
+        // Same for per-km splits: sessions imported before splits were read get them on the next sync.
+        if (result.outcome === 'already_imported' && w.metrics.splitsSecPerKm?.length) await this.storeSplits(tx, user.id, body.provider, w.externalId, w.metrics.splitsSecPerKm);
         if (result.outcome === 'already_imported') summary.alreadyImported++;
         else if (result.outcome === 'rejected') {
           summary.rejected++;

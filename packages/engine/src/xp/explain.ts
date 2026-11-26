@@ -34,6 +34,10 @@ export function explainActivityXp({ typeKey, status, entry }: XpExplainInput): X
       return { amount: 0, reason: 'Only the longest night logged for a day earns XP.' };
     case 'recovery':
       return { amount: 0, reason: 'Only the first recovery session of the day earns XP.' };
+    case 'steps': {
+      const [first] = XP_RULES.lifestyle.steps;
+      return { amount: 0, reason: `Steps earn XP from ${first!.steps.toLocaleString('en-US')} a day (${first!.xp} XP), more at ${XP_RULES.lifestyle.steps.slice(1).map((t) => `${t.steps.toLocaleString('en-US')}`).join(' and ')}. Only the day\u2019s highest count counts.` };
+    }
     case 'habit':
       return { amount: 0, reason: `Up to ${XP_RULES.lifestyle.maxHabitsPerDay} habits a day earn XP.` };
     default:

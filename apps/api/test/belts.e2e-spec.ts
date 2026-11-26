@@ -1,4 +1,4 @@
-import { ago, createAthlete, createTestApp, type Athlete, type TestApp } from './helpers.js';
+import { ago, createAthlete, createTestApp, grantPlan, type Athlete, type TestApp } from './helpers.js';
 
 const belt = (t: TestApp, who: Athlete, key: string, stripes: number, achievedAt: string, expected = 201) =>
   t.api().post('/api/v1/milestones').set(who.auth).send({ disciplineKey: 'bjj', kind: 'belt', key, stripes, achievedAt }).expect(expected);
@@ -75,7 +75,7 @@ describe('belt journey', () => {
   });
 
   it('lets a verified black belt coach promote an athlete, verified at once', async () => {
-    const coach = await createAthlete(t, 'BeltCoach');
+    const coach = await grantPlan(t, await createAthlete(t, 'BeltCoach'), ['coach']);
     const athlete = await createAthlete(t, 'Student');
     await belt(t, athlete, 'white', 3, ago(500));
     const send = (body: Record<string, unknown>, expected: number) => t.api().post('/api/v1/coach/belt-promotions').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'bjj', achievedAt: ago(1), ...body }).expect(expected);
@@ -102,7 +102,7 @@ describe('belt journey', () => {
   });
 
   it('filters discipline leaderboards by belt and lists the academy roster by belt', async () => {
-    const owner = await createAthlete(t, 'AcademyOwner');
+    const owner = await grantPlan(t, await createAthlete(t, 'AcademyOwner'), ['organisations']);
     const member = await createAthlete(t, 'AcademyMember');
     await belt(t, owner, 'black', 0, ago(2000));
     await belt(t, member, 'blue', 1, ago(800));

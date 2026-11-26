@@ -22,6 +22,7 @@ type Decision = 'accept' | 'reject';
 export const useVerifyAssessment = () => useApiMutation<string>((id) => ({ path: `/admin/assessments/${id}/verify`, method: 'POST' }));
 export const useReviewAssessment = () => useApiMutation<{ id: string; decision: Decision }>(({ id, decision }) => ({ path: `/admin/assessments/${id}/review`, method: 'POST', body: { decision } }));
 export const useVerifyMilestone = () => useApiMutation<string>((id) => ({ path: `/admin/milestones/${id}/verify`, method: 'POST' }));
+export const useRejectMilestone = () => useApiMutation<string>((id) => ({ path: `/admin/milestones/${id}/reject`, method: 'POST' }));
 export const useReviewActivity = () => useApiMutation<{ id: string; decision: Decision }>(({ id, decision }) => ({ path: `/admin/activities/${id}/review`, method: 'POST', body: { decision } }));
 
 // ───────────────────────── Content ─────────────────────────
@@ -41,7 +42,7 @@ export interface SchedulerRun { trigger: string; athletes: number; refreshed: nu
 export const useRunScheduler = () => useApiMutation<void, SchedulerRun>(() => ({ path: '/admin/scheduler/run', method: 'POST' }));
 
 // ── Creators (influencer codes) ──
-export interface CreatorStats { signups: number; signupsLast30Days: number; verified: number; setUp: number; paidEver: number; deleted: number; activeLast30Days: number; payingNow: number; linkTaps: { ios: number; android: number; web: number }; weekly: { week: string; signups: number }[] }
+export interface CreatorStats { signups: number; signupsLast30Days: number; verified: number; setUp: number; paidEver: number; deleted: number; activeLast30Days: number; payingNow: number; linkTaps: { ios: number; android: number; web: number }; weekly: { week: string; signups: number }[]; payable: { month: string; count: number }[]; payableOnHold: number }
 export interface CreatorClub { id: string; name: string; ownerId: string; owner: { profile: { displayName: string } | null }; _count: { members: number } }
 export interface Creator { id: string; code: string; name: string; active: boolean; createdAt: string; storeLink: string; stats: CreatorStats; club: CreatorClub | null }
 export const useCreators = () => get<Creator[]>(['staff-creators'], '/admin/creators');
@@ -51,3 +52,10 @@ export const useUpdateCreator = () => useApiMutation<{ id: string; active?: bool
 export const useCreateCreatorClub = () =>
   useApiMutation<{ id: string; email: string; name?: string }, { id: string; name: string; ownerName: string | null }>(({ id, ...body }) => ({ path: `/admin/creators/${id}/club`, method: 'POST', body }));
 export const useRotateCreatorLink = () => useApiMutation<string, { reportUrl: string }>((id) => ({ path: `/admin/creators/${id}/report-link`, method: 'POST' }));
+
+// ── Subscriptions (Coach / Organisations) ──
+export type PaidFeature = 'coach' | 'organisations';
+export interface StaffSubscription { id: string; feature: PaidFeature; source: 'store' | 'comp'; reference: string | null; expiresAt: string | null; createdAt: string; updatedAt: string; active: boolean; user: { id: string; email: string; profile: { displayName: string } | null } }
+interface FeatureTotals { total: number; store: number; comp: number }
+export interface StaffSubscriptions { enforced: boolean; totals: Record<PaidFeature, FeatureTotals>; subscriptions: StaffSubscription[] }
+export const useStaffSubscriptions = (status: 'active' | 'all') => get<StaffSubscriptions>(['staff-subscriptions', status], '/admin/subscriptions', { status });

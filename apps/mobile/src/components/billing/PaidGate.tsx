@@ -74,7 +74,7 @@ export function useFeatureAccess(feature: PaidFeature): boolean {
 export function accessLabel(access: FeatureAccess | undefined): string | null {
   if (!access?.active) return null;
   switch (access.source) {
-    case 'beta': return 'Free during testing';
+    case 'beta': return 'Included for now';
     case 'staff': return 'Included for staff';
     case 'comp': return access.expiresAt ? `Free until ${formatDate(access.expiresAt, false)}` : 'Included free';
     case 'store': return access.expiresAt ? `Renews ${formatDate(access.expiresAt, false)}` : 'Active';
@@ -100,7 +100,8 @@ export function PlanCard({ feature, access, showHome = true, picker = false }: {
   const plans = usePlans(feature);
   const [open, setOpen] = useState(picker);
   const cheapest = plans.data?.find((p) => p.period === 'month') ?? plans.data?.[0];
-  const price = cheapest ? `From ${cheapest.price} / ${cheapest.period}${cheapest.trial ? ` · ${cheapest.trial}` : ''}` : 'Monthly or yearly subscription';
+  const soon = !status && !!access?.comingSoon;
+  const price = soon ? 'Coming soon' : cheapest ? `From ${cheapest.price} / ${cheapest.period}${cheapest.trial ? ` · ${cheapest.trial}` : ''}` : 'Monthly or yearly subscription';
   return (
     <Card accent={colors.gold} style={{ marginBottom: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -122,6 +123,10 @@ export function PlanCard({ feature, access, showHome = true, picker = false }: {
       </View>
       {status ? (
         showHome ? <Button label={info.home.label} variant="secondary" small onPress={() => router.push(info.home.route)} style={{ marginTop: space.md, alignSelf: 'flex-start' }} /> : null
+      ) : soon ? (
+        <View style={{ marginTop: space.md }}>
+          <Notice title="This plan is coming soon">You’ll be able to subscribe here very soon. If you were promised early access, contact support and we’ll turn it on for your account.</Notice>
+        </View>
       ) : open ? (
         <PlanPicker feature={feature} />
       ) : (

@@ -867,9 +867,11 @@ export type PaidFeature = 'coach' | 'organisations';
 export interface FeatureAccess {
   feature: PaidFeature;
   active: boolean;
-  /** 'beta' while billing is not enforced (internal testing); 'comp' for free grants. */
+  /** 'staff' for admins; 'comp' for free grants (creators, partners); 'store' for subscribers. 'beta' came from older API versions. */
   source: 'store' | 'comp' | 'beta' | 'staff' | null;
   expiresAt: string | null;
+  /** No access, and the plan can't be bought yet: show "coming soon" instead of the store. */
+  comingSoon?: boolean;
 }
 
 export interface Entitlements {

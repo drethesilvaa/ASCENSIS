@@ -11,9 +11,11 @@ export const PAID_FEATURES: readonly SellableFeature[] = ['coach', 'organisation
 export interface FeatureAccess {
   feature: SellableFeature;
   active: boolean;
-  /** 'beta' while billing is not enforced; 'staff' for admins. */
-  source: EntitlementSource | 'beta' | 'staff' | null;
+  /** 'staff' for admins; 'comp' for free grants (creators, partners); 'store' for subscribers. */
+  source: EntitlementSource | 'staff' | null;
   expiresAt: string | null;
+  /** No access, and the plan can't be bought yet (billing not enforced): the app says "coming soon". */
+  comingSoon: boolean;
 }
 
 export interface EntitlementSummary {
@@ -25,27 +27,33 @@ export interface EntitlementSummary {
 export class EntitlementsService {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService<Env, true>) {}
 
+  /**
+   * Whether the plans are on sale in the stores. While off, nobody can buy a plan: only
+   * admins and people given free access (creators, partners) can use Coach or start an
+   * organisation, and everyone else is told the plans are coming soon.
+   */
   get enforced(): boolean {
     return this.config.get('BILLING_ENFORCED', { infer: true });
   }
 
   async summary(user: { id: string; role: string }): Promise<EntitlementSummary> {
     const enforced = this.enforced;
-    const free = !enforced ? 'beta' : user.role === 'ADMIN' ? 'staff' : null;
-    const rows = free ? [] : await this.prisma.entitlement.findMany({
+    const staff = user.role === 'ADMIN';
+    const rows = staff ? [] : await this.prisma.entitlement.findMany({
       where: { userId: user.id, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
       orderBy: { expiresAt: { sort: 'desc', nulls: 'first' } },
     });
     const features = Object.fromEntries(PAID_FEATURES.map((feature) => {
-      if (free) return [feature, { feature, active: true, source: free, expiresAt: null }];
+      if (staff) return [feature, { feature, active: true, source: 'staff', expiresAt: null, comingSoon: false }];
       const row = rows.find((r) => r.feature === feature);
-      return [feature, { feature, active: !!row, source: row?.source ?? null, expiresAt: row?.expiresAt?.toISOString() ?? null }];
+      return [feature, { feature, active: !!row, source: row?.source ?? null, expiresAt: row?.expiresAt?.toISOString() ?? null, comingSoon: !row && !enforced }];
     })) as Record<SellableFeature, FeatureAccess>;
     return { enforced, features };
   }
 
+  /** Admins always; everyone else needs an active grant or subscription, whether or not billing is enforced. */
   async has(user: { id: string; role: string }, feature: SellableFeature): Promise<boolean> {
-    if (!this.enforced || user.role === 'ADMIN') return true;
+    if (user.role === 'ADMIN') return true;
     const row = await this.prisma.entitlement.findFirst({
       where: { userId: user.id, feature, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
       select: { id: true },

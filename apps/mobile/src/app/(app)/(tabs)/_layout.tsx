@@ -43,7 +43,7 @@ function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
  * Four destinations and, in the middle, the one action the app exists for:
  * logging what you just did. It is always one tap away.
  */
-function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const liveActivity = useLiveActivity((s) => s.startedAt !== null);
   const [actionOpen, setActionOpen] = useState(false);
@@ -66,7 +66,12 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         accessibilityRole="tab"
         accessibilityLabel={trMaybe(needsAttention ? `${tab.label}, something waiting` : tab.label)}
         accessibilityState={{ selected: focused }}
-        onPress={() => navigateToTab(route.key)}
+        onPress={() => {
+          // Announce the press so the screen can react: tapping the tab you are
+          // already on scrolls it back to the top (see useScrollToTop in Screen).
+          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+        }}
         style={styles.tab}>
         <View>
           <TabIcon name={tab.icon} focused={focused} />

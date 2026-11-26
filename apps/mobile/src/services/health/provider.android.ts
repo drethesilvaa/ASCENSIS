@@ -1,5 +1,6 @@
-import { correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples } from '@ascensis/engine';
+import { correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
+import { getSecret, setSecret } from '@/api/storage';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
 type HC = typeof HealthConnect;
@@ -14,6 +15,9 @@ function load(): HC | null {
 }
 
 const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate'] as const;
+
+/** Record types the permission screen last asked for: tells an update that reads a new type (steps) to ask once. */
+const ASKED_KEY = 'ascensis.healthConnect.askedTypes';
 
 const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => (zone ? Math.round(zone.totalSeconds / 60) : -new Date(at ?? Date.now()).getTimezoneOffset());
 
@@ -50,9 +54,24 @@ export const healthProvider: HealthProvider = {
     const granted = await hc
       .requestPermission([...base, { accessType: 'read' as const, recordType: 'ExerciseRoute' as const }])
       .catch(() => hc.requestPermission(base));
+    await setSecret(ASKED_KEY, JSON.stringify(RECORDS)).catch(() => undefined);
     const scopes = granted.map((p) => p.recordType);
     // Exercise sessions are the minimum that makes a sync worthwhile.
     return { granted: scopes.includes('ExerciseSession'), scopes };
+  },
+
+  async hasUnaskedTypes() {
+    const hc = load();
+    if (!hc) return false;
+    const asked = await getSecret(ASKED_KEY).catch(() => null);
+    const askedTypes = new Set<string>(asked ? (JSON.parse(asked) as string[]) : []);
+    if (RECORDS.every((r) => askedTypes.has(r))) return false;
+    // Builds before this list was saved: only ask when a type is actually missing, so a full grant is not asked again.
+    await hc.initialize();
+    const granted = new Set((await hc.getGrantedPermissions()).map((p) => p.recordType));
+    const missing = RECORDS.some((r) => !askedTypes.has(r) && !granted.has(r));
+    if (!missing) await setSecret(ASKED_KEY, JSON.stringify(RECORDS)).catch(() => undefined);
+    return missing;
   },
 
   async read(since: Date): Promise<HealthReadResult> {
@@ -92,6 +111,10 @@ export const healthProvider: HealthProvider = {
         const points = ROUTE_ACTIVITY_TYPES.includes(typeKey) ? r.exerciseRoute?.route ?? [] : [];
         // Lengths arrive as { inMeters, … } maps at runtime, whatever the typings say.
         const route = points.length ? routeFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters }))) ?? undefined : undefined;
+        if (points.length && SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
+          const splits = splitsFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters, time: Date.parse(p.time) })), metrics.distanceKm, (Date.parse(r.endTime) - Date.parse(r.startTime)) / 1000);
+          if (splits) metrics.splitsSecPerKm = splits;
+        }
         workouts.push({
           externalId: id,
           typeKey,

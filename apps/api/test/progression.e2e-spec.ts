@@ -53,6 +53,28 @@ describe('progression pipeline', () => {
     });
   });
 
+  describe('the main sport of an athlete who skipped choosing one', () => {
+    const primaryOf = async (a: Athlete) => (await t.prisma.userDiscipline.findFirst({ where: { userId: a.id, isPrimary: true } }))?.disciplineKey;
+
+    it('follows what they train most, not the first thing logged', async () => {
+      const a = await createAthlete(t, 'Skipper');
+      await log(t, a, lift(6, 'back_squat', 100, 5));
+      expect(await primaryOf(a)).toBe('strength');
+      await log(t, a, run(4, 5, 25));
+      await log(t, a, run(2, 6, 30));
+      expect(await primaryOf(a)).toBe('running');
+    });
+
+    it('stays where they put it once they choose', async () => {
+      const a = await createAthlete(t, 'Chooser');
+      await log(t, a, lift(6, 'back_squat', 100, 5));
+      await t.api().put('/api/v1/me/disciplines').set(a.auth).send({ disciplines: [{ key: 'strength', isPrimary: true }] }).expect((r) => expect(r.status).toBeLessThan(300));
+      await log(t, a, run(4, 5, 25));
+      await log(t, a, run(2, 6, 30));
+      expect(await primaryOf(a)).toBe('strength');
+    });
+  });
+
   describe('logging, editing and deleting an activity', () => {
     let a: Athlete;
     let activityId: string;

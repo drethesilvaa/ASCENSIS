@@ -1,7 +1,7 @@
-import { bjjSubmissionName, getActivityType, publicBjj, type PublicBjj } from '@ascensis/engine';
+import { bjjSubmissionName, friendVisibleRoute, getActivityType, publicBjj, type PublicBjj } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { type HostInstance, Image, Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import { type HostInstance, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeInUp, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
@@ -9,7 +9,7 @@ import { activityPhotoUri, useActivityPhoto, useInvite } from '@/api/hooks';
 import type { ActivityDetail, ActivityPhoto } from '@/api/types';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { Button, Chip, Icon, Notice, Row, Segmented, T, Text } from '@/components/ui';
-import { formatDate } from '@/lib/format';
+import { formatClock, formatDate } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { track } from '@/services/monitoring';
@@ -36,6 +36,8 @@ export interface ShareCardData {
   durationSec?: number | null;
   /** BJJ: counts, roll strip and belt (never a partner). */
   bjj?: PublicBjj | null;
+  /** Moving time of each full kilometre (runs and walks with a GPS route, or entered by hand). */
+  splits?: number[] | null;
 }
 
 /** Never on a card: they describe the athlete's body, not the session. */
@@ -79,6 +81,7 @@ export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['
     athlete,
     durationSec: a.durationSec,
     bjj,
+    splits: m.splitsSecPerKm?.length ? m.splitsSecPerKm : null,
   };
 }
 
@@ -495,6 +498,118 @@ export function ShareSticker({ data, width }: { data: ShareCardData; width: numb
   );
 }
 
+export type StickerStyle = 'bold' | 'stats' | 'splits';
+
+const STICKER_SHADE = (u: number) => ({ textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 * u }, textShadowRadius: 10 * u });
+
+/** Which sticker styles a session has the numbers for. */
+export function stickerStyles(data: ShareCardData): StickerStyle[] {
+  return ['bold', ...(data.stats.length >= 2 || data.route ? ['stats' as const] : []), ...(data.splits?.length ? ['splits' as const] : [])];
+}
+
+/** Small and stacked, for a photo's corner: distance, pace, time and the route's shape. */
+export function StatsSticker({ data, width }: { data: ShareCardData; width: number }) {
+  const u = width / BASE;
+  const shade = STICKER_SHADE(u);
+  // Ends trimmed, as friends see it: a posted route never points at a front door.
+  const route = friendVisibleRoute(data.route);
+  return (
+    <View style={{ padding: 18 * u, alignSelf: 'center', alignItems: 'center', minWidth: 150 * u }}>
+      {data.stats.map((s) => (
+        <View key={s.label} style={{ alignItems: 'center', marginBottom: 8 * u }}>
+          <Text allowFontScaling={false} style={{ fontFamily: fonts.bodyBold, fontSize: 9 * u, color: '#FFFFFF', opacity: 0.9, ...shade }}>{tr(s.label)}</Text>
+          <Text allowFontScaling={false} style={{ fontFamily: fonts.poster, fontSize: 22 * u, color: '#FFFFFF', fontVariant: ['tabular-nums'], ...shade }}>{s.value}</Text>
+        </View>
+      ))}
+      {route ? <RouteOutline route={route} width={64 * u} height={64 * u} stroke={accentFor(data)} background="transparent" strokeWidth={3 * u} label="Route" /> : null}
+      <Row gap={5 * u} align="center" style={{ marginTop: 8 * u }}>
+        <AscensisLogo size={13 * u} />
+        <Text allowFontScaling={false} style={{ fontFamily: fonts.wordmark, fontSize: 8 * u, letterSpacing: 2 * u, color: '#FFFFFF', ...shade }}>ASCENSIS</Text>
+      </Row>
+    </View>
+  );
+}
+
+/** Long runs are shown in 5 km blocks, so a half or a marathon still fits a story. */
+function splitRows(splits: number[]): { mark: number; pace: number }[] {
+  if (splits.length <= 15) return splits.map((s, i) => ({ mark: i + 1, pace: s }));
+  const rows: { mark: number; pace: number }[] = [];
+  for (let i = 0; i + 5 <= splits.length; i += 5) rows.push({ mark: i + 5, pace: splits.slice(i, i + 5).reduce((a, b) => a + b, 0) / 5 });
+  return rows;
+}
+
+/** Per-km splits as bars: the faster the kilometre, the longer its bar. */
+export function SplitsSticker({ data, width }: { data: ShareCardData; width: number }) {
+  const u = width / BASE;
+  const shade = STICKER_SHADE(u);
+  const rows = splitRows(data.splits ?? []);
+  const blocks = (data.splits?.length ?? 0) > 15;
+  const fastest = Math.min(...rows.map((r) => r.pace));
+  const slowest = Math.max(...rows.map((r) => r.pace));
+  const accent = accentFor(data);
+  const barRoom = width - 36 * u - 28 * u - 52 * u;
+  return (
+    <View style={{ width, padding: 18 * u }}>
+      <Text allowFontScaling={false} style={{ fontFamily: fonts.bodyBold, fontSize: 21 * u, color: '#FFFFFF', marginBottom: 12 * u, ...shade }}>{tr(blocks ? 'Splits per 5 km' : 'Splits per km')}</Text>
+      {rows.map((r) => {
+        const share = slowest === fastest ? 1 : 0.4 + 0.6 * ((slowest - r.pace) / (slowest - fastest));
+        return (
+          <Row key={r.mark} align="center" style={{ height: 19 * u }}>
+            <Text allowFontScaling={false} style={{ width: 28 * u, fontFamily: fonts.bodyBold, fontSize: 11 * u, color: '#FFFFFF', fontVariant: ['tabular-nums'], ...shade }}>{r.mark}</Text>
+            <View style={{ width: barRoom }}>
+              <View style={{ width: barRoom * share, height: 8 * u, borderRadius: 4 * u, backgroundColor: accent, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 6 * u, shadowOffset: { width: 0, height: 1 * u } }} />
+            </View>
+            <Text allowFontScaling={false} style={{ width: 52 * u, textAlign: 'right', fontFamily: fonts.bodyBold, fontSize: 11 * u, color: '#FFFFFF', fontVariant: ['tabular-nums'], ...shade }}>{formatClock(r.pace)}</Text>
+          </Row>
+        );
+      })}
+      <Row gap={6 * u} align="center" style={{ marginTop: 12 * u, alignSelf: 'center' }}>
+        <AscensisLogo size={16 * u} />
+        <Text allowFontScaling={false} style={{ fontFamily: fonts.wordmark, fontSize: 10 * u, letterSpacing: 2.6 * u, color: '#FFFFFF', ...shade }}>ASCENSIS</Text>
+      </Row>
+    </View>
+  );
+}
+
+function StyledSticker({ data, width, style }: { data: ShareCardData; width: number; style: StickerStyle }) {
+  if (style === 'splits' && data.splits?.length) return <SplitsSticker data={data} width={width} />;
+  if (style === 'stats') return <StatsSticker data={data} width={width} />;
+  return <ShareSticker data={data} width={width} />;
+}
+
+const STICKER_NAMES: Record<StickerStyle, string> = { bold: 'Bold', stats: 'Stats', splits: 'Splits' };
+
+/** Every sticker the session has, side by side: tap one to pick it. */
+function StickerPicker({ data, options, selected, height, onSelect }: { data: ShareCardData; options: StickerStyle[]; selected: StickerStyle; height: number; onSelect: (s: StickerStyle) => void }) {
+  const { width: sw } = useWindowDimensions();
+  const gap = space.md;
+  const room = sw - space.lg * 2;
+  // Two fit side by side; with three, the third peeks in so the row reads as scrollable.
+  const tileW = Math.floor(options.length <= 2 ? (room - gap * (options.length - 1)) / options.length : (room - gap) / 2.3);
+  const tileH = Math.min(height, Math.round(tileW * 1.9));
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap, alignItems: 'center', flexGrow: 1, justifyContent: 'center' }}>
+      {options.map((s) => {
+        const on = s === selected;
+        return (
+          <Pressable key={s} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={trMaybe(`${STICKER_NAMES[s]} sticker`)} onPress={() => { onSelect(s); void Haptics.selectionAsync().catch(() => undefined); }} style={{ alignItems: 'center', gap: space.sm }}>
+            <View style={{ width: tileW, height: tileH, borderRadius: radius.md, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: on ? colors.gold : 'transparent', opacity: on ? 1 : 0.6 }}>
+              <Checkerboard width={tileW} height={tileH} />
+              <StyledSticker data={data} width={tileW - 4} style={s} />
+              {on ? (
+                <View style={{ position: 'absolute', top: space.sm, right: space.sm, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="check" size={14} color={INK.bg} strokeWidth={2.4} />
+                </View>
+              ) : null}
+            </View>
+            <T variant="small" color={on ? colors.text : colors.textMuted}>{STICKER_NAMES[s]}</T>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** A checkerboard, the usual sign for "clear background", under the sticker preview. */
 function Checkerboard({ width, height }: { width: number; height: number }) {
   return (
@@ -529,6 +644,9 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   const sticker = mode === 'sticker';
   const stickerRef = useRef<HostInstance>(null);
   const [stickerSize, setStickerSize] = useState<{ width: number; height: number } | null>(null);
+  const stickerOptions = stickerStyles(data);
+  // Splits lead when the run has them: it is the sticker runners post.
+  const [stickerStyle, setStickerStyle] = useState<StickerStyle>(stickerOptions.includes('splits') ? 'splits' : 'bold');
   const [copied, setCopied] = useState(false);
   const [withPhoto, setWithPhoto] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -592,7 +710,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         </View>
         {canCopySticker ? (
           <View ref={stickerRef} collapsable={false} onLayout={(e) => setStickerSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={{ backgroundColor: 'transparent' }}>
-            <ShareSticker data={data} width={BASE} />
+            <StyledSticker data={data} width={BASE} style={stickerStyle} />
           </View>
         ) : null}
       </View>
@@ -607,10 +725,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
 
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           {sticker ? (
-            <View style={{ width: previewW, height: Math.round(previewW * ratio), borderRadius: radius.md, overflow: 'hidden', justifyContent: 'center' }}>
-              <Checkerboard width={previewW} height={Math.round(previewW * ratio)} />
-              <ShareSticker data={data} width={previewW} />
-            </View>
+            <StickerPicker data={data} options={stickerOptions} selected={stickerStyle} height={Math.round(previewW * ratio)} onSelect={(s) => { setStickerStyle(s); setCopied(false); }} />
           ) : (
             <View style={{ borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.line }}>
               <ShareCard data={data} format={format} width={previewW} photoUri={photoUri} />

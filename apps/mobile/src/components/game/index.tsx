@@ -285,7 +285,8 @@ export function activitySummary(a: Activity, units?: UnitPrefs): string {
   if (m.waterMl) parts.push(`${m.waterMl} ml`);
   if (m.meals?.length) parts.push(`${m.meals.length} meal${m.meals.length === 1 ? '' : 's'}`);
   if (m.rounds) parts.push(`${m.rounds} rounds`);
-  if (m.label && !['nutrition', 'hydration'].includes(a.typeKey)) parts.unshift(m.label);
+  if (m.steps) parts.push(`${formatNumber(Math.round(m.steps))} steps`);
+  if (m.label && !['nutrition', 'hydration', 'steps'].includes(a.typeKey)) parts.unshift(m.label);
   return parts.join(' · ') || 'Logged';
 }
 

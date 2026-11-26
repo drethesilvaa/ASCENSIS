@@ -238,6 +238,12 @@ ${row('Paid at least once', String(s.paidEver) + pct(s.paidEver))}
 ${row('Paying subscribers now', String(s.payingNow) + pct(s.payingNow))}
 ${row('Taps on your store link', `${s.linkTaps.ios + s.linkTaps.android + s.linkTaps.web} <span class="small">iPhone ${s.linkTaps.ios} · Android ${s.linkTaps.android} · other ${s.linkTaps.web}</span>`)}
 </table>
+<h2>Counted for payout</h2>
+<table>
+${s.payable.map((p, i) => row(`${monthName(p.month)}${i === 0 ? ' (so far)' : ''}`, i === 0 ? String(p.count) : `<b>${p.count}</b>`)).join('\n')}
+${row('Still in their first 30 days', String(s.payableOnHold))}
+</table>
+<p class="small">An account counts once it has finished setting up and is still active 30 days later, in the month those 30 days end.</p>
 <h2>Sign-ups per week</h2>
 <div class="chart">${bars}</div>
 <p class="small">Totals only: you never see who used your code. People who later delete their account still count for the sign-up and anything they paid. Revenue will appear here once in-app purchases launch. Updated live; times in UTC.</p>`;
@@ -246,4 +252,9 @@ ${row('Taps on your store link', `${s.linkTaps.ios + s.linkTaps.android + s.link
   private page(res: Response, status: number, title: string, body: string, brand = `${this.links.product} · creator report`): void {
     sendHtmlPage(res, status, { title, brand, body, product: this.links.product });
   }
+}
+
+/** "2026-11" → "November 2026". */
+function monthName(month: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }

@@ -16,7 +16,7 @@ import { useFonts } from 'expo-font';
 import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import * as SystemUI from 'expo-system-ui';
 import { Appearance, AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -30,7 +30,8 @@ import { startOfflineCache } from '@/services/offlineCache';
 import { setPurchasesUser } from '@/services/purchases';
 import { useCustomExercises } from '@/stores/exercises';
 import { colors, isDark, scheme, space, themePreference } from '@/theme';
-import { reloadApp } from '@/theme/scheme';
+import { isReloading, onReloadingChange, reloadApp } from '@/theme/scheme';
+import { BrandLoader } from '@/components/BrandLoader';
 import { startReviewClock } from '@/services/review';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
@@ -101,11 +102,13 @@ function RootLayout() {
     return () => sub.remove();
   }, [status, mustVerify, flushOutbox]);
 
+  const reloading = useSyncExternalStore(onReloadingChange, isReloading);
   const ready = (fontsLoaded || !!fontError) && status !== 'loading';
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
-  if (!ready) return null;
+  // Booting (incl. after a language/theme restart, when the native splash is not shown again) or restarting: brand cover, never a blank screen.
+  if (!ready || reloading) return <BrandLoader />;
 
   if (status === 'offline') {
     return (

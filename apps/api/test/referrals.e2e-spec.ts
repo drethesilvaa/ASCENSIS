@@ -98,6 +98,32 @@ describe('creator codes', () => {
     expect(await stats()).toMatchObject({ signups: 1, verified: 1, paidEver: 1, payingNow: 0, deleted: 1 });
   });
 
+  it('counts an account as payable 30 days after setup, once, unless it was deleted first', async () => {
+    const admin = await makeAdmin(t, 'Staff Payable');
+    const creator = (await t.api().post('/api/v1/admin/creators').set(admin.auth).send({ code: 'PAY', name: 'Pay Check' }).expect(201)).body;
+    const stats = async () => (await t.api().get('/api/v1/admin/creators').set(admin.auth).expect(200)).body.find((c: { code: string }) => c.code === 'PAY').stats;
+    const DAY = 24 * 60 * 60 * 1000;
+    const ago = (days: number) => new Date(Date.now() - days * DAY);
+    const ids: string[] = [];
+    for (const email of ['kept@example.test', 'recent@example.test', 'throwaway@example.test', 'never@example.test']) ids.push((await signUp(email, 'PAY').expect(201)).body.user.id);
+    const [kept, recent, throwaway] = ids;
+    await t.prisma.referral.updateMany({ where: { userId: kept }, data: { setUpAt: ago(45) } });
+    await t.prisma.referral.updateMany({ where: { userId: recent }, data: { setUpAt: ago(10) } });
+    // Set up, then deleted 5 days later: never payable.
+    await t.prisma.referral.updateMany({ where: { userId: throwaway }, data: { setUpAt: ago(45), accountDeletedAt: ago(40) } });
+
+    const s = await stats();
+    expect(s.payable).toHaveLength(6);
+    expect(s.payable[0].month).toBe(new Date().toISOString().slice(0, 7));
+    const dueMonth = new Date(ago(45).getTime() + 30 * DAY).toISOString().slice(0, 7);
+    expect(s.payable.find((m: { month: string }) => m.month === dueMonth).count).toBe(1);
+    expect(s.payable.reduce((n: number, m: { count: number }) => n + m.count, 0)).toBe(1);
+    expect(s.payableOnHold).toBe(1);
+
+    const page = await t.api().get(new URL(creator.reportUrl).pathname).expect(200);
+    expect(page.text).toContain('Counted for payout');
+  });
+
   it('sends store-link taps to the right store with the creator tag, and counts them', async () => {
     const admin = await makeAdmin(t, 'Staff Four');
     const creator = (await t.api().post('/api/v1/admin/creators').set(admin.auth).send({ code: 'LEO', name: 'Leo Rides' }).expect(201)).body;

@@ -116,6 +116,14 @@ export async function makeAdmin(t: TestApp, name = 'Warden'): Promise<Athlete> {
   return { ...athlete, token: res.body.accessToken, auth: { Authorization: `Bearer ${res.body.accessToken}` } };
 }
 
+/** Give an account free access to paid features (what staff do for creators and partners). */
+export async function grantPlan(t: TestApp, athlete: Athlete, features: ('coach' | 'organisations')[] = ['coach', 'organisations']) {
+  for (const feature of features) {
+    await t.prisma.entitlement.create({ data: { userId: athlete.id, feature, source: 'comp', reference: 'test' } });
+  }
+  return athlete;
+}
+
 export async function overview(t: TestApp, athlete: Athlete) {
   return (await t.api().get('/api/v1/progression').set(athlete.auth).expect(200)).body;
 }

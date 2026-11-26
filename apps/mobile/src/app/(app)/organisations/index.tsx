@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { errorMessage } from '@/api/client';
 import { useJoinCreatorClub, useMyOrganisations } from '@/api/community';
 import { useOrganisationInvitations } from '@/api/hooks';
+import { useFeatureAccess } from '@/components/billing/PaidGate';
 import { Async, Button, Card, EmptyState, Field, ListItem, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
@@ -29,6 +30,7 @@ export default function Organisations() {
   const mine = useMyOrganisations();
   const invitations = useOrganisationInvitations();
   const pending = invitations.data?.length ?? 0;
+  const canCreate = useFeatureAccess('organisations');
 
   return (
     <Screen
@@ -37,7 +39,7 @@ export default function Organisations() {
       back
       refreshing={mine.isRefetching}
       onRefresh={() => { void mine.refetch(); void invitations.refetch(); }}
-      footer={<Button label="Create an organisation" icon="plus" variant="secondary" onPress={() => router.push('/organisations/new')} />}>
+      footer={<Button label="Create an organisation" icon={canCreate ? 'plus' : 'lock'} variant="secondary" onPress={() => router.push('/organisations/new')} />}>
       {pending > 0 ? (
         <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
           <ListItem icon="bell" title={`${pending} invitation${pending === 1 ? '' : 's'} waiting`} detail="Accept or decline" onPress={() => router.push('/organisation-invitations')} />

@@ -171,7 +171,8 @@ export class UsersController {
         await tx.userDiscipline.upsert({
           where: { userId_disciplineKey: { userId, disciplineKey: d.key } },
           create: { userId, disciplineKey: d.key, isPrimary: d.isPrimary, declaredYears: d.declaredYears ?? null },
-          update: { isPrimary: d.isPrimary, declaredYears: d.declaredYears ?? null },
+          // Saving a main sport is a choice: it stops the main sport following what they log most (progression.service).
+          update: { isPrimary: d.isPrimary, declaredYears: d.declaredYears ?? null, ...(d.isPrimary ? { origin: 'declared' } : {}) },
         });
       }
     });

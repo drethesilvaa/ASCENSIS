@@ -14,12 +14,28 @@ describe('paid features', () => {
   afterEach(() => enforce(false));
   afterAll(() => t.close());
 
-  it('is open to everyone while billing is not enforced', async () => {
+  it('keeps Coach and new organisations to admins and free grants while the plans are not on sale', async () => {
     const ana = await createAthlete(t, 'Beta');
+    const athlete = await createAthlete(t, 'BetaClient');
     const me = (await t.api().get('/api/v1/me/entitlements').set(ana.auth).expect(200)).body;
-    expect(me).toMatchObject({ enforced: false, features: { coach: { active: true, source: 'beta' }, organisations: { active: true, source: 'beta' } } });
+    expect(me).toMatchObject({ enforced: false, features: { coach: { active: false, source: null, comingSoon: true }, organisations: { active: false, source: null, comingSoon: true } } });
     expect(me.features.challenges).toBeUndefined();
-    await t.api().post('/api/v1/organisations').set(ana.auth).send({ name: 'Beta Club' }).expect(201);
+    const blocked = (await t.api().post('/api/v1/organisations').set(ana.auth).send({ name: 'Beta Club' }).expect(402)).body;
+    expect(blocked).toMatchObject({ code: 'subscription_required', feature: 'organisations', comingSoon: true });
+    await t.api().post('/api/v1/coach/attestations/invite').set(ana.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(402);
+
+    const admin = await makeAdmin(t, 'BetaStaff');
+    const staff = (await t.api().get('/api/v1/me/entitlements').set(admin.auth).expect(200)).body;
+    expect(staff.features.coach).toMatchObject({ active: true, source: 'staff', comingSoon: false });
+    await t.api().post('/api/v1/organisations').set(admin.auth).send({ name: 'Staff Club' }).expect(201);
+
+    // A creator or partner given free access gets in, and keeps their organisation working.
+    await t.api().post('/api/v1/admin/entitlements/comp').set(admin.auth).send({ userId: ana.id, features: ['coach', 'organisations'], note: 'creator' }).expect(201);
+    const club = (await t.api().post('/api/v1/organisations').set(ana.auth).send({ name: 'Creator Club' }).expect(201)).body.organisation;
+    await t.api().post('/api/v1/coach/attestations/invite').set(ana.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(201);
+    // Organisations that already exist keep working even if the grant goes away before the plans are on sale.
+    await t.api().delete(`/api/v1/admin/entitlements/comp/${ana.id}/organisations`).set(admin.auth).expect(200);
+    await t.api().post(`/api/v1/organisations/${club.id}/members`).set(ana.auth).send({ userId: athlete.id }).expect(201);
   });
 
   it('keeps challenges with the app: creating one never needs a subscription', async () => {

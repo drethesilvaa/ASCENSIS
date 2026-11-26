@@ -261,6 +261,17 @@ export class ProgressionService {
       enrollments.push(created);
       known.add(key);
     }
+    // Nobody chose a main sport (setup skipped): it follows what they train most, not whatever was logged first.
+    if (!enrollments.some((e) => e.origin === 'declared')) {
+      const sessions = (key: string) => mastery.byDiscipline[key]?.sessions ?? 0;
+      const current = enrollments.find((e) => e.isPrimary);
+      const top = enrollments.reduce<(typeof enrollments)[number] | undefined>((best, e) => (!best || sessions(e.disciplineKey) > sessions(best.disciplineKey) ? e : best), current);
+      if (top && top !== current) {
+        await tx.userDiscipline.updateMany({ where: { userId }, data: { isPrimary: false } });
+        await tx.userDiscipline.update({ where: { id: top.id }, data: { isPrimary: true } });
+        for (const e of enrollments) e.isPrimary = e.id === top.id;
+      }
+    }
     const disciplines = enrollments.map((e) => ({ key: e.disciplineKey, isPrimary: e.isPrimary, declaredYears: e.declaredYears }));
     await syncCurrentBelts(tx, userId, milestoneRows);
 

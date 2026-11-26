@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js';
@@ -50,6 +50,33 @@ export class BillingController {
     if (!this.revenuecat.authorised(authorization)) throw new UnauthorizedException();
     if (body?.event && body.event.type !== 'TEST') await this.revenuecat.handle(body.event);
     return { ok: true };
+  }
+
+  /**
+   * Staff: who has Coach or Organisations access, from the store or comped.
+   * Active rows first; `all` also lists expired ones.
+   */
+  @Roles('ADMIN')
+  @Get('admin/subscriptions')
+  async subscriptions(@Query(new ZodPipe(z.object({ status: z.enum(['active', 'all']).default('active') }))) query: { status: 'active' | 'all' }) {
+    const now = new Date();
+    const rows = await this.prisma.entitlement.findMany({
+      where: { feature: { in: ['coach', 'organisations'] }, ...(query.status === 'active' ? { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } : {}) },
+      select: { id: true, feature: true, source: true, reference: true, expiresAt: true, createdAt: true, updatedAt: true, user: { select: { id: true, email: true, profile: { select: { displayName: true } } } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 1000,
+    });
+    const subscriptions = rows.map((r) => ({ ...r, active: !r.expiresAt || r.expiresAt > now }));
+    const active = subscriptions.filter((r) => r.active);
+    const count = (feature: string, source?: string) => new Set(active.filter((r) => r.feature === feature && (!source || r.source === source)).map((r) => r.user.id)).size;
+    return {
+      enforced: this.entitlements.enforced,
+      totals: {
+        coach: { total: count('coach'), store: count('coach', 'store'), comp: count('coach', 'comp') },
+        organisations: { total: count('organisations'), store: count('organisations', 'store'), comp: count('organisations', 'comp') },
+      },
+      subscriptions,
+    };
   }
 
   /** Staff: give a user free access (testers, partners, coaches you onboard by hand). */

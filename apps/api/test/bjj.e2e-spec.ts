@@ -1,4 +1,4 @@
-import { ago, createAthlete, createTestApp, log, resetData, type Athlete, type TestApp } from './helpers.js';
+import { ago, createAthlete, createTestApp, grantPlan, log, resetData, type Athlete, type TestApp } from './helpers.js';
 
 describe('brazilian jiu-jitsu sessions', () => {
   let t: TestApp;
@@ -107,6 +107,7 @@ describe('brazilian jiu-jitsu sessions', () => {
   });
 
   it('recaps the class with friends from the same club, and nobody else', async () => {
+    await grantPlan(t, ana, ['organisations']);
     const club = (await t.api().post('/api/v1/organisations').set(ana.auth).send({ name: 'Gracie Porto' }).expect(201)).body.organisation;
     for (const who of [rui, stranger]) {
       const invitation = (await t.api().post(`/api/v1/organisations/${club.id}/members`).set(ana.auth).send({ userId: who.id }).expect(201)).body;

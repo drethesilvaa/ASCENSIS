@@ -30,15 +30,36 @@ export const themePreference = readThemePreference();
 /** The scheme this launch of the app is drawn in. */
 export const scheme: Scheme = resolveScheme(themePreference);
 
+/** The launch splash look (app.json, expo-splash-screen), reused for every restart cover. */
+export const SPLASH_BG = '#0B0D14';
+export const SPLASH_IMAGE: number = require('../../assets/images/splash-icon.png');
+
+/** True once a restart has been asked for: the root swaps to the brand cover until the app reloads. */
+let reloading = false;
+const reloadListeners = new Set<() => void>();
+export const isReloading = () => reloading;
+export function onReloadingChange(listener: () => void) {
+  reloadListeners.add(listener);
+  return () => { reloadListeners.delete(listener); };
+}
+
 /** Restart the JavaScript app so every style is rebuilt with the new palette. */
 export async function reloadApp() {
+  if (!reloading) {
+    reloading = true;
+    reloadListeners.forEach((listener) => listener());
+    // Let the cover paint before the JS runtime is torn down.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
   if (web) {
     globalThis.location?.reload();
     return;
   }
   try {
     const Updates = await import('expo-updates');
-    await Updates.reloadAsync();
+    await Updates.reloadAsync({
+      reloadScreenOptions: { backgroundColor: SPLASH_BG, image: SPLASH_IMAGE, imageResizeMode: 'contain', fade: true },
+    });
   } catch {
     DevSettings.reload();
   }

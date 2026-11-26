@@ -776,6 +776,8 @@ enum MilestoneVerification {
   self_reported
   pending
   verified
+  /// Staff rejected it; its results no longer count.
+  rejected
 }
 
 /// Belts, competition results, certifications. Never deleted by progression.

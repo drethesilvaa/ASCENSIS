@@ -1,4 +1,4 @@
-import { createAthlete, createTestApp, type Athlete, type TestApp } from './helpers.js';
+import { createAthlete, createTestApp, grantPlan, type Athlete, type TestApp } from './helpers.js';
 
 describe('organisations', () => {
   let t: TestApp;
@@ -7,7 +7,7 @@ describe('organisations', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    owner = await createAthlete(t, 'OrganisationOwner');
+    owner = await grantPlan(t, await createAthlete(t, 'OrganisationOwner'), ['organisations']);
     member = await createAthlete(t, 'OrganisationMember');
   });
   afterAll(() => t.close());

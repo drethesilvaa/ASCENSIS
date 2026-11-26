@@ -17,7 +17,7 @@ import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccess
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
-import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatPace, formatTime, sourceLabel } from '@/lib/format';
+import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { formatDistance, formatSwim, formatWeight, useUnits } from '@/lib/units';
 import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
@@ -164,6 +164,7 @@ export default function ActivityDetail() {
                   <Line label={t('a.act.splits')} value={m.splitsSecPerKm?.length ? m.splitsSecPerKm.map((s) => formatClock(s)).join(' · ') : null} />
                   <Line label={t('a.act.sleepQuality')} value={m.sleepQuality ? `${m.sleepQuality} / 5` : null} />
                   <Line label={t('a.act.water')} value={m.waterMl ? `${m.waterMl} ml` : null} />
+                  <Line label={t('a.act.steps')} value={m.steps ? formatNumber(Math.round(m.steps)) : null} />
                   {m.meals?.map((meal) => <Line key={meal.name} label={meal.name} value={(meal.items ?? []).map((i) => i.name).filter(Boolean).join(', ') || t('a.act.mealLogged')} />)}
                   {a.notes ? <T variant="lore" style={{ marginTop: space.sm, fontSize: 16, lineHeight: 22 }}>{a.notes}</T> : null}
                 </Card>

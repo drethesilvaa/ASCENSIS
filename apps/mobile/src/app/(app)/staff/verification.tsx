@@ -1,8 +1,8 @@
 import { getActivityType, getAssessmentType, getDiscipline } from '@ascensis/engine';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { type StaffAssessment, useReviewActivity, useReviewAssessment, useVerificationQueue, useVerifyAssessment, useVerifyMilestone } from '@/api/staff';
+import { type StaffAssessment, useRejectMilestone, useReviewActivity, useReviewAssessment, useVerificationQueue, useVerifyAssessment, useVerifyMilestone } from '@/api/staff';
 import { Async, Button, Card, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
@@ -17,8 +17,14 @@ export default function StaffVerification() {
   const verifyAssessment = useVerifyAssessment();
   const reviewAssessment = useReviewAssessment();
   const verifyMilestone = useVerifyMilestone();
+  const rejectMilestone = useRejectMilestone();
   const reviewActivity = useReviewActivity();
-  const error = verifyAssessment.error ?? reviewAssessment.error ?? verifyMilestone.error ?? reviewActivity.error;
+  const error = verifyAssessment.error ?? reviewAssessment.error ?? verifyMilestone.error ?? rejectMilestone.error ?? reviewActivity.error;
+  const confirmReject = (id: string, label: string) =>
+    Alert.alert(`Reject ${label}?`, 'It stays on the athlete’s record marked rejected, and the results attached to it stop counting.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reject', style: 'destructive', onPress: () => rejectMilestone.mutate(id) },
+    ]);
 
   const assessmentCard = (a: StaffAssessment, flagged: boolean) => (
     <Card key={a.id} style={{ marginBottom: space.md }}>
@@ -71,7 +77,10 @@ export default function StaffVerification() {
                 <Card key={m.id} style={{ marginBottom: space.md }}>
                   <T variant="heading">{m.label}</T>
                   <T variant="tiny">{`${m.user.email} · ${getDiscipline(m.disciplineKey)?.name ?? m.disciplineKey} · ${m.kind} · ${date(m.achievedAt)} · ${m.verification.replace(/_/g, ' ')}`}</T>
-                  <Button label="Verify milestone" small loading={verifyMilestone.isPending} onPress={() => verifyMilestone.mutate(m.id)} style={{ alignSelf: 'flex-start', marginTop: space.md }} />
+                  <Row style={{ marginTop: space.md }} gap={space.sm}>
+                    <Button label="Reject" variant="danger" small loading={rejectMilestone.isPending && rejectMilestone.variables === m.id} onPress={() => confirmReject(m.id, m.label)} style={{ flex: 1 }} />
+                    <Button label="Verify" small loading={verifyMilestone.isPending && verifyMilestone.variables === m.id} onPress={() => verifyMilestone.mutate(m.id)} style={{ flex: 1 }} />
+                  </Row>
                 </Card>
               )) : <Card><T variant="small" center>No milestones waiting.</T></Card>}
             </Section>

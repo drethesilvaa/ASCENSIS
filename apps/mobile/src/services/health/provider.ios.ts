@@ -1,4 +1,4 @@
-import { ROUTE_ACTIVITY_TYPES, routeFromSamples } from '@ascensis/engine';
+import { ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
@@ -107,6 +107,11 @@ export const healthProvider: HealthProvider = {
             const routes = await proxy.getWorkoutRoutes();
             const locations = routes.flatMap((r) => r.locations);
             route = routeFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy }))) ?? undefined;
+            // Per-km splits from the timed points, whichever app recorded the run (Strava, Garmin, Workout…).
+            if (SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
+              const splits = splitsFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy, time: new Date(l.date).getTime() })), metrics.distanceKm, (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 1000);
+              if (splits) metrics.splitsSecPerKm = splits;
+            }
           } catch {
             // A route is optional detail (indoor sessions have none, and access may be declined).
           }

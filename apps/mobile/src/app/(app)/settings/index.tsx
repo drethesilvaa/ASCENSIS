@@ -76,6 +76,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'staff-content', title: 'World content', where: 'Staff', icon: 'scroll', keywords: 'quests lore heroes realms', staff: true, go: go('/staff/content') },
     { id: 'staff-challenges', title: 'Community challenge', where: 'Staff', icon: 'trophy', staff: true, go: go('/staff/challenges') },
     { id: 'staff-scheduler', title: 'Scheduler', where: 'Staff', icon: 'refresh', staff: true, go: go('/staff/scheduler') },
+    { id: 'staff-subscriptions', title: 'Subscriptions', where: 'Staff', icon: 'crest', keywords: 'coach organisations paid billing subscribers', staff: true, go: go('/staff/subscriptions') },
     { id: 'staff-creators', title: 'Creators', where: 'Staff', icon: 'star', keywords: 'influencer codes', staff: true, go: go('/staff/creators') },
   ];
 }
@@ -194,6 +195,7 @@ export default function Settings() {
             <ListItem icon="scroll" title="World content" detail="Quests, lore, heroes and realms" onPress={() => router.push('/staff/content')} />
             <ListItem icon="trophy" title="Community challenge" detail="Create an event open to everyone" onPress={() => router.push('/staff/challenges')} />
             <ListItem icon="refresh" title="Scheduler" detail="Refresh all progression now" onPress={() => router.push('/staff/scheduler')} />
+            <ListItem icon="crest" title="Subscriptions" detail="Who pays for Coach and Organisations" onPress={() => router.push('/staff/subscriptions')} />
             <ListItem icon="star" title="Creators" detail="Influencer codes, results and report links" onPress={() => router.push('/staff/creators')} />
           </Card>
         </Section>

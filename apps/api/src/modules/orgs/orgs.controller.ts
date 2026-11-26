@@ -295,7 +295,7 @@ export class OrgsController {
 
   /**
    * The caller organises this organisation, and (unless `plan` is false) its owner's
-   * Organisations subscription is active. The owner pays for the organisation:
+   * Organisations subscription is active (once billing is enforced). The owner pays for the organisation:
    * co-organisers and members never need their own subscription.
    */
   private async assertOrganiser(userId: string, organisationId: string, { plan = true }: { plan?: boolean } = {}) {
@@ -305,7 +305,8 @@ export class OrgsController {
       const member = await this.member(organisationId, userId);
       if (member.role !== 'organiser') throw new ForbiddenException('Only organisation organisers can manage this organisation.');
     }
-    if (plan && !(await this.entitlements.has({ id: organisation.ownerId, role: organisation.owner.role }, 'organisations'))) {
+    // Before the plans are on sale, organisations that already exist keep working.
+    if (plan && this.entitlements.enforced && !(await this.entitlements.has({ id: organisation.ownerId, role: organisation.owner.role }, 'organisations'))) {
       throw subscriptionRequired('organisations', organisation.ownerId === userId
         ? 'Running an organisation needs the Organisations subscription.'
         : 'This organisation’s plan is not active. Its owner needs to renew the Organisations subscription.');

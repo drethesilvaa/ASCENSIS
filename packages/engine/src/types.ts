@@ -367,7 +367,7 @@ export interface RediscoveryState {
 
 // ───────────────────────── Milestones ─────────────────────────
 
-export type MilestoneVerification = 'self_reported' | 'pending' | 'verified';
+export type MilestoneVerification = 'self_reported' | 'pending' | 'verified' | 'rejected';
 
 export interface MilestoneRecord {
   id: string;

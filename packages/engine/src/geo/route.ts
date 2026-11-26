@@ -15,6 +15,9 @@ export const ROUTE_ACTIVITY_TYPES: readonly string[] = [
   'wheelchair_racing', 'handcycling', 'para_swimming', 'other_sport',
 ];
 
+/** On-foot types whose imported routes are turned into per-km splits. */
+export const SPLIT_ACTIVITY_TYPES: readonly string[] = ['running', 'walking', 'hiking', 'wheelchair_racing'];
+
 /** At most this many points are stored; denser routes are simplified first. */
 export const ROUTE_MAX_POINTS = 1500;
 /** Longest encoded route the API accepts (a 1500-point route encodes to well under this). */
@@ -179,4 +182,57 @@ export function friendVisibleRoute(encoded: string | null | undefined): string |
   if (!points) return null;
   const trimmed = trimRouteEnds(points);
   return trimmed ? encodePolyline(trimmed) : null;
+}
+
+// ── per-kilometre splits ──
+
+export type TimedSample = RouteSample & { /** Epoch milliseconds. */ time: number };
+
+/** Points less accurate than this are skipped for splits (GPS jumps would make a km look fast). */
+const SPLIT_MAX_ACCURACY_M = 50;
+/** A gap this slow (standing at a light, a paused watch) counts as stopped time, like Strava's moving time. */
+const STOPPED_SPEED_MS = 0.5;
+const STOPPED_MIN_GAP_S = 10;
+
+/**
+ * Moving time of each full kilometre, from a session's timed GPS points.
+ *
+ * When the session's own distance is known (the watch's, usually more exact
+ * than raw GPS), the GPS track is scaled to it, so the splits add up to the
+ * same kilometres the athlete sees. Returns null when there is no full
+ * kilometre, a split falls outside 2:10–30:00 (bad GPS, not a run) or the
+ * splits add up to more than the session lasted.
+ */
+export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: number | null, durationSec?: number | null): number[] | null {
+  const pts = samples
+    .filter((p) => Number.isFinite(p.time) && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.accuracy == null || p.accuracy <= SPLIT_MAX_ACCURACY_M))
+    .sort((a, b) => a.time - b.time);
+  if (pts.length < 2) return null;
+  const gpsM = routeLengthM(pts);
+  if (gpsM < 1000) return null;
+  const ratio = totalKm && totalKm > 0 ? (totalKm * 1000) / gpsM : 1;
+  const scale = ratio >= 0.85 && ratio <= 1.15 ? ratio : 1;
+
+  const splits: number[] = [];
+  let distM = 0;
+  let movingS = 0;
+  let lastMarkS = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const segM = haversineM(pts[i - 1]!, pts[i]!) * scale;
+    const segS = (pts[i]!.time - pts[i - 1]!.time) / 1000;
+    if (segS <= 0) continue;
+    if (segS >= STOPPED_MIN_GAP_S && segM / segS < STOPPED_SPEED_MS) continue;
+    // Each kilometre boundary crossed inside this segment, at the interpolated moment.
+    while (segM > 0 && distM + segM >= (splits.length + 1) * 1000) {
+      const at = movingS + (((splits.length + 1) * 1000 - distM) / segM) * segS;
+      splits.push(Math.round(at - lastMarkS));
+      lastMarkS = at;
+    }
+    distM += segM;
+    movingS += segS;
+  }
+  if (splits.length === 0 || splits.some((s) => s < 130 || s > 1800)) return null;
+  // Never more than the session lasted (validation rejects a session whose splits overrun it).
+  if (durationSec && splits.reduce((a, b) => a + b, 0) > durationSec) return null;
+  return splits;
 }

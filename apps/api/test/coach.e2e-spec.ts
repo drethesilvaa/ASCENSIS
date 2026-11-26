@@ -1,4 +1,4 @@
-import { createAthlete, createTestApp, type TestApp } from './helpers.js';
+import { createAthlete, createTestApp, grantPlan, type TestApp } from './helpers.js';
 
 describe('coach verification', () => {
   let t: TestApp;
@@ -6,7 +6,7 @@ describe('coach verification', () => {
   afterAll(() => t.close());
 
   it('requires an accepted coach relationship before recording a competition result', async () => {
-    const coach = await createAthlete(t, 'Coach');
+    const coach = await grantPlan(t, await createAthlete(t, 'Coach'), ['coach']);
     const athlete = await createAthlete(t, 'Client');
     await t.api().post('/api/v1/coach/competition-results').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running', key: 'race_5k', label: '5K race', achievedAt: new Date().toISOString(), eventName: 'Test race' }).expect(409);
     await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(201);
@@ -18,7 +18,7 @@ describe('coach verification', () => {
   });
 
   it('only exposes client sessions while explicit coach consent is active', async () => {
-    const coach = await createAthlete(t, 'ReadCoach');
+    const coach = await grantPlan(t, await createAthlete(t, 'ReadCoach'), ['coach']);
     const client = await createAthlete(t, 'ReadClient');
     await t.prisma.coachAttestation.create({ data: { coachId: coach.id, athleteId: client.id, disciplineKey: 'running', status: 'verified' } });
     await t.api().get(`/api/v1/coach/clients/${client.id}/activities`).set(coach.auth).expect(404);
@@ -30,7 +30,7 @@ describe('coach verification', () => {
   });
 
   it('lists relationships with names, lets the athlete answer in the app, and refuses duplicates and blocked pairs', async () => {
-    const coach = await createAthlete(t, 'NamedCoach');
+    const coach = await grantPlan(t, await createAthlete(t, 'NamedCoach'), ['coach']);
     const athlete = await createAthlete(t, 'NamedClient');
     await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running', note: 'Club coach' }).expect(201);
     await t.api().post('/api/v1/coach/attestations/invite').set(coach.auth).send({ athleteId: athlete.id, disciplineKey: 'running' }).expect(409);

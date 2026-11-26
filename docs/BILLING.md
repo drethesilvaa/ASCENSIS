@@ -51,7 +51,7 @@ Attribution lives in `Referral` rows, which outlive deleted accounts: a follower
 | e2e tests | `test/billing.e2e-spec.ts`, `test/referrals.e2e-spec.ts` |
 
 Rules:
-- Flag off → every feature reports `active: true, source: 'beta'`; every gate passes.
+- Flag off (plans not on sale yet) → only admins (`source: 'staff'`) and people given free access (`comp`) can use Coach or start an organisation. Everyone else gets `active: false, comingSoon: true` and the app shows "This plan is coming soon"; the API answers 402 with `comingSoon: true`. Organisations that already exist keep working (the owner's plan is only checked once the flag is on). Changed 2026-11-26.
 - Flag on → needs an `Entitlement` row with `expiresAt` null or in the future. `ADMIN` role always passes (`source: 'staff'`).
 - One row per `(userId, feature, source)`, so a store subscription and a comp grant can coexist.
 

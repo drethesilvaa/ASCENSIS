@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { type Creator, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
+import { type Creator, type CreatorStats, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
 import { Async, Button, Card, EmptyState, Field, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { dateLocale } from '@/lib/i18n/state';
 
 const CODE = /^[A-Z0-9]{3,20}$/;
 
@@ -20,6 +21,30 @@ function ReportLink({ name, url, onDone }: { name: string; url: string; onDone: 
         <Button label="Done" variant="ghost" small onPress={onDone} />
       </Row>
     </Card>
+  );
+}
+
+const monthLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** What a payout is based on: set up and still there 30 days later, counted in the month the 30 days ended. */
+function PayableSection({ payable, onHold }: { payable: CreatorStats['payable']; onHold: number }) {
+  const [current, last, ...older] = payable;
+  if (!current) return null;
+  return (
+    <View style={{ marginTop: space.md }}>
+      <T variant="label">Payable</T>
+      <Card style={{ marginTop: space.xs }}>
+        <Row gap={space.md} style={{ flexWrap: 'wrap' }}>
+          {last ? <Stat label={monthLabel(last.month)} value={last.count} /> : null}
+          <Stat label={`${monthLabel(current.month)} so far`} value={current.count} />
+          <Stat label="On hold" value={onHold} />
+        </Row>
+        {older.some((m) => m.count > 0) ? (
+          <T variant="tiny" style={{ marginTop: space.sm }}>{older.map((m) => `${monthLabel(m.month)}: ${m.count}`).join(' · ')}</T>
+        ) : null}
+        <T variant="tiny" style={{ marginTop: space.sm }}>Accounts that finished setup and were still there 30 days later, counted once, in the month the 30 days ended. Deleted before then: never counted.</T>
+      </Card>
+    </View>
   );
 }
 
@@ -116,6 +141,7 @@ function CreatorCard({ creator }: { creator: Creator }) {
         <Stat label="Paying now" value={s.payingNow} />
         <Stat label="Deleted" value={s.deleted} />
       </Row>
+      <PayableSection payable={s.payable} onHold={s.payableOnHold} />
       <View style={{ marginTop: space.md }}>
         <T variant="label">Store link (for their bio)</T>
         <T variant="tiny" selectable style={{ marginTop: space.xs, color: colors.text }}>{creator.storeLink}</T>
