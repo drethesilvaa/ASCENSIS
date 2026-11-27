@@ -11,7 +11,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { StaffService } from '../staff/staff.service.js';
 
 const targetSchema = z.object({ userId: z.uuid() });
-const reportSchema = z.object({ userId: z.uuid(), category: z.enum(['harassment', 'spam', 'unsafe', 'impersonation', 'other']), details: z.string().trim().max(2000).optional() });
+/** A report about a person, or about one of their posts (`activityId`) or photos (`photoId`). */
+const reportSchema = z.object({ userId: z.uuid(), category: z.enum(['harassment', 'spam', 'unsafe', 'impersonation', 'other']), details: z.string().trim().max(2000).optional(), activityId: z.uuid().optional(), photoId: z.uuid().optional() });
 const reviewSchema = z.object({ activityId: z.uuid().optional(), assessmentId: z.uuid().optional(), reason: z.string().trim().min(3).max(500) }).refine((v) => v.activityId || v.assessmentId, 'Choose a result to review.');
 const proofSchema = z.object({ kind: z.enum(['video', 'race_link', 'document', 'other']), uri: z.string().url().max(2000), note: z.string().trim().max(1000).optional() });
 const decisionSchema = z.object({ status: z.enum(['approved', 'rejected']), note: z.string().trim().max(1000).optional() });
@@ -61,8 +62,18 @@ export class ModerationController {
   @Post('safety/report')
   async report(@CurrentUser() user: AuthUser, @Body(new ZodPipe(reportSchema)) body: z.infer<typeof reportSchema>) {
     await this.assertOther(user.id, body.userId);
-    const report = await this.prisma.report.create({ data: { reporterId: user.id, reportedId: body.userId, category: body.category, details: body.details }, select: { id: true, status: true, createdAt: true } });
-    await this.staff.tell({ kind: 'report', itemId: report.id, title: 'User reported', body: `A user was reported for ${body.category}.` });
+    // The post or photo must belong to the person being reported.
+    let activityId = body.activityId;
+    if (body.photoId) {
+      const photo = await this.prisma.activityPhoto.findFirst({ where: { id: body.photoId, userId: body.userId }, select: { activityId: true } });
+      if (!photo) throw new NotFoundException('Photo not found.');
+      activityId = photo.activityId;
+    } else if (activityId && !(await this.prisma.activity.findFirst({ where: { id: activityId, userId: body.userId }, select: { id: true } }))) {
+      throw new NotFoundException('Post not found.');
+    }
+    const report = await this.prisma.report.create({ data: { reporterId: user.id, reportedId: body.userId, category: body.category, details: body.details, activityId, photoId: body.photoId }, select: { id: true, status: true, createdAt: true } });
+    const what = body.photoId ? 'Photo' : activityId ? 'Post' : 'User';
+    await this.staff.tell({ kind: 'report', itemId: report.id, title: `${what} reported`, body: `A ${what.toLowerCase()} was reported for ${body.category}.` });
     return report;
   }
 

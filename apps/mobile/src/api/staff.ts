@@ -72,8 +72,10 @@ export interface SnoozedItem { kind: StaffKind; itemId: string; title: string; d
 export const useSnoozed = () => get<SnoozedItem[]>(['staff-snoozed'], '/staff/snoozed');
 
 interface ReportParty { email: string; player: { name: string } | null }
-export interface StaffReport { id: string; reporterId: string; reportedId: string; category: string; details: string | null; status: 'open' | 'triaged' | 'resolved' | 'dismissed'; createdAt: string; resolvedAt: string | null; resolutionNote: string | null; reporter: ReportParty; reported: ReportParty; reportsAgainst: number }
+export interface StaffReport { id: string; reporterId: string; reportedId: string; category: string; details: string | null; status: 'open' | 'triaged' | 'resolved' | 'dismissed'; createdAt: string; resolvedAt: string | null; resolutionNote: string | null; reporter: ReportParty; reported: ReportParty; reportsAgainst: number; activityId: string | null; photoId: string | null; contentRemovedAt: string | null; photoExists: boolean }
 export const useStaffReports = (status: 'open' | 'all', enabled = true) => get<StaffReport[]>(['staff-reports', status], '/staff/reports', { status }, enabled);
+/** Take down the photo a report is about; resolves every open report on it. */
+export const useRemoveReportedPhoto = () => useApiMutation<{ id: string; note?: string }>(({ id, ...body }) => ({ path: `/staff/reports/${id}/remove-photo`, method: 'POST', body }));
 export const useReportDecision = () => useApiMutation<{ id: string; status: 'resolved' | 'dismissed'; note?: string }>(({ id, ...body }) => ({ path: `/staff/reports/${id}/decision`, method: 'POST', body }));
 
 export const useRejectCoach = () => useApiMutation<{ id: string; note?: string }>(({ id, note }) => ({ path: `/coach/attestations/${id}/reject`, method: 'POST', body: { note } }));

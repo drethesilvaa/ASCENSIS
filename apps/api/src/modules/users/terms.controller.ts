@@ -85,7 +85,7 @@ export class TermsController {
   <li>use the app to advertise or spam, or misuse creator codes;</li>
   <li>access the service by automated means, interfere with it, or try to get around its security or limits.</li>
 </ul>
-<p>Results may be held for review, and we may ask for proof. We may remove content, reset results, or suspend or close accounts that break these rules, and will tell you why unless the law or safety prevents it. You can report or block any athlete from their profile.</p>
+<p>Results may be held for review, and we may ask for proof. We may remove content, reset results, or suspend or close accounts that break these rules, and will tell you why unless the law or safety prevents it. You can report or block any athlete from their profile, and report any post or photo from its ⋯ menu. We review reports within 24 hours and remove content that breaks these rules.</p>
 
 <h2>6. Your content</h2>
 <p>You own what you post: photos, notes, captions and activities. You give us a worldwide, non-exclusive, royalty-free licence to host, store, display and process it only to run and improve the app and to show it to the people your privacy settings allow. The licence ends when you delete the content or your account, except for copies others already shared or that we must keep by law. Make sure you have the right to post what you share.</p>

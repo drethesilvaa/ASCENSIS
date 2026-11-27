@@ -1,3 +1,4 @@
+import { fakeJpeg } from './fixtures/jpeg.js';
 import { StaffService } from '../src/modules/staff/staff.service.js';
 import { createAthlete, createTestApp, grantPlan, log, makeAdmin, run, type Athlete, type TestApp } from './helpers.js';
 
@@ -86,6 +87,37 @@ describe('staff inbox', () => {
     await t.api().post(`/api/v1/coach/attestations/${id}/attest`).set(admin.auth).expect(201);
     await t.api().post('/api/v1/staff/snooze').set(admin.auth).send({ kind: 'coach', itemId: id, days: 1 }).expect(409);
     await t.api().post('/api/v1/staff/snooze').set(admin.auth).send({ kind: 'coach', itemId: id, days: 2 }).expect(400);
+  });
+
+  it('a photo report names the photo; staff can open it and take it down', async () => {
+    const owner = await createAthlete(t, 'PhotoOwner');
+    const reporter = await createAthlete(t, 'PhotoReporter');
+    const other = await createAthlete(t, 'PhotoBystander');
+    const activityId = (await t.api().post('/api/v1/activities').set(owner.auth).send({ startedAt: new Date(Date.now() - 3600_000).toISOString(), typeKey: 'recovery', durationSec: 900, metrics: {} }).expect(201)).body.activity.id as string;
+    const photoId = (await t.api().post(`/api/v1/activities/${activityId}/photos`).set(owner.auth).send({ mimeType: 'image/jpeg', data: fakeJpeg({}).toString('base64') }).expect(201)).body.photo.photoId as string;
+
+    // The photo must belong to the person reported.
+    await t.api().post('/api/v1/safety/report').set(reporter.auth).send({ userId: other.id, category: 'unsafe', photoId }).expect(404);
+    const a = (await t.api().post('/api/v1/safety/report').set(reporter.auth).send({ userId: owner.id, category: 'unsafe', photoId }).expect(201)).body;
+    const b = (await t.api().post('/api/v1/safety/report').set(other.auth).send({ userId: owner.id, category: 'spam', photoId }).expect(201)).body;
+    const [note] = await staffNotes(admin.id, `report:${a.id}`);
+    expect(note!.title).toBe('Photo reported');
+
+    const list = (await t.api().get('/api/v1/staff/reports').set(admin.auth).expect(200)).body as { id: string; photoId: string | null; activityId: string | null; photoExists: boolean }[];
+    expect(list.find((r) => r.id === a.id)).toMatchObject({ photoId, activityId, photoExists: true });
+    // Staff can open it although they are not friends with the owner.
+    await t.api().get(`/api/v1/activities/photos/${photoId}?as=url`).set(admin.auth).expect(200);
+    await t.api().get(`/api/v1/activities/photos/${photoId}?as=url`).set(reporter.auth).expect(404);
+
+    await t.api().post(`/api/v1/staff/reports/${a.id}/remove-photo`).set(reporter.auth).send({}).expect(403);
+    await t.api().post(`/api/v1/staff/reports/${a.id}/remove-photo`).set(admin.auth).send({}).expect(201);
+    expect(await t.prisma.activityPhoto.count({ where: { id: photoId } })).toBe(0);
+    // Both reports on that photo are closed, both reporters thanked, the owner told.
+    for (const id of [a.id, b.id]) expect(await t.prisma.report.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'resolved', resolvedById: admin.id });
+    expect(await t.prisma.notification.count({ where: { userId: { in: [reporter.id, other.id] }, title: 'Report reviewed' } })).toBe(2);
+    expect(await t.prisma.notification.count({ where: { userId: owner.id, title: 'Photo removed' } })).toBe(1);
+    const after = (await t.api().get('/api/v1/staff/reports?status=all').set(admin.auth).expect(200)).body as { id: string; photoExists: boolean }[];
+    expect(after.find((r) => r.id === a.id)?.photoExists).toBe(false);
   });
 
   it('a user report reaches staff, who resolve or dismiss it; the reporter is thanked', async () => {

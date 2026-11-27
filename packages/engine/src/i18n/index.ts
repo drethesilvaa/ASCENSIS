@@ -12,6 +12,7 @@
  */
 import { PT } from './pt.js';
 import { PT_CLUBS } from './pt-clubs.js';
+import { PT_REPORTS } from './pt-reports.js';
 
 export type Lang = 'en' | 'pt';
 export const LANGS: readonly Lang[] = ['en', 'pt'];
@@ -70,6 +71,7 @@ function load(dict: Record<string, string>) {
 }
 load(PT);
 load(PT_CLUBS);
+load(PT_REPORTS);
 
 /** Add or override entries (the app and the API keep a few of their own). */
 export function extendDictionary(dict: Record<string, string>): void {

@@ -146,7 +146,8 @@ export class ActivitiesController {
   async getPhoto(@CurrentUser() user: AuthUser, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Query('as') as?: string) {
     const photo = await this.prisma.activityPhoto.findUnique({ where: { id: photoId }, select: { id: true, data: true, storageKey: true, mimeType: true, userId: true, activity: { select: { status: true, deletedAt: true } } } });
     if (!photo || photo.activity.deletedAt || photo.activity.status !== 'accepted') throw new NotFoundException('Photo not found.');
-    if (photo.userId !== user.id) {
+    // Staff can open any photo, so they can check one that was reported.
+    if (photo.userId !== user.id && user.role !== 'ADMIN') {
       const [friendship, profile] = await Promise.all([
         this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: user.id, addresseeId: photo.userId }, { requesterId: photo.userId, addresseeId: user.id }] }, select: { id: true } }),
         this.prisma.profile.findUnique({ where: { userId: photo.userId }, select: { publicActivityPhotos: true } }),
