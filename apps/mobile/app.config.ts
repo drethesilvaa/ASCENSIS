@@ -26,6 +26,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // Android, and crash reporting still works, just with minified stack traces.
     plugins: [
       ...(config.plugins ?? []),
+      'expo-font',
+      'expo-status-bar',
       ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY }] as [string, Record<string, string | undefined>],
       ...(process.env.SENTRY_AUTH_TOKEN
         ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT, url: process.env.SENTRY_URL }] as [string, Record<string, string | undefined>]]

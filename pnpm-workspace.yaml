@@ -23,6 +23,29 @@ minimumReleaseAgeExclude:
   - '@sentry/server-runtime-injection@11.14.0'
   - '@sentry/server-utils@11.14.0'
   - expo-location@58.0.23
+  - '@expo/cli@58.1.22'
+  - '@expo/config-plugins@58.0.14'
+  - '@expo/config@58.0.13'
+  - '@expo/fingerprint@0.22.0'
+  - '@expo/inline-modules@0.2.11'
+  - '@expo/local-build-cache-provider@58.0.13'
+  - '@expo/metro-config@58.0.24'
+  - '@expo/metro-file-map@58.0.7'
+  - '@expo/prebuild-config@58.0.21'
+  - '@expo/router-server@58.0.24'
+  - babel-preset-expo@58.0.27
+  - expo-file-system@58.0.15
+  - expo-modules-core@58.2.0
+  - expo-modules-jsi@58.0.24
+  - expo@58.1.0
+  - '@expo/ui@58.0.30'
+  - expo-glass-effect@58.0.6
+  - expo-notifications@58.1.10
+  - expo-router@58.0.33
+  - expo-sharing@58.0.24
+  - expo-splash-screen@58.0.15
+  - expo-updates@58.0.23
+  - expo-widgets@58.0.30
 
 # Security: lift vulnerable transitive build-tool versions (effect via Prisma; glob/minimatch via Expo and Sentry).
 overrides:
