@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES } from '@ascensis/engine';
+import { ACTIVITY_TYPES, encodePolyline, haversineM } from '@ascensis/engine';
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,9 +6,12 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
+import { RouteOutline } from '@/components/game/RouteMap';
 import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveActivity';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
+import { resumeRunTrackingIfPossible, startRunTracking, stopRunTracking } from '@/services/runTracking';
 import { colors, space } from '@/theme';
+import { formatDistance, formatPaceIn, useUnits } from '@/lib/units';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training']);
@@ -75,9 +78,11 @@ export default function StartActivity() {
   const startedAt = useLiveActivity((state) => state.startedAt);
   const typeKey = useLiveActivity((state) => state.typeKey);
   const sets = useLiveActivity((state) => state.sets);
+  const routeSamples = useLiveActivity((state) => state.routeSamples);
   const chooseType = useLiveActivity((state) => state.chooseType);
   const begin = useLiveActivity((state) => state.begin);
   const setSets = useLiveActivity((state) => state.setSets);
+  const finishRun = useLiveActivity((state) => state.finishRun);
   const clear = useLiveActivity((state) => state.clear);
   const pausedAt = useLiveActivity((state) => state.pausedAt);
   const pausedMs = useLiveActivity((state) => state.pausedMs);
@@ -88,11 +93,26 @@ export default function StartActivity() {
   const [showAll, setShowAll] = useState(false);
   /** Rest between sets (A12): a template's own, else 90 s. */
   const [restSec, setRestSec] = useState(90);
+  const [runError, setRunError] = useState<string | null>(null);
+  const units = useUnits();
   const running = startedAt !== null;
   const paused = pausedAt !== null;
+  useEffect(() => {
+    if (running && typeKey === 'running' && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
+  }, [running, typeKey, paused]);
   // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
   const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? t('a.start.activity');
+  const gpsDistanceKm = useMemo(() => {
+    if (typeKey !== 'running' || routeSamples.length < 2) return 0;
+    return routeSamples.slice(1).reduce((total, point, i) => {
+      const previous = routeSamples[i]!;
+      if ((point.accuracy ?? 0) > 50 || (previous.accuracy ?? 0) > 50) return total;
+      return total + haversineM(previous, point);
+    }, 0) / 1000;
+  }, [routeSamples, typeKey]);
+  const livePace = typeKey === 'running' ? formatPaceIn(gpsDistanceKm, elapsed, units.distance) : null;
+  const liveRoute = useMemo(() => routeSamples.length >= 2 ? encodePolyline(routeSamples) : null, [routeSamples]);
   const needle = search.trim().toLowerCase();
   const types = useMemo(() => {
     if (needle) return TIMED_TYPES.filter((t) => `${t.name} ${t.key}`.toLowerCase().includes(needle));
@@ -124,14 +144,27 @@ export default function StartActivity() {
   const discard = () => {
     endLiveActivity();
     clear();
+    void stopRunTracking();
+  };
+
+  const togglePause = () => {
+    if (paused) {
+      resume();
+      if (typeKey === 'running') void startRunTracking().catch(() => useLiveActivity.getState().pause());
+    } else {
+      pause();
+      if (typeKey === 'running') void stopRunTracking();
+    }
   };
 
   const finish = () => {
     if (!startedAt) return;
     const durationSec = Math.max(1, activeSeconds({ startedAt, pausedAt, pausedMs }));
+    if (typeKey === 'running') finishRun();
+    void stopRunTracking();
     router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined } });
     endLiveActivity();
-    clear();
+    if (typeKey !== 'running') clear();
   };
 
   return (
@@ -144,7 +177,7 @@ export default function StartActivity() {
         <View style={{ gap: space.sm }}>
           <SlideToFinish onFinish={finish} />
           <Row gap={space.sm} style={{ justifyContent: 'center' }}>
-            <Button label={paused ? t('a.start.resume') : t('a.start.pause')} icon={paused ? 'run' : 'clock'} variant="secondary" small onPress={paused ? resume : pause} />
+            <Button label={paused ? t('a.start.resume') : t('a.start.pause')} icon={paused ? 'run' : 'clock'} variant="secondary" small onPress={togglePause} />
             <Button label={t('a.start.finish')} icon="check" variant="secondary" small onPress={finish} />
           </Row>
         </View>
@@ -156,9 +189,11 @@ export default function StartActivity() {
         <View style={styles.timerCopy}>
           <T variant="number" color={running ? colors.text : colors.textMuted} style={styles.timer}>{clock(elapsed)}</T>
           <T variant="small" color={colors.textMuted} accessibilityLiveRegion="polite">{running ? (paused ? t('a.start.paused') : t('a.start.inProgress')) : t('a.start.choose')}</T>
+          {running && typeKey === 'running' ? <T variant="tiny" color={colors.textMuted}>{formatDistance(gpsDistanceKm, units.distance)}{livePace ? ` · ${livePace}` : ''}</T> : null}
         </View>
         {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
       </Card>
+      {running && typeKey === 'running' && liveRoute ? <View style={{ marginTop: space.md }}><RouteOutline route={liveRoute} height={150} label="Live route" /></View> : null}
       {running && stale ? (
         <Notice tone="warning" title={t('a.start.staleTitle')}>
           <View>
@@ -178,7 +213,18 @@ export default function StartActivity() {
             {types.length === 0 ? <T variant="small" style={{ marginTop: space.sm }}>{t('a.start.noMatch', { search })}</T> : null}
             {!needle ? <Button label={showAll ? t('a.start.showFewer') : t('a.start.showAll', { count: TIMED_TYPES.length })} variant="ghost" small icon={showAll ? 'close' : 'chevronDown'} onPress={() => setShowAll(!showAll)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
           </Section>
-          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => { setElapsed(0); begin(); void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 }); }} icon="run" style={{ marginTop: space.xl }} />
+          {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
+          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => {
+            setRunError(null);
+            setElapsed(0);
+            begin();
+            void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
+              setRunError(error instanceof Error ? error.message : 'Location access could not be started.');
+              useLiveActivity.getState().clear();
+            }) : Promise.resolve()).then(() => {
+              if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 });
+            });
+          }} icon="run" style={{ marginTop: space.xl }} />
           <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>{t('a.start.beginNote')}</T>
         </>
       ) : (

@@ -6,6 +6,8 @@ import '@/lib/i18n';
 import { restoreAnalyticsConsent, trackScreen, withMonitoring } from '@/services/monitoring';
 // Defines the background health sync task; must load on every launch, including background ones.
 import '@/services/health/backgroundSync';
+// Defines the live-run GPS task at module load so background samples can be delivered after a suspension.
+import '@/services/runTracking';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';

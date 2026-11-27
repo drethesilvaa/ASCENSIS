@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BJJ_LIMITS } from '@ascensis/engine';
+import { BJJ_LIMITS, ROUTE_MAX_LENGTH } from '@ascensis/engine';
 import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
@@ -92,6 +92,8 @@ export const createActivitySchema = z.object({
   force: z.boolean().default(false),
   /** Treadmill, trainer, pool (A6). */
   indoor: z.boolean().default(false),
+  /** Google encoded GPS route from a live mobile session. */
+  route: z.string().min(2).max(ROUTE_MAX_LENGTH).regex(/^[\x3f-\x7e]+$/).optional(),
   /** E-bike or machine-assisted: paid XP, never evidence (A6). */
   assisted: z.boolean().default(false),
   /** Friends who trained too. Each is asked whether to add it to their own log. */

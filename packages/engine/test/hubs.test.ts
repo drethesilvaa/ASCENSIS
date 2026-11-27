@@ -82,6 +82,9 @@ describe('runningSummary', () => {
     expect(s.bests.find((b) => b.key === 'run:5k')!.sec).toBeLessThan(1480);
     expect(s.bests.find((b) => b.key === 'run:10k')!.sec).toBeLessThan(3060);
     expect(s.longest).toEqual({ km: 10.2, on: '2026-10-01' });
+    expect(s.weeks).toHaveLength(8);
+    expect(s.averagePaceSecPerKm).toBe(Math.round((1740 + 3060 + 1480) / 20.2));
+    expect(s.recent.map((r) => r.id)).toEqual(['d', 'c', 'b', 'a']);
   });
   it('dates milestones and nudges runs without a distance', () => {
     expect(s.milestones.find((m) => m.key === 'sub30_5k')).toMatchObject({ reached: true, reachedOn: '2026-08-01' });

@@ -2,6 +2,12 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Run tracking update — 2026-11-27
+
+Ascensis now has the first live-running slice: native foreground/background GPS tracking via `expo-location`, pause-safe local samples, live distance and pace, route preview, elevation gain, GPS-derived splits, crash/relaunch recovery, and direct route storage on manually logged activities. The running hub now also exposes weighted average pace, rolling eight-week distance/session trends, and recent runs with direct links to their detail pages.
+
+The route/privacy model remains unchanged: the athlete sees the full route, while friend-visible routes are still opt-in and have their ends trimmed. Apple Health and Health Connect remain read-only integrations; imported watch/Strava/Garmin routes continue to use the existing route-import path.
+
 ## Checks
 
 | Check | Result |

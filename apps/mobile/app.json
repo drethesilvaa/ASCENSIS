@@ -15,6 +15,9 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you choose Save Image.",
         "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
+        "NSLocationWhenInUseUsageDescription": "Ascensis uses your location to record the route, distance and pace of a live run.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Ascensis uses your location in the background so a live run continues when your phone is locked.",
+        "UIBackgroundModes": ["location"],
         "CFBundleAllowMixedLocalizations": true,
         "CFBundleLocalizations": [
           "en",
@@ -33,6 +36,7 @@
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.FOREGROUND_SERVICE_HEALTH",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_SLEEP",
@@ -43,7 +47,10 @@
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_EXERCISE_ROUTES",
         "android.permission.health.READ_STEPS",
-        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "web": {
@@ -53,6 +60,12 @@
     "plugins": [
       "./plugins/withOptionalPortrait.js",
       "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Ascensis uses your location in the background so a live run continues when your phone is locked."
+        }
+      ],
       "expo-secure-store",
       "expo-sharing",
       [

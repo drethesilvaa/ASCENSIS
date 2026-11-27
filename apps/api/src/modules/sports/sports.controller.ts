@@ -95,8 +95,17 @@ export class SportsController {
       select: { id: true, startedAt: true, localDate: true, durationSec: true, metrics: true },
     });
     return rows.map((r) => {
-      const km = (r.metrics as { distanceKm?: unknown } | null)?.distanceKm;
-      return { id: r.id, startedAt: r.startedAt.toISOString(), localDate: r.localDate, durationSec: r.durationSec, distanceKm: typeof km === 'number' && km > 0 ? km : null };
+      const metrics = (r.metrics as { distanceKm?: unknown; avgHeartRate?: unknown; elevationGainM?: unknown } | null) ?? {};
+      const km = metrics.distanceKm;
+      return {
+        id: r.id,
+        startedAt: r.startedAt.toISOString(),
+        localDate: r.localDate,
+        durationSec: r.durationSec,
+        distanceKm: typeof km === 'number' && km > 0 ? km : null,
+        avgHeartRate: typeof metrics.avgHeartRate === 'number' ? metrics.avgHeartRate : null,
+        elevationGainM: typeof metrics.elevationGainM === 'number' ? metrics.elevationGainM : null,
+      };
     });
   }
 }

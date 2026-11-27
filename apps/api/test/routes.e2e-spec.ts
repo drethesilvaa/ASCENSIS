@@ -34,6 +34,19 @@ describe('GPS routes of imported sessions', () => {
     expect(await t.prisma.activityRoute.findUniqueOrThrow({ where: { activityId: await activityId() } })).toMatchObject({ userId: runner.id, polyline: route, points: 150 });
   });
 
+  it('stores a route recorded directly by the mobile app', async () => {
+    const res = await t.api().post('/api/v1/activities').set(runner.auth).send({
+      typeKey: 'running',
+      startedAt: ago(0, 5),
+      durationSec: 16 * 60,
+      metrics: { distanceKm: 3 },
+      route,
+      force: true,
+    }).expect(201);
+    const stored = await t.prisma.activityRoute.findUniqueOrThrow({ where: { activityId: res.body.activity.id } });
+    expect(stored).toMatchObject({ userId: runner.id, polyline: route, points: 150 });
+  });
+
   it('shows the athlete the whole route on the session', async () => {
     const detail = (await t.api().get(`/api/v1/activities/${await activityId()}`).set(runner.auth).expect(200)).body;
     expect(detail.route).toBe(route);

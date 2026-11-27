@@ -7,7 +7,7 @@ import { LineChart } from '@/components/ui/Chart';
 import { BodyMap } from '@/components/profile/charts';
 import { HubHighlight, HubMilestones, HubMonths, HubStatRow, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
 import { Async, Button, Card, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
-import { formatClock, formatDate, formatDuration, formatNumber } from '@/lib/format';
+import { formatClock, formatDate, formatDuration, formatNumber, formatPace } from '@/lib/format';
 import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
 import { colors, space } from '@/theme';
 
@@ -179,6 +179,16 @@ function Running({ s }: { s: RunningSummary }) {
         ]} />
       </Card>
 
+      {s.averagePaceSecPerKm !== null ? (
+        <Card style={{ marginTop: space.md }}>
+          <HubStatRow stats={[
+            { value: formatPace(1, s.averagePaceSecPerKm, u) ?? '–', label: 'average pace' },
+            { value: formatDistance(s.weeks.at(-1)?.km ?? 0, u.distance, 1), label: 'this week' },
+            { value: String(s.weeks.at(-1)?.runs ?? 0), label: 'runs this week' },
+          ]} />
+        </Card>
+      ) : null}
+
       <Scores discipline="running" attributes={['endurance', 'speed', 'recovery']} />
 
       {s.runOfTheMonth ? <HubHighlight icon="run" label="Run of the month" title={formatDistance(s.runOfTheMonth.km, u.distance, 1)} detail={`${formatDuration(s.runOfTheMonth.durationSec)} on ${formatDate(s.runOfTheMonth.on, false)}`} /> : null}
@@ -197,6 +207,38 @@ function Running({ s }: { s: RunningSummary }) {
           </Card>
         </Section>
       ) : null}
+
+      <Section title="Last eight weeks">
+        <Card>
+          <LineChart
+            series={[{ values: s.weeks.map((w) => w.km || null), color: colors.lume }]}
+            height={110}
+            label="Running distance over the last eight weeks"
+          />
+          <Row gap={space.md} style={{ marginTop: space.sm }}>
+            <T variant="tiny">Distance: {formatDistance(s.weeks.reduce((n, w) => n + w.km, 0), u.distance, 1)}</T>
+            <T variant="tiny">Sessions: {s.weeks.reduce((n, w) => n + w.runs, 0)}</T>
+          </Row>
+        </Card>
+      </Section>
+
+      <Section title="Recent runs">
+        {s.recent.map((r) => (
+          <Card key={r.id} onPress={() => router.push(`/activities/${r.id}`)} label={`Open run ${formatDate(r.startedAt, false)}`} style={{ marginBottom: space.sm }}>
+            <Row>
+              <Icon name="run" size={20} color={colors.lume} />
+              <View style={{ flex: 1, marginLeft: space.sm }}>
+                <T variant="bodyStrong">{formatDate(r.startedAt)}</T>
+                <T variant="tiny">{formatDuration(r.durationSec)}{r.avgHeartRate ? ` · ${Math.round(r.avgHeartRate)} bpm` : ''}{r.elevationGainM ? ` · +${Math.round(r.elevationGainM)} m` : ''}</T>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <T variant="bodyStrong">{r.distanceKm ? formatDistance(r.distanceKm, u.distance, 2) : 'Distance missing'}</T>
+                {r.distanceKm ? <T variant="tiny">{formatPace(r.distanceKm, r.durationSec, u) ?? ''}</T> : null}
+              </View>
+            </Row>
+          </Card>
+        ))}
+      </Section>
 
       <HubWaiting
         title="Missing a distance"

@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import type { StrengthSet } from '@ascensis/engine';
+import { haversineM, splitsFromSamples, routeFromSamples, type StrengthSet } from '@ascensis/engine';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 
@@ -19,11 +19,31 @@ export interface LiveSession {
   pausedAt: number | null;
   /** Paused time already completed, in milliseconds. */
   pausedMs: number;
+  /** GPS samples collected by a live outdoor run. Kept locally until the log is saved. */
+  routeSamples: TimedRouteSample[];
+  /** A finished run waiting for the log form to be submitted. */
+  pendingRun: PendingRun | null;
+}
+
+export interface TimedRouteSample {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  altitude?: number | null;
+  time: number;
+}
+
+export interface PendingRun {
+  route: string | null;
+  distanceKm: number | null;
+  splitsSecPerKm: number[] | null;
+  elevationGainM: number | null;
 }
 
 const KEY = 'ascensis.live-session';
 const file = () => new File(Paths.document, 'ascensis-live-session.json');
-const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0 };
+const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], pendingRun: null };
+const samplesBeforeHydration: TimedRouteSample[] = [];
 
 async function read(): Promise<LiveSession | null> {
   try {
@@ -71,10 +91,13 @@ interface LiveActivityState extends LiveSession {
   pause: () => void;
   resume: () => void;
   setSets: (sets: StrengthSet[]) => void;
+  addRouteSample: (sample: TimedRouteSample) => void;
+  finishRun: () => PendingRun | null;
+  clearPendingRun: () => void;
   clear: () => void;
 }
 
-const snapshot = (s: LiveSession): LiveSession => ({ startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs });
+const snapshot = (s: LiveSession): LiveSession => ({ startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs, routeSamples: s.routeSamples, pendingRun: s.pendingRun });
 
 export const useLiveActivity = create<LiveActivityState>((set, get) => {
   const change = (patch: Partial<LiveSession>) => {
@@ -85,7 +108,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0 }),
+    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], pendingRun: null }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -94,7 +117,37 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       if (pausedAt) change({ pausedAt: null, pausedMs: pausedMs + (Date.now() - pausedAt) });
     },
     setSets: (sets) => change({ sets }),
-    clear: () => change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0 }),
+    addRouteSample: (sample) => {
+      const current = get();
+      if (!current.hydrated) {
+        samplesBeforeHydration.push(sample);
+        return;
+      }
+      if (!current.startedAt || current.pausedAt || current.typeKey !== 'running') return;
+      const previous = current.routeSamples.at(-1);
+      // Ignore duplicate callbacks and obviously invalid coordinates. The engine performs the
+      // stricter accuracy filtering when the route is encoded for upload.
+      if (!Number.isFinite(sample.latitude) || !Number.isFinite(sample.longitude) || (previous && sample.time <= previous.time)) return;
+      const samples = [...current.routeSamples, sample].slice(-12_000);
+      change({ routeSamples: samples });
+    },
+    finishRun: () => {
+      const { routeSamples } = get();
+      const route = routeFromSamples(routeSamples);
+      const distanceKm = routeSamples.length > 1 ? routeSamples.slice(1).reduce((total, point, i) => total + haversineM(routeSamples[i]!, point), 0) / 1000 : null;
+      const splitsSecPerKm = splitsFromSamples(routeSamples, distanceKm, activeSeconds(get()));
+      const elevation = routeSamples.reduce((total, point, i) => {
+        const previous = routeSamples[i - 1];
+        if (i === 0 || point.altitude == null || previous?.altitude == null || (point.accuracy ?? 0) > 25 || (previous.accuracy ?? 0) > 25) return total;
+        const gain = point.altitude - previous.altitude;
+        return total + (gain > 1 ? gain : 0);
+      }, 0);
+      const pendingRun = { route, distanceKm: distanceKm && distanceKm > 0 ? Math.round(distanceKm * 1000) / 1000 : null, splitsSecPerKm, elevationGainM: elevation > 0 ? Math.round(elevation) : null };
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], pendingRun });
+      return pendingRun;
+    },
+    clearPendingRun: () => change({ pendingRun: null }),
+    clear: () => change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], pendingRun: null }),
   };
 });
 
@@ -102,6 +155,8 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
 void read().then((saved) => {
   const current = useLiveActivity.getState();
   // A session begun in this launch before the read finished wins over the copy on disk.
-  if (saved && current.startedAt === null) useLiveActivity.setState({ ...EMPTY, ...saved, hydrated: true });
+  if (saved && current.startedAt === null) useLiveActivity.setState({ ...EMPTY, ...saved, routeSamples: saved.routeSamples ?? [], pendingRun: saved.pendingRun ?? null, hydrated: true });
   else useLiveActivity.setState({ hydrated: true });
+  const buffered = samplesBeforeHydration.splice(0);
+  for (const sample of buffered) useLiveActivity.getState().addRouteSample(sample);
 });

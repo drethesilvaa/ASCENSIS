@@ -16,8 +16,10 @@ import {
   type AthleteProfile,
   type XpDayMeter,
   type XpExplanation,
+  decodePolyline,
+  ROUTE_MAX_POINTS,
 } from '@ascensis/engine';
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Activity, Prisma } from '../../generated/prisma/client.js';
@@ -278,11 +280,17 @@ export class ActivitiesService {
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...dto, source: 'manual' }, { force: dto.force });
+      const { route, ...activityDto } = dto;
+      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...activityDto, source: 'manual' }, { force: dto.force });
       if (result.outcome === 'rejected') {
         throw new UnprocessableEntityException({ message: 'This activity could not be recorded.', issues: result.validation.issues, code: 'activity_rejected' });
       }
       if (result.outcome !== 'stored') throw new ConflictException('This activity already exists.');
+      if (route) {
+        const points = decodePolyline(route);
+        if (!points || points.length < 2 || points.length > ROUTE_MAX_POINTS) throw new BadRequestException('The GPS route is not valid.');
+        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: points.length } });
+      }
       const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);
       return {
         value: { activity: result.activity, validation: result.validation },
