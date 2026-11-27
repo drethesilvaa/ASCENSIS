@@ -182,18 +182,33 @@ export default function StartActivity() {
           </Row>
         </View>
       ) : undefined}>
-      <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
-        <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
-          <Icon name={activityIcon(typeKey)} size={24} color={running ? colors.gold : colors.textMuted} />
+      {running && typeKey === 'running' ? (
+        <View style={styles.runConsole}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="label" color={colors.gold}>ASCENSIS / LIVE RUN</T>
+            <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'RECORDING'}</T>
+          </Row>
+          <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
+          <T variant="number" color={colors.textInverse} style={styles.consoleClock}>{clock(elapsed)}</T>
+          <View style={styles.consoleRule} />
+          <Row align="stretch" gap={0} style={styles.consoleStats}>
+            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{livePace ?? '—'}</T></View>
+            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{formatDistance(gpsDistanceKm, units.distance, 2)}</T></View>
+          </Row>
+          {liveRoute ? <View style={styles.consoleRoute}><RouteOutline route={liveRoute} height={156} label="Live route" background={colors.surfaceSunken} stroke={colors.gold} /></View> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.lg }}>Waiting for a location signal.</T>}
         </View>
-        <View style={styles.timerCopy}>
-          <T variant="number" color={running ? colors.text : colors.textMuted} style={styles.timer}>{clock(elapsed)}</T>
-          <T variant="small" color={colors.textMuted} accessibilityLiveRegion="polite">{running ? (paused ? t('a.start.paused') : t('a.start.inProgress')) : t('a.start.choose')}</T>
-          {running && typeKey === 'running' ? <T variant="tiny" color={colors.textMuted}>{formatDistance(gpsDistanceKm, units.distance)}{livePace ? ` · ${livePace}` : ''}</T> : null}
-        </View>
-        {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
-      </Card>
-      {running && typeKey === 'running' && liveRoute ? <View style={{ marginTop: space.md }}><RouteOutline route={liveRoute} height={150} label="Live route" /></View> : null}
+      ) : (
+        <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
+          <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
+            <Icon name={activityIcon(typeKey)} size={24} color={running ? colors.gold : colors.textMuted} />
+          </View>
+          <View style={styles.timerCopy}>
+            <T variant="number" color={running ? colors.text : colors.textMuted} style={styles.timer}>{clock(elapsed)}</T>
+            <T variant="small" color={colors.textMuted} accessibilityLiveRegion="polite">{running ? (paused ? t('a.start.paused') : t('a.start.inProgress')) : t('a.start.choose')}</T>
+          </View>
+          {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
+        </Card>
+      )}
       {running && stale ? (
         <Notice tone="warning" title={t('a.start.staleTitle')}>
           <View>
@@ -255,4 +270,12 @@ const styles = StyleSheet.create({
   sliderTrack: { width: 230, height: 70, borderRadius: 35, paddingLeft: 60, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.goldDeep, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   sliderLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
   sliderThumb: { position: 'absolute', left: 5, width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  runConsole: { padding: space.xl, backgroundColor: colors.bgDeep, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
+  consoleKicker: { marginTop: space.xxl, textAlign: 'center' },
+  consoleClock: { marginTop: space.xs, fontSize: 58, lineHeight: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  consoleRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.lineStrong, marginTop: space.xl },
+  consoleStats: { marginTop: space.lg },
+  consoleStat: { flex: 1, paddingHorizontal: space.md, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.lineStrong },
+  consoleValue: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
+  consoleRoute: { marginTop: space.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
 });

@@ -1,6 +1,6 @@
 import type { HybridSummary, RunningSummary, StrengthSummary } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
@@ -164,8 +164,40 @@ function Running({ s }: { s: RunningSummary }) {
   if (s.runs === 0) {
     return <EmptyState icon="run" title="No runs yet" body="Log a run with its distance and your running starts to take shape here." action="Log a run" onAction={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} />;
   }
+  const thisWeek = s.weeks.at(-1)!;
+  const weeklyDistance = formatDistance(thisWeek.km, u.distance, 1);
   return (
     <>
+      <View style={styles.runningHero}>
+        <Row align="flex-start">
+          <View style={{ flex: 1 }}>
+            <T variant="label" color={colors.gold}>ASCENSIS / RUNNING</T>
+            <T variant="display" color={colors.textInverse} style={styles.runningHeroTitle}>Find your line.</T>
+            <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>A clear record of the work between here and the next summit.</T>
+          </View>
+          <Icon name="run" size={28} color={colors.gold} />
+        </Row>
+
+        <View style={styles.runningHeroMetric}>
+          <T variant="label" color={colors.textMuted}>THIS WEEK</T>
+          <T variant="number" color={colors.textInverse} style={styles.runningHeroNumber}>{weeklyDistance}</T>
+          <T variant="small" color={colors.textMuted}>{thisWeek.runs} {thisWeek.runs === 1 ? 'run' : 'runs'} · {formatDuration(thisWeek.durationSec)}</T>
+        </View>
+
+        <Row gap={space.sm} style={{ marginTop: space.xl }}>
+          <Button label="Start a run" icon="run" onPress={() => router.push('/start')} style={[styles.runHeroButton, { flex: 1 }]} />
+          <Button label="Log a run" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} style={styles.runHeroSecondary} />
+        </Row>
+
+        <View style={styles.weekSignal} accessibilityLabel="Running distance over the last eight weeks">
+          {s.weeks.map((week) => {
+            const peak = Math.max(1, ...s.weeks.map((item) => item.km));
+            return <View key={week.week} style={[styles.weekSignalBar, { height: Math.max(3, Math.round((week.km / peak) * 36)), backgroundColor: week.km ? colors.gold : colors.lineStrong }]} />;
+          })}
+        </View>
+        <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>Eight-week distance signal</T>
+      </View>
+
       <Card>
         <HubStatRow stats={[
           { value: formatDistance(s.km, u.distance, 0), label: 'run' },
@@ -272,6 +304,54 @@ function Balance({ label, value, color }: { label: string; value: number | null;
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  runningHero: {
+    marginTop: space.sm,
+    padding: space.xl,
+    backgroundColor: colors.bgDeep,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
+  },
+  runningHeroTitle: {
+    marginTop: space.xs,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -1,
+  },
+  runningHeroMetric: {
+    marginTop: space.xxl,
+    paddingTop: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  runningHeroNumber: {
+    marginTop: space.xs,
+    fontSize: 50,
+    lineHeight: 56,
+    fontVariant: ['tabular-nums'],
+  },
+  runHeroButton: {
+    backgroundColor: colors.gold,
+  },
+  runHeroSecondary: {
+    backgroundColor: colors.surfaceRaised,
+  },
+  weekSignal: {
+    height: 42,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.xs,
+    marginTop: space.xxl,
+    paddingTop: space.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  weekSignalBar: {
+    flex: 1,
+    minHeight: 3,
+  },
+});
 
 function Hybrid({ s }: { s: HybridSummary }) {
   const u = useUnits();
