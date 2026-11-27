@@ -26,27 +26,32 @@ export class AppLinks {
     return this.config.get('APP_SCHEME', { infer: true }) ?? (this.config.get('EDITION', { infer: true }) === 'reality' ? 'ascensisreality' : 'ascensis');
   }
 
+  /** PUBLIC_API_URL without a trailing slash or a stray /api/v1 (the paths below add it). */
+  private get apiBase(): string {
+    return this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+  }
+
   /** The https link put in an email. */
   emailLink(action: LinkAction, token: string, lang: 'en' | 'pt' = 'en'): string {
-    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    const base = this.apiBase;
     return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}${lang === 'pt' ? '&lang=pt' : ''}`;
   }
 
   /** A creator's private report page. The token is the only key to it. */
   creatorReportLink(token: string): string {
-    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    const base = this.apiBase;
     return `${base}/api/v1/creators/report/${encodeURIComponent(token)}`;
   }
 
   /** A creator's store link: opens the right store with the creator's campaign tag. */
   creatorStoreLink(code: string): string {
-    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    const base = this.apiBase;
     return `${base}/api/v1/r/${encodeURIComponent(code.toLowerCase())}`;
   }
 
   /** A creator club's join link: a page that opens the club in the app, or offers the stores. */
   creatorClubLink(code: string): string {
-    const base = this.config.get('PUBLIC_API_URL', { infer: true }).replace(/\/+$/, '');
+    const base = this.apiBase;
     return `${base}/api/v1/c/${encodeURIComponent(code.toLowerCase())}`;
   }
 

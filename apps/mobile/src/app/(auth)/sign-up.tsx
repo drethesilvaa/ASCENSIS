@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Linking, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { openWebPage } from '@/lib/openWebPage';
 import { useEffect, useState } from 'react';
 import { api as request, API_URL, ApiError, errorMessage } from '@/api/client';
 import { AuthLink } from '@/components/AuthLink';
@@ -101,9 +102,9 @@ export default function SignUp() {
       <View style={{ marginTop: space.lg }}>
         <T variant="tiny" center>
           <T variant="tiny">By creating an account you agree to the</T>{' '}
-          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(legalPage('/terms'))} accessibilityRole="link">Terms of use</T>{' '}
+          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void openWebPage(legalPage('/terms'))} accessibilityRole="link">Terms of use</T>{' '}
           <T variant="tiny">and the</T>{' '}
-          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(legalPage('/privacy'))} accessibilityRole="link">Privacy policy</T>
+          <T variant="tiny" color={colors.text} style={{ textDecorationLine: 'underline' }} onPress={() => void openWebPage(legalPage('/privacy'))} accessibilityRole="link">Privacy policy</T>
           <T variant="tiny">.</T>
         </T>
         <T variant="tiny" center style={{ marginTop: space.sm }}>You can export or delete everything you log at any time from Settings.</T>

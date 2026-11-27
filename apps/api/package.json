@@ -21,7 +21,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
     "photos:to-r2": "tsx scripts/photos-to-r2.ts",
-    "dev:edition": "tsx scripts/dev-edition.ts"
+    "dev:edition": "tsx scripts/dev-edition.ts",
+    "email:send": "tsx scripts/send-email.ts"
   },
   "dependencies": {
     "@ascensis/engine": "workspace:*",

@@ -5077,4 +5077,10 @@ export const PT: Record<string, string> = {
   'By creating an account you agree to the': 'Ao criares conta, aceitas os',
   'and the': 'e a',
   'You can export or delete everything you log at any time from Settings.': 'Podes exportar ou apagar tudo o que registas a qualquer momento nas Definições.',
+  // The sign-up hint is split into sentences before templates are tried, so each sentence needs its own entry.
+  'Code from {0}.': 'Código de {0}.',
+  'You get a "Joined with {0}" badge on your profile.': 'Recebes um emblema "Entrou com {0}" no teu perfil.',
+  // Verify-pending: "A new link is on its way to <email>. It can take a minute, and may land in spam."
+  'A new link is on its way to {0}.': 'Está a caminho um novo link para {0}.',
+  'It can take a minute, and may land in spam.': 'Pode demorar um minuto e pode ir parar ao spam.',
 };
