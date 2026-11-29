@@ -32,7 +32,12 @@ const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number()
 
 const beltsQuery = z.object({ discipline: z.enum(DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => d.key) as [string, ...string[]]).default('bjj') });
 
-const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+// Leading =, +, -, @, tab or CR makes Excel/Sheets/Numbers read the cell as a formula on open.
+const UNSAFE_LEADING = /^[=+\-@\t\r]/;
+const csv = (value: unknown) => {
+  const s = String(value ?? '');
+  return `"${(UNSAFE_LEADING.test(s) ? `'${s}` : s).replaceAll('"', '""')}"`;
+};
 
 @Controller('organisations')
 export class OrgsController {
