@@ -8,7 +8,7 @@ import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import Animated from 'react-native-reanimated';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame, type IconName } from '@/components/ui';
 import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/units';
-import { objectiveAction } from '@/lib/objectives';
+import { describeObjective, objectiveAction } from '@/lib/objectives';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
@@ -197,6 +197,7 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
           <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
         </Animated.View>
       </Row>
+      {quest.objective ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.sm }}>{describeObjective(quest.objective)}</T> : null}
       {quest.lore && !claimed ? <T variant="lore" style={{ fontSize: 15, lineHeight: 21, marginTop: space.sm }}>{quest.lore}</T> : null}
       <View style={{ marginTop: space.md }}>
         <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />

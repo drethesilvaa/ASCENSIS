@@ -8,6 +8,7 @@ import { copy } from '@/edition';
 import { colors, space } from '@/theme';
 import { formatProgress, hoursUntilReset } from './index';
 import { trMaybe, getLocale } from '@/lib/i18n';
+import { describeObjective } from '@/lib/objectives';
 
 // Sunday first. Portuguese: domingo, segunda, terça, quarta, quinta, sexta, sábado.
 const WEEKDAY = getLocale() === 'pt' ? ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -110,6 +111,7 @@ export function FriendQuestCard({ friend, onClaim, claiming }: { friend: FriendQ
           <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
         </Animated.View>
       </Row>
+      {quest.objective ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.sm }}>{describeObjective(quest.objective)}</T> : null}
       <View style={{ marginTop: space.md }}>
         <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />
         <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>

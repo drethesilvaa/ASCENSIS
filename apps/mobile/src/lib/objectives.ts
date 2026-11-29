@@ -14,8 +14,10 @@ function filterText(filter: ActivityFilter | undefined, fallback: string): strin
 /** A challenge or quest objective in plain words. */
 export function describeObjective(objective: QuestObjective): string {
   switch (objective.kind) {
-    case 'activity_count':
-      return `${objective.target} ${filterText(objective.filter, 'activity')} sessions`;
+    case 'activity_count': {
+      const minimum = objective.filter?.minDurationMin;
+      return `${objective.target} ${filterText(objective.filter, 'activity')} sessions${minimum ? ` · ${minimum} min minimum each` : ''}`;
+    }
     case 'activity_minutes':
       return `${objective.target} minutes of ${filterText(objective.filter, 'activity')}`;
     case 'distance_km':

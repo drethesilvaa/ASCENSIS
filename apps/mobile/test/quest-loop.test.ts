@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Quest, QuestBoard } from '../src/api/types';
-import { objectiveAction } from '../src/lib/objectives';
+import { describeObjective, objectiveAction } from '../src/lib/objectives';
 import { claimableQuests } from '../src/lib/quests';
 
 const quest = (id: string, status: Quest['status']): Quest => ({
@@ -27,6 +27,13 @@ describe('objectiveAction', () => {
     expect(objectiveAction({ kind: 'daily_set', target: 1 })).toBeNull();
     expect(objectiveAction({ kind: 'daily_days', target: 5 })).toBeNull();
     expect(objectiveAction(undefined)).toBeNull();
+  });
+});
+
+describe('describeObjective', () => {
+  it('explains the minimum duration for training session objectives', () => {
+    expect(describeObjective({ kind: 'activity_count', filter: { trainingOnly: true, minDurationMin: 20 }, target: 6 }))
+      .toBe('6 training sessions · 20 min minimum each');
   });
 });
 
