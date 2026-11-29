@@ -35,6 +35,8 @@ export interface LiveSession {
    * only mirrors it, and the watch saves it to Health when it ends.
    */
   device: 'phone' | 'watch';
+  /** Saved route this session follows, if the athlete picked one. */
+  savedRouteId?: string | null;
 }
 
 export interface TimedRouteSample {
@@ -53,6 +55,7 @@ export interface PendingRun {
   distanceKm: number | null;
   splitsSecPerKm: number[] | null;
   elevationGainM: number | null;
+  savedRouteId?: string | null;
 }
 
 const KEY = 'ascensis.live-session';
@@ -107,7 +110,8 @@ interface LiveActivityState extends LiveSession {
   /** True once the copy on disk has been read. */
   hydrated: boolean;
   chooseType: (typeKey: string) => void;
-  begin: () => void;
+  /** `savedRouteId`: a saved route the session follows. */
+  begin: (savedRouteId?: string | null) => void;
   pause: () => void;
   resume: () => void;
   setSets: (sets: StrengthSet[]) => void;
@@ -135,7 +139,7 @@ interface LiveActivityState extends LiveSession {
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -163,7 +167,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' }),
+    begin: (savedRouteId = null) => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -204,14 +208,15 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
         distanceKm,
         splitsSecPerKm: splitsFromSamples(routeSamples, distanceKm, activeSeconds(state)),
         elevationGainM: elevationGainFromSamples(routeSamples) || null,
+        savedRouteId: state.savedRouteId ?? null,
       };
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null });
       return pendingRun;
     },
     clearPendingRun: () => change({ pendingRun: null }),
     clear: () => {
       set({ watchMetrics: null, watchEnding: false });
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null });
     },
     watchMetrics: null,
     watchEnding: false,

@@ -1,5 +1,7 @@
 import { AppState } from 'react-native';
 import { api } from '@/api/client';
+import { queryClient } from '@/api/query';
+import type { SavedRoute } from '@/api/routes';
 import type { HealthStatus } from '@/api/types';
 import { tr } from '@/lib/i18n';
 import { healthProvider } from '@/services/health/provider';
@@ -55,8 +57,43 @@ export function startWatchBridge(): () => void {
         break;
     }
   });
-  return unsubscribe;
+  const stopRoutes = syncRoutesToWatch();
+  return () => {
+    unsubscribe();
+    stopRoutes();
+  };
 }
+
+/** Routes the watch can guide along: the ones with a GPS shape it can follow. */
+const toWatchRoutes = (items: SavedRoute[]) =>
+  items.map((r) => ({ id: r.id, name: r.name, typeKey: r.typeKey, polyline: r.polyline, distanceM: r.distanceM, elevationGainM: r.elevationGainM, bestSec: r.bestSec, attempts: r.attempts }));
+
+/**
+ * Keeps the watch's copy of the saved routes current: sent once at start and
+ * again whenever the routes list changes (saved, renamed, deleted, new best).
+ */
+function syncRoutesToWatch(): () => void {
+  const fetchAndSend = () => {
+    if (!watch.availability().installed) return;
+    void queryClient.fetchQuery<{ items: SavedRoute[] }>({ queryKey: ['routes'], queryFn: () => api('/routes'), staleTime: 60_000 })
+      .then((data) => watch.syncRoutes(toWatchRoutes(data.items)))
+      .catch(() => undefined);
+  };
+  fetchAndSend();
+  // A watch app installed (or a watch paired) after launch gets the routes as soon as it appears.
+  const stopAvailability = watch.subscribe((event) => { if (event.event === 'availability' && event.installed) fetchAndSend(); });
+  const stopCache = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const key = event.query.queryKey;
+    const items = (event.query.state.data as { items?: SavedRoute[] } | undefined)?.items;
+    if (key.length === 1 && key[0] === 'routes' && items && watch.availability().installed) watch.syncRoutes(toWatchRoutes(items));
+  });
+  return () => {
+    stopAvailability();
+    stopCache();
+  };
+}
+
 
 /** Health on the phone receives the watch's workout a few seconds to a minute after it is saved. */
 const IMPORT_TRIES_MS = [4_000, 15_000, 45_000, 120_000];

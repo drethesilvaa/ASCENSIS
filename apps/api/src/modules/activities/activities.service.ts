@@ -32,6 +32,7 @@ import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 import { withEffort } from './effort.js';
 import { storedBjj } from '../bjj/bjj-belt.js';
+import { linkSavedRoute } from '../routes/saved-routes.js';
 
 /** Imported as one running total per day, refreshed on every sync (see refreshDailyTotal). */
 const DAILY_TOTAL_TYPE = 'steps';
@@ -280,7 +281,7 @@ export class ActivitiesService {
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const { route, ...activityDto } = dto;
+      const { route, savedRouteId, ...activityDto } = dto;
       if (route) {
         const problem = submittedRouteProblem(route, dto.typeKey, dto.metrics?.distanceKm);
         if (problem) {
@@ -296,6 +297,7 @@ export class ActivitiesService {
       if (route) {
         await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: decodePolyline(route)!.length } });
       }
+      if (savedRouteId) await linkSavedRoute(tx, userId, result.activity.id, savedRouteId);
       const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);
       return {
         value: { activity: result.activity, validation: result.validation },
@@ -482,7 +484,7 @@ export class ActivitiesService {
   async get(userId: string, id: string) {
     const activity = await this.prisma.activity.findFirst({
       where: { id, userId, deletedAt: null },
-      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true, route: { select: { polyline: true } } },
+      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true, route: { select: { polyline: true } }, savedRoute: { select: { id: true, name: true } }, savedAs: { where: { userId }, select: { id: true }, take: 1 } },
     });
     if (!activity) throw new NotFoundException('Activity not found.');
     const entries = (await this.prisma.xpEntry.findMany({ where: { userId, localDate: activity.localDate } })).filter(
@@ -492,6 +494,8 @@ export class ActivitiesService {
       ...activity,
       // The athlete's own view: the full route, ends included.
       route: activity.route?.polyline ?? null,
+      // Saved route made from this session, if any (so the app shows "Saved" instead of "Save route").
+      savedAs: activity.savedAs[0]?.id ?? null,
       sets: withEffort(activity.sets),
       assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
       xp: entries.reduce((s, e) => s + e.amount, 0),

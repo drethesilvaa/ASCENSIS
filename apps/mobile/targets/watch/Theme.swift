@@ -66,6 +66,10 @@ enum Format {
     return (String(format: "%.2f", value), usesMiles ? "mi" : "km")
   }
 
+  static func climb(_ meters: Double) -> String {
+    usesMiles ? "\(Int((meters * 3.28084).rounded())) ft" : "\(Int(meters.rounded())) m"
+  }
+
   static func pace(secPerKm: Double?) -> (String, String) {
     let unit = usesMiles ? "/mi" : "/km"
     guard let secPerKm, secPerKm.isFinite, secPerKm > 0 else { return ("--:--", unit) }

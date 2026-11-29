@@ -55,3 +55,14 @@
 "Waiting for GPS" = "À espera do GPS";
 "GPS route and distance" = "Percurso GPS e distância";
 "Distance from motion" = "Distância pelo movimento";
+
+/* Saved routes */
+"Routes" = "Percursos";
+"To go" = "Falta";
+"to go" = "falta";
+"Off route" = "Fora do percurso";
+"Route complete" = "Percurso concluído";
+"No best yet" = "Ainda sem melhor tempo";
+"Start route" = "Começar percurso";
+"Climb" = "Subida";
+"New best on this route" = "Novo recorde neste percurso";

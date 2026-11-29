@@ -26,10 +26,16 @@ public class AscensisWatchModule: Module {
       WatchSessionCenter.shared.latest
     }
 
-    AsyncFunction("start") { (activityType: Int, outdoor: Bool, promise: Promise) in
-      WatchSessionCenter.shared.start(activityType: UInt(activityType), outdoor: outdoor) { error in
+    AsyncFunction("start") { (activityType: Int, outdoor: Bool, routeId: String?, promise: Promise) in
+      WatchSessionCenter.shared.start(activityType: UInt(activityType), outdoor: outdoor, routeId: routeId) { error in
         if let error { promise.reject("ERR_WATCH_START", error.localizedDescription) } else { promise.resolve(nil) }
       }
+    }
+
+    /// Saved routes for the watch, as the JSON the watch app reads.
+    Function("syncRoutes") { (json: String) in
+      WatchSessionCenter.shared.install()
+      WatchSessionCenter.shared.syncRoutes(json)
     }
 
     Function("pause") { WatchSessionCenter.shared.pause() }

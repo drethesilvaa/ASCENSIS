@@ -1,6 +1,6 @@
 import { ACTIVITY_TYPES, encodePolyline, simplifyRoute } from '@ascensis/engine';
 import { useT, dateLocale, tr } from '@/lib/i18n';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
@@ -11,7 +11,8 @@ import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveA
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { resumeRunTrackingIfPossible, startRunTracking, stopRunTracking } from '@/services/runTracking';
 import { colors, space } from '@/theme';
-import { formatDistance, formatPaceIn, useUnits } from '@/lib/units';
+import { formatDistance, formatElevation, formatPaceIn, useUnits } from '@/lib/units';
+import { useSavedRoutes } from '@/api/routes';
 import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
@@ -20,6 +21,10 @@ const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'c
 const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
 
 /** What happens to a finished watch workout on its way into the log. */
+const FOOT = ['running', 'walking', 'hiking', 'wheelchair_racing'];
+/** A route saved from a hike can be run, and the other way round; other sports keep to their own routes. */
+const sameRouteFamily = (a: string, b: string) => a === b || (FOOT.includes(a) && FOOT.includes(b));
+
 const WATCH_IMPORT_TEXT: Record<'waiting' | 'imported' | 'not_connected' | 'not_found' | 'failed', string> = {
   waiting: 'Adding it to your log from Apple Health…',
   imported: 'Added to your log.',
@@ -83,6 +88,89 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
   );
 }
 
+function RunningLiveConsole({
+  elapsed,
+  startedAt,
+  paused,
+  watchEnding,
+  liveRoute,
+  distanceKm,
+  pace,
+  heartRate,
+  energyKcal,
+  units,
+}: {
+  elapsed: number;
+  startedAt: number | null;
+  paused: boolean;
+  watchEnding: boolean;
+  liveRoute: string | null;
+  distanceKm: number;
+  pace: string | null;
+  heartRate: number;
+  energyKcal: number;
+  units: ReturnType<typeof useUnits>;
+}) {
+  const status = watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING';
+  const hasHeartRate = heartRate > 0;
+  const zone = !hasHeartRate ? 0 : heartRate < 120 ? 1 : heartRate < 140 ? 2 : heartRate < 160 ? 3 : heartRate < 175 ? 4 : 5;
+  const zoneDescription = zone === 1 ? 'easy effort' : zone === 2 ? 'steady effort' : zone === 3 ? 'tempo effort' : zone === 4 ? 'hard effort' : zone === 5 ? 'peak effort' : 'waiting for heart rate';
+  const startedLabel = startedAt ? new Date(startedAt).toLocaleString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const metric = (label: string, value: string, tone = colors.text) => (
+    <View style={styles.runningMetric}>
+      <T variant="label" color={colors.textMuted}>{label}</T>
+      <T variant="heading" color={tone} style={styles.runningMetricValue}>{value}</T>
+    </View>
+  );
+
+  return (
+    <View style={styles.runningConsole}>
+      <View style={styles.recordingRow}>
+        <View style={[styles.recordingDot, paused && { backgroundColor: colors.lume }]} />
+        <T variant="label" color={paused ? colors.lume : colors.gold} style={styles.recordingLabel}>{status}</T>
+        <T variant="tiny" color={colors.textMuted} style={styles.recordingDate}>{startedLabel}</T>
+      </View>
+      <View style={styles.goldDivider} />
+
+      <View style={styles.timerHero}>
+        <T variant="label" color={colors.textMuted}>ACTIVE TIME</T>
+        <T variant="number" color={colors.text} style={styles.runningClock} accessibilityLiveRegion="polite">{clock(elapsed)}</T>
+        <T variant="small" color={colors.lume}>Live from Apple Watch</T>
+        <T variant="tiny" color={colors.textMuted} style={styles.timerSupport}>Outdoor · GPS</T>
+      </View>
+
+      <View style={styles.routeCard}>
+        <View style={styles.routeHeader}>
+          <T variant="label" color={colors.lume}>ROUTE TRACE</T>
+          <T variant="heading" color={colors.text}>{formatDistance(distanceKm, units.distance, 2)}</T>
+        </View>
+        <View style={styles.routeCanvas}>
+          {liveRoute ? <RouteOutline route={liveRoute} height={142} label={tr('Live route trace')} background="transparent" stroke={colors.gold} strokeWidth={3} /> : (
+            <View style={styles.routeWaiting}><T variant="tiny" color={colors.textMuted}>Waiting for GPS trace</T></View>
+          )}
+          <View style={styles.routeLabelStart}><View style={[styles.routeMarker, { backgroundColor: colors.success }]} /><T variant="tiny" color={colors.textMuted}>START</T></View>
+          <View style={styles.routeLabelCurrent}><View style={[styles.routeMarker, { backgroundColor: colors.gold }]} /><T variant="tiny" color={colors.textMuted}>CURRENT POSITION</T></View>
+        </View>
+      </View>
+
+      <View style={styles.metricGrid}>
+        {metric('AVERAGE PACE', pace ?? '—', colors.gold)}
+        {metric('HEART RATE', hasHeartRate ? `${Math.round(heartRate)} bpm` : '—', colors.lume)}
+        {metric('ENERGY', energyKcal > 0 ? `${Math.round(energyKcal)} kcal` : '—', colors.text)}
+      </View>
+
+      <View style={styles.zoneCard}>
+        <View style={styles.zoneHeader}>
+          <View><T variant="label" color={colors.lume}>HEART-RATE ZONE</T><T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{zoneDescription}</T></View>
+          <T variant="numberSmall" color={colors.text}>{hasHeartRate ? `${Math.round(heartRate)}` : '—'}<T variant="tiny" color={colors.textMuted}> BPM</T></T>
+        </View>
+        <View style={styles.zoneSegments}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.zoneSegment, { backgroundColor: item === zone ? colors.gold : colors.lumeSoft }]} />)}</View>
+        <View style={styles.zoneScale}><T variant="tiny" color={colors.textMuted}>Z1 · EASY</T><T variant="tiny" color={colors.textMuted}>Z5 · PEAK</T></View>
+      </View>
+    </View>
+  );
+}
+
 export default function StartActivity() {
   const { t } = useT();
   const startedAt = useLiveActivity((state) => state.startedAt);
@@ -122,6 +210,17 @@ export default function StartActivity() {
   const onWatch = running && device === 'watch';
   const canUseWatch = watchAvailability.installed && isWatchSport(typeKey);
   const startOn = canUseWatch ? recordOn : 'phone';
+  // Saved routes the session can follow: the watch guides any distance sport, the phone records runs.
+  const { route: routeParam, type: typeParam } = useLocalSearchParams<{ route?: string; type?: string }>();
+  const [routeId, setRouteId] = useState<string | null>(routeParam ?? null);
+  // "Run it again" from a saved route opens here with its sport picked.
+  useEffect(() => {
+    if (typeParam && !useLiveActivity.getState().startedAt && ACTIVITY_TYPES.some((x) => x.key === typeParam)) useLiveActivity.getState().chooseType(typeParam);
+  }, [typeParam]);
+  const routeCapable = startOn === 'watch' ? isWatchSport(typeKey) && WATCH_SPORTS[typeKey].tracksDistance : typeKey === 'running';
+  const savedRoutes = useSavedRoutes(routeCapable);
+  const routeChoices = useMemo(() => (savedRoutes.data?.items ?? []).filter((r) => sameRouteFamily(r.typeKey, typeKey)), [savedRoutes.data, typeKey]);
+  const chosenRoute = routeCapable ? routeChoices.find((r) => r.id === routeId) ?? null : null;
   useEffect(() => {
     if (running && device === 'phone' && typeKey === 'running' && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
   }, [running, device, typeKey, paused]);
@@ -220,7 +319,7 @@ export default function StartActivity() {
           </Row>
         </View>
       ) : undefined}>
-      {onWatch ? (
+      {onWatch && typeKey !== 'running' ? (
         <View style={styles.runConsole}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="label" color={colors.gold}>ASCENSIS / APPLE WATCH</T>
@@ -251,20 +350,7 @@ export default function StartActivity() {
           )}
         </View>
       ) : running && typeKey === 'running' ? (
-        <View style={styles.runConsole}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T variant="label" color={colors.gold}>ASCENSIS / LIVE RUN</T>
-            <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'RECORDING'}</T>
-          </Row>
-          <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
-          <T variant="number" color={colors.text} style={styles.consoleClock}>{clock(elapsed)}</T>
-          <View style={styles.consoleRule} />
-          <Row align="stretch" gap={0} style={styles.consoleStats}>
-            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{livePace ?? '—'}</T></View>
-            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatDistance(gpsDistanceKm, units.distance, 2)}</T></View>
-          </Row>
-          {liveRoute ? <View style={styles.consoleRoute}><RouteOutline route={liveRoute} height={156} label={tr('Live route')} background={colors.surfaceSunken} stroke={colors.gold} /></View> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.lg }}>Waiting for a location signal.</T>}
-        </View>
+        <RunningLiveConsole elapsed={elapsed} startedAt={startedAt} paused={paused} watchEnding={watchEnding} liveRoute={liveRoute} distanceKm={onWatch && watchMetrics ? watchMetrics.distanceM / 1000 : gpsDistanceKm} pace={onWatch && watchMetrics ? formatPaceIn(watchMetrics.distanceM / 1000, elapsed, units.distance) : livePace} heartRate={onWatch && watchMetrics ? watchMetrics.heartRate : 0} energyKcal={onWatch && watchMetrics ? watchMetrics.energyKcal : 0} units={units} />
       ) : (
         <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
           <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
@@ -325,6 +411,22 @@ export default function StartActivity() {
               </T>
             </Section>
           ) : null}
+          {routeCapable && routeChoices.length ? (
+            <Section title="Route" style={{ marginTop: space.lg }}>
+              <View style={styles.grid}>
+                <Chip label="Free run" icon="compass" selected={!chosenRoute} onPress={() => setRouteId(null)} />
+                {routeChoices.slice(0, 8).map((r) => <Chip key={r.id} label={r.name} icon="flag" selected={chosenRoute?.id === r.id} onPress={() => setRouteId(r.id)} />)}
+              </View>
+              {chosenRoute ? (
+                <Row gap={space.md} style={{ marginTop: space.sm }}>
+                  <RouteOutline route={chosenRoute.polyline} width={56} height={56} label={tr('Route of {name}', { name: chosenRoute.name })} />
+                  <T variant="tiny" color={colors.textMuted} style={{ flex: 1 }}>
+                    <Dotted parts={[formatDistance(chosenRoute.distanceM / 1000, units.distance, 1), chosenRoute.elevationGainM ? tr('{climb} climb', { climb: formatElevation(chosenRoute.elevationGainM, units.distance) }) : null, startOn === 'watch' ? tr('Your watch shows the way and buzzes if you leave it.') : tr('Counts as an attempt at this route.')]} />
+                  </T>
+                </Row>
+              ) : null}
+            </Section>
+          ) : null}
           {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
           <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => {
             setRunError(null);
@@ -332,13 +434,13 @@ export default function StartActivity() {
             if (startOn === 'watch' && isWatchSport(typeKey)) {
               useLiveActivity.getState().beginOnWatch(typeKey);
               // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
-              watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance).catch((error: unknown) => {
+              watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance, chosenRoute?.id ?? null).catch((error: unknown) => {
                 setRunError(error instanceof Error ? error.message : tr('Your Apple Watch could not start the workout.'));
                 useLiveActivity.getState().clear();
               });
               return;
             }
-            begin();
+            begin(chosenRoute?.id ?? null);
             void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
               setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
               useLiveActivity.getState().clear();
@@ -378,6 +480,7 @@ const styles = StyleSheet.create({
   sliderTrack: { width: 230, height: 70, borderRadius: 35, paddingLeft: 60, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.goldDeep, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   sliderLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
   sliderThumb: { position: 'absolute', left: 5, width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  runningConsole: { gap: space.md },
   runConsole: { padding: space.xl, backgroundColor: colors.bgDeep, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
   consoleKicker: { marginTop: space.xxl, textAlign: 'center' },
   consoleClock: { marginTop: space.xs, fontSize: 58, lineHeight: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
@@ -386,4 +489,27 @@ const styles = StyleSheet.create({
   consoleStat: { flex: 1, paddingHorizontal: space.md, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.lineStrong },
   consoleValue: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
   consoleRoute: { marginTop: space.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
+  recordingRow: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold },
+  recordingLabel: { letterSpacing: 1.4 },
+  recordingDate: { marginLeft: 'auto' },
+  goldDivider: { height: 1, backgroundColor: colors.gold, opacity: 0.7 },
+  timerHero: { alignItems: 'center', paddingVertical: space.lg },
+  runningClock: { marginTop: space.xs, marginBottom: space.xs, fontSize: 68, lineHeight: 76, fontWeight: '200', letterSpacing: -2.5, fontVariant: ['tabular-nums'] },
+  timerSupport: { marginTop: 2 },
+  routeCard: { padding: space.lg, backgroundColor: colors.surfaceRaised, borderRadius: 16 },
+  routeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
+  routeCanvas: { height: 142, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface },
+  routeWaiting: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  routeLabelStart: { position: 'absolute', left: space.sm, bottom: space.sm, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  routeLabelCurrent: { position: 'absolute', right: space.sm, top: space.sm, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  routeMarker: { width: 7, height: 7, borderRadius: 4 },
+  metricGrid: { flexDirection: 'row', gap: space.sm },
+  runningMetric: { flex: 1, minHeight: 72, padding: space.md, backgroundColor: colors.surface, borderRadius: 14 },
+  runningMetricValue: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
+  zoneCard: { padding: space.lg, backgroundColor: colors.surface, borderRadius: 16 },
+  zoneHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  zoneSegments: { flexDirection: 'row', gap: 5, marginTop: space.lg },
+  zoneSegment: { flex: 1, height: 7, borderRadius: 4 },
+  zoneScale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm },
 });

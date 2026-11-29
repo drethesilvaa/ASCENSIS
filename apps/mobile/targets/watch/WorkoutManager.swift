@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import HealthKit
+import WatchKit
 
 /// What the watch shows once a workout is saved.
 struct WorkoutSummary {
@@ -10,6 +11,12 @@ struct WorkoutSummary {
   let averageHeartRate: Double?
   let energyKcal: Double
   let saved: Bool
+  var elevationGainM: Double? = nil
+  /// Set when the workout followed a saved route.
+  var routeName: String? = nil
+  var routeCompleted = false
+  /// The route's best time before this workout (to show a new best).
+  var previousBestSec: Double? = nil
 }
 
 /// Runs one workout at a time on the watch.
@@ -40,6 +47,23 @@ final class WorkoutManager: NSObject, ObservableObject {
   /** For heart-rate zones: 220 − age from Health, else a common default. */
   @Published private(set) var maxHeartRate: Double = 190
   private var distanceHistory: [(at: Date, meters: Double)] = []
+
+  // Following a saved route.
+  @Published private(set) var plannedRoute: SavedRoute?
+  @Published private(set) var plannedPoints: [CLLocationCoordinate2D] = []
+  /// Metres covered along the planned route (by position, not by distance run).
+  @Published private(set) var routeAlongM: Double = 0
+  @Published private(set) var offRoute = false
+  @Published private(set) var routeCompleted = false
+  private var guide: RouteGuide?
+  private var offFixes = 0
+  private var onFixes = 0
+  /// Climb so far from GPS altitude, metres (3 m hysteresis, like the phone).
+  @Published private(set) var elevationGainM: Double = 0
+  private var climbBase: Double?
+  var routeRemainingM: Double? { guide.map { max(0, $0.totalM - routeAlongM) } }
+  /// Length of the planned route as drawn (what progress is measured against).
+  var routeTotalM: Double { guide?.totalM ?? 0 }
 
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
@@ -99,19 +123,23 @@ final class WorkoutManager: NSObject, ObservableObject {
   // MARK: starting
 
   /// Started from the list on the watch.
-  func start(_ sport: WatchSport, outdoor: Bool) async {
+  /// `route`: a saved route to follow (always recorded outdoors).
+  func start(_ sport: WatchSport, outdoor: Bool, route: SavedRoute? = nil) async {
     let configuration = HKWorkoutConfiguration()
     configuration.activityType = sport.activityType
-    configuration.locationType = outdoor ? .outdoor : .indoor
-    await start(configuration, sport: sport)
+    configuration.locationType = outdoor || route != nil ? .outdoor : .indoor
+    await start(configuration, sport: sport, route: route)
   }
 
-  /// Started by the iPhone, which hands over only the HealthKit configuration.
+  /// Started by the iPhone, which hands over only the HealthKit configuration
+  /// (and, in the application context, the route picked on the phone).
   func start(_ configuration: HKWorkoutConfiguration) async {
-    await start(configuration, sport: WatchSport.forActivityType(configuration.activityType))
+    let sport = WatchSport.forActivityType(configuration.activityType)
+    let route = RouteStore.shared.takePendingRoute()
+    await start(configuration, sport: sport, route: route.flatMap { sport.tracksDistance && configuration.locationType == .outdoor ? $0 : nil })
   }
 
-  private func start(_ configuration: HKWorkoutConfiguration, sport: WatchSport) async {
+  private func start(_ configuration: HKWorkoutConfiguration, sport: WatchSport, route: SavedRoute?) async {
     guard !isActive else { return }
     errorMessage = nil
     summary = nil
@@ -121,12 +149,15 @@ final class WorkoutManager: NSObject, ObservableObject {
       let builder = session.associatedWorkoutBuilder()
       builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: configuration)
       attach(session: session, builder: builder, sport: sport)
+      follow(route)
 
       let start = Date()
       session.startActivity(with: start)
       startDate = start
       try await builder.beginCollection(at: start)
-      try await builder.addMetadata([ascensisTypeKeyMetadata: sport.typeKey])
+      var metadata: [String: Any] = [ascensisTypeKeyMetadata: sport.typeKey]
+      if let route { metadata[ascensisRouteIdMetadata] = route.id }
+      try await builder.addMetadata(metadata)
       if sport.tracksDistance && configuration.locationType == .outdoor { startRoute() }
       // Best effort: without a reachable iPhone the workout still records on the watch.
       try? await session.startMirroringToCompanionDevice()
@@ -145,6 +176,7 @@ final class WorkoutManager: NSObject, ObservableObject {
       builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: session.workoutConfiguration)
       let typeKey = builder.metadata[ascensisTypeKeyMetadata] as? String
       attach(session: session, builder: builder, sport: typeKey.flatMap(WatchSport.forTypeKey) ?? WatchSport.forActivityType(session.workoutConfiguration.activityType))
+      follow((builder.metadata[ascensisRouteIdMetadata] as? String).flatMap { RouteStore.shared.route(id: $0) })
       startDate = builder.startDate
       state = session.state
       try? await session.startMirroringToCompanionDevice()
@@ -165,6 +197,19 @@ final class WorkoutManager: NSObject, ObservableObject {
     route = []
     distanceHistory = []
     currentPaceSecPerKm = nil
+    elevationGainM = 0
+    climbBase = nil
+  }
+
+  private func follow(_ route: SavedRoute?) {
+    plannedRoute = route
+    guide = route.flatMap(RouteGuide.init(route:))
+    plannedPoints = guide?.points ?? []
+    routeAlongM = 0
+    offRoute = false
+    routeCompleted = false
+    offFixes = 0
+    onFixes = 0
   }
 
   // MARK: controls
@@ -191,13 +236,23 @@ final class WorkoutManager: NSObject, ObservableObject {
       return CLLocationCoordinate2D(latitude: 38.72 + sin(t) * 0.004 + Double(i) * 0.00003, longitude: -9.14 + cos(t * 0.8) * 0.006)
     }
     demoElapsed = 1_935
+    elevationGainM = sport.tracksDistance ? 128 : 0
+    if UserDefaults.standard.bool(forKey: "AscensisDemoRoute") {
+      RouteStore.shared.loadDemo()
+      follow(RouteStore.shared.routes.first)
+      if let guide { route = Array(guide.points.prefix(Int(Double(guide.points.count) * 0.62))) }
+      routeAlongM = (guide?.totalM ?? 0) * 0.62
+      offRoute = UserDefaults.standard.bool(forKey: "AscensisDemoOffRoute")
+    }
     switch mode {
-    case "summary": summary = WorkoutSummary(sport: sport, durationSec: 1_935, distanceM: distanceM, averageHeartRate: 148, energyKcal: 412, saved: true)
+    case "summary": summary = WorkoutSummary(sport: sport, durationSec: 1_935, distanceM: distanceM, averageHeartRate: 148, energyKcal: 412, saved: true, elevationGainM: elevationGainM, routeName: plannedRoute?.name, routeCompleted: plannedRoute != nil, previousBestSec: plannedRoute?.bestSec)
     case "paused": state = .paused
     default: state = .running
     }
   }
   private var demoElapsed: TimeInterval?
+  /// Demo numbers are showing (no real session).
+  var isDemo: Bool { demoElapsed != nil && session == nil }
   #endif
 
   // MARK: route
@@ -222,6 +277,9 @@ final class WorkoutManager: NSObject, ObservableObject {
     var saved = false
     var workoutId: String?
     do {
+      if elevationGainM > 0 {
+        try? await builder.addMetadata([HKMetadataKeyElevationAscended: HKQuantity(unit: .meter(), doubleValue: elevationGainM.rounded())])
+      }
       try await builder.endCollection(at: date)
       if let workout = try await builder.finishWorkout() {
         saved = true
@@ -235,7 +293,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
     let heartRateStats = builder.statistics(for: HKQuantityType(.heartRate))
     let average = heartRateStats?.averageQuantity()?.doubleValue(for: .count().unitDivided(by: .minute()))
-    summary = WorkoutSummary(sport: sport, durationSec: builder.elapsedTime, distanceM: distanceM, averageHeartRate: average, energyKcal: energyKcal, saved: saved)
+    summary = WorkoutSummary(sport: sport, durationSec: builder.elapsedTime, distanceM: distanceM, averageHeartRate: average, energyKcal: energyKcal, saved: saved, elevationGainM: elevationGainM > 0 ? elevationGainM : nil, routeName: plannedRoute?.name, routeCompleted: routeCompleted, previousBestSec: plannedRoute?.bestSec)
     await send([
       "kind": "ended",
       "typeKey": sport.typeKey,
@@ -246,6 +304,7 @@ final class WorkoutManager: NSObject, ObservableObject {
       "distanceM": distanceM,
       "averageHeartRate": average as Any,
       "energyKcal": energyKcal,
+      "routeId": plannedRoute?.id as Any,
     ])
     session.end()
   }
@@ -258,6 +317,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     startDate = nil
     state = .notStarted
     finishing = false
+    follow(nil)
   }
 
   // MARK: talking to the iPhone
@@ -327,9 +387,53 @@ extension WorkoutManager {
   }
 
   fileprivate func appendRoute(_ locations: [CLLocation]) {
+    for location in locations {
+      trackClimb(location)
+      guideAlong(location)
+    }
     route.append(contentsOf: locations.map(\.coordinate))
     // Drawing only: keep it under 600 points by dropping every other one.
     if route.count > 600 { route = route.enumerated().filter { $0.offset % 2 == 0 || $0.offset == route.count - 1 }.map(\.element) }
+  }
+}
+
+extension WorkoutManager {
+  /// Off the route for 3 fixes in a row past 40 m: one buzz. Back on it for 3 fixes inside 25 m: another.
+  private static let offRouteM = 40.0
+  private static let backOnRouteM = 25.0
+
+  fileprivate func guideAlong(_ location: CLLocation) {
+    guard var guide, !routeCompleted else { return }
+    let fix = guide.locate(location.coordinate)
+    self.guide = guide
+    // Progress only moves forward, so a GPS wobble does not count back.
+    routeAlongM = max(routeAlongM, fix.alongM)
+    if fix.offM > Self.offRouteM { offFixes += 1; onFixes = 0 } else if fix.offM < Self.backOnRouteM { onFixes += 1; offFixes = 0 }
+    if !offRoute && offFixes >= 3 {
+      offRoute = true
+      WKInterfaceDevice.current().play(.failure)
+    } else if offRoute && onFixes >= 3 {
+      offRoute = false
+      WKInterfaceDevice.current().play(.success)
+    }
+    // Finished: near the end of the route having covered most of it.
+    if guide.totalM - routeAlongM < 40 && distanceM >= guide.totalM * 0.9 {
+      routeCompleted = true
+      WKInterfaceDevice.current().play(.notification)
+    }
+  }
+
+  fileprivate func trackClimb(_ location: CLLocation) {
+    guard location.verticalAccuracy >= 0, location.verticalAccuracy <= 25 else { return }
+    let altitude = location.altitude
+    if let base = climbBase, altitude >= base {
+      if altitude - base >= 3 {
+        elevationGainM += altitude - base
+        climbBase = altitude
+      }
+    } else {
+      climbBase = altitude
+    }
   }
 }
 

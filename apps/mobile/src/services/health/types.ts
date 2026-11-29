@@ -14,6 +14,8 @@ export interface HealthWorkout {
   sourceDevice?: string;
   /** GPS route as a Google encoded polyline (outdoor sessions only). */
   route?: string;
+  /** Saved route the athlete followed (workouts recorded by the Ascensis watch app). */
+  savedRouteId?: string;
 }
 
 export interface HealthSample {

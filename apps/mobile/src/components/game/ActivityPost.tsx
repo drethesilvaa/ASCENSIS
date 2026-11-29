@@ -10,6 +10,7 @@ import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { RouteOutline } from './RouteMap';
+import { SaveRouteButton } from './SaveRouteButton';
 import { BjjPostBlock } from './Bjj';
 import { ContentMenu } from './ReportContent';
 import { trMaybe } from '@/lib/i18n';
@@ -90,6 +91,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
       {largePhoto && item.route ? (
         <View style={{ marginTop: space.md }}>
           <RouteOutline route={item.route} height={150} label={`Route of ${title}`} />
+          {player ? <SaveRouteButton activityId={item.id} typeKey={a.typeKey} startedAt={a.startedAt} ownerName={player.name} style={{ marginTop: space.sm }} /> : null}
         </View>
       ) : null}
       {photo && largePhoto ? (

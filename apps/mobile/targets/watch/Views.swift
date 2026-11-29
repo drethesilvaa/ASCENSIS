@@ -9,7 +9,7 @@ struct RootView: View {
   /// Simulator screenshots only (`-AscensisDemo prestart`).
   private static var demoPreStart: WatchSport? {
     #if DEBUG
-    if UserDefaults.standard.string(forKey: "AscensisDemo") == "prestart" { return WatchSport.forTypeKey("running") }
+    if ["prestart", "routes"].contains(UserDefaults.standard.string(forKey: "AscensisDemo") ?? "") { return WatchSport.forTypeKey("running") }
     #endif
     return nil
   }
@@ -21,7 +21,7 @@ struct RootView: View {
       } else if workout.isActive || workout.state == .stopped {
         RecordingView()
       } else if let demo = Self.demoPreStart {
-        PreStartView(sport: demo)
+        NavigationStack { PreStartView(sport: demo, showRoutes: UserDefaults.standard.string(forKey: "AscensisDemo") == "routes") }
       } else {
         NavigationStack { SportRingView() }
       }
@@ -114,9 +114,14 @@ struct SportRingView: View {
 
 struct PreStartView: View {
   @EnvironmentObject private var workout: WorkoutManager
+  @EnvironmentObject private var routes: RouteStore
   let sport: WatchSport
+  @State var showRoutes = false
   @State private var outdoor = true
   @State private var countdown: Int?
+  @State private var route: SavedRoute?
+
+  private var routeChoices: [SavedRoute] { sport.tracksDistance ? routes.routes(for: sport) : [] }
 
   var body: some View {
     ZStack {
@@ -125,9 +130,12 @@ struct PreStartView: View {
       } else {
         VStack(spacing: 10) {
           TrackedLabel(LocalizedStringKey(sport.name), color: Theme.gold)
-          HStack(spacing: 14) {
+          HStack(spacing: routeChoices.isEmpty ? 14 : 8) {
             if sport.tracksDistance {
               RoundAction(symbol: outdoor ? "location.fill" : "house.fill", label: outdoor ? "Outdoor" : "Indoor", filled: false) { outdoor.toggle() }
+            }
+            if !routeChoices.isEmpty {
+              RoundAction(symbol: "point.topleft.down.to.point.bottomright.curvepath", label: "Route", filled: false, tint: Theme.lume) { showRoutes = true }
             }
             RoundAction(symbol: "smallcircle.filled.circle", label: "Start", filled: true) { begin() }
           }
@@ -141,6 +149,13 @@ struct PreStartView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Theme.bg.ignoresSafeArea())
+    .navigationDestination(isPresented: $showRoutes) {
+      RouteListView(routes: routeChoices) { picked in
+        route = picked
+        showRoutes = false
+        begin()
+      }
+    }
   }
 
   /// 3 · 2 · 1, then the workout starts (its clock starts at the end, not the tap).
@@ -152,7 +167,7 @@ struct PreStartView: View {
         try? await Task.sleep(for: .seconds(1))
       }
       WKInterfaceDevice.current().play(.start)
-      await workout.start(sport, outdoor: outdoor)
+      await workout.start(sport, outdoor: outdoor, route: route)
       countdown = nil
     }
   }
@@ -212,13 +227,20 @@ struct RecordingView: View {
 
   private var pages: [MetricPage] {
     guard let sport = workout.sport else { return [.heartRate] }
-    return sport.tracksDistance ? [.averagePace, .currentPace, .heartRate, .distance, .route] : [.heartRate, .calories, .time]
+    guard sport.tracksDistance else { return [.heartRate, .calories, .time] }
+    // Following a route: where you are on it first, then the map.
+    if workout.plannedRoute != nil { return [.routeProgress, .map, .averagePace, .currentPace, .heartRate, .distance] }
+    return [.averagePace, .currentPace, .heartRate, .distance, .map]
   }
 
   var body: some View {
     TabView(selection: $page) {
       ForEach(Array(pages.enumerated()), id: \.offset) { index, metric in
-        MetricScreen(metric: metric).tag(index)
+        if metric == .map {
+          LiveMapScreen().tag(index)
+        } else {
+          MetricScreen(metric: metric).tag(index)
+        }
       }
     }
     .tabViewStyle(.verticalPage)
@@ -228,7 +250,7 @@ struct RecordingView: View {
 }
 
 enum MetricPage {
-  case averagePace, currentPace, heartRate, distance, route, calories, time
+  case averagePace, currentPace, heartRate, distance, route, calories, time, map, routeProgress
 
   var title: LocalizedStringKey {
     switch self {
@@ -236,7 +258,8 @@ enum MetricPage {
     case .currentPace: "Pace"
     case .heartRate: "Heart rate"
     case .distance: "Distance"
-    case .route: "Route"
+    case .route, .map: "Route"
+    case .routeProgress: "To go"
     case .calories: "Energy"
     case .time: "Time"
     }
@@ -258,6 +281,8 @@ struct MetricScreen: View {
         Group {
           if metric == .route {
             RouteTrace(points: workout.route).frame(maxWidth: .infinity).frame(height: 62)
+          } else if metric == .routeProgress {
+            RouteProgressBlock()
           } else if metric == .heartRate {
             HeartRateBlock()
           } else {
@@ -280,7 +305,7 @@ struct MetricScreen: View {
     case .distance: return Format.distance(workout.distanceM).0
     case .calories: return "\(Int(workout.energyKcal.rounded()))"
     case .time: return Format.clock(elapsed)
-    case .heartRate, .route: return ""
+    case .heartRate, .route, .map, .routeProgress: return ""
     }
   }
 
@@ -418,6 +443,8 @@ struct SmallRound: View {
 /// The route so far as a gold line, with a lavender dot where the athlete is now.
 struct RouteTrace: View {
   let points: [CLLocationCoordinate2D]
+  var stroke: Color = Theme.gold
+  var showsPosition = true
 
   var body: some View {
     GeometryReader { geo in
@@ -428,8 +455,8 @@ struct RouteTrace: View {
             path.move(to: projected[0])
             for p in projected.dropFirst() { path.addLine(to: p) }
           }
-          .stroke(Theme.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-          if let last = projected.last {
+          .stroke(stroke, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+          if showsPosition, let last = projected.last {
             Circle().fill(Theme.lume.opacity(0.3)).frame(width: 16, height: 16).position(last)
             Circle().fill(Theme.lume).frame(width: 8, height: 8).position(last)
           }
@@ -470,12 +497,25 @@ struct SummaryView: View {
           Text(LocalizedStringKey(summary.sport.name)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
         }
         Text(Format.clock(summary.durationSec)).font(Theme.number(44)).foregroundStyle(Theme.text)
+        if let name = summary.routeName {
+          HStack(spacing: 4) {
+            Image(systemName: summary.routeCompleted ? "flag.checkered" : "point.topleft.down.to.point.bottomright.curvepath")
+              .font(.system(size: 11)).foregroundStyle(Theme.lume)
+            Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.lume).lineLimit(1)
+          }
+          if summary.routeCompleted, summary.saved, summary.previousBestSec.map({ summary.durationSec < $0 }) ?? true {
+            TrackedLabel("New best on this route", color: Theme.gold)
+          }
+        }
         Hairline(color: Theme.gold.opacity(0.7))
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
           if summary.distanceM > 0 {
             let distance = Format.distance(summary.distanceM)
             GridRow { TrackedLabel("Distance"); SmallFigure(value: distance.0, unit: distance.1, symbol: nil) }
             GridRow { TrackedLabel("Avg pace"); SmallFigure(value: Format.pace(secPerKm: summary.durationSec / (summary.distanceM / 1000)).0, unit: Format.pace(secPerKm: nil).1, symbol: nil) }
+          }
+          if let climb = summary.elevationGainM {
+            GridRow { TrackedLabel("Climb"); SmallFigure(value: Format.climb(climb), unit: nil, symbol: nil) }
           }
           if let hr = summary.averageHeartRate {
             GridRow { TrackedLabel("Avg heart rate"); SmallFigure(value: "\(Int(hr.rounded()))", unit: nil, symbol: "heart.fill") }
@@ -496,5 +536,187 @@ struct SummaryView: View {
       .padding(.horizontal, 6)
     }
     .background(Theme.bg.ignoresSafeArea())
+  }
+}
+
+// MARK: - saved routes
+
+/// The athlete's saved routes for this sport, one card each: outline, distance and
+/// climb, best time. Tapping one starts the countdown with it loaded.
+struct RouteListView: View {
+  let routes: [SavedRoute]
+  let pick: (SavedRoute) -> Void
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 8) {
+        TrackedLabel("Routes", color: Theme.gold).padding(.horizontal, 4)
+        ForEach(routes) { route in
+          Button { pick(route) } label: { RouteCard(route: route) }
+            .buttonStyle(.plain)
+        }
+      }
+    }
+    .background(Theme.bg.ignoresSafeArea())
+  }
+}
+
+struct RouteCard: View {
+  let route: SavedRoute
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(route.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
+          let d = Format.distance(route.distanceM)
+          HStack(spacing: 4) {
+            Text("\(d.0) \(d.1)").font(Theme.figure(13)).foregroundStyle(Theme.textMuted)
+            if let climb = route.elevationGainM, climb > 0 {
+              Text("·").foregroundStyle(Theme.textFaint)
+              Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.textMuted)
+              Text(Format.climb(climb)).font(Theme.figure(13)).foregroundStyle(Theme.textMuted)
+            }
+          }
+        }
+        Spacer(minLength: 0)
+        RouteTrace(points: route.points, stroke: Theme.lume, showsPosition: false).frame(width: 40, height: 40)
+      }
+      Hairline()
+      HStack {
+        if let best = route.bestSec {
+          Image(systemName: "trophy.fill").font(.system(size: 10)).foregroundStyle(Theme.gold)
+          Text(Format.clock(best)).font(Theme.figure(14)).foregroundStyle(Theme.gold)
+        } else {
+          Text("No best yet").font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+        }
+        Spacer()
+        TrackedLabel("Start route", color: Theme.gold)
+      }
+    }
+    .padding(10)
+    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
+  }
+}
+
+/// Following a route: distance still to go, a progress rule, and a clear warning when off it.
+struct RouteProgressBlock: View {
+  @EnvironmentObject private var workout: WorkoutManager
+
+  var body: some View {
+    let remaining = Format.distance(workout.routeRemainingM ?? 0)
+    let total = workout.routeTotalM
+    let share = total > 0 ? min(1, workout.routeAlongM / total) : 0
+    VStack(alignment: .trailing, spacing: 5) {
+      if workout.routeCompleted {
+        HStack(spacing: 4) {
+          Image(systemName: "flag.checkered").foregroundStyle(Theme.gold)
+          Text("Route complete").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.gold)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+          Text(remaining.0).font(Theme.number(46)).foregroundStyle(workout.offRoute ? Theme.danger : Theme.text).minimumScaleFactor(0.5).lineLimit(1)
+          Text(remaining.1).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.textMuted)
+        }
+      }
+      GeometryReader { geo in
+        ZStack(alignment: .leading) {
+          Capsule().fill(Theme.lineStrong).frame(height: 4)
+          Capsule().fill(workout.offRoute ? Theme.danger : Theme.gold).frame(width: max(4, geo.size.width * share), height: 4)
+        }
+      }
+      .frame(height: 4)
+      if workout.offRoute {
+        HStack(spacing: 4) {
+          Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
+          TrackedLabel("Off route", color: Theme.danger)
+        }
+        .foregroundStyle(Theme.danger)
+      } else if let name = workout.plannedRoute?.name {
+        Text(name).font(.system(size: 12)).foregroundStyle(Theme.textFaint).lineLimit(1)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .trailing)
+  }
+}
+
+/// The live map: the planned route in lavender, the ground covered in gold, and
+/// where you are. Map tiles need the iPhone nearby (or a cellular watch); without
+/// them the lines still draw on a blank map.
+struct LiveMapScreen: View {
+  @EnvironmentObject private var workout: WorkoutManager
+  @State private var position: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { context in
+      ZStack(alignment: .top) {
+        Map(position: $position, interactionModes: [.zoom, .pan]) {
+          if workout.plannedPoints.count > 1 {
+            MapPolyline(coordinates: workout.plannedPoints)
+              .stroke(Theme.lume.opacity(0.85), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+          }
+          if workout.route.count > 1 {
+            MapPolyline(coordinates: workout.route)
+              .stroke(Theme.gold, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+          }
+          if let start = workout.plannedPoints.first {
+            Annotation("", coordinate: start) { Circle().fill(Theme.bg).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.lume, lineWidth: 2)) }
+          }
+          #if DEBUG
+          if let here = workout.route.last, workout.isDemo {
+            Annotation("", coordinate: here) { PositionDot() }
+          }
+          #endif
+          UserAnnotation()
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .ignoresSafeArea(edges: .bottom)
+
+        // A thin band on top keeps the essentials in view.
+        HStack(alignment: .firstTextBaseline) {
+          Text(Format.clock(workout.elapsed(at: context.date))).font(Theme.figure(16)).foregroundStyle(Theme.text)
+          Spacer()
+          if let remaining = workout.routeRemainingM, !workout.routeCompleted {
+            let d = Format.distance(remaining)
+            Text("\(d.0) \(d.1)").font(Theme.figure(16)).foregroundStyle(workout.offRoute ? Theme.danger : Theme.lume)
+            Text("to go").font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+          } else {
+            let d = Format.distance(workout.distanceM)
+            Text("\(d.0) \(d.1)").font(Theme.figure(16)).foregroundStyle(Theme.gold)
+          }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Theme.bg.opacity(0.82)))
+        .padding(.horizontal, 6)
+
+        if workout.offRoute {
+          VStack {
+            Spacer()
+            HStack(spacing: 5) {
+              Image(systemName: "exclamationmark.triangle.fill")
+              Text("Off route").font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Theme.bg)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Theme.danger))
+            .padding(.bottom, 8)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The athlete's position: a lavender dot with a soft halo.
+struct PositionDot: View {
+  var body: some View {
+    ZStack {
+      Circle().fill(Theme.lume.opacity(0.3)).frame(width: 18, height: 18)
+      Circle().fill(Theme.lume).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.bg, lineWidth: 1.5))
+    }
   }
 }

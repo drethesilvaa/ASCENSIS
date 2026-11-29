@@ -31,6 +31,7 @@ import { ProfileModule } from './modules/profile/profile.module.js';
 import { ProgressionModule } from './modules/progression/progression.module.js';
 import { QuestsModule } from './modules/quests/quests.module.js';
 import { ReferralsModule } from './modules/referrals/referrals.module.js';
+import { RoutesModule } from './modules/routes/routes.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -61,6 +62,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ReferralsModule,
     CharactersModule,
     ActivitiesModule,
+    RoutesModule,
     BjjModule,
     SportsModule,
     AssessmentsModule,

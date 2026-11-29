@@ -12,6 +12,16 @@ Review fixes (2026-11-29): a pending run only pre-fills the log of the session i
 
 The route/privacy model remains unchanged: the athlete sees the full route, while friend-visible routes are still opt-in and have their ends trimmed. Apple Health and Health Connect remain read-only integrations; imported watch/Strava/Garmin routes continue to use the existing route-import path.
 
+## Saved routes and the watch map — 2026-11-29 (branch `codex-ascensis-watch`)
+
+- **Saving:** "Save route" on any session with a GPS route: your own (whole route), or a friend's in the feed when they share routes (ends trimmed 200 m, same as the feed). Kept in `SavedRoute` (migration `20261130150000_saved_routes`), up to 100 per athlete, under `/routes` (list, detail, save, rename, delete).
+- **Attempts and best time:** a session links to the route it followed (`Activity.savedRouteId`), sent by the phone on a phone-recorded run or read from the watch workout's `AscensisRouteId` metadata on the Health import. The best time counts sessions that covered at least 90 % of the route. Deleting a route keeps the sessions.
+- **Phone:** Routes screen (from the running hub) with map, distance, climb, best, attempts, rename and delete; "Run it again" opens Start with the route picked. The start screen offers a route for runs on the phone and for distance sports on the watch.
+- **Watch:** the phone sends the routes list as one file (WatchConnectivity `transferFile`, newest wins). Start → Route lists them (outline, distance, climb, best). While following one: a "To go" page (distance left, progress rule), a live map page (planned route lavender, ground covered gold, your position), a buzz when you are more than 40 m off for 3 fixes and another when back on, and a buzz at the finish. A route picked on the phone reaches the watch through the application context (used only for a start within 2 minutes). The map page also shows on every outdoor distance workout without a route.
+- **Climb:** the watch counts climb from GPS altitude (3 m steps) and saves it as `HKElevationAscended`. The iPhone importer uses that, or works it out from the route's altitudes, for any Health workout.
+
+Verified: API e2e (322 tests, new `saved-routes` suite), typecheck, lint, the watch target and the iOS app build, and the watch screens shown with demo data in the simulator. **Not verified:** route following and the map with real GPS, file transfer to a real watch, and the off-route buzz outdoors. Map tiles need the iPhone nearby or a cellular watch; without them the lines draw on a blank map.
+
 ## Apple Watch app — 2026-11-29 (branch `codex-ascensis-watch`)
 
 A watchOS app (`apps/mobile/targets/watch`, added to the Xcode project by `@bacons/apple-targets` on prebuild) records workouts with the watch's sensors for 20 sports, including running, football and basketball. A session can be started on either device:

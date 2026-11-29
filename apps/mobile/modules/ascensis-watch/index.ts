@@ -32,11 +32,26 @@ export interface WatchEnded {
   /** HealthKit workout UUID; absent when the watch could not save it. */
   workoutId?: string;
   saved: boolean;
+  /** Saved route the athlete followed. */
+  routeId?: string;
   startedAt: number;
   durationSec: number;
   distanceM: number;
   averageHeartRate?: number;
   energyKcal: number;
+}
+
+/** A saved route as the watch app reads it. */
+export interface WatchRoute {
+  id: string;
+  name: string;
+  typeKey: string;
+  /** Google encoded polyline. */
+  polyline: string;
+  distanceM: number;
+  elevationGainM: number | null;
+  bestSec: number | null;
+  attempts: number;
 }
 
 export type WatchEvent =
@@ -49,7 +64,8 @@ export type WatchEvent =
 type NativeWatch = {
   availability(): WatchAvailability;
   current(): (Partial<WatchMetrics> & { event: string; state?: string }) | null;
-  start(activityType: number, outdoor: boolean): Promise<void>;
+  start(activityType: number, outdoor: boolean, routeId: string | null): Promise<void>;
+  syncRoutes(json: string): void;
   pause(): void;
   resume(): void;
   end(): void;
@@ -73,9 +89,18 @@ export const watch = {
   current() {
     return Native?.current() ?? null;
   },
-  async start(typeKey: WatchSportKey, outdoor: boolean): Promise<void> {
+  /** `routeId`: a saved route the watch guides the athlete along. */
+  async start(typeKey: WatchSportKey, outdoor: boolean, routeId: string | null = null): Promise<void> {
     if (!Native) throw new Error('Apple Watch is not available in this build.');
-    await Native.start(WATCH_SPORTS[typeKey].raw, outdoor);
+    await Native.start(WATCH_SPORTS[typeKey].raw, outdoor, routeId);
+  },
+  /** Hands the saved routes to the watch app (sent in the background, newest list wins). */
+  syncRoutes(routes: WatchRoute[]): void {
+    try {
+      Native?.syncRoutes(JSON.stringify({ version: 1, routes }));
+    } catch {
+      // A watch that cannot take them now gets them with the next list.
+    }
   },
   pause: () => Native?.pause(),
   resume: () => Native?.resume(),
