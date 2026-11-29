@@ -116,6 +116,21 @@ Fix: resize to 2–3× the largest display size (e.g. 384 px for badges) and con
 
 `.claude/worktrees/` holds four old worktrees of already-merged branches, 1.4 GB each (5.6 GB). They can be removed once you confirm nothing uncommitted is left in them.
 
+## Status (2026-11-29)
+
+Done in code (integration suite: 300 of 301 pass; the one failure, guild promotion in `guilds.e2e-spec.ts`, fails identically on the commit before these changes):
+
+- Scheduler: one query for stale athletes; daily for athletes seen in the last 14 days, weekly for the rest; rivals always (finding 1).
+- `RetentionService`, once per UTC day from the scheduler (finding 2). Rules and reasons are in the file header.
+- No `CalculationRun` without changes; snapshots inserted with `createMany` (finding 3, write side).
+- Power and attribute charts read the latest points instead of the oldest (bug found while auditing).
+- Reminders ignore quests whose window has passed (needed now that inactive athletes refresh weekly).
+- Push delivery reads profiles, tokens and counts for the whole batch up front (finding 6).
+- Badges and default avatars: 720 px WebP, 22 MB → 2.5 MB (finding 7).
+- `docs/DEPLOYMENT.md` documents the Coolify setup; `render.yaml` marked legacy (finding 8).
+
+Left for you (server/panel, not code): steps 0 and 1 of the plan. Not done on purpose: leaderboard counting (4) and photo edge caching (5), not needed at current scale; the incremental mastery ledger.
+
 ## Plan
 
 | Step | What | Effort | Gain |

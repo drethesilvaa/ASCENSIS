@@ -2,7 +2,32 @@
 
 This is the path from the repository to a testable iOS and Android MVP.
 
-## 1. Deploy the API and database
+## Production today: Coolify on a Hetzner server
+
+Production (`https://ascensis-api.svidadev.com`) runs on a Hetzner server (2 vCPU, 4 GB) managed by **Coolify**: Traefik in front, the API built with Nixpacks from `main`, and a Postgres 18 database resource. `render.yaml` and section 1 below are the earlier Render setup and are kept only for reference.
+
+Settings for the API application in Coolify:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Base directory | `/` (the monorepo root) | the API builds the engine package first |
+| Build command | `pnpm install --frozen-lockfile && pnpm build` | |
+| Pre-deployment command | `pnpm --filter @ascensis/api db:migrate && pnpm --filter @ascensis/api db:seed` | migrations and the (idempotent) content seed run once per deploy, not on every restart |
+| Start command | `cd apps/api && node --enable-source-maps --import ./dist/instrument.js dist/main` | runs Node directly; starting through `pnpm` keeps a ~125 MB pnpm process alive for the container's lifetime |
+| Port | the `PORT` variable (10000) | |
+| Health check | `/api/v1/health` | |
+
+Environment variables are the ones listed in `render.yaml` (same names and meanings), set in Coolify's Environment Variables tab.
+
+Server hygiene (see `docs/plan/performance-audit.md`):
+
+- A Hetzner Cloud Firewall allowing only 22, 80 and 443 inbound. The database's "Make it publicly available" option stays **off**; connect with an SSH tunnel.
+- SSH by key only (`PasswordAuthentication no`).
+- A 2 GB swap file (`vm.swappiness=10`).
+- Coolify's Docker cleanup turned on, so old images do not pile up after each deploy.
+- Scheduled database backups in Coolify, stored off the server (S3-compatible, e.g. R2).
+
+## 1. Deploy the API and database (Render, previous setup)
 
 1. Open the Render blueprint link for this repository:
    `https://dashboard.render.com/blueprints/new?repo=https://github.com/drethesilvaa/ASCENSIS`
