@@ -941,7 +941,7 @@ export function Async<D>({ query, children, empty }: { query: { data: D | undefi
   if (query.error && query.data === undefined) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.data === undefined || query.data === null) return <>{empty ?? null}</>;
   // Content fades in once it arrives instead of popping over the spinner.
-  return <Animated.View entering={motion.fade}>{children(query.data)}</Animated.View>;
+  return <Animated.View entering={motion.fade} style={{ flex: 1 }}>{children(query.data)}</Animated.View>;
 }
 
 /** A tappable list row with an icon, title, detail and chevron. */

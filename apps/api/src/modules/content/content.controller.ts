@@ -19,7 +19,7 @@ const questObjective = z.union([
 ]);
 
 const questSchema = z.object({
-  category: z.enum(['daily', 'weekly', 'monthly', 'milestone', 'event', 'guild', 'community']),
+  category: z.enum(['daily', 'weekly', 'monthly', 'milestone', 'event', 'friends', 'guild', 'community']),
   title: z.string().trim().min(3).max(80),
   description: z.string().trim().min(3).max(300),
   lore: z.string().trim().max(500).nullish(),
