@@ -1,4 +1,4 @@
-import { ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { TurboModuleRegistry } from 'react-native';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
@@ -95,7 +95,9 @@ export const healthProvider: HealthProvider = {
       try {
         const w = proxy.toJSON();
         const typeName = hk.WorkoutActivityType[w.workoutActivityType] ?? 'other';
-        const { typeKey, label } = typeKeyFor('healthKit', typeName);
+        // Workouts recorded by the Ascensis watch app say which Ascensis type they are.
+        const tagged = (w.metadata as Record<string, unknown> | undefined)?.AscensisTypeKey;
+        const { typeKey, label } = typeof tagged === 'string' && ACTIVITY_TYPES.some((t) => t.key === tagged) ? { typeKey: tagged, label: undefined } : typeKeyFor('healthKit', typeName);
         const metrics: HealthWorkout['metrics'] = {};
         const km = w.totalDistance ? toKm(w.totalDistance.quantity, w.totalDistance.unit) : null;
         if (km && km > 0) metrics.distanceKm = Math.round(km * 1000) / 1000;

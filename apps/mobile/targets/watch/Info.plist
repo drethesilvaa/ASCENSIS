@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WKApplication</key>
+	<true/>
+	<key>WKRunsIndependentlyOfCompanionApp</key>
+	<false/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Ascensis reads your heart rate, distance and energy during a workout to show them live and add them to your session.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Ascensis saves the workouts you record on Apple Watch to Health, so they count toward your character in the Ascensis app.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ascensis uses your location to record the route and distance of an outdoor workout.</string>
+</dict>
+</plist>

@@ -3,7 +3,7 @@ import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import { activityIcon, Button, Card, Chip, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
+import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { RouteOutline } from '@/components/game/RouteMap';
@@ -12,11 +12,21 @@ import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/servic
 import { resumeRunTrackingIfPossible, startRunTracking, stopRunTracking } from '@/services/runTracking';
 import { colors, space } from '@/theme';
 import { formatDistance, formatPaceIn, useUnits } from '@/lib/units';
+import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training']);
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
 const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
+
+/** What happens to a finished watch workout on its way into the log. */
+const WATCH_IMPORT_TEXT: Record<'waiting' | 'imported' | 'not_connected' | 'not_found' | 'failed', string> = {
+  waiting: 'Adding it to your log from Apple Health…',
+  imported: 'Added to your log.',
+  not_connected: 'Connect Apple Health in Settings to add watch workouts to your log.',
+  not_found: 'Apple Health has not received it yet. It is added at the next sync.',
+  failed: 'It could not be added yet. It is added at the next sync.',
+};
 
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -89,6 +99,17 @@ export default function StartActivity() {
   const pausedMs = useLiveActivity((state) => state.pausedMs);
   const pause = useLiveActivity((state) => state.pause);
   const resume = useLiveActivity((state) => state.resume);
+  const device = useLiveActivity((state) => state.device);
+  const watchMetrics = useLiveActivity((state) => state.watchMetrics);
+  const watchEnding = useLiveActivity((state) => state.watchEnding);
+  const watchResult = useLiveActivity((state) => state.watchResult);
+  const watchImport = useLiveActivity((state) => state.watchImport);
+  const [watchAvailability, setWatchAvailability] = useState(() => watch.availability());
+  useEffect(() => watch.subscribe((event) => {
+    if (event.event === 'availability') setWatchAvailability(event);
+  }), []);
+  /** Where a new session is recorded; the watch is preferred once its app is installed. */
+  const [recordOn, setRecordOn] = useState<'phone' | 'watch'>('watch');
   const [elapsed, setElapsed] = useState(() => activeSeconds({ startedAt, pausedAt, pausedMs }));
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -98,9 +119,12 @@ export default function StartActivity() {
   const units = useUnits();
   const running = startedAt !== null;
   const paused = pausedAt !== null;
+  const onWatch = running && device === 'watch';
+  const canUseWatch = watchAvailability.installed && isWatchSport(typeKey);
+  const startOn = canUseWatch ? recordOn : 'phone';
   useEffect(() => {
-    if (running && typeKey === 'running' && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
-  }, [running, typeKey, paused]);
+    if (running && device === 'phone' && typeKey === 'running' && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
+  }, [running, device, typeKey, paused]);
   // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
   const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? t('a.start.activity');
@@ -142,12 +166,20 @@ export default function StartActivity() {
   }, [sets.length, startedAt, typeName, paused, pausedAt, pausedMs]);
 
   const discard = () => {
+    // The watch saves what it recorded to Health either way; ending it there stops the recording.
+    if (onWatch) watch.end();
     endLiveActivity();
     clear();
     void stopRunTracking();
   };
 
   const togglePause = () => {
+    if (onWatch) {
+      // The watch confirms the change, which updates this screen.
+      if (paused) watch.resume();
+      else watch.pause();
+      return;
+    }
     if (paused) {
       resume();
       if (typeKey === 'running') void startRunTracking().catch(() => useLiveActivity.getState().pause());
@@ -159,6 +191,12 @@ export default function StartActivity() {
 
   const finish = () => {
     if (!startedAt) return;
+    if (onWatch) {
+      // The watch saves the workout to Health; it is then imported, so there is no log form to fill.
+      useLiveActivity.getState().setWatchEnding(true);
+      watch.end();
+      return;
+    }
     const durationSec = Math.max(1, activeSeconds({ startedAt, pausedAt, pausedMs }));
     if (typeKey === 'running') finishRun();
     void stopRunTracking();
@@ -182,18 +220,48 @@ export default function StartActivity() {
           </Row>
         </View>
       ) : undefined}>
-      {running && typeKey === 'running' ? (
+      {onWatch ? (
+        <View style={styles.runConsole}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="label" color={colors.gold}>ASCENSIS / APPLE WATCH</T>
+            <T variant="label" color={paused ? colors.textMuted : colors.gold}>{watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING'}</T>
+          </Row>
+          <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
+          <T variant="number" color={colors.text} style={styles.consoleClock}>{clock(elapsed)}</T>
+          <View style={styles.consoleRule} />
+          {watchMetrics ? (
+            <Row align="stretch" gap={0} style={styles.consoleStats}>
+              <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>HEART RATE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{watchMetrics.heartRate > 0 ? `${Math.round(watchMetrics.heartRate)} bpm` : '—'}</T></View>
+              {watchMetrics.tracksDistance ? (
+                <>
+                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatDistance(watchMetrics.distanceM / 1000, units.distance, 2)}</T></View>
+                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatPaceIn(watchMetrics.distanceM / 1000, elapsed, units.distance) ?? '—'}</T></View>
+                </>
+              ) : (
+                <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>CALORIES</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{`${Math.round(watchMetrics.energyKcal)} kcal`}</T></View>
+              )}
+            </Row>
+          ) : (
+            <View style={{ marginTop: space.lg }}>
+              <T variant="small" color={colors.textMuted}>Waiting for your Apple Watch.</T>
+              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>If the workout does not start, open Ascensis on your watch.</T>
+              {/* If this phone lost the session (app closed while the watch finished), let the athlete let go of it. */}
+              <Button label={tr('Stop following on iPhone')} variant="ghost" small onPress={() => { endLiveActivity(); clear(); }} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+            </View>
+          )}
+        </View>
+      ) : running && typeKey === 'running' ? (
         <View style={styles.runConsole}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="label" color={colors.gold}>ASCENSIS / LIVE RUN</T>
             <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'RECORDING'}</T>
           </Row>
           <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
-          <T variant="number" color={colors.textInverse} style={styles.consoleClock}>{clock(elapsed)}</T>
+          <T variant="number" color={colors.text} style={styles.consoleClock}>{clock(elapsed)}</T>
           <View style={styles.consoleRule} />
           <Row align="stretch" gap={0} style={styles.consoleStats}>
-            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{livePace ?? '—'}</T></View>
-            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{formatDistance(gpsDistanceKm, units.distance, 2)}</T></View>
+            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{livePace ?? '—'}</T></View>
+            <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatDistance(gpsDistanceKm, units.distance, 2)}</T></View>
           </Row>
           {liveRoute ? <View style={styles.consoleRoute}><RouteOutline route={liveRoute} height={156} label={tr('Live route')} background={colors.surfaceSunken} stroke={colors.gold} /></View> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.lg }}>Waiting for a location signal.</T>}
         </View>
@@ -218,6 +286,24 @@ export default function StartActivity() {
         </Notice>
       ) : null}
 
+      {!running && watchResult ? (
+        <View style={{ marginTop: space.lg }}>
+          <Notice tone={watchResult.saved ? 'success' : 'warning'} title={watchResult.saved ? tr('Saved on your Apple Watch') : tr('Your Apple Watch could not save this workout')}>
+            <View>
+              <T variant="small" color={colors.text}>
+                <Dotted parts={[
+                  clock(Math.round(watchResult.durationSec)),
+                  watchResult.distanceM > 0 ? formatDistance(watchResult.distanceM / 1000, units.distance, 2) : null,
+                  watchResult.averageHeartRate ? `${Math.round(watchResult.averageHeartRate)} bpm` : null,
+                ]} />
+              </T>
+              {watchImport ? <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>{WATCH_IMPORT_TEXT[watchImport]}</T> : null}
+              <Button label={tr('Done')} variant="ghost" small onPress={() => useLiveActivity.getState().dismissWatchResult()} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+            </View>
+          </Notice>
+        </View>
+      ) : null}
+
       {!running ? (
         <>
           <Section title={t('a.start.type')} style={{ marginTop: space.xl }}>
@@ -228,10 +314,30 @@ export default function StartActivity() {
             {types.length === 0 ? <T variant="small" style={{ marginTop: space.sm }}>{t('a.start.noMatch', { search })}</T> : null}
             {!needle ? <Button label={showAll ? t('a.start.showFewer') : t('a.start.showAll', { count: TIMED_TYPES.length })} variant="ghost" small icon={showAll ? 'close' : 'chevronDown'} onPress={() => setShowAll(!showAll)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
           </Section>
+          {canUseWatch ? (
+            <Section title="Record on" style={{ marginTop: space.lg }}>
+              <View style={styles.grid}>
+                <Chip label="Apple Watch" icon="heart" selected={startOn === 'watch'} onPress={() => setRecordOn('watch')} />
+                <Chip label="iPhone" icon={activityIcon(typeKey)} selected={startOn === 'phone'} onPress={() => setRecordOn('phone')} />
+              </View>
+              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>
+                {startOn === 'watch' ? 'Your watch records heart rate, distance and route; follow it live here.' : 'Your iPhone keeps the time and, for runs, the GPS route.'}
+              </T>
+            </Section>
+          ) : null}
           {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
           <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => {
             setRunError(null);
             setElapsed(0);
+            if (startOn === 'watch' && isWatchSport(typeKey)) {
+              useLiveActivity.getState().beginOnWatch(typeKey);
+              // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
+              watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance).catch((error: unknown) => {
+                setRunError(error instanceof Error ? error.message : tr('Your Apple Watch could not start the workout.'));
+                useLiveActivity.getState().clear();
+              });
+              return;
+            }
             begin();
             void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
               setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
@@ -242,6 +348,8 @@ export default function StartActivity() {
           }} icon="run" style={{ marginTop: space.xl }} />
           <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>{t('a.start.beginNote')}</T>
         </>
+      ) : onWatch ? (
+        <T variant="lore" center style={{ marginTop: space.xl }}>Your watch is recording. Pause, resume or finish from here or on your wrist.</T>
       ) : (
         <>
           {SET_TYPES.has(typeKey) ? (

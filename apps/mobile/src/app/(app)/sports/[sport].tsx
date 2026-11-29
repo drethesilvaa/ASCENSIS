@@ -173,7 +173,7 @@ function Running({ s }: { s: RunningSummary }) {
         <Row align="flex-start">
           <View style={{ flex: 1 }}>
             <T variant="label" color={colors.gold}>ASCENSIS / RUNNING</T>
-            <T variant="display" color={colors.textInverse} style={styles.runningHeroTitle}>Find your line.</T>
+            <T variant="display" color={colors.text} style={styles.runningHeroTitle}>Find your line.</T>
             <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>A clear record of the work between here and the next summit.</T>
           </View>
           <Icon name="run" size={28} color={colors.gold} />
@@ -181,7 +181,7 @@ function Running({ s }: { s: RunningSummary }) {
 
         <View style={styles.runningHeroMetric}>
           <T variant="label" color={colors.textMuted}>THIS WEEK</T>
-          <T variant="number" color={colors.textInverse} style={styles.runningHeroNumber}>{weeklyDistance}</T>
+          <T variant="number" color={colors.text} style={styles.runningHeroNumber}>{weeklyDistance}</T>
           <T variant="small" color={colors.textMuted}><Dotted parts={[thisWeek.runs === 1 ? '1 run' : `${thisWeek.runs} runs`, formatDuration(thisWeek.durationSec)]} /></T>
         </View>
 

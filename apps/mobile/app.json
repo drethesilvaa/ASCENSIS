@@ -14,7 +14,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you choose Save Image.",
-        "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
+        "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in.",
         "NSLocationWhenInUseUsageDescription": "Ascensis uses your location to record the route, distance and pace of a live run.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Ascensis uses your location in the background so a live run continues when your phone is locked.",
         "UIBackgroundModes": ["location"],
@@ -116,12 +116,13 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in. Nothing is written to Health.",
-          "NSHealthUpdateUsageDescription": "Ascensis does not write to Health.",
+          "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in.",
+          "NSHealthUpdateUsageDescription": "Ascensis saves the workouts you record with its Apple Watch app to Health. Nothing else is written.",
           "background": false
         }
       ],
       "react-native-health-connect",
+      "@bacons/apple-targets",
       [
         "expo-build-properties",
         {

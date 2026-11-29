@@ -12,6 +12,17 @@ Review fixes (2026-11-29): a pending run only pre-fills the log of the session i
 
 The route/privacy model remains unchanged: the athlete sees the full route, while friend-visible routes are still opt-in and have their ends trimmed. Apple Health and Health Connect remain read-only integrations; imported watch/Strava/Garmin routes continue to use the existing route-import path.
 
+## Apple Watch app — 2026-11-29 (branch `codex-ascensis-watch`)
+
+A watchOS app (`apps/mobile/targets/watch`, added to the Xcode project by `@bacons/apple-targets` on prebuild) records workouts with the watch's sensors for 20 sports, including running, football and basketball. A session can be started on either device:
+
+- **On the watch:** pick a sport. The watch mirrors the session to the iPhone (HealthKit workout mirroring, watchOS 10 / iOS 17), which shows time, heart rate, distance/pace or calories live and can pause, resume or end it.
+- **On the phone:** on the start screen, choose "Record on: Apple Watch" (offered once the watch app is installed). The phone wakes the watch app (`HKHealthStore.startWatchApp`), which then records and mirrors as above.
+
+When it ends, the watch saves the workout to Health, tagged with its Ascensis type (`AscensisTypeKey` metadata). The phone then imports it through the existing Apple Health sync, so it is logged once, with the watch's heart rate, distance and route. The phone bridge is the local module `apps/mobile/modules/ascensis-watch` (mirroring handler installed at launch via an app-delegate subscriber). The watch sport list is checked against the engine and HealthKit by `apps/mobile/test/watch-sports.test.ts`.
+
+Verified: the watch target and the full iOS app compile for the simulator. **Not verified:** anything at runtime. Mirroring, `startWatchApp`, live heart rate and the Health import need a real iPhone with a paired Apple Watch. Signing needs `ios.appleTeamId` (or EAS credentials) and a provisioning profile for `com.ascensis.reality.watchkitapp`. Wear OS is not done.
+
 ## Checks
 
 | Check | Result |

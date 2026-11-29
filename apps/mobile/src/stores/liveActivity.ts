@@ -2,6 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { elevationGainFromSamples, isUsableFix, routeFromSamples, splitsFromSamples, stepDistanceM, thinSamples, type StrengthSet } from '@ascensis/engine';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
+import type { WatchEnded, WatchMetrics } from '../../modules/ascensis-watch';
 
 /**
  * The live session. Changing screens must never interrupt it, and neither may
@@ -29,6 +30,11 @@ export interface LiveSession {
   lastFix: TimedRouteSample | null;
   /** A finished run waiting for the log form to be submitted. */
   pendingRun: PendingRun | null;
+  /**
+   * Where the session is recorded. A `watch` session runs on Apple Watch: the phone
+   * only mirrors it, and the watch saves it to Health when it ends.
+   */
+  device: 'phone' | 'watch';
 }
 
 export interface TimedRouteSample {
@@ -51,7 +57,7 @@ export interface PendingRun {
 
 const KEY = 'ascensis.live-session';
 const file = () => new File(Paths.document, 'ascensis-live-session.json');
-const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null };
+const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null, device: 'phone' };
 /** Track points kept in memory; past this the track is thinned (the distance is kept separately). */
 const MAX_ROUTE_SAMPLES = 6_000;
 /** GPS samples are written to disk at most this often; any other change is written at once. */
@@ -109,11 +115,27 @@ interface LiveActivityState extends LiveSession {
   finishRun: () => PendingRun | null;
   clearPendingRun: () => void;
   clear: () => void;
+  /** Latest live numbers from the watch (not persisted: the watch re-sends them). */
+  watchMetrics: WatchMetrics | null;
+  /** Ending was asked for and the watch is saving the workout. */
+  watchEnding: boolean;
+  /** The last workout the watch finished, until the athlete dismisses it. */
+  watchResult: WatchEnded | null;
+  /** Bringing the finished watch workout into Ascensis through Apple Health. */
+  watchImport: 'waiting' | 'imported' | 'not_connected' | 'not_found' | 'failed' | null;
+  /** Begin a session that the watch records. */
+  beginOnWatch: (typeKey: string) => void;
+  /** Mirror the watch's clock and numbers; adopts a session started on the watch. */
+  applyWatchMetrics: (metrics: WatchMetrics) => void;
+  setWatchPaused: (paused: boolean) => void;
+  setWatchEnding: (ending: boolean) => void;
+  watchEnded: (result: WatchEnded) => void;
+  dismissWatchResult: () => void;
 }
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -141,7 +163,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null }),
+    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -187,7 +209,43 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       return pendingRun;
     },
     clearPendingRun: () => change({ pendingRun: null }),
-    clear: () => change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null }),
+    clear: () => {
+      set({ watchMetrics: null, watchEnding: false });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
+    },
+    watchMetrics: null,
+    watchEnding: false,
+    watchResult: null,
+    watchImport: null,
+    beginOnWatch: (typeKey) => {
+      set({ watchMetrics: null, watchEnding: false, watchResult: null, watchImport: null });
+      change({ startedAt: Date.now(), typeKey, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch' });
+    },
+    applyWatchMetrics: (metrics) => {
+      const current = get();
+      // A phone-recorded session is never taken over by the watch.
+      if (current.startedAt && current.device === 'phone') return;
+      const now = Date.now();
+      // Express the watch's active time in this store's terms: active = now − startedAt − paused.
+      const pausedMs = Math.max(0, now - metrics.startedAt - metrics.elapsedSec * 1000);
+      const timing = { startedAt: metrics.startedAt, typeKey: metrics.typeKey, device: 'watch' as const, pausedMs, pausedAt: metrics.state === 'paused' ? now : null };
+      set({ watchMetrics: metrics });
+      // Write to disk only when the session is adopted or changes shape, not on every tick.
+      if (current.startedAt !== metrics.startedAt || current.typeKey !== metrics.typeKey || (current.pausedAt !== null) !== (metrics.state === 'paused')) change({ ...timing, sets: [], ...RESET_TRACK, pendingRun: null });
+      else set(timing);
+    },
+    setWatchPaused: (paused) => {
+      const current = get();
+      if (current.device !== 'watch' || !current.startedAt) return;
+      if (paused && !current.pausedAt) change({ pausedAt: Date.now() });
+      if (!paused && current.pausedAt) change({ pausedAt: null, pausedMs: current.pausedMs + (Date.now() - current.pausedAt) });
+    },
+    setWatchEnding: (watchEnding) => set({ watchEnding }),
+    watchEnded: (result) => {
+      set({ watchMetrics: null, watchEnding: false, watchResult: result });
+      if (get().device === 'watch') change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
+    },
+    dismissWatchResult: () => set({ watchResult: null, watchImport: null }),
   };
 });
 
@@ -202,6 +260,7 @@ void read().then((saved) => {
     segment: saved.segment ?? 0,
     distanceM: saved.distanceM ?? 0,
     lastFix: saved.lastFix ?? null,
+    device: saved.device ?? 'phone',
     // A pending run saved before pending runs named their session cannot be matched safely.
     pendingRun: saved.pendingRun?.sessionStartedAt ? saved.pendingRun : null,
     hydrated: true,
