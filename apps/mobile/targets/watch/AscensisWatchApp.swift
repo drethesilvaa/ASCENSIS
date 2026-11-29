@@ -9,7 +9,13 @@ struct AscensisWatchApp: App {
 
   var body: some Scene {
     WindowGroup {
-      RootView().environmentObject(workout)
+      RootView()
+        .environmentObject(workout)
+        #if DEBUG
+        .onAppear {
+          if let mode = UserDefaults.standard.string(forKey: "AscensisDemo") { workout.loadDemo(mode) }
+        }
+        #endif
     }
   }
 }

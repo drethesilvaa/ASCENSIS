@@ -33,6 +33,13 @@ final class WorkoutManager: NSObject, ObservableObject {
   @Published private(set) var startDate: Date?
   @Published var summary: WorkoutSummary?
   @Published var errorMessage: String?
+  /** The route so far, thinned to stay light enough to draw. */
+  @Published private(set) var route: [CLLocationCoordinate2D] = []
+  /** Pace over the last 30 s, seconds per km; nil when standing still or without distance. */
+  @Published private(set) var currentPaceSecPerKm: Double?
+  /** For heart-rate zones: 220 − age from Health, else a common default. */
+  @Published private(set) var maxHeartRate: Double = 190
+  private var distanceHistory: [(at: Date, meters: Double)] = []
 
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
@@ -42,16 +49,26 @@ final class WorkoutManager: NSObject, ObservableObject {
   private var lastSentAt = Date.distantPast
   private var finishing = false
 
-  var isActive: Bool { session != nil && state != .ended && state != .stopped }
+  var isActive: Bool {
+    #if DEBUG
+    if session == nil, sport != nil, state == .running || state == .paused { return true }
+    #endif
+    return session != nil && state != .ended && state != .stopped
+  }
 
   /// Active (unpaused) time so far.
-  func elapsed(at date: Date = Date()) -> TimeInterval { builder?.elapsedTime(at: date) ?? 0 }
+  func elapsed(at date: Date = Date()) -> TimeInterval {
+    #if DEBUG
+    if builder == nil, let demoElapsed { return demoElapsed }
+    #endif
+    return builder?.elapsedTime(at: date) ?? 0
+  }
 
   // MARK: authorization
 
   private var shareTypes: Set<HKSampleType> { [HKObjectType.workoutType(), HKSeriesType.workoutRoute()] }
   private var readTypes: Set<HKObjectType> {
-    var types: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+    var types: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute(), HKCharacteristicType(.dateOfBirth)]
     for id: HKQuantityTypeIdentifier in [.heartRate, .activeEnergyBurned, .distanceWalkingRunning, .distanceCycling] {
       if let t = HKQuantityType.quantityType(forIdentifier: id) { types.insert(t) }
     }
@@ -60,6 +77,23 @@ final class WorkoutManager: NSObject, ObservableObject {
 
   func requestAuthorization() async throws {
     try await healthStore.requestAuthorization(toShare: shareTypes, read: readTypes)
+    if let parts = try? healthStore.dateOfBirthComponents(), let birth = Calendar.current.date(from: parts) {
+      let age = Calendar.current.dateComponents([.year], from: birth, to: Date()).year ?? 0
+      if (12...100).contains(age) { maxHeartRate = Double(220 - age) }
+    }
+  }
+
+  /// Heart-rate zone 1–5 (50/60/70/80/90 % of max), 0 below zone 1.
+  var heartRateZone: Int {
+    guard heartRate > 0 else { return 0 }
+    let share = heartRate / maxHeartRate
+    return share >= 0.9 ? 5 : share >= 0.8 ? 4 : share >= 0.7 ? 3 : share >= 0.6 ? 2 : share >= 0.5 ? 1 : 0
+  }
+
+  /// Average pace so far, seconds per km.
+  func averagePaceSecPerKm(at date: Date = Date()) -> Double? {
+    guard distanceM >= 50 else { return nil }
+    return elapsed(at: date) / (distanceM / 1000)
   }
 
   // MARK: starting
@@ -128,6 +162,9 @@ final class WorkoutManager: NSObject, ObservableObject {
     heartRate = 0
     distanceM = 0
     energyKcal = 0
+    route = []
+    distanceHistory = []
+    currentPaceSecPerKm = nil
   }
 
   // MARK: controls
@@ -137,6 +174,31 @@ final class WorkoutManager: NSObject, ObservableObject {
   func end() { session?.stopActivity(with: Date()) }
 
   func dismissSummary() { summary = nil }
+
+  #if DEBUG
+  /// Simulator screenshots only: `-AscensisDemo recording|paused|summary` fills the screens with sample numbers.
+  func loadDemo(_ mode: String) {
+    guard ["recording", "paused", "summary"].contains(mode) else { return }
+    let sport = WatchSport.forTypeKey(UserDefaults.standard.string(forKey: "AscensisDemoSport") ?? "running") ?? WatchSport.all[0]
+    self.sport = sport
+    startDate = Date().addingTimeInterval(-1_935)
+    heartRate = 152
+    distanceM = sport.tracksDistance ? 6_420 : 0
+    energyKcal = 412
+    currentPaceSecPerKm = sport.tracksDistance ? 296 : nil
+    route = (0..<120).map { i in
+      let t = Double(i) / 18
+      return CLLocationCoordinate2D(latitude: 38.72 + sin(t) * 0.004 + Double(i) * 0.00003, longitude: -9.14 + cos(t * 0.8) * 0.006)
+    }
+    demoElapsed = 1_935
+    switch mode {
+    case "summary": summary = WorkoutSummary(sport: sport, durationSec: 1_935, distanceM: distanceM, averageHeartRate: 148, energyKcal: 412, saved: true)
+    case "paused": state = .paused
+    default: state = .running
+    }
+  }
+  private var demoElapsed: TimeInterval?
+  #endif
 
   // MARK: route
 
@@ -244,11 +306,30 @@ final class WorkoutManager: NSObject, ObservableObject {
         energyKcal = stats.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? energyKcal
       case HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling):
         distanceM = stats.sumQuantity()?.doubleValue(for: .meter()) ?? distanceM
+        recordDistance()
       default:
         break
       }
     }
     sendMetrics()
+  }
+}
+
+extension WorkoutManager {
+  /// Keeps 30 s of distance readings for the current pace.
+  fileprivate func recordDistance() {
+    let now = Date()
+    distanceHistory.append((now, distanceM))
+    distanceHistory.removeAll { now.timeIntervalSince($0.at) > 30 }
+    guard state == .running, let first = distanceHistory.first, now.timeIntervalSince(first.at) >= 10 else { return }
+    let meters = distanceM - first.meters
+    currentPaceSecPerKm = meters >= 15 ? now.timeIntervalSince(first.at) / (meters / 1000) : nil
+  }
+
+  fileprivate func appendRoute(_ locations: [CLLocation]) {
+    route.append(contentsOf: locations.map(\.coordinate))
+    // Drawing only: keep it under 600 points by dropping every other one.
+    if route.count > 600 { route = route.enumerated().filter { $0.offset % 2 == 0 || $0.offset == route.count - 1 }.map(\.element) }
   }
 }
 
@@ -284,6 +365,7 @@ extension WorkoutManager: CLLocationManagerDelegate {
       do {
         try await routeBuilder.insertRouteData(usable)
         self.routePoints += usable.count
+        self.appendRoute(usable)
       } catch {}
     }
   }
