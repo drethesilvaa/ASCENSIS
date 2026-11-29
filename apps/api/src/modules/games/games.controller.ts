@@ -1,3 +1,4 @@
+import { Feature } from '../../common/features.js';
 import {
   addDays,
   checkSudokuMoves,
@@ -108,6 +109,7 @@ interface Checked {
   daily: string | undefined;
 }
 
+@Feature('games')
 @Controller('games')
 export class GamesController {
   /** Daily Sudoku boards by date: generation takes a few milliseconds, but every daily solve checks one. */

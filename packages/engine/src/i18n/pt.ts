@@ -5084,4 +5084,19 @@ export const PT: Record<string, string> = {
   // Verify-pending: "A new link is on its way to <email>. It can take a minute, and may land in spam."
   'A new link is on its way to {0}.': 'Está a caminho um novo link para {0}.',
   'It can take a minute, and may land in spam.': 'Pode demorar um minuto e pode ir parar ao spam.',
+  // Kill switches (apps/api/src/common/features.ts).
+  'Ascensis is down for a short maintenance. Your progress is safe. Try again in a few minutes.': 'O Ascensis está em manutenção por pouco tempo. O teu progresso está seguro. Tenta novamente dentro de alguns minutos.',
+  'Ascensis is in read-only mode for a few minutes. Nothing you log is lost: try again shortly.': 'O Ascensis está em modo só de leitura durante alguns minutos. Nada do que registas se perde: tenta novamente daqui a pouco.',
+  'New accounts are paused for a moment. Try again later.': 'A criação de contas está em pausa por um momento. Tenta mais tarde.',
+  'Quest rewards are paused for a moment. Your completed quests stay ready to claim.': 'As recompensas das missões estão em pausa por um momento. As missões concluídas continuam prontas a reclamar.',
+  'Leaderboards are paused for a moment. Try again later.': 'As classificações estão em pausa por um momento. Tenta mais tarde.',
+  'Guilds are paused for a moment. Try again later.': 'As guildas estão em pausa por um momento. Tenta mais tarde.',
+  'Rivalries are paused for a moment. Try again later.': 'As rivalidades estão em pausa por um momento. Tenta mais tarde.',
+  'Challenges are paused for a moment. Try again later.': 'Os desafios estão em pausa por um momento. Tenta mais tarde.',
+  'Games are paused for a moment. Try again later.': 'Os jogos estão em pausa por um momento. Tenta mais tarde.',
+  'Imports are paused for a moment. Try again later.': 'As importações estão em pausa por um momento. Tenta mais tarde.',
+  'Health sync is paused for a moment. Nothing is lost: it catches up once it is back.': 'A sincronização de saúde está em pausa por um momento. Nada se perde: recupera assim que voltar.',
+  'Coaching is paused for a moment. Try again later.': 'O coaching está em pausa por um momento. Tenta mais tarde.',
+  'Clubs are paused for a moment. Try again later.': 'Os clubes estão em pausa por um momento. Tenta mais tarde.',
+  'Photo uploads are paused for a moment. Try again later.': 'O envio de fotos está em pausa por um momento. Tenta mais tarde.',
 };

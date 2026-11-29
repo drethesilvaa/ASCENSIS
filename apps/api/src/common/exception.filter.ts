@@ -3,6 +3,8 @@ import { SentryExceptionCaptured } from '@sentry/nestjs';
 import type { Request, Response } from 'express';
 import { requestLang, trFor } from './i18n.js';
 import { reportServerError } from './monitoring.js';
+import { requestIdOf } from './request-context.js';
+import { FEATURE_DISABLED } from './features.js';
 
 interface ErrorBody {
   statusCode: number;
@@ -36,8 +38,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const extra = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
       const message = typeof payload === 'string' ? payload : Array.isArray(extra.message) ? extra.message.join('; ') : String(extra.message ?? exception.message);
       body = { ...extra, statusCode: status, error: HttpStatus[status] ?? 'ERROR', message };
-      if (status >= 500) {
-        this.logger.error(`${request.method} ${request.url} → ${status} ${message}`, exception.stack);
+      // A kill switch's 503 is deliberate: not logged as a failure, not sent to Sentry.
+      if (status >= 500 && extra.code !== FEATURE_DISABLED) {
+        this.logger.error(`${request.method} ${request.path} → ${status} ${message} [${requestIdOf(request) ?? '-'}]`, exception.stack);
         reportServerError(exception, { method: request.method, path: request.path, userId: (request as Request & { user?: { id?: string } }).user?.id });
       }
     } else {
@@ -48,8 +51,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       } else if (err?.code === 'P2025') {
         body = { statusCode: 404, error: 'NOT_FOUND', message: 'Not found.' };
       } else {
-        this.logger.error(`${request.method} ${request.url} → unhandled: ${err?.message ?? exception}`, err?.stack);
+        this.logger.error(`${request.method} ${request.path} → unhandled: ${err?.message ?? exception} [${requestIdOf(request) ?? '-'}]`, err?.stack);
         body = { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong on our side. Nothing was lost. Try again.' };
+        // Quoting this id in a support message finds the matching log line and Sentry event.
+        const requestId = requestIdOf(request);
+        if (requestId) body.requestId = requestId;
       }
     }
     // Messages are written in English; the athlete reads them in the app's language.

@@ -1,4 +1,6 @@
+import { Throttle } from '@nestjs/throttler';
 import { CoachWorkoutsService } from '../coach/coach-workouts.service.js';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -37,6 +39,8 @@ const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).defau
 export class ActivitiesController {
   constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService, private readonly storage: PhotoStorage, private readonly coachWorkouts: CoachWorkoutsService) {}
 
+  // Generous: an offline outbox flushes its queue in one go, and released builds treat a 429 as a refusal.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createActivitySchema)) body: CreateActivityDto) {
     const { tagUserIds, coachWorkoutId, ...dto } = body;
@@ -49,6 +53,7 @@ export class ActivitiesController {
   }
 
   /** "Log the week" or a brick session, in one transaction (A6). */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('batch')
   batch(@CurrentUser() user: AuthUser, @Body(new ZodPipe(batchActivitiesSchema)) body: BatchActivitiesDto) {
     return this.activities.createBatch(user.id, body);
@@ -75,6 +80,8 @@ export class ActivitiesController {
     return this.activities.daily(user.id, query.days);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Feature('photo_uploads')
   @Post(':id/photos')
   async addPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activityPhotoSchema)) body: z.infer<typeof activityPhotoSchema>) {
     const bytes = await this.preparePhoto(user.id, id, body.data);
@@ -97,6 +104,8 @@ export class ActivitiesController {
     return { activity: await this.activities.setBjj(user.id, id, body.bjj) };
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Feature('photo_uploads')
   @Put(':id/photo')
   async replacePhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activityPhotoSchema)) body: z.infer<typeof activityPhotoSchema>) {
     const bytes = await this.preparePhoto(user.id, id, body.data);

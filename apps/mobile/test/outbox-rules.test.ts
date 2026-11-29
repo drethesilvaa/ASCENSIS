@@ -25,6 +25,12 @@ describe('outbox rules (A13)', () => {
     expect(failureOutcome({ kind: 'claim' }, { isNetwork: false, status: 409 })).toBe('reject');
   });
 
+  it('keeps items the server could not take right now (deploys, maintenance, rate limits)', () => {
+    for (const status of [429, 502, 503, 504]) expect(failureOutcome({ kind: 'log' }, { isNetwork: false, status })).toBe('keep');
+    expect(failureOutcome({ kind: 'log' }, { isNetwork: false, status: 500 })).toBe('reject');
+    expect(failureOutcome({ kind: 'log' }, { isNetwork: false, status: 422 })).toBe('reject');
+  });
+
   it('treats a game result the server already has as done', () => {
     expect(failureOutcome({ kind: 'game' }, { isNetwork: false, status: 409, code: 'game_duplicate' })).toBe('done');
     expect(failureOutcome({ kind: 'game' }, { isNetwork: true, status: 0 })).toBe('keep');

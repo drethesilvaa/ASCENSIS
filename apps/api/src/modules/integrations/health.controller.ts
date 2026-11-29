@@ -1,4 +1,5 @@
 import { correctedImportType, decodePolyline, ENGINE_VERSION, localDateFor, ROUTE_MAX_LENGTH, ROUTE_MAX_POINTS, scoreAssessment, sourceAppName } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -53,6 +54,7 @@ const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)
  * validation as manual ones, are deduplicated against everything already on
  * file, whatever its source, and are never treated as verified results.
  */
+@Feature('health_sync')
 @Controller('integrations/health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);

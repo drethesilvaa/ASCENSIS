@@ -1,4 +1,5 @@
 import { addDays, challengeTargetRange, questSafetyIssues, type QuestCategory, type QuestDefinition, type QuestObjective } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
@@ -87,6 +88,7 @@ export function assertSafeChallenge(objective: QuestObjective, days: number, rew
   }
 }
 
+@Feature('challenges')
 @Controller()
 export class ChallengesController {
   constructor(

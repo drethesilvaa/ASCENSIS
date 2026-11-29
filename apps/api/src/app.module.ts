@@ -4,6 +4,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { JwtAuthGuard } from './common/auth.js';
+import { FeatureGuard } from './common/features.js';
+import { FeaturesModule } from './modules/features/features.module.js';
 import { PrismaModule } from './common/prisma.module.js';
 import { PhotoStorageModule } from './common/photo-storage.js';
 import { validateEnv } from './config/env.js';
@@ -45,6 +47,7 @@ import { UsersModule } from './modules/users/users.module.js';
       skipIf: () => process.env.NODE_ENV === 'test',
     }),
     PrismaModule,
+    FeaturesModule,
     PhotoStorageModule,
     BillingModule,
     AuthModule,
@@ -75,6 +78,8 @@ import { UsersModule } from './modules/users/users.module.js';
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // After the auth guard: staff accounts pass every kill switch.
+    { provide: APP_GUARD, useClass: FeatureGuard },
   ],
 })
 export class AppModule {}

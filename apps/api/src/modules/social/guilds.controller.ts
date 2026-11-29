@@ -1,3 +1,4 @@
+import { Feature } from '../../common/features.js';
 import {
   addDays,
   APPEARANCE_OPTIONS,
@@ -104,6 +105,7 @@ function publicGuild(g: GuildRow, members: number) {
   };
 }
 
+@Feature('guilds')
 @Controller('guilds')
 export class GuildsController {
   constructor(
@@ -464,6 +466,7 @@ export class GuildsController {
   }
 
   /** Set or replace the guild photo (leader or officer). It is shown inside the banner frame instead of the sigil; the old URL stops working. */
+  @Feature('photo_uploads')
   @Put(':id/photo')
   async uploadPhoto(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(photoUploadSchema)) body: z.infer<typeof photoUploadSchema>) {
     await this.requireRole(user.id, id, ['leader', 'officer']);

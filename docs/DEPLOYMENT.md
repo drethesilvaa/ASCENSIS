@@ -15,7 +15,7 @@ Settings for the API application in Coolify:
 | Pre-deployment command | `pnpm --filter @ascensis/api db:migrate && pnpm --filter @ascensis/api db:seed` | migrations and the (idempotent) content seed run once per deploy, not on every restart |
 | Start command | `cd apps/api && node --enable-source-maps --import ./dist/instrument.js dist/main` | runs Node directly; starting through `pnpm` keeps a ~125 MB pnpm process alive for the container's lifetime |
 | Port | the `PORT` variable (10000) | |
-| Health check | `/api/v1/health` | |
+| Health check | `/api/v1/health` | Coolify keeps the container while this answers. External uptime monitors should use `/api/v1/ready`, which also checks the database and the scheduler. |
 
 Environment variables are the ones listed in `render.yaml` (same names and meanings), set in Coolify's Environment Variables tab.
 
@@ -25,7 +25,7 @@ Server hygiene (see `docs/plan/performance-audit.md`):
 - SSH by key only (`PasswordAuthentication no`).
 - A 2 GB swap file (`vm.swappiness=10`).
 - Coolify's Docker cleanup turned on, so old images do not pile up after each deploy.
-- Scheduled database backups in Coolify, stored off the server (S3-compatible, e.g. R2).
+- Scheduled database backups in Coolify, stored off the server (S3-compatible, e.g. R2). Prove one restores with `tools/restore-drill.sh <backup>` (see [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)).
 
 ## 1. Deploy the API and database (Render, previous setup)
 

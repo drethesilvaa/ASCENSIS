@@ -1827,6 +1827,17 @@ model SchedulerLease {
   updatedAt   DateTime  @updatedAt
 }
 
+/// Server-side kill switch for one area of the API (see common/features.ts).
+/// No row means the area is on. Turned off by staff through /admin/features.
+model FeatureSwitch {
+  key       String   @id
+  enabled   Boolean  @default(true)
+  /// Shown to athletes while the area is off; a default is used when empty.
+  message   String?
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
 // ───────────────────────── Track A (wave 0) ─────────────────────────
 
 /// Bodyweight history. Profile.bodyweightKg stays the current value; scores
