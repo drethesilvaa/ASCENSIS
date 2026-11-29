@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Live updates and finished workouts from Ascensis on Wear OS (apps/mobile/wear). -->
+    <service
+      android:name="com.ascensis.watch.WatchListenerService"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/ascensis" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/ascensis/workout" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

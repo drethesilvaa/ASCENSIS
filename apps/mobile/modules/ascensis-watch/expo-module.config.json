@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["AscensisWatchModule"],
     "appDelegateSubscribers": ["AscensisWatchAppDelegate"]
+  },
+  "android": {
+    "modules": ["com.ascensis.watch.AscensisWatchModule"]
   }
 }

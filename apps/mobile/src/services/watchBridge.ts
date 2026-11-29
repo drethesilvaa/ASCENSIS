@@ -1,6 +1,6 @@
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { api } from '@/api/client';
-import type { HealthStatus } from '@/api/types';
+import type { HealthStatus, Me } from '@/api/types';
 import { tr } from '@/lib/i18n';
 import { healthProvider } from '@/services/health/provider';
 import { syncHealth } from '@/services/health/sync';
@@ -10,7 +10,7 @@ import { ACTIVITY_TYPES } from '@ascensis/engine';
 import { watch, type WatchEnded, type WatchMetrics } from '../../modules/ascensis-watch';
 
 /**
- * Keeps the live session in step with a workout recorded on Apple Watch.
+ * Keeps the live session in step with a workout recorded on Apple Watch or Wear OS.
  *
  * The watch owns the workout; this only mirrors it (time, heart rate, distance)
  * so the athlete can follow and control it from the phone, whichever device
@@ -31,6 +31,9 @@ export function startWatchBridge(): () => void {
       void startLiveActivity({ activityName: tr(name), startedAt: Date.now() - metrics.elapsedSec * 1000, setCount: 0 });
     }
   };
+
+  // Wear OS heart-rate zones need the athlete's age; Apple Watch reads it from Health.
+  if (Platform.OS === 'android') void api<Me>('/me').then((me) => watch.setMaxHeartRate(me.profile?.birthYear)).catch(() => undefined);
 
   // Catch up with a session that was mirrored before JavaScript was listening (cold launch).
   const current = watch.current();

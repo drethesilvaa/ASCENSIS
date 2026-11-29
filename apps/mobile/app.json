@@ -48,6 +48,11 @@
         "android.permission.health.READ_EXERCISE_ROUTES",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+        "android.permission.health.WRITE_EXERCISE",
+        "android.permission.health.WRITE_EXERCISE_ROUTE",
+        "android.permission.health.WRITE_HEART_RATE",
+        "android.permission.health.WRITE_DISTANCE",
+        "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_BACKGROUND_LOCATION"
@@ -59,6 +64,7 @@
     },
     "plugins": [
       "./plugins/withOptionalPortrait.js",
+      "./plugins/withWearApp.js",
       "expo-router",
       [
         "expo-location",

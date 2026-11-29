@@ -103,7 +103,7 @@ function RootLayout() {
     if (user && !mustVerify) void startOfflineCache(user);
   }, [user, mustVerify]);
 
-  // Workouts recorded on Apple Watch show live here, whichever device started them.
+  // Workouts recorded on Apple Watch or Wear OS show live here, whichever device started them.
   useEffect(() => {
     if (status === 'signedIn' && !mustVerify) return startWatchBridge();
   }, [status, mustVerify]);

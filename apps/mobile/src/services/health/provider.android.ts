@@ -1,6 +1,7 @@
-import { correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { getSecret, setSecret } from '@/api/storage';
+import { requestWearWriteAccess, watch, WEAR_WRITE_RECORDS } from '../../../modules/ascensis-watch';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
 
 type HC = typeof HealthConnect;
@@ -18,6 +19,17 @@ const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRa
 
 /** Record types the permission screen last asked for: tells an update that reads a new type (steps) to ask once. */
 const ASKED_KEY = 'ascensis.healthConnect.askedTypes';
+
+/** Wear OS workouts the phone saved say which Ascensis type they are: `ascensis-watch:<typeKey>:<sessionId>`. */
+const WEAR_TAG = /^ascensis-watch:([a-z_]+):/;
+const taggedType = (clientRecordId?: string): string | undefined => {
+  const key = clientRecordId && WEAR_TAG.exec(clientRecordId)?.[1];
+  return key && ACTIVITY_TYPES.some((t) => t.key === key) ? key : undefined;
+};
+
+/** Write access matters only with the Ascensis Wear OS app installed, which saves its workouts through this phone. */
+const wantsWearWrites = () => watch.availability().installed;
+const WEAR_ASKED_KEY = 'ascensis.healthConnect.askedWearWrite';
 
 const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => (zone ? Math.round(zone.totalSeconds / 60) : -new Date(at ?? Date.now()).getTimezoneOffset());
 
@@ -55,7 +67,11 @@ export const healthProvider: HealthProvider = {
       .requestPermission([...base, { accessType: 'read' as const, recordType: 'ExerciseRoute' as const }])
       .catch(() => hc.requestPermission(base));
     await setSecret(ASKED_KEY, JSON.stringify(RECORDS)).catch(() => undefined);
-    const scopes = granted.map((p) => p.recordType);
+    if (wantsWearWrites()) {
+      await requestWearWriteAccess();
+      await setSecret(WEAR_ASKED_KEY, '1').catch(() => undefined);
+    }
+    const scopes = granted.filter((p) => p.accessType === 'read').map((p) => p.recordType);
     // Exercise sessions are the minimum that makes a sync worthwhile.
     return { granted: scopes.includes('ExerciseSession'), scopes };
   },
@@ -63,12 +79,17 @@ export const healthProvider: HealthProvider = {
   async hasUnaskedTypes() {
     const hc = load();
     if (!hc) return false;
+    if (wantsWearWrites() && (await getSecret(WEAR_ASKED_KEY).catch(() => null)) !== '1') {
+      await hc.initialize();
+      const writes = new Set((await hc.getGrantedPermissions()).filter((p) => p.accessType === 'write').map((p) => p.recordType));
+      if (!WEAR_WRITE_RECORDS.every((r) => writes.has(r))) return true;
+    }
     const asked = await getSecret(ASKED_KEY).catch(() => null);
     const askedTypes = new Set<string>(asked ? (JSON.parse(asked) as string[]) : []);
     if (RECORDS.every((r) => askedTypes.has(r))) return false;
     // Builds before this list was saved: only ask when a type is actually missing, so a full grant is not asked again.
     await hc.initialize();
-    const granted = new Set((await hc.getGrantedPermissions()).map((p) => p.recordType));
+    const granted = new Set((await hc.getGrantedPermissions()).filter((p) => p.accessType === 'read').map((p) => p.recordType));
     const missing = RECORDS.some((r) => !askedTypes.has(r) && !granted.has(r));
     if (!missing) await setSecret(ASKED_KEY, JSON.stringify(RECORDS)).catch(() => undefined);
     return missing;
@@ -78,7 +99,7 @@ export const healthProvider: HealthProvider = {
     const hc = load();
     if (!hc) return { workouts: [], samples: [] };
     await hc.initialize();
-    const granted = new Set((await hc.getGrantedPermissions()).map((p) => p.recordType));
+    const granted = new Set((await hc.getGrantedPermissions()).filter((p) => p.accessType === 'read').map((p) => p.recordType));
     const range = { operator: 'between' as const, startTime: since.toISOString(), endTime: new Date().toISOString() };
     const workouts: HealthWorkout[] = [];
     const samples: HealthSample[] = [];
@@ -89,7 +110,9 @@ export const healthProvider: HealthProvider = {
       for (const r of records) {
         const id = r.metadata?.id;
         if (!id) continue;
-        const { typeKey, label } = typeKeyFor('healthConnect', correctedPlatformType(typeNames.get(r.exerciseType) ?? 'OTHER_WORKOUT', r.metadata?.dataOrigin));
+        // Workouts recorded by the Ascensis Wear OS app say which Ascensis type they are (several share a Health Connect type).
+        const tagged = taggedType(r.metadata?.clientRecordId);
+        const { typeKey, label } = tagged ? { typeKey: tagged, label: undefined } : typeKeyFor('healthConnect', correctedPlatformType(typeNames.get(r.exerciseType) ?? 'OTHER_WORKOUT', r.metadata?.dataOrigin));
         const metrics: HealthWorkout['metrics'] = {};
         if (label ?? r.title) metrics.label = (r.title ?? label)?.slice(0, 80);
         const session = { operator: 'between' as const, startTime: r.startTime, endTime: r.endTime };
@@ -198,7 +221,7 @@ export const healthProvider: HealthProvider = {
     if (!hc) return 'unknown';
     try {
       await hc.initialize();
-      return (await hc.getGrantedPermissions()).some((p) => p.recordType === 'ExerciseRoute') ? 'granted' : 'denied';
+      return (await hc.getGrantedPermissions()).some((p) => p.accessType === 'read' && p.recordType === 'ExerciseRoute') ? 'granted' : 'denied';
     } catch {
       return 'unknown';
     }

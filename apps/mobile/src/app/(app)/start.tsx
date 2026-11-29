@@ -2,7 +2,7 @@ import { ACTIVITY_TYPES, encodePolyline, simplifyRoute } from '@ascensis/engine'
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
@@ -19,14 +19,41 @@ const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'c
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
 const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
 
+const ANDROID = Platform.OS === 'android';
+
 /** What happens to a finished watch workout on its way into the log. */
 const WATCH_IMPORT_TEXT: Record<'waiting' | 'imported' | 'not_connected' | 'not_found' | 'failed', string> = {
-  waiting: 'Adding it to your log from Apple Health…',
+  waiting: ANDROID ? 'Adding it to your log from Health Connect…' : 'Adding it to your log from Apple Health…',
   imported: 'Added to your log.',
-  not_connected: 'Connect Apple Health in Settings to add watch workouts to your log.',
-  not_found: 'Apple Health has not received it yet. It is added at the next sync.',
+  not_connected: ANDROID ? 'Connect Health Connect in Settings to add watch workouts to your log.' : 'Connect Apple Health in Settings to add watch workouts to your log.',
+  not_found: ANDROID ? 'Health Connect has not received it yet. It is added at the next sync.' : 'Apple Health has not received it yet. It is added at the next sync.',
   failed: 'It could not be added yet. It is added at the next sync.',
 };
+
+/** The watch texts name the devices: Apple Watch and iPhone, or a Wear OS watch and the phone, which saves it to Health Connect. */
+const WATCH_TEXT = ANDROID
+  ? {
+      console: 'ASCENSIS / WEAR OS',
+      watch: 'Wear OS watch',
+      phone: 'Phone',
+      waiting: 'Waiting for your watch.',
+      stopFollowing: 'Stop following on this phone',
+      saved: 'Saved to Health Connect',
+      notSaved: 'This workout could not be saved to Health Connect yet',
+      phoneHint: 'Your phone keeps the time and, for runs, the GPS route.',
+      startFailed: 'Your watch could not start the workout.',
+    }
+  : {
+      console: 'ASCENSIS / APPLE WATCH',
+      watch: 'Apple Watch',
+      phone: 'iPhone',
+      waiting: 'Waiting for your Apple Watch.',
+      stopFollowing: 'Stop following on iPhone',
+      saved: 'Saved on your Apple Watch',
+      notSaved: 'Your Apple Watch could not save this workout',
+      phoneHint: 'Your iPhone keeps the time and, for runs, the GPS route.',
+      startFailed: 'Your Apple Watch could not start the workout.',
+    };
 
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -223,7 +250,7 @@ export default function StartActivity() {
       {onWatch ? (
         <View style={styles.runConsole}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <T variant="label" color={colors.gold}>ASCENSIS / APPLE WATCH</T>
+            <T variant="label" color={colors.gold}>{WATCH_TEXT.console}</T>
             <T variant="label" color={paused ? colors.textMuted : colors.gold}>{watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING'}</T>
           </Row>
           <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
@@ -243,10 +270,10 @@ export default function StartActivity() {
             </Row>
           ) : (
             <View style={{ marginTop: space.lg }}>
-              <T variant="small" color={colors.textMuted}>Waiting for your Apple Watch.</T>
+              <T variant="small" color={colors.textMuted}>{WATCH_TEXT.waiting}</T>
               <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>If the workout does not start, open Ascensis on your watch.</T>
               {/* If this phone lost the session (app closed while the watch finished), let the athlete let go of it. */}
-              <Button label={tr('Stop following on iPhone')} variant="ghost" small onPress={() => { endLiveActivity(); clear(); }} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+              <Button label={tr(WATCH_TEXT.stopFollowing)} variant="ghost" small onPress={() => { endLiveActivity(); clear(); }} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
             </View>
           )}
         </View>
@@ -288,7 +315,7 @@ export default function StartActivity() {
 
       {!running && watchResult ? (
         <View style={{ marginTop: space.lg }}>
-          <Notice tone={watchResult.saved ? 'success' : 'warning'} title={watchResult.saved ? tr('Saved on your Apple Watch') : tr('Your Apple Watch could not save this workout')}>
+          <Notice tone={watchResult.saved ? 'success' : 'warning'} title={tr(watchResult.saved ? WATCH_TEXT.saved : WATCH_TEXT.notSaved)}>
             <View>
               <T variant="small" color={colors.text}>
                 <Dotted parts={[
@@ -317,11 +344,11 @@ export default function StartActivity() {
           {canUseWatch ? (
             <Section title="Record on" style={{ marginTop: space.lg }}>
               <View style={styles.grid}>
-                <Chip label="Apple Watch" icon="heart" selected={startOn === 'watch'} onPress={() => setRecordOn('watch')} />
-                <Chip label="iPhone" icon={activityIcon(typeKey)} selected={startOn === 'phone'} onPress={() => setRecordOn('phone')} />
+                <Chip label={WATCH_TEXT.watch} icon="heart" selected={startOn === 'watch'} onPress={() => setRecordOn('watch')} />
+                <Chip label={WATCH_TEXT.phone} icon={activityIcon(typeKey)} selected={startOn === 'phone'} onPress={() => setRecordOn('phone')} />
               </View>
               <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>
-                {startOn === 'watch' ? 'Your watch records heart rate, distance and route; follow it live here.' : 'Your iPhone keeps the time and, for runs, the GPS route.'}
+                {startOn === 'watch' ? 'Your watch records heart rate, distance and route; follow it live here.' : WATCH_TEXT.phoneHint}
               </T>
             </Section>
           ) : null}
@@ -333,7 +360,7 @@ export default function StartActivity() {
               useLiveActivity.getState().beginOnWatch(typeKey);
               // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
               watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance).catch((error: unknown) => {
-                setRunError(error instanceof Error ? error.message : tr('Your Apple Watch could not start the workout.'));
+                setRunError(error instanceof Error ? error.message : tr(WATCH_TEXT.startFailed));
                 useLiveActivity.getState().clear();
               });
               return;

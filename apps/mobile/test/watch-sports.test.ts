@@ -39,3 +39,79 @@ describe('Apple Watch sports', () => {
     expect(new Set(types).size).toBe(types.length);
   });
 });
+
+const kotlin = readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/Sports.kt'), 'utf8');
+/** typeKey → Health Services and Health Connect types, as the Wear OS app declares them. */
+const wearSports: Record<string, { stringName: string; exerciseType: string; healthConnect: string; tracksDistance: boolean }> = Object.fromEntries(
+  [...kotlin.matchAll(/typeKey = "([a-z_]+)", name = R\.string\.(\w+), exerciseType = ExerciseType\.(\w+), healthConnect = "(\w+)", tracksDistance = (true|false)/g)].map((m) => [
+    m[1],
+    { stringName: m[2], exerciseType: m[3], healthConnect: m[4], tracksDistance: m[5] === 'true' },
+  ]),
+);
+/** Health Connect exercise types, from the Health Connect bindings the app reads with. */
+const hcSource = readFileSync(join(root, '../../node_modules/react-native-health-connect/src/constants.ts'), 'utf8');
+const hcTypes = new Set([...hcSource.slice(hcSource.indexOf('export const ExerciseType')).split('} as const')[0]!.matchAll(/^\s+([A-Z_]+): \d+,/gm)].map((m) => m[1]));
+/** Types the phone module knows how to write (HealthConnectWriter.EXERCISE_TYPES). */
+const writer = readFileSync(join(root, 'modules/ascensis-watch/android/src/main/java/com/ascensis/watch/HealthConnectWriter.kt'), 'utf8');
+const writable = new Set([...writer.matchAll(/"(\w+)" to ExerciseSessionRecord\.EXERCISE_TYPE_(\w+)/g)].filter((m) => m[1] === m[2]).map((m) => m[1]));
+/** What the Health Connect import would make of a type without the Ascensis tag (services/health/types.ts typeKeyFor). */
+const untagged = (hc: string) => ACTIVITY_TYPES.find((t) => t.category !== 'lifestyle' && t.healthConnectTypes?.includes(hc))?.key ?? 'other_sport';
+/** Sports the engine has no Health Connect type for: only the tag brings them back as themselves. */
+const TAG_ONLY: Record<string, string> = { mobility: 'stretching' };
+const strings = (dir: string) => readFileSync(join(root, `wear/src/main/res/${dir}/strings.xml`), 'utf8');
+
+describe('Wear OS sports', () => {
+  it('the watch app and the phone list the same sports', () => {
+    expect(Object.keys(wearSports).sort()).toEqual(Object.keys(WATCH_SPORTS).sort());
+    for (const [key, sport] of Object.entries(WATCH_SPORTS)) {
+      expect({ healthConnect: wearSports[key]!.healthConnect, tracksDistance: wearSports[key]!.tracksDistance }, key).toEqual({ healthConnect: sport.healthConnect, tracksDistance: sport.tracksDistance });
+    }
+  });
+
+  it("each is saved as one of the engine's Health Connect types for that sport", () => {
+    for (const [key, sport] of Object.entries(WATCH_SPORTS)) {
+      const type = ACTIVITY_TYPES.find((t) => t.key === key)!;
+      if (key in TAG_ONLY) {
+        expect(type.healthConnectTypes ?? [], key).not.toContain(sport.healthConnect);
+        continue;
+      }
+      expect(type.healthConnectTypes ?? [], key).toContain(sport.healthConnect);
+    }
+  });
+
+  it('a sport the engine cannot tell apart by type alone is the documented exception', () => {
+    // Without the tag, mobility would come back as stretching; every other sport comes back as itself.
+    for (const [key, sport] of Object.entries(WATCH_SPORTS)) expect(untagged(sport.healthConnect), key).toBe(TAG_ONLY[key] ?? key);
+  });
+
+  it('the phone writes each as a real Health Connect type', () => {
+    for (const [key, sport] of Object.entries(WATCH_SPORTS)) {
+      expect(hcTypes.has(sport.healthConnect), key).toBe(true);
+      expect(writable.has(sport.healthConnect), key).toBe(true);
+    }
+  });
+
+  it('the watch records with the Health Services type of the same name', () => {
+    // Health Services calls Health Connect's OTHER_WORKOUT just WORKOUT.
+    const rename: Record<string, string> = { OTHER_WORKOUT: 'WORKOUT' };
+    for (const [key, sport] of Object.entries(wearSports)) expect(sport.exerciseType, key).toBe(rename[sport.healthConnect] ?? sport.healthConnect);
+  });
+
+  it('a Health Connect type maps to one sport only', () => {
+    const types = Object.values(WATCH_SPORTS).map((s) => s.healthConnect);
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('the Ascensis tag the phone writes is the one the import reads', () => {
+    const provider = readFileSync(join(root, 'src/services/health/provider.android.ts'), 'utf8');
+    const pattern = new RegExp(/const WEAR_TAG = \/(.+)\/;/.exec(provider)![1]!);
+    const prefix = /TAG_PREFIX = "([^"]+)"/.exec(writer)![1];
+    for (const key of Object.keys(WATCH_SPORTS)) expect(pattern.exec(`${prefix}${key}:3f2a`)?.[1], key).toBe(key);
+  });
+
+  it('every sport has a name on the watch in English and Portuguese', () => {
+    for (const [key, sport] of Object.entries(wearSports)) {
+      for (const dir of ['values', 'values-pt']) expect(strings(dir), `${key} ${dir}`).toContain(`<string name="${sport.stringName}">`);
+    }
+  });
+});

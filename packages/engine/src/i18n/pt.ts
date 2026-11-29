@@ -5152,4 +5152,17 @@ export const PT: Record<string, string> = {
   'Apple Health has not received it yet. It is added at the next sync.': 'O Apple Health ainda não o recebeu. É adicionado na próxima sincronização.',
   'Stop following on iPhone': 'Deixar de acompanhar no iPhone',
   'It could not be added yet. It is added at the next sync.': 'Ainda não foi possível adicioná-lo. É adicionado na próxima sincronização.',
+
+  // app/src/app/(app)/start.tsx — sessions recorded on Wear OS (saved to Health Connect by the phone)
+  'ASCENSIS / WEAR OS': 'ASCENSIS / WEAR OS',
+  'Wear OS watch': 'Relógio Wear OS',
+  'Waiting for your watch.': 'À espera do teu relógio.',
+  'Stop following on this phone': 'Deixar de acompanhar neste telemóvel',
+  'Saved to Health Connect': 'Guardado no Health Connect',
+  'This workout could not be saved to Health Connect yet': 'Ainda não foi possível guardar este treino no Health Connect',
+  'Your phone keeps the time and, for runs, the GPS route.': 'O telemóvel conta o tempo e, nas corridas, grava o percurso GPS.',
+  'Your watch could not start the workout.': 'O teu relógio não conseguiu começar o treino.',
+  'Adding it to your log from Health Connect…': 'A adicionar ao teu registo a partir do Health Connect…',
+  'Connect Health Connect in Settings to add watch workouts to your log.': 'Liga o Health Connect nas Definições para adicionar os treinos do relógio ao teu registo.',
+  'Health Connect has not received it yet. It is added at the next sync.': 'O Health Connect ainda não o recebeu. É adicionado na próxima sincronização.',
 };

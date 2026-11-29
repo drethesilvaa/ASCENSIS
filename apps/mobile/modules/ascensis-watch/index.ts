@@ -6,7 +6,7 @@ import { WATCH_SPORTS, type WatchSportKey } from './sports';
 export { isWatchSport, WATCH_SPORTS, type WatchSportKey } from './sports';
 
 export interface WatchAvailability {
-  /** iOS 17+ with HealthKit: mirroring is possible at all. */
+  /** iOS 17+ with HealthKit (mirroring), or Android with Google Play services (Wear OS Data Layer). */
   supported: boolean;
   paired: boolean;
   /** The Ascensis watch app is on the paired watch. */
@@ -29,7 +29,7 @@ export interface WatchMetrics {
 
 export interface WatchEnded {
   typeKey: string;
-  /** HealthKit workout UUID; absent when the watch could not save it. */
+  /** HealthKit workout UUID or Health Connect record id; absent when the workout could not be saved. */
   workoutId?: string;
   saved: boolean;
   startedAt: number;
@@ -49,19 +49,47 @@ export type WatchEvent =
 type NativeWatch = {
   availability(): WatchAvailability;
   current(): (Partial<WatchMetrics> & { event: string; state?: string }) | null;
-  start(activityType: number, outdoor: boolean): Promise<void>;
+  /** iOS takes the HealthKit type number, Android the Ascensis type key. */
+  start(activity: number | string, outdoor: boolean): Promise<void>;
   pause(): void;
   resume(): void;
   end(): void;
+  /** Android only: Apple Watch reads the date of birth from Health itself. */
+  setMaxHeartRate?(bpm: number): void;
   addListener(name: 'onWatchEvent', listener: (event: WatchEvent) => void): EventSubscription;
 };
 
-const Native = Platform.OS === 'ios' ? requireOptionalNativeModule<NativeWatch>('AscensisWatch') : null;
+const Native = Platform.OS === 'ios' || Platform.OS === 'android' ? requireOptionalNativeModule<NativeWatch>('AscensisWatch') : null;
+
+/**
+ * Health Connect records the phone writes when a Wear OS workout ends. The
+ * watch cannot write to Health Connect itself, so the phone saves it there and
+ * the regular Health Connect sync imports it.
+ */
+export const WEAR_WRITE_RECORDS = ['ExerciseSession', 'HeartRate', 'Distance', 'ActiveCaloriesBurned'] as const;
+
+/** Asks for Health Connect write access for Wear OS workouts. Never throws; false when not granted. */
+export async function requestWearWriteAccess(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hc = require('react-native-health-connect') as typeof import('react-native-health-connect');
+    await hc.initialize();
+    const base = WEAR_WRITE_RECORDS.map((recordType) => ({ accessType: 'write' as const, recordType }));
+    // Writing the GPS route needs its own permission; builds that reject it still get the rest.
+    const granted = await hc
+      .requestPermission([...base, { accessType: 'write' as const, recordType: 'ExerciseRoute' as const }])
+      .catch(() => hc.requestPermission(base));
+    return granted.some((p) => p.accessType === 'write' && p.recordType === 'ExerciseSession');
+  } catch {
+    return false;
+  }
+}
 
 const NONE: WatchAvailability = { supported: false, paired: false, installed: false };
 
 export const watch = {
-  /** Not in this build (Expo Go, Android, web) when false. */
+  /** Not in this build (Expo Go, web) when false. */
   inBuild: !!Native,
   availability(): WatchAvailability {
     try {
@@ -74,12 +102,23 @@ export const watch = {
     return Native?.current() ?? null;
   },
   async start(typeKey: WatchSportKey, outdoor: boolean): Promise<void> {
-    if (!Native) throw new Error('Apple Watch is not available in this build.');
+    if (!Native) throw new Error('The watch is not available in this build.');
+    if (Platform.OS === 'android') {
+      // Asked here, while the athlete is looking, so the finished workout can be saved; it still records without it.
+      await requestWearWriteAccess();
+      await Native.start(typeKey, outdoor);
+      return;
+    }
     await Native.start(WATCH_SPORTS[typeKey].raw, outdoor);
   },
   pause: () => Native?.pause(),
   resume: () => Native?.resume(),
   end: () => Native?.end(),
+  /** Heart-rate zones on Wear OS: 220 − age from the athlete's profile (the watch falls back to 190). */
+  setMaxHeartRate(birthYear: number | null | undefined): void {
+    const age = birthYear ? new Date().getFullYear() - birthYear : 0;
+    if (age >= 12 && age <= 100) Native?.setMaxHeartRate?.(220 - age);
+  },
   subscribe(listener: (event: WatchEvent) => void): () => void {
     const sub = Native?.addListener('onWatchEvent', listener);
     return () => sub?.remove();
