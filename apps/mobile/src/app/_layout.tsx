@@ -35,15 +35,23 @@ import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { isReloading, onReloadingChange, reloadApp } from '@/theme/scheme';
 import { BrandLoader } from '@/components/BrandLoader';
 import { startReviewClock } from '@/services/review';
+import { homeHref } from '@/lib/homeHref';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
 void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 // When the athlete follows the phone's theme, a change on the phone redraws the app in the new palette.
+// iOS also reports a change while the app is in the background (it snapshots the app in both
+// light and dark for the app switcher), so a change only counts while the app is open, and it
+// is checked again when the app comes back. Restarting in the background could leave the app
+// drawn in the wrong palette or mid-restart when the athlete returns (e.g. from Mail).
 if (themePreference === 'system') {
-  Appearance.addChangeListener(({ colorScheme }) => {
-    if ((colorScheme === 'dark' ? 'dark' : 'light') !== scheme) void reloadApp();
-  });
+  const followPhone = () => {
+    if (AppState.currentState !== 'active') return;
+    if ((Appearance.getColorScheme() === 'dark' ? 'dark' : 'light') !== scheme) void reloadApp();
+  };
+  Appearance.addChangeListener(followPhone);
+  AppState.addEventListener('change', (state) => { if (state === 'active') followPhone(); });
 }
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -127,21 +135,24 @@ function RootLayout() {
   const signedIn = status === 'signedIn' && !!user;
   const verified = signedIn && !user.mustVerifyEmail;
   const setUp = verified && user.onboarded && user.hasCharacter;
+  // Every blocked screen goes straight to the one this account belongs on. Without it the router
+  // falls back to the shortest open route (`join`), which then bounces on to `/`.
+  const home = homeHref(signedIn ? user : null);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg, direction: 'ltr' }}>
       <QueryClientProvider client={queryClient}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
-          <Stack.Protected guard={setUp}>
+          <Stack.Protected guard={setUp} redirectTo={home}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
-          <Stack.Protected guard={verified && !setUp}>
+          <Stack.Protected guard={verified && !setUp} redirectTo={home}>
             <Stack.Screen name="(setup)" />
           </Stack.Protected>
-          <Stack.Protected guard={signedIn && !verified}>
+          <Stack.Protected guard={signedIn && !verified} redirectTo={home}>
             <Stack.Screen name="verify-pending" />
           </Stack.Protected>
-          <Stack.Protected guard={!signedIn}>
+          <Stack.Protected guard={!signedIn} redirectTo={home}>
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
         </Stack>

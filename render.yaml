@@ -1,3 +1,5 @@
+# LEGACY: production moved to Coolify on a Hetzner server (see docs/DEPLOYMENT.md).
+# This blueprint is kept as the reference list of environment variables.
 databases:
   - name: ascensis-db
     databaseName: ascensis

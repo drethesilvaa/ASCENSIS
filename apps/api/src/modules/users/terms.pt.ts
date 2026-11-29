@@ -46,7 +46,7 @@ export function termsPt(p: { product: string; who: string; contact: string }): s
   <li>usar a app para fazer publicidade ou spam, nem usar indevidamente os códigos de criador;</li>
   <li>aceder ao serviço por meios automáticos, interferir com ele ou tentar contornar a sua segurança ou limites.</li>
 </ul>
-<p>Os resultados podem ficar em revisão e podemos pedir provas. Podemos remover conteúdo, repor resultados ou suspender ou encerrar contas que violem estas regras, e dizemos-te porquê, a menos que a lei ou a segurança o impeçam. Podes denunciar ou bloquear qualquer atleta a partir do seu perfil.</p>
+<p>Os resultados podem ficar em revisão e podemos pedir provas. Podemos remover conteúdo, repor resultados ou suspender ou encerrar contas que violem estas regras, e dizemos-te porquê, a menos que a lei ou a segurança o impeçam. Podes denunciar ou bloquear qualquer atleta a partir do seu perfil, e denunciar qualquer publicação ou foto a partir do seu menu ⋯. Analisamos as denúncias em 24 horas e removemos o conteúdo que viole estas regras.</p>
 
 <h2>6. O teu conteúdo</h2>
 <p>És dono do que publicas: fotos, notas, legendas e atividades. Dás-nos uma licença mundial, não exclusiva e gratuita para alojar, guardar, mostrar e tratar esse conteúdo apenas para fazer funcionar e melhorar a app e para o mostrar às pessoas que as tuas definições de privacidade permitem. A licença termina quando eliminas o conteúdo ou a tua conta, exceto quanto a cópias que outros já partilharam ou que temos de guardar por lei. Garante que tens o direito de publicar o que partilhas.</p>

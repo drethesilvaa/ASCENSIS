@@ -1,4 +1,5 @@
 import { addDays, DISCIPLINES, editionCopy, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -36,6 +37,7 @@ function narrative(a: string, b: string, metric: string, days: number, seed: str
   return copy.rivalryNarrative(a, b, metric, days, place);
 }
 
+@Feature('rivalries')
 @Controller('rivalries')
 export class RivalriesController {
   constructor(

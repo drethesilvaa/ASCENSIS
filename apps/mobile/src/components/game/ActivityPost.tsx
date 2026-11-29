@@ -11,6 +11,7 @@ import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { RouteOutline } from './RouteMap';
 import { BjjPostBlock } from './Bjj';
+import { ContentMenu } from './ReportContent';
 import { trMaybe } from '@/lib/i18n';
 
 /** One shared session, as a profile or the friends feed shows it. */
@@ -50,15 +51,19 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   return (
     <Card style={{ marginBottom: space.sm }} onPress={onPress}>
       {player ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ marginBottom: space.md }}>
-          <Row>
-            <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
-            <View style={{ flex: 1 }}>
-              <T variant="bodyStrong" numberOfLines={1}>{player.name}</T>
-              <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T>
-            </View>
-          </Row>
-        </Pressable>
+        <Row style={{ marginBottom: space.md }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ flex: 1 }}>
+            <Row>
+              <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong" numberOfLines={1}>{player.name}</T>
+                <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+              </View>
+            </Row>
+          </Pressable>
+          {/* Report this post or photo, or block its author. Hidden on your own posts. */}
+          <ContentMenu target={{ userId: player.userId, name: player.name, activityId: item.id, photoId: photo?.photoId }} />
+        </Row>
       ) : null}
       <Row align="flex-start">
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>

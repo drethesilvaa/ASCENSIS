@@ -1,5 +1,7 @@
 # Status
 
+> Launch hardening (kill switches, `/ready`, request ids, the daylight-saving fix, the restore drill) and the checklist of what still needs doing by hand are in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) (2026-11-29).
+
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
 ## Run tracking update — 2026-11-27
@@ -89,7 +91,7 @@ Before a store build: set real bundle identifiers if `com.ascensis.app` is not t
 
 **Platform**
 
-- **In-process scheduler.** Every 15 minutes (one instance holds a lease) it refreshes every athlete, settles due rivalries and sends reminders: at most one each evening (expiring XP, a quest nearly done, a puzzle streak of 3+ days, or XP waiting), a Monday-morning recap, and a push when a rival takes the lead. Each send is logged per local day (`ReminderLog`), athletes on a pause are skipped, and only athletes with a registered device are considered.
+- **In-process scheduler.** Every 15 minutes (one instance holds a lease) it refreshes athletes whose calculation is from an earlier day (daily for those who opened the app in the last 14 days, weekly for the rest, always both sides of a rivalry that is due), trims tables that only grow once a day (`RetentionService`: expired tokens, old history, logs), settles due rivalries and sends reminders: at most one each evening (expiring XP, a quest nearly done, a puzzle streak of 3+ days, or XP waiting), a Monday-morning recap, and a push when a rival takes the lead. Each send is logged per local day (`ReminderLog`), athletes on a pause are skipped, and only athletes with a registered device are considered.
 - **No realtime.** No websockets; screens refetch after writes and on pull-to-refresh.
 - **Recalculation loads all of an athlete's activities.** Fine for thousands of rows; at larger volumes mastery should become an incrementally maintained ledger.
 - **Profile photos are stored in PostgreSQL** (about 50–120 KB each) and served at `/photos/:id`, a random id per upload, without sign-in so images load without headers. There is no report button or moderation queue yet.

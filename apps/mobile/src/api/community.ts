@@ -30,7 +30,7 @@ export const useBlock = () => useApiMutation<string>((userId) => ({ path: '/safe
 export const useUnblock = () => useApiMutation<string>((userId) => ({ path: `/safety/block/${userId}`, method: 'DELETE' }));
 export const useMute = () => useApiMutation<string>((userId) => ({ path: '/safety/mute', method: 'POST', body: { userId } }));
 export const useUnmute = () => useApiMutation<string>((userId) => ({ path: `/safety/mute/${userId}`, method: 'DELETE' }));
-export const useReport = () => useApiMutation<{ userId: string; category: ReportCategory; details?: string }>((body) => ({ path: '/safety/report', method: 'POST', body }));
+export const useReport = () => useApiMutation<{ userId: string; category: ReportCategory; details?: string; activityId?: string; photoId?: string }>((body) => ({ path: '/safety/report', method: 'POST', body }));
 
 // ───────────────────────── Result reviews ─────────────────────────
 

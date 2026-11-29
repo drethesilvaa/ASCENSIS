@@ -1,4 +1,5 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { homeHref } from '@/lib/homeHref';
 import { useAuth } from '@/stores/auth';
 
 /**
@@ -13,6 +14,6 @@ export default function JoinLink() {
   const clean = typeof code === 'string' ? code.trim().toUpperCase() : '';
   if (status === 'loading') return null;
   if (status !== 'signedIn' || !user) return <Redirect href={{ pathname: '/sign-up', params: clean ? { code: clean } : {} }} />;
-  if (user.mustVerifyEmail || !user.onboarded || !user.hasCharacter) return <Redirect href="/" />;
+  if (user.mustVerifyEmail || !user.onboarded || !user.hasCharacter) return <Redirect href={homeHref(user)} />;
   return <Redirect href={{ pathname: '/organisations/join', params: clean ? { code: clean } : {} }} />;
 }

@@ -1,4 +1,6 @@
+import { Throttle } from '@nestjs/throttler';
 import { addDays, BONUS_QUEST_KEYS, isBonusQuest, questWindow, withParams, type AchievementCondition, type QuestParams } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { todayFor } from '../../common/dates.js';
@@ -184,6 +186,8 @@ export class QuestsController {
   }
 
   /** Claim every completed quest at once. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Feature('quest_claims')
   @Post('quests/claim-all')
   async claimAll(@CurrentUser() user: AuthUser) {
     const outcome = await this.progression.claimAllQuests(user.id);
@@ -198,6 +202,8 @@ export class QuestsController {
   }
 
   /** Claim the reward of a completed quest. */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Feature('quest_claims')
   @Post('quests/:id/claim')
   async claim(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const outcome = await this.progression.claimQuest(user.id, id);

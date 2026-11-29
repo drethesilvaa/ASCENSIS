@@ -1,4 +1,5 @@
 import { addDays, GUILD_DUEL_DAYS, GUILD_MIN_RANKED_MEMBERS, GUILD_REWARDS, guildWeekScore } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -32,6 +33,7 @@ export async function duelScores(db: Tx, duel: Pick<GuildDuel, 'challengerId' | 
  * Scores are XP per member, so size does not decide it. Leaders and officers
  * send, accept and decline; everyone's training counts.
  */
+@Feature('guilds')
 @Controller('guilds')
 export class GuildDuelsController {
   constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}

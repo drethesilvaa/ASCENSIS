@@ -1,7 +1,8 @@
 import { ENGINE_VERSION } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Linking, Platform, Pressable, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
+import { openWebPage } from '@/lib/openWebPage';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
@@ -36,7 +37,7 @@ const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0
  */
 function settingsIndex(actions: { theme: () => void; password: () => void; signOut: () => void; deleteAccount: () => void; tutorial: () => void }): SettingEntry[] {
   const go = (path: Parameters<typeof router.push>[0]) => () => router.push(path);
-  const web = (path: string) => () => void Linking.openURL(webPage(path));
+  const web = (path: string) => () => void openWebPage(webPage(path));
   const health = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
   return [
     { id: 'profile', title: 'Profile and disciplines', where: 'You', icon: 'helm', keywords: 'name character photo picture avatar birth year age height bodyweight weight sex experience sports disciplines email', go: go('/profile/edit') },
@@ -208,9 +209,9 @@ export default function Settings() {
       <Section title="Help">
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="info" title="App tutorial" detail="A quick tour of the app" onPress={showTutorial} />
-          <ListItem icon="info" title="Help and support" detail="Common questions and how to contact us" onPress={() => void Linking.openURL(webPage('/support'))} />
-          <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void Linking.openURL(webPage('/privacy'))} />
-          <ListItem icon="scroll" title="Terms of use" detail="The rules for using Ascensis" onPress={() => void Linking.openURL(webPage('/terms'))} />
+          <ListItem icon="info" title="Help and support" detail="Common questions and how to contact us" onPress={() => void openWebPage(webPage('/support'))} />
+          <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void openWebPage(webPage('/privacy'))} />
+          <ListItem icon="scroll" title="Terms of use" detail="The rules for using Ascensis" onPress={() => void openWebPage(webPage('/terms'))} />
         </Card>
       </Section>
 

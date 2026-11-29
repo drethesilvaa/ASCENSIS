@@ -196,11 +196,18 @@ model Report {
   /// The admin who resolved or dismissed it, and what they noted.
   resolvedById   String?      @db.Uuid
   resolutionNote String?
+  /// Set when the report is about one post or photo rather than the person.
+  /// Plain ids, not relations, so the report outlives the content it names.
+  activityId     String?      @db.Uuid
+  photoId        String?      @db.Uuid
+  /// When staff took the reported photo down.
+  contentRemovedAt DateTime?
   reporter       User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
   reported       User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@index([reportedId, createdAt])
+  @@index([photoId])
 }
 
 enum ReviewStatus {
@@ -1818,6 +1825,17 @@ model SchedulerLease {
   owner       String?
   lockedUntil DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+/// Server-side kill switch for one area of the API (see common/features.ts).
+/// No row means the area is on. Turned off by staff through /admin/features.
+model FeatureSwitch {
+  key       String   @id
+  enabled   Boolean  @default(true)
+  /// Shown to athletes while the area is off; a default is used when empty.
+  message   String?
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
 }
 
 // ───────────────────────── Track A (wave 0) ─────────────────────────

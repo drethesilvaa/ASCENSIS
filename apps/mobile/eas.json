@@ -32,7 +32,7 @@
       "env": {
         "EXPO_PUBLIC_EAS_PROJECT_ID": "f6b33fa5-eab1-4ceb-930d-104bd202485f",
         "APP_VARIANT": "reality",
-        "EXPO_PUBLIC_REALITY_API_URL": "https://ascensis-api.onrender.com/api/v1",
+        "EXPO_PUBLIC_REALITY_API_URL": "https://ascensis-api.svidadev.com/api/v1",
         "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_kTtCgPhPFCmVidCbNhcbVDHmCIt"
       },
       "ios": {

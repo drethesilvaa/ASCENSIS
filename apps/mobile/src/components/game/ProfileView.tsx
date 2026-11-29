@@ -21,6 +21,7 @@ import { canShareImages } from '@/services/shareImage';
 import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
+import { ContentMenu } from './ReportContent';
 import { trMaybe } from '@/lib/i18n';
 
 type Tab = 'photos' | 'activities' | 'journey';
@@ -154,6 +155,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
         photos={single ? [single] : photos}
         index={single ? 0 : openIndex}
         isMe={isMe}
+        owner={{ userId: p.userId, name: p.name }}
         onClose={() => { setOpenIndex(null); setSingle(null); }}
         onShare={(photo) => setSharing(shareDataFromPhoto(photo, athlete))}
       >
@@ -389,7 +391,7 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
  * width, then what the session was. Swipe sideways through the grid. On your
  * own photos it leads to the activity and to a share card.
  */
-function PhotoViewer({ photos, index, isMe, onClose, onShare, children }: { photos: ActivityPhoto[]; index: number | null; isMe: boolean; onClose: () => void; onShare: (photo: ActivityPhoto) => void; children?: ReactNode }) {
+function PhotoViewer({ photos, index, isMe, owner, onClose, onShare, children }: { photos: ActivityPhoto[]; index: number | null; isMe: boolean; owner: { userId: string; name: string }; onClose: () => void; onShare: (photo: ActivityPhoto) => void; children?: ReactNode }) {
   const { width } = useWindowDimensions();
   const pager = useRef<ScrollViewInstance>(null);
   const insets = useScreenInsets();
@@ -410,6 +412,9 @@ function PhotoViewer({ photos, index, isMe, onClose, onShare, children }: { phot
             <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Share this session')} hitSlop={12} onPress={() => onShare(current)} style={{ padding: space.xs }}>
               <Icon name="share" size={24} />
             </Pressable>
+          ) : current ? (
+            // Someone else's photo: report it or block them.
+            <ContentMenu target={{ ...owner, activityId: current.activityId, photoId: current.photoId }} onBlocked={onClose} />
           ) : <View style={{ width: 32 }} />}
         </Row>
         {index !== null ? (

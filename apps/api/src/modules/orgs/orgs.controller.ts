@@ -1,4 +1,5 @@
 import { addDays, currentGrade, DISCIPLINES, getDiscipline, gradeLabel, gradeOutlook, ladderStep, matHoursSince } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { toGradeRecord } from '../assessments/belts.js';
 import { toEngineActivity } from '../progression/mappers.js';
 import { Body, BadRequestException, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
@@ -32,8 +33,14 @@ const launchSchema = z.object({ startsOn: z.iso.date(), durationDays: z.number()
 
 const beltsQuery = z.object({ discipline: z.enum(DISCIPLINES.filter((d) => d.milestoneLadder).map((d) => d.key) as [string, ...string[]]).default('bjj') });
 
-const csv = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+// Leading =, +, -, @, tab or CR makes Excel/Sheets/Numbers read the cell as a formula on open.
+const UNSAFE_LEADING = /^[=+\-@\t\r]/;
+const csv = (value: unknown) => {
+  const s = String(value ?? '');
+  return `"${(UNSAFE_LEADING.test(s) ? `'${s}` : s).replaceAll('"', '""')}"`;
+};
 
+@Feature('organisations')
 @Controller('organisations')
 export class OrgsController {
   constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService, private readonly links: AppLinks) {}

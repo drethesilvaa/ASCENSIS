@@ -227,12 +227,17 @@ describe('guilds: the weekly loop', () => {
     });
 
     it('settles the week once: streaks, league moves and promotion pay', async () => {
-      const start = GuildSeasonService.lastSettleableWeek(new Date());
+      // Train yesterday, then settle as of the Monday after yesterday's week. Logging inside
+      // "last week" instead would break later in the week: manual logs over 7 days old earn
+      // no XP, and a week with no XP stays put.
+      const trainedOn = localDay(1);
+      const start = weekStart(trainedOn);
+      const settleAt = new Date(`${addDays(start, 7)}T15:00:00Z`);
+      expect(GuildSeasonService.lastSettleableWeek(settleAt)).toBe(start);
       // Clear any earlier settlement in this run so the week below is the one that counts.
       await t.prisma.guildWeek.deleteMany({});
-      const mid = addDays(start, 2);
-      for (const a of [lead, officer, member]) await log(t, a, run(daysBack(mid), 5, 30));
-      await log(t, third[0]!, run(daysBack(mid), 2, 20));
+      for (const a of [lead, officer, member]) await log(t, a, run(daysBack(trainedOn), 5, 30));
+      await log(t, third[0]!, run(daysBack(trainedOn), 2, 20));
 
       // A third ranked guild so the tier has enough guilds for someone to move up.
       const extra = [await createAthlete(t, 'ExtraA'), await createAthlete(t, 'ExtraB'), await createAthlete(t, 'ExtraC')];
@@ -242,7 +247,7 @@ describe('guilds: the weekly loop', () => {
       await t.prisma.guildMember.updateMany({ data: { joinedLocalOn: addDays(start, -14) } });
       await t.prisma.guild.updateMany({ data: { createdAt: new Date(`${addDays(start, -14)}T00:00:00Z`) } });
 
-      const first = await t.app.get(GuildSeasonService).runOnce(new Date());
+      const first = await t.app.get(GuildSeasonService).runOnce(settleAt);
       expect(first.guildWeeks).toBeGreaterThanOrEqual(3);
       const week = await t.prisma.guildWeek.findUniqueOrThrow({ where: { guildId_weekStart: { guildId, weekStart: start } } });
       expect(week).toMatchObject({ trained: 3, streakKept: true, streakWeeks: 1, position: 1, outcome: 'promoted' });
@@ -252,7 +257,7 @@ describe('guilds: the weekly loop', () => {
       // Weekenders did nothing: in Bronze they simply stay.
       expect((await t.prisma.guildWeek.findUniqueOrThrow({ where: { guildId_weekStart: { guildId: extraId, weekStart: start } } })).outcome).toBe('stayed');
       // Running again changes nothing.
-      expect((await t.app.get(GuildSeasonService).runOnce(new Date())).guildWeeks).toBe(0);
+      expect((await t.app.get(GuildSeasonService).runOnce(settleAt)).guildWeeks).toBe(0);
 
       const moments = (await api().get(`/api/v1/guilds/${guildId}/feed`).set(member.auth).expect(200)).body.items;
       expect(moments.some((i: { type?: string; payload?: { outcome?: string } }) => i.type === 'week' && i.payload?.outcome === 'promoted')).toBe(true);

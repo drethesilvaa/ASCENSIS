@@ -57,7 +57,10 @@ export class RemindersService {
       this.prisma.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } }),
     ]);
     const puzzle = dailyStreak(dailies.map((d) => d.dailyDate!), today);
-    const open: ReminderQuest[] = quests.map((q) => ({
+    // Status is only as fresh as the last recalculation (athletes away for a while are refreshed weekly),
+    // so drop quests whose window, or claim grace, has already passed.
+    const live = quests.filter((q) => (q.status === 'active' ? q.windowEnd >= today : addDays(q.windowEnd, QUEST_SLOTS.claimGraceDays) >= today));
+    const open: ReminderQuest[] = live.map((q) => ({
       id: q.id, title: q.quest.title, category: q.quest.category, status: q.status as 'active' | 'completed',
       progress: q.progress, target: q.target, windowEnd: q.windowEnd, xp: (q.quest.reward as { xp?: number } | null)?.xp ?? 0,
     }));

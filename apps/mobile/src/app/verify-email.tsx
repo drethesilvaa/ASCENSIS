@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/api/client';
+import { homeHref } from '@/lib/homeHref';
 import { useAuth } from '@/stores/auth';
 import { Button, Notice, Screen, T } from '@/components/ui';
 import { space } from '@/theme';
@@ -21,7 +22,11 @@ export default function VerifyEmail() {
   const signedIn = useAuth((s) => s.status === 'signedIn');
   const alreadyVerified = useAuth((s) => s.user?.emailVerified === true);
   const refreshSession = useAuth((s) => s.refreshSession);
-  const next = () => router.replace(signedIn ? '/' : '/sign-in');
+  // Read the account at tap time: the session refreshes after the link is accepted.
+  const next = () => {
+    const { status, user } = useAuth.getState();
+    router.replace(status === 'signedIn' && user ? homeHref(user) : '/sign-in');
+  };
   const [state, setState] = useState<'working' | 'done' | 'error' | 'offline'>(() => token ? 'working' : 'error');
   // One request per token: a re-render (the session refreshing after success) must not send it again.
   const sent = useRef<string | null>(null);

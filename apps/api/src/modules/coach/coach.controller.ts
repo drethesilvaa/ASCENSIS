@@ -1,4 +1,5 @@
 import { getDiscipline, gradeLabel, ladderLevel, ladderStep } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, ConflictException, Controller, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -28,6 +29,7 @@ const rejectSchema = z.object({ note: z.string().trim().max(500).optional() });
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
+@Feature('coach')
 @Controller('coach')
 export class CoachController {
   private readonly logger = new Logger(CoachController.name);

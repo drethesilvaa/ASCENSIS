@@ -10,7 +10,16 @@ export type Tx = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$trans
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor(config: ConfigService<Env, true>) {
-    super({ adapter: new PrismaPg({ connectionString: config.get('DATABASE_URL', { infer: true }) }) });
+    super({
+      adapter: new PrismaPg({
+        connectionString: config.get('DATABASE_URL', { infer: true }),
+        // Bounded so a burst of requests queues here instead of exhausting Postgres' max_connections.
+        max: config.get('DATABASE_POOL_MAX', { infer: true }),
+        // A request that cannot get a connection fails fast (500, logged) instead of hanging.
+        connectionTimeoutMillis: 10_000,
+        idleTimeoutMillis: 30_000,
+      }),
+    });
   }
 
   async onModuleInit(): Promise<void> {

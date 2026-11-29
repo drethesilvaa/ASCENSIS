@@ -85,7 +85,8 @@ export class ProgressionController {
       typeKeys.length
         ? this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null, typeKey: { in: typeKeys } }, orderBy: { measuredAt: 'desc' }, take: 60 })
         : Promise.resolve([]),
-      this.prisma.attributeSnapshot.findMany({ where: { userId: user.id, attributeKey: key }, orderBy: { createdAt: 'asc' }, take: 200 }),
+      // The latest 200, oldest first: the chart shows recent history, not the first 200 points ever recorded.
+      this.prisma.attributeSnapshot.findMany({ where: { userId: user.id, attributeKey: key }, orderBy: { createdAt: 'desc' }, take: 200 }).then((rows) => rows.reverse()),
     ]);
     const used = new Set(attribute.indicators.flatMap((i) => i.evidenceIds));
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
@@ -104,7 +105,7 @@ export class ProgressionController {
   async power(@CurrentUser() user: AuthUser) {
     const { character, result } = await this.snapshot(user.id);
     const [history, ranks] = await Promise.all([
-      this.prisma.powerSnapshot.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' }, take: 365, select: { createdAt: true, overall: true, physical: true, rankPower: true, specializations: true } }),
+      this.prisma.powerSnapshot.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 365, select: { createdAt: true, overall: true, physical: true, rankPower: true, specializations: true } }).then((rows) => rows.reverse()),
       this.prisma.rankHistory.findMany({ where: { characterId: character.id }, orderBy: { tier: 'asc' } }),
     ]);
     return {

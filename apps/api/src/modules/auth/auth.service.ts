@@ -131,10 +131,11 @@ export class AuthService {
     });
   }
 
-  private async sendPasswordReset(userId: string, email: string, name: string | undefined, lang: Lang): Promise<void> {
+  /** False when delivery failed. Also used by scripts/send-email.ts. */
+  private async sendPasswordReset(userId: string, email: string, name: string | undefined, lang: Lang): Promise<boolean> {
     const raw = await this.issueToken('passwordResetToken', userId, 60 * 60 * 1000);
     const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw, lang), lang });
-    await this.mail.send({ to: email, ...message });
+    return this.mail.send({ to: email, ...message });
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {
