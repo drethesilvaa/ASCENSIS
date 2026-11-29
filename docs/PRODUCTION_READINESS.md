@@ -184,14 +184,14 @@ What this does not cover, and why:
 3. **Run the restore drill** on a real Coolify backup: `tools/restore-drill.sh ~/Downloads/<backup>`.
 4. **Uptime monitor** on `/ready`, plus a **Sentry alert rule** on the API.
 5. **Tag the submitted commit** (`git tag mobile-1.0.0 <sha>`) so compatibility can be checked against it.
-6. **CI**: a GitHub Actions workflow with typecheck, lint, unit and e2e on every push.
+6. **CI**: `.github/workflows/ci.yml` runs typecheck, lint, unit and e2e (against Postgres 18) on every push to `main` and every pull request.
 7. Decide how often backups run (no PITR) and confirm they're stored off the server.
 8. Later: staging app on Coolify; a contract test for the released build; a log drain if you want request-rate dashboards.
 
 ## Gaps left open on purpose
 
 - **Per-user (rather than per-IP) rate limits.** The throttler runs before authentication. Keying it on an unverified token would let anyone exhaust another person's limit by forging tokens with their id. It needs a tracker that runs after the auth guard. Today, the advisory lock and the XP day caps already make flooding pointless for progression.
-- **The timezone sync follows the registration zone.** If someone moves country, their day follows the zone they registered in, as before. The real fix is the app sending its zone on each session, which needs an app update (it would be a one-line OTA).
+- **Moving country between app opens.** The app already sends its zone and offset on every launch and foreground (`apps/mobile/src/services/timezone.ts`), and the scheduler now also moves stored offsets across daylight-saving changes. Someone who never opens the app after moving keeps their old zone until they do, which only matters for reminders.
 
 ## Verification
 
