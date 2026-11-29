@@ -17,7 +17,8 @@ export interface GameEvent {
 }
 
 export interface RecalcOutcome {
-  runId: string;
+  /** Null when the recalculation changed nothing, so no run was recorded. */
+  runId: string | null;
   events: GameEvent[];
   xp: { before: number; after: number; gained: number };
   level: LevelInfo;

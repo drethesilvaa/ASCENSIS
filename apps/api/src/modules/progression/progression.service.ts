@@ -27,6 +27,7 @@ import {
   type ProgressionResult,
 } from '@ascensis/engine';
 import { pausesFor } from './pause.js';
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Clock, todayFor } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
@@ -52,6 +53,11 @@ const changed = (a: number | null | undefined, b: number | null | undefined): bo
  * engine, and replaces the cached state. Clients never submit XP, level,
  * rank, power or attribute values, there is no endpoint that accepts them.
  */
+/** True when the cached calculation predates the athlete's current day or was made by another engine version. */
+export function isStale(calculatedAt: Date | null, engineVersion: string | null, utcOffsetMinutes: number, now: Date): boolean {
+  return !calculatedAt || todayFor(utcOffsetMinutes, calculatedAt) !== todayFor(utcOffsetMinutes, now) || engineVersion !== ENGINE_VERSION;
+}
+
 @Injectable()
 export class ProgressionService {
   constructor(
@@ -193,9 +199,12 @@ export class ProgressionService {
   async ensureFresh(userId: string): Promise<void> {
     const row = await this.prisma.character.findUnique({ where: { userId }, select: { calculatedAt: true, engineVersion: true, user: { select: { profile: { select: { utcOffsetMinutes: true } } } } } });
     if (!row) return;
-    const offset = row.user.profile?.utcOffsetMinutes ?? 0;
-    const stale = !row.calculatedAt || todayFor(offset, row.calculatedAt) !== todayFor(offset, this.clock.now()) || row.engineVersion !== ENGINE_VERSION;
-    if (stale) await this.recalculate(userId, { type: row.engineVersion !== ENGINE_VERSION ? 'engine_upgraded' : 'daily_refresh' });
+    if (isStale(row.calculatedAt, row.engineVersion, row.user.profile?.utcOffsetMinutes ?? 0, this.clock.now())) await this.refresh(userId, row.engineVersion);
+  }
+
+  /** The daily (or engine-upgrade) recalculation, for a caller that has already decided it is due. */
+  async refresh(userId: string, engineVersion: string | null): Promise<void> {
+    await this.recalculate(userId, { type: engineVersion !== ENGINE_VERSION ? 'engine_upgraded' : 'daily_refresh' });
   }
 
   private async loadContext(tx: Tx, userId: string): Promise<SyncContext & { utcOffsetMinutes: number }> {
@@ -335,7 +344,11 @@ export class ProgressionService {
 
     // ── 5. persist ──
     const changes: Record<string, unknown>[] = [];
-    const run = await tx.calculationRun.create({ data: { userId, trigger: trigger.type, triggerRef: trigger.ref, engineVersion: ENGINE_VERSION, changes: [] } });
+    // The run row is written at the end, and only when something moved: most daily refreshes change nothing,
+    // and an empty run is hidden by the app anyway. Snapshots are collected and inserted in one statement each.
+    const run = { id: randomUUID() };
+    const attributeSnapshots: Prisma.AttributeSnapshotCreateManyInput[] = [];
+    let powerSnapshot: Prisma.PowerSnapshotCreateManyInput | null = null;
 
     for (const a of result.attributes) {
       const prev = previousStates.get(a.key);
@@ -371,9 +384,7 @@ export class ProgressionService {
 
       await tx.attributeState.upsert({ where: { userId_attributeKey: { userId, attributeKey: a.key } }, create: { userId, attributeKey: a.key, ...data }, update: data });
       if (valueChanged) {
-        await tx.attributeSnapshot.create({
-          data: { userId, attributeKey: a.key, current: a.current, peak, confidence: a.confidence, confidenceLevel: a.confidenceLevel, masteryHours: a.masteryHours, runId: run.id },
-        });
+        attributeSnapshots.push({ userId, attributeKey: a.key, current: a.current, peak, confidence: a.confidence, confidenceLevel: a.confidenceLevel, masteryHours: a.masteryHours, runId: run.id });
         changes.push({
           kind: 'attribute',
           key: a.key,
@@ -399,20 +410,18 @@ export class ProgressionService {
     const last = history[0];
     const overallIndex = result.power.overall / 100;
     if (!last || last.overall !== result.power.overall || last.physical !== result.power.physical || last.rankPower !== result.rank.rankPower) {
-      await tx.powerSnapshot.create({
-        data: {
-          userId,
-          overall: result.power.overall,
-          physical: result.power.physical,
-          rankPower: result.rank.rankPower,
-          overallIndex,
-          specializations: json(result.power.specializations.map((s) => ({ disciplineKey: s.disciplineKey, name: s.name, power: s.power, confidenceLevel: s.confidenceLevel }))),
-          breakdown: json(result.power.breakdown),
-          confidence: result.power.confidence,
-          formulaVersion: result.power.formulaVersion,
-          runId: run.id,
-        },
-      });
+      powerSnapshot = {
+        userId,
+        overall: result.power.overall,
+        physical: result.power.physical,
+        rankPower: result.rank.rankPower,
+        overallIndex,
+        specializations: json(result.power.specializations.map((s) => ({ disciplineKey: s.disciplineKey, name: s.name, power: s.power, confidenceLevel: s.confidenceLevel }))),
+        breakdown: json(result.power.breakdown),
+        confidence: result.power.confidence,
+        formulaVersion: result.power.formulaVersion,
+        runId: run.id,
+      };
       changes.push({ kind: 'power', overall: { from: last?.overall ?? null, to: result.power.overall }, physical: { from: last?.physical ?? null, to: result.power.physical }, rankPower: { from: last?.rankPower ?? null, to: result.rank.rankPower } });
     }
 
@@ -491,14 +500,19 @@ export class ProgressionService {
     }
 
     if (xpAfter !== xpBefore) changes.push({ kind: 'xp', from: xpBefore, to: xpAfter });
-    await tx.calculationRun.update({ where: { id: run.id }, data: { changes: json(changes) } });
+    const recorded = changes.length > 0;
+    if (recorded) {
+      await tx.calculationRun.create({ data: { id: run.id, userId, trigger: trigger.type, triggerRef: trigger.ref, engineVersion: ENGINE_VERSION, changes: json(changes) } });
+      if (attributeSnapshots.length > 0) await tx.attributeSnapshot.createMany({ data: attributeSnapshots });
+      if (powerSnapshot) await tx.powerSnapshot.createMany({ data: [powerSnapshot] });
+    }
     if (events.length > 0) {
       await tx.progressionEvent.createMany({ data: events.map((e) => ({ userId, type: e.type, payload: json(e.payload) })) });
     }
     pending.push(...(await this.notifications.create(ctx.notifications as NewNotification[], tx)));
 
     return {
-      runId: run.id,
+      runId: recorded ? run.id : null,
       events,
       xp: { before: xpBefore, after: xpAfter, gained: xpAfter - xpBefore },
       level: result.level,
