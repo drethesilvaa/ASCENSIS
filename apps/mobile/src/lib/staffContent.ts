@@ -90,13 +90,22 @@ export const CONTENT_KINDS: { kind: ContentKind; label: string; singular: string
 
 export const contentKind = (kind: string | undefined) => CONTENT_KINDS.find((k) => k.kind === kind);
 
+function formatJson(value: unknown): string {
+  try {
+    const formatted = JSON.stringify(value, null, 2);
+    return formatted === undefined ? '' : formatted;
+  } catch {
+    return '';
+  }
+}
+
 /** Form state is all strings and booleans; this turns a stored row into it. */
 export function toForm(fields: FieldSpec[], row: ContentRow | undefined): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
   for (const f of fields) {
     const v = row?.[f.name];
     if (f.type === 'bool') out[f.name] = v === undefined ? f.name === 'active' : Boolean(v);
-    else if (f.type === 'json') out[f.name] = v === undefined || v === null ? (row || f.optional ? '' : JSON.stringify(f.example, null, 2)) : JSON.stringify(v, null, 2);
+    else if (f.type === 'json') out[f.name] = v === undefined || v === null ? (row || f.optional ? '' : formatJson(f.example)) : formatJson(v);
     else if (f.type === 'number') out[f.name] = v === undefined || v === null ? (f.name === 'minLevel' ? '1' : '0') : String(v);
     else if (f.type === 'enum') out[f.name] = typeof v === 'string' ? v : f.options[0]!;
     else out[f.name] = typeof v === 'string' ? v : '';

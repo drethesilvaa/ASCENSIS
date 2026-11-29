@@ -14,15 +14,17 @@ const code = { ...multiline, autoCapitalize: 'none' as const, autoCorrect: false
 
 export default function EditContent() {
   const params = useLocalSearchParams<{ kind: string; key?: string }>();
-  const spec = contentKind(params.kind);
+  const kind = typeof params.kind === 'string' ? params.kind : undefined;
+  const key = typeof params.key === 'string' ? params.key : undefined;
+  const spec = contentKind(kind);
   const list = useStaffContent((spec?.kind ?? 'quests') as ContentKind);
   if (!spec) return <Screen title="Unknown content" back><Notice tone="danger">This kind of content does not exist.</Notice></Screen>;
-  if (!params.key) return <Editor kind={spec.kind} />;
+  if (!key) return <Editor kind={spec.kind} />;
   return (
     <Async query={list}>
       {(data) => {
-        const row = data[spec.listKey]?.find((r) => r.key === params.key);
-        return row ? <Editor kind={spec.kind} row={row} /> : <Screen title="Not found" back><Notice tone="danger">{`No ${spec.singular} with the key ${params.key}.`}</Notice></Screen>;
+        const row = data[spec.listKey]?.find((r) => r.key === key);
+        return row ? <Editor kind={spec.kind} row={row} /> : <Screen title="Not found" back><Notice tone="danger">{`No ${spec.singular} with the key ${key}.`}</Notice></Screen>;
       }}
     </Async>
   );
