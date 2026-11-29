@@ -222,6 +222,17 @@ function Running({ s }: { s: RunningSummary }) {
         </Card>
       ) : null}
 
+      <Card onPress={() => router.push('/routes')} label={tr('Open your routes')} style={{ marginTop: space.md }}>
+        <Row>
+          <Icon name="flag" size={20} color={colors.gold} />
+          <View style={{ flex: 1, marginLeft: space.sm }}>
+            <T variant="bodyStrong">Your routes</T>
+            <T variant="tiny" color={colors.textMuted}>Run a saved route again and race your best time, on iPhone or Apple Watch.</T>
+          </View>
+          <Icon name="chevronRight" size={16} color={colors.textFaint} />
+        </Row>
+      </Card>
+
       <Scores discipline="running" attributes={['endurance', 'speed', 'recovery']} />
 
       {s.runOfTheMonth ? <HubHighlight icon="run" label="Run of the month" title={formatDistance(s.runOfTheMonth.km, u.distance, 1)} detail={`${formatDuration(s.runOfTheMonth.durationSec)} on ${formatDate(s.runOfTheMonth.on, false)}`} /> : null}

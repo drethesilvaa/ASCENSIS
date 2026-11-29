@@ -37,6 +37,11 @@ struct WatchSport: Identifiable, Hashable {
     WatchSport(typeKey: "other_sport", name: "Other sport", symbol: "figure.mixed.cardio", activityType: .other, tracksDistance: false),
   ]
 
+  /// Sports that start with 3 · 2 · 1, the same list as the engine's COUNTDOWN_ACTIVITY_TYPES
+  /// (checked by apps/mobile/test/watch-sports.test.ts). The others start straight away.
+  static let countdownTypeKeys: Set<String> = ["running", "cycling", "rowing", "hiit"]
+  var countsDown: Bool { Self.countdownTypeKeys.contains(typeKey) }
+
   static func forTypeKey(_ key: String) -> WatchSport? { all.first { $0.typeKey == key } }
 
   /// A session the iPhone started arrives as a bare HealthKit configuration.

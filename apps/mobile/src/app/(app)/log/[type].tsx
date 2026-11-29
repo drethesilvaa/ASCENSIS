@@ -261,6 +261,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
     if (pendingRun?.route) body.route = pendingRun.route;
+    if (pendingRun?.savedRouteId) body.savedRouteId = pendingRun.savedRouteId;
     if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;
     if (coachWorkout && !existing) body.coachWorkoutId = coachWorkout.id;
     if (existing && !imported) Object.assign(body, { indoor, assisted });

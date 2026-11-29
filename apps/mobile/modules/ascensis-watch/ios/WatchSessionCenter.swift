@@ -55,7 +55,7 @@ final class WatchSessionCenter: NSObject {
 
   // MARK: starting from the phone
 
-  func start(activityType: UInt, outdoor: Bool, completion: @escaping (Error?) -> Void) {
+  func start(activityType: UInt, outdoor: Bool, routeId: String?, completion: @escaping (Error?) -> Void) {
     guard let type = HKWorkoutActivityType(rawValue: activityType) else {
       completion(NSError(domain: "AscensisWatch", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unknown workout type."]))
       return
@@ -65,12 +65,41 @@ final class WatchSessionCenter: NSObject {
     if let hr = HKObjectType.quantityType(forIdentifier: .heartRate) { read.insert(hr) }
     healthStore.requestAuthorization(toShare: share, read: read) { [weak self] _, error in
       if let error { return completion(error) }
+      // The route to follow rides in the application context: the workout configuration cannot carry it.
+      // The watch only takes it up for a start in the next couple of minutes.
+      self?.sendPendingRoute(routeId)
       let configuration = HKWorkoutConfiguration()
       configuration.activityType = type
       configuration.locationType = outdoor ? .outdoor : .indoor
       // Wakes the watch app, which starts the workout and mirrors it back here.
       self?.healthStore.startWatchApp(with: configuration) { _, error in completion(error) }
     }
+  }
+
+  // MARK: saved routes
+
+  private static let routesHashKey = "AscensisWatchRoutesHash"
+
+  /// Sends the athlete's saved routes to the watch as one JSON file. Background
+  /// file transfers queue while the watch is away and arrive when it is back.
+  func syncRoutes(_ json: String) {
+    guard WCSession.isSupported() else { return }
+    let wc = WCSession.default
+    guard wc.activationState == .activated, wc.isPaired, wc.isWatchAppInstalled else { return }
+    let hash = String(json.hashValue)
+    // Unchanged since the last send: nothing to do (hashValue is per launch, so a relaunch sends once).
+    if UserDefaults.standard.string(forKey: Self.routesHashKey) == hash { return }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("ascensis-routes-\(UUID().uuidString).json")
+    do { try json.data(using: .utf8)?.write(to: url, options: .atomic) } catch { return }
+    // Only the newest list matters.
+    for transfer in wc.outstandingFileTransfers where (transfer.file.metadata?["kind"] as? String) == "routes" { transfer.cancel() }
+    wc.transferFile(url, metadata: ["kind": "routes"])
+    UserDefaults.standard.set(hash, forKey: Self.routesHashKey)
+  }
+
+  private func sendPendingRoute(_ routeId: String?) {
+    guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    try? WCSession.default.updateApplicationContext(["pendingRouteId": routeId ?? "", "pendingAt": Date().timeIntervalSince1970])
   }
 
   // MARK: controls (forwarded to the watch by HealthKit)
@@ -142,6 +171,12 @@ extension WatchSessionCenter: WCSessionDelegate {
   func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
   func sessionDidBecomeInactive(_ session: WCSession) {}
   func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }
+  func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+    try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+    // A failed send is retried with the next list the app pushes.
+    if error != nil { UserDefaults.standard.removeObject(forKey: Self.routesHashKey) }
+  }
+
   func sessionWatchStateDidChange(_ session: WCSession) {
     DispatchQueue.main.async { self.emit?("availability", self.availability()) }
   }

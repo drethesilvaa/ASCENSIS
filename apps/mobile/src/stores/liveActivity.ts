@@ -35,6 +35,8 @@ export interface LiveSession {
    * only mirrors it, and the watch saves it to Health when it ends.
    */
   device: 'phone' | 'watch';
+  /** Saved route this session follows, if the athlete picked one. */
+  savedRouteId?: string | null;
 }
 
 export interface TimedRouteSample {
@@ -53,6 +55,7 @@ export interface PendingRun {
   distanceKm: number | null;
   splitsSecPerKm: number[] | null;
   elevationGainM: number | null;
+  savedRouteId?: string | null;
 }
 
 const KEY = 'ascensis.live-session';
@@ -107,7 +110,8 @@ interface LiveActivityState extends LiveSession {
   /** True once the copy on disk has been read. */
   hydrated: boolean;
   chooseType: (typeKey: string) => void;
-  begin: () => void;
+  /** `savedRouteId`: a saved route the session follows. */
+  begin: (savedRouteId?: string | null) => void;
   pause: () => void;
   resume: () => void;
   setSets: (sets: StrengthSet[]) => void;
@@ -118,7 +122,7 @@ interface LiveActivityState extends LiveSession {
   /** Latest live numbers from the watch (not persisted: the watch re-sends them). */
   watchMetrics: WatchMetrics | null;
   /** The watch's live route (encoded polyline), kept between the metrics that carry it. */
-  watchRoute: string | null;
+  watchLiveRoute: string | null;
   /** Ending was asked for and the watch is saving the workout. */
   watchEnding: boolean;
   /** The last workout the watch finished, until the athlete dismisses it. */
@@ -137,7 +141,7 @@ interface LiveActivityState extends LiveSession {
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -165,7 +169,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: () => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' }),
+    begin: (savedRouteId = null) => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -206,22 +210,23 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
         distanceKm,
         splitsSecPerKm: splitsFromSamples(routeSamples, distanceKm, activeSeconds(state)),
         elevationGainM: elevationGainFromSamples(routeSamples) || null,
+        savedRouteId: state.savedRouteId ?? null,
       };
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null });
       return pendingRun;
     },
     clearPendingRun: () => change({ pendingRun: null }),
     clear: () => {
-      set({ watchMetrics: null, watchRoute: null, watchEnding: false });
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
+      set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null });
     },
     watchMetrics: null,
-    watchRoute: null,
+    watchLiveRoute: null,
     watchEnding: false,
     watchResult: null,
     watchImport: null,
     beginOnWatch: (typeKey) => {
-      set({ watchMetrics: null, watchRoute: null, watchEnding: false, watchResult: null, watchImport: null });
+      set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false, watchResult: null, watchImport: null });
       change({ startedAt: Date.now(), typeKey, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch' });
     },
     applyWatchMetrics: (metrics) => {
@@ -233,8 +238,8 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       const pausedMs = Math.max(0, now - metrics.startedAt - metrics.elapsedSec * 1000);
       const timing = { startedAt: metrics.startedAt, typeKey: metrics.typeKey, device: 'watch' as const, pausedMs, pausedAt: metrics.state === 'paused' ? now : null };
       // A new session starts without the previous one's route.
-      const watchRoute = metrics.route ?? (current.watchMetrics?.startedAt === metrics.startedAt ? current.watchRoute : null);
-      set({ watchMetrics: metrics, watchRoute });
+      const watchLiveRoute = metrics.route ?? (current.watchMetrics?.startedAt === metrics.startedAt ? current.watchLiveRoute : null);
+      set({ watchMetrics: metrics, watchLiveRoute });
       // Write to disk only when the session is adopted or changes shape, not on every tick.
       if (current.startedAt !== metrics.startedAt || current.typeKey !== metrics.typeKey || (current.pausedAt !== null) !== (metrics.state === 'paused')) change({ ...timing, sets: [], ...RESET_TRACK, pendingRun: null });
       else set(timing);
@@ -247,7 +252,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     },
     setWatchEnding: (watchEnding) => set({ watchEnding }),
     watchEnded: (result) => {
-      set({ watchMetrics: null, watchRoute: null, watchEnding: false, watchResult: result });
+      set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false, watchResult: result });
       if (get().device === 'watch') change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
     },
     dismissWatchResult: () => set({ watchResult: null, watchImport: null }),

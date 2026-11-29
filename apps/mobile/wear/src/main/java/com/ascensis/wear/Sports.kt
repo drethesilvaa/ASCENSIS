@@ -47,5 +47,10 @@ data class WearSport(
     )
 
     fun forTypeKey(key: String?): WearSport? = all.firstOrNull { it.typeKey == key }
+
+    /** Sports timed from the first second count down 3-2-1; the others start at once (engine COUNTDOWN_ACTIVITY_TYPES, same set as the Apple Watch). */
+    val countdownTypeKeys: Set<String> = setOf("running", "cycling", "rowing", "hiit")
   }
+
+  val countsDown: Boolean get() = typeKey in countdownTypeKeys
 }

@@ -52,6 +52,7 @@ model User {
   refreshTokens         RefreshToken[]
   disciplines           UserDiscipline[]
   activities            Activity[]
+  savedRoutes           SavedRoute[]
   activityPhotos        ActivityPhoto[]
   assessments           Assessment[]
   milestones            Milestone[]
@@ -185,25 +186,25 @@ enum ReportStatus {
 }
 
 model Report {
-  id             String       @id @default(uuid()) @db.Uuid
-  reporterId     String       @db.Uuid
-  reportedId     String       @db.Uuid
-  category       String
-  details        String?
-  status         ReportStatus @default(open)
-  createdAt      DateTime     @default(now())
-  resolvedAt     DateTime?
+  id               String       @id @default(uuid()) @db.Uuid
+  reporterId       String       @db.Uuid
+  reportedId       String       @db.Uuid
+  category         String
+  details          String?
+  status           ReportStatus @default(open)
+  createdAt        DateTime     @default(now())
+  resolvedAt       DateTime?
   /// The admin who resolved or dismissed it, and what they noted.
-  resolvedById   String?      @db.Uuid
-  resolutionNote String?
+  resolvedById     String?      @db.Uuid
+  resolutionNote   String?
   /// Set when the report is about one post or photo rather than the person.
   /// Plain ids, not relations, so the report outlives the content it names.
-  activityId     String?      @db.Uuid
-  photoId        String?      @db.Uuid
+  activityId       String?      @db.Uuid
+  photoId          String?      @db.Uuid
   /// When staff took the reported photo down.
   contentRemovedAt DateTime?
-  reporter       User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reported       User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  reporter         User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported         User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@index([reportedId, createdAt])
@@ -803,12 +804,18 @@ model Activity {
   reactions    ActivityReaction[]
   coachWorkout CoachWorkout?
   route        ActivityRoute?
+  /// Saved route this session followed (recorded on the watch with a route loaded, or picked on the phone).
+  savedRouteId String?            @db.Uuid
+  savedRoute   SavedRoute?        @relation("RouteAttempts", fields: [savedRouteId], references: [id], onDelete: SetNull)
+  /// Routes saved from this session.
+  savedAs      SavedRoute[]       @relation("RouteSource")
 
   @@unique([userId, source, externalId])
   @@index([userId, localDate])
   @@index([userId, startedAt(sort: Desc)])
   @@index([userId, typeKey, startedAt])
   @@index([userId, sessionGroupId])
+  @@index([savedRouteId])
 }
 
 /// GPS route of an imported outdoor session, as a Google encoded polyline
@@ -823,6 +830,31 @@ model ActivityRoute {
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A route the athlete keeps to run again: one of their own sessions, or a
+/// friend's shared one (ends trimmed, as friends see it). Sessions that follow
+/// it point back here, which is where attempts and the best time come from.
+model SavedRoute {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  name             String
+  typeKey          String
+  polyline         String
+  distanceM        Int
+  elevationGainM   Int?
+  /// Session it was saved from (null once that session is deleted).
+  sourceActivityId String?  @db.Uuid
+  /// True when the route came from someone else's session.
+  fromFriend       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceActivity Activity?  @relation("RouteSource", fields: [sourceActivityId], references: [id], onDelete: SetNull)
+  attempts       Activity[] @relation("RouteAttempts")
+
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 /// A JPEG attached to a logged fitness or sport event. Metadata is stripped

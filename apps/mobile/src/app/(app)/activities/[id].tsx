@@ -1,5 +1,5 @@
 import { canHavePhoto, explainActivityXp, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
-import { useT } from '@/lib/i18n';
+import { tr, useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity,
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
 import { RouteMap } from '@/components/game/RouteMap';
+import { SaveRouteButton } from '@/components/game/SaveRouteButton';
 import { BjjSessionDetail } from '@/components/game/BjjSession';
 import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/components/game/ShareCard';
 import { rankName } from '@/lib/names';
@@ -136,6 +137,10 @@ export default function ActivityDetail() {
                 <Section title={t('a.act.route')}>
                   <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
                   <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.routeNote')}</T>
+                  {a.savedRoute && a.savedRoute.id !== a.savedAs ? (
+                    <T variant="small" color={colors.gold} style={{ marginTop: space.sm }} onPress={() => router.push(`/routes/${a.savedRoute!.id}`)}>{tr('Followed {name}', { name: a.savedRoute.name })}</T>
+                  ) : null}
+                  <SaveRouteButton activityId={a.id} typeKey={a.typeKey} startedAt={a.startedAt} savedAs={a.savedAs} style={{ marginTop: space.sm }} />
                 </Section>
               ) : routeCouldShow(a) ? (
                 <RouteAccessNotice activity={a} onLoaded={() => void activity.refetch()} />

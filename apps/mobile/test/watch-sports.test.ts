@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTIVITY_TYPES, decodePolyline, encodePolyline } from '@ascensis/engine';
+import { ACTIVITY_TYPES, COUNTDOWN_ACTIVITY_TYPES, decodePolyline, encodePolyline } from '@ascensis/engine';
 import { describe, expect, it } from 'vitest';
 import { WATCH_SPORTS } from '../modules/ascensis-watch/sports';
 
@@ -37,6 +37,12 @@ describe('Apple Watch sports', () => {
   it('a HealthKit type maps to one sport only, so a workout the phone starts opens as the right one', () => {
     const types = Object.values(WATCH_SPORTS).map((s) => s.healthKit);
     expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('the watch counts down before the same sports as the phone', () => {
+    const declared = /countdownTypeKeys: Set<String> = \[([^\]]*)\]/.exec(swift)?.[1] ?? '';
+    const onWatch = [...declared.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
+    expect(onWatch).toEqual(Object.keys(WATCH_SPORTS).filter((k) => COUNTDOWN_ACTIVITY_TYPES.includes(k)).sort());
   });
 });
 
@@ -113,6 +119,14 @@ describe('Wear OS sports', () => {
     for (const [key, sport] of Object.entries(wearSports)) {
       for (const dir of ['values', 'values-pt']) expect(strings(dir), `${key} ${dir}`).toContain(`<string name="${sport.stringName}">`);
     }
+  });
+});
+
+describe('Wear OS countdown', () => {
+  it('counts down for the same sports as the engine and the Apple Watch', () => {
+    const declared = /countdownTypeKeys: Set<String> = setOf\(([^)]*)\)/.exec(kotlin)?.[1] ?? '';
+    const onWear = [...declared.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
+    expect(onWear).toEqual(Object.keys(WATCH_SPORTS).filter((k) => COUNTDOWN_ACTIVITY_TYPES.includes(k)).sort());
   });
 });
 

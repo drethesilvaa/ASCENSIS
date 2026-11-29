@@ -341,7 +341,7 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
   val haptics = LocalHapticFeedback.current
   BackHandler(enabled = countdown == null) { onBack() }
 
-  // 3 · 2 · 1, then the workout starts (its clock starts at the end, not the tap).
+  // 3 · 2 · 1 for sports timed from the first second, then the workout starts (its clock starts at the end, not the tap).
   LaunchedEffect(countdown) {
     val n = countdown ?: return@LaunchedEffect
     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -370,7 +370,9 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
             ) { outdoor = !outdoor }
           }
           RoundAction(icon = Icons.Rounded.FiberManualRecord, label = stringResource(R.string.start), filled = true) {
-            requestStart(sport, outdoor && sport.tracksDistance) { countdown = 3 }
+            requestStart(sport, outdoor && sport.tracksDistance) {
+              if (sport.countsDown) countdown = 3 else ExerciseService.start(context, sport, outdoor && sport.tracksDistance)
+            }
           }
         }
         if (sport.tracksDistance) {
