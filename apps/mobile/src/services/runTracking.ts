@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { tr } from '@/lib/i18n';
 import { useLiveActivity, type TimedRouteSample } from '@/stores/liveActivity';
 
 export const RUN_LOCATION_TASK = 'ascensis-live-run-location';
@@ -29,7 +30,7 @@ TaskManager.defineTask<LocationTaskData>(RUN_LOCATION_TASK, async ({ data, error
 
 export async function requestRunLocationPermission(): Promise<{ background: boolean }> {
   const foreground = await Location.requestForegroundPermissionsAsync();
-  if (foreground.status !== Location.PermissionStatus.GRANTED) throw new Error('Location access is needed to record a live run.');
+  if (foreground.status !== Location.PermissionStatus.GRANTED) throw new Error(tr('Location access is needed to record a live run.'));
 
   // Background permission is best-effort. A foreground-only run is still useful when the
   // athlete declines it, while the UI can explain that locking the phone may pause tracking.
@@ -45,7 +46,7 @@ export async function requestRunLocationPermission(): Promise<{ background: bool
 
 export async function startRunTracking(): Promise<{ background: boolean }> {
   const permission = await requestRunLocationPermission();
-  if (!(await Location.hasServicesEnabledAsync())) throw new Error('Location services are turned off on this device.');
+  if (!(await Location.hasServicesEnabledAsync())) throw new Error(tr('Location services are turned off on this device.'));
 
   if (permission.background) {
     const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(RUN_LOCATION_TASK);
@@ -58,8 +59,8 @@ export async function startRunTracking(): Promise<{ background: boolean }> {
       activityType: Location.ActivityType.Fitness,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
-        notificationTitle: 'Ascensis is recording your run',
-        notificationBody: 'GPS tracking is active',
+        notificationTitle: tr('Ascensis is recording your run'),
+        notificationBody: tr('GPS tracking is active'),
         notificationColor: '#D9B76A',
       },
     });
@@ -95,8 +96,8 @@ export async function resumeRunTrackingIfPossible(): Promise<boolean> {
     activityType: Location.ActivityType.Fitness,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: 'Ascensis is recording your run',
-      notificationBody: background.status === Location.PermissionStatus.GRANTED ? 'GPS tracking is active' : 'Keep Ascensis open for GPS tracking',
+      notificationTitle: tr('Ascensis is recording your run'),
+      notificationBody: tr('GPS tracking is active'),
       notificationColor: '#D9B76A',
     },
   });

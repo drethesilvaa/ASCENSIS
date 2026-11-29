@@ -8,6 +8,8 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 
 Ascensis now has the first live-running slice: native foreground/background GPS tracking via `expo-location`, pause-safe local samples, live distance and pace, route preview, elevation gain, GPS-derived splits, crash/relaunch recovery, and direct route storage on manually logged activities. The running hub now also exposes weighted average pace, rolling eight-week distance/session trends, and recent runs with direct links to their detail pages.
 
+Review fixes (2026-11-29): a pending run only pre-fills the log of the session it came from; live and saved distance share one rule (fixes over 50 m accuracy skipped) and never bridge a pause; splits skip paused gaps; elevation gain uses a 3 m hysteresis band; long sessions are thinned instead of losing their start; GPS samples are written to disk at most every 15 s (and when the app leaves the foreground); the API refuses a route on a type without routes or one whose length disagrees with the logged distance by more than 1.5× (+300 m). Not yet checked on a device: background tracking, the Android foreground notification, and real GPS altitude.
+
 The route/privacy model remains unchanged: the athlete sees the full route, while friend-visible routes are still opt-in and have their ends trimmed. Apple Health and Health Connect remain read-only integrations; imported watch/Strava/Garmin routes continue to use the existing route-import path.
 
 ## Checks

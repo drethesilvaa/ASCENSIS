@@ -47,6 +47,13 @@ describe('GPS routes of imported sessions', () => {
     expect(stored).toMatchObject({ userId: runner.id, polyline: route, points: 150 });
   });
 
+  it('refuses a route that does not match the logged distance', async () => {
+    const res = await t.api().post('/api/v1/activities').set(runner.auth).send({
+      typeKey: 'running', startedAt: ago(0, 7), durationSec: 50 * 60, metrics: { distanceKm: 10 }, route, force: true,
+    }).expect(400);
+    expect(res.body.code).toBe('route_invalid');
+  });
+
   it('shows the athlete the whole route on the session', async () => {
     const detail = (await t.api().get(`/api/v1/activities/${await activityId()}`).set(runner.auth).expect(200)).body;
     expect(detail.route).toBe(route);

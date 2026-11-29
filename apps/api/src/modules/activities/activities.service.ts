@@ -17,7 +17,7 @@ import {
   type XpDayMeter,
   type XpExplanation,
   decodePolyline,
-  ROUTE_MAX_POINTS,
+  submittedRouteProblem,
 } from '@ascensis/engine';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
@@ -281,15 +281,20 @@ export class ActivitiesService {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
       const { route, ...activityDto } = dto;
+      if (route) {
+        const problem = submittedRouteProblem(route, dto.typeKey, dto.metrics?.distanceKm);
+        if (problem) {
+          const message = problem === 'distance' ? 'The GPS route does not match the distance of this session.' : problem === 'type' ? 'This activity type does not carry a GPS route.' : 'The GPS route is not valid.';
+          throw new BadRequestException({ message, code: 'route_invalid' });
+        }
+      }
       const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...activityDto, source: 'manual' }, { force: dto.force });
       if (result.outcome === 'rejected') {
         throw new UnprocessableEntityException({ message: 'This activity could not be recorded.', issues: result.validation.issues, code: 'activity_rejected' });
       }
       if (result.outcome !== 'stored') throw new ConflictException('This activity already exists.');
       if (route) {
-        const points = decodePolyline(route);
-        if (!points || points.length < 2 || points.length > ROUTE_MAX_POINTS) throw new BadRequestException('The GPS route is not valid.');
-        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: points.length } });
+        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: decodePolyline(route)!.length } });
       }
       const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);
       return {

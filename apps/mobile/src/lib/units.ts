@@ -62,6 +62,8 @@ export const parseSwim = (value: number, u: SwimUnit): number => round(metresFro
 // ── formatted strings ──
 export const formatWeight = (kg: number, u: WeightUnit, digits = 1): string => `${formatNumber(weightIn(kg, u, digits))} ${u}`;
 export const formatDistance = (km: number, u: DistanceUnit, digits = 2): string => `${distanceIn(km, u, digits)} ${u}`;
+/** Height gained, in feet for athletes who run in miles. */
+export const formatElevation = (m: number, u: DistanceUnit): string => (u === 'mi' ? `${formatNumber(Math.round(m * 3.28084))} ft` : `${formatNumber(Math.round(m))} m`);
 export const formatSwim = (m: number, u: SwimUnit): string => `${formatNumber(swimIn(m, u))} ${u}`;
 /** "5:12 /km" or "8:22 /mi". */
 export function formatPaceIn(km: number, seconds: number, u: DistanceUnit): string | null {

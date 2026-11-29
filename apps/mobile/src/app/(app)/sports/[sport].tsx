@@ -6,9 +6,10 @@ import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
 import { BodyMap } from '@/components/profile/charts';
 import { HubHighlight, HubMilestones, HubMonths, HubStatRow, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
-import { Async, Button, Card, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import { Async, Button, Card, Dotted, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatClock, formatDate, formatDuration, formatNumber, formatPace } from '@/lib/format';
-import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
+import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
+import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
@@ -181,7 +182,7 @@ function Running({ s }: { s: RunningSummary }) {
         <View style={styles.runningHeroMetric}>
           <T variant="label" color={colors.textMuted}>THIS WEEK</T>
           <T variant="number" color={colors.textInverse} style={styles.runningHeroNumber}>{weeklyDistance}</T>
-          <T variant="small" color={colors.textMuted}>{thisWeek.runs} {thisWeek.runs === 1 ? 'run' : 'runs'} · {formatDuration(thisWeek.durationSec)}</T>
+          <T variant="small" color={colors.textMuted}><Dotted parts={[thisWeek.runs === 1 ? '1 run' : `${thisWeek.runs} runs`, formatDuration(thisWeek.durationSec)]} /></T>
         </View>
 
         <Row gap={space.sm} style={{ marginTop: space.xl }}>
@@ -189,7 +190,7 @@ function Running({ s }: { s: RunningSummary }) {
           <Button label="Log a run" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} style={styles.runHeroSecondary} />
         </Row>
 
-        <View style={styles.weekSignal} accessibilityLabel="Running distance over the last eight weeks">
+        <View style={styles.weekSignal} accessibilityLabel={tr('Running distance over the last eight weeks')}>
           {s.weeks.map((week) => {
             const peak = Math.max(1, ...s.weeks.map((item) => item.km));
             return <View key={week.week} style={[styles.weekSignalBar, { height: Math.max(3, Math.round((week.km / peak) * 36)), backgroundColor: week.km ? colors.gold : colors.lineStrong }]} />;
@@ -245,23 +246,23 @@ function Running({ s }: { s: RunningSummary }) {
           <LineChart
             series={[{ values: s.weeks.map((w) => w.km || null), color: colors.lume }]}
             height={110}
-            label="Running distance over the last eight weeks"
+            label={tr('Running distance over the last eight weeks')}
           />
           <Row gap={space.md} style={{ marginTop: space.sm }}>
-            <T variant="tiny">Distance: {formatDistance(s.weeks.reduce((n, w) => n + w.km, 0), u.distance, 1)}</T>
-            <T variant="tiny">Sessions: {s.weeks.reduce((n, w) => n + w.runs, 0)}</T>
+            <T variant="tiny">{`Distance: ${formatDistance(s.weeks.reduce((n, w) => n + w.km, 0), u.distance, 1)}`}</T>
+            <T variant="tiny">{`Sessions: ${s.weeks.reduce((n, w) => n + w.runs, 0)}`}</T>
           </Row>
         </Card>
       </Section>
 
       <Section title="Recent runs">
         {s.recent.map((r) => (
-          <Card key={r.id} onPress={() => router.push(`/activities/${r.id}`)} label={`Open run ${formatDate(r.startedAt, false)}`} style={{ marginBottom: space.sm }}>
+          <Card key={r.id} onPress={() => router.push(`/activities/${r.id}`)} label={tr('Open run {date}', { date: formatDate(r.startedAt, false) })} style={{ marginBottom: space.sm }}>
             <Row>
               <Icon name="run" size={20} color={colors.lume} />
               <View style={{ flex: 1, marginLeft: space.sm }}>
                 <T variant="bodyStrong">{formatDate(r.startedAt)}</T>
-                <T variant="tiny">{formatDuration(r.durationSec)}{r.avgHeartRate ? ` · ${Math.round(r.avgHeartRate)} bpm` : ''}{r.elevationGainM ? ` · +${Math.round(r.elevationGainM)} m` : ''}</T>
+                <T variant="tiny"><Dotted parts={[formatDuration(r.durationSec), r.avgHeartRate ? `${Math.round(r.avgHeartRate)} bpm` : null, r.elevationGainM ? `+${formatElevation(r.elevationGainM, u.distance)}` : null]} /></T>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <T variant="bodyStrong">{r.distanceKm ? formatDistance(r.distanceKm, u.distance, 2) : 'Distance missing'}</T>

@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, encodePolyline, haversineM } from '@ascensis/engine';
+import { ACTIVITY_TYPES, encodePolyline, simplifyRoute } from '@ascensis/engine';
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -79,6 +79,7 @@ export default function StartActivity() {
   const typeKey = useLiveActivity((state) => state.typeKey);
   const sets = useLiveActivity((state) => state.sets);
   const routeSamples = useLiveActivity((state) => state.routeSamples);
+  const distanceM = useLiveActivity((state) => state.distanceM);
   const chooseType = useLiveActivity((state) => state.chooseType);
   const begin = useLiveActivity((state) => state.begin);
   const setSets = useLiveActivity((state) => state.setSets);
@@ -103,16 +104,15 @@ export default function StartActivity() {
   // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
   const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? t('a.start.activity');
-  const gpsDistanceKm = useMemo(() => {
-    if (typeKey !== 'running' || routeSamples.length < 2) return 0;
-    return routeSamples.slice(1).reduce((total, point, i) => {
-      const previous = routeSamples[i]!;
-      if ((point.accuracy ?? 0) > 50 || (previous.accuracy ?? 0) > 50) return total;
-      return total + haversineM(previous, point);
-    }, 0) / 1000;
-  }, [routeSamples, typeKey]);
+  // The store keeps the distance as fixes arrive (same accuracy rule as the saved run, pauses not bridged).
+  const gpsDistanceKm = typeKey === 'running' ? distanceM / 1000 : 0;
   const livePace = typeKey === 'running' ? formatPaceIn(gpsDistanceKm, elapsed, units.distance) : null;
-  const liveRoute = useMemo(() => routeSamples.length >= 2 ? encodePolyline(routeSamples) : null, [routeSamples]);
+  // Redrawing the outline on every fix is wasted work: refresh it every 10 points, from a simplified track.
+  const routeStep = routeSamples.length < 2 ? -1 : Math.floor(routeSamples.length / 10);
+  const liveRoute = useMemo(() => {
+    if (routeStep < 0) return null;
+    return encodePolyline(simplifyRoute(useLiveActivity.getState().routeSamples, 300));
+  }, [routeStep]);
   const needle = search.trim().toLowerCase();
   const types = useMemo(() => {
     if (needle) return TIMED_TYPES.filter((t) => `${t.name} ${t.key}`.toLowerCase().includes(needle));
@@ -195,7 +195,7 @@ export default function StartActivity() {
             <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{livePace ?? '—'}</T></View>
             <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.textInverse} style={styles.consoleValue}>{formatDistance(gpsDistanceKm, units.distance, 2)}</T></View>
           </Row>
-          {liveRoute ? <View style={styles.consoleRoute}><RouteOutline route={liveRoute} height={156} label="Live route" background={colors.surfaceSunken} stroke={colors.gold} /></View> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.lg }}>Waiting for a location signal.</T>}
+          {liveRoute ? <View style={styles.consoleRoute}><RouteOutline route={liveRoute} height={156} label={tr('Live route')} background={colors.surfaceSunken} stroke={colors.gold} /></View> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.lg }}>Waiting for a location signal.</T>}
         </View>
       ) : (
         <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
@@ -234,7 +234,7 @@ export default function StartActivity() {
             setElapsed(0);
             begin();
             void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
-              setRunError(error instanceof Error ? error.message : 'Location access could not be started.');
+              setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
               useLiveActivity.getState().clear();
             }) : Promise.resolve()).then(() => {
               if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 });
