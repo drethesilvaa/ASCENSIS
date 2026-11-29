@@ -125,6 +125,8 @@ class ExerciseService : LifecycleService() {
     const val DEFAULT_MAX_HEART_RATE = 190.0
     /** Points kept for drawing the route on the watch (the full route goes to the phone). */
     private const val DRAWN_ROUTE_POINTS = 600
+    /** How often the live route goes to the phone: the whole drawn route, a few kB, so a phone that missed messages catches up. */
+    private const val ROUTE_SEND_MS = 5_000L
     /** Same accuracy bar as routes recorded on the phone (engine LIVE_MAX_ACCURACY_M). */
     private const val MAX_ACCURACY_M = 50.0
 
@@ -184,6 +186,9 @@ class ExerciseService : LifecycleService() {
   private var endRequestedAt: Long? = null
   private var finishing = false
   private var lastSentAt = 0L
+  /** The drawn route last sent to the phone, and when (it goes at most every ROUTE_SEND_MS). */
+  private var sentRoute: List<Pair<Double, Double>>? = null
+  private var routeSentAt = 0L
   private var callbackSet = false
 
   override fun onCreate() {
@@ -298,6 +303,8 @@ class ExerciseService : LifecycleService() {
     endRequestedAt = null
     finishing = false
     lastSentAt = 0
+    sentRoute = null
+    routeSentAt = 0
   }
 
   private fun fail(message: String) {
@@ -467,6 +474,12 @@ class ExerciseService : LifecycleService() {
       .put("distanceM", ui.distanceM)
       .put("energyKcal", ui.energyKcal)
       .put("tracksDistance", sport.tracksDistance)
+    // The route so far as an encoded polyline: when it has changed, and always on a forced send (a phone ping, pause or resume).
+    if (ui.route.size > 1 && (force || (ui.route !== sentRoute && now - routeSentAt >= ROUTE_SEND_MS))) {
+      body.put("route", encodePolyline(ui.route))
+      sentRoute = ui.route
+      routeSentAt = now
+    }
     lifecycleScope.launch { PhoneLink.send(this@ExerciseService, Paths.METRICS, body) }
   }
 

@@ -128,6 +128,7 @@ export default function StartActivity() {
   const resume = useLiveActivity((state) => state.resume);
   const device = useLiveActivity((state) => state.device);
   const watchMetrics = useLiveActivity((state) => state.watchMetrics);
+  const watchRoute = useLiveActivity((state) => state.watchRoute);
   const watchEnding = useLiveActivity((state) => state.watchEnding);
   const watchResult = useLiveActivity((state) => state.watchResult);
   const watchImport = useLiveActivity((state) => state.watchImport);
@@ -257,6 +258,7 @@ export default function StartActivity() {
           <T variant="number" color={colors.text} style={styles.consoleClock}>{clock(elapsed)}</T>
           <View style={styles.consoleRule} />
           {watchMetrics ? (
+            <>
             <Row align="stretch" gap={0} style={styles.consoleStats}>
               <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>HEART RATE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{watchMetrics.heartRate > 0 ? `${Math.round(watchMetrics.heartRate)} bpm` : '—'}</T></View>
               {watchMetrics.tracksDistance ? (
@@ -268,6 +270,9 @@ export default function StartActivity() {
                 <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>CALORIES</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{`${Math.round(watchMetrics.energyKcal)} kcal`}</T></View>
               )}
             </Row>
+            {/* The watch sends its route every few seconds; indoor sessions have none. */}
+            {watchMetrics.tracksDistance && watchRoute ? <View style={styles.consoleRoute}><RouteOutline route={watchRoute} height={156} label={tr('Live route')} background={colors.surfaceSunken} stroke={colors.gold} /></View> : null}
+            </>
           ) : (
             <View style={{ marginTop: space.lg }}>
               <T variant="small" color={colors.textMuted}>{WATCH_TEXT.waiting}</T>

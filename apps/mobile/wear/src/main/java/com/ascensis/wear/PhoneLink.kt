@@ -62,3 +62,30 @@ object PhoneLink {
     false
   }
 }
+
+/**
+ * Google's encoded polyline (precision 1e5), the format the phone already stores and draws
+ * routes in (engine `encodePolyline` / `decodePolyline`). The Apple Watch app has the same encoder.
+ */
+fun encodePolyline(points: List<Pair<Double, Double>>): String {
+  val out = StringBuilder()
+  var lastLat = 0L
+  var lastLng = 0L
+  fun put(delta: Long) {
+    var n = if (delta < 0) (delta shl 1).inv() else delta shl 1
+    while (n >= 0x20) {
+      out.append(((0x20 or (n and 0x1f).toInt()) + 63).toChar())
+      n = n shr 5
+    }
+    out.append((n + 63).toInt().toChar())
+  }
+  for ((lat, lng) in points) {
+    val la = Math.round(lat * 1e5)
+    val ln = Math.round(lng * 1e5)
+    put(la - lastLat)
+    put(ln - lastLng)
+    lastLat = la
+    lastLng = ln
+  }
+  return out.toString()
+}

@@ -25,6 +25,11 @@ export interface WatchMetrics {
   distanceM: number;
   energyKcal: number;
   tracksDistance: boolean;
+  /**
+   * The route so far as an encoded polyline (engine `decodePolyline`), thinned for drawing.
+   * Sent at most every 5 s when it changed, so most metrics come without it: keep the last one.
+   */
+  route?: string;
 }
 
 export interface WatchEnded {

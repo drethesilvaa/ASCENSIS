@@ -47,6 +47,10 @@ final class WorkoutManager: NSObject, ObservableObject {
   private var routePoints = 0
   private let locationManager = CLLocationManager()
   private var lastSentAt = Date.distantPast
+  /// Bumped on every new route point; the live route goes to the iPhone at most every 5 s when it changed.
+  private var routeVersion = 0
+  private var sentRouteVersion = 0
+  private var routeSentAt = Date.distantPast
   private var finishing = false
 
   var isActive: Bool {
@@ -268,7 +272,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     let now = Date()
     guard force || now.timeIntervalSince(lastSentAt) >= 1 else { return }
     lastSentAt = now
-    let message: [String: Any] = [
+    var message: [String: Any] = [
       "kind": "metrics",
       "typeKey": sport.typeKey,
       "state": state == .paused ? "paused" : "running",
@@ -279,6 +283,12 @@ final class WorkoutManager: NSObject, ObservableObject {
       "energyKcal": energyKcal,
       "tracksDistance": sport.tracksDistance,
     ]
+    // The route so far as an encoded polyline: when it has changed, and always on a forced send (pause, resume).
+    if route.count > 1, force || (routeVersion != sentRouteVersion && now.timeIntervalSince(routeSentAt) >= 5) {
+      message["route"] = encodePolyline(route)
+      sentRouteVersion = routeVersion
+      routeSentAt = now
+    }
     Task { await send(message) }
   }
 
@@ -328,6 +338,7 @@ extension WorkoutManager {
 
   fileprivate func appendRoute(_ locations: [CLLocation]) {
     route.append(contentsOf: locations.map(\.coordinate))
+    routeVersion += 1
     // Drawing only: keep it under 600 points by dropping every other one.
     if route.count > 600 { route = route.enumerated().filter { $0.offset % 2 == 0 || $0.offset == route.count - 1 }.map(\.element) }
   }
@@ -369,4 +380,30 @@ extension WorkoutManager: CLLocationManagerDelegate {
       } catch {}
     }
   }
+}
+
+/// Google's encoded polyline (precision 1e5), the format the iPhone stores and draws routes in
+/// (engine `encodePolyline`). The Wear OS app has the same encoder (PhoneLink.kt).
+func encodePolyline(_ points: [CLLocationCoordinate2D]) -> String {
+  var out = ""
+  var lastLat = 0
+  var lastLng = 0
+  func put(_ delta: Int) {
+    var n = delta < 0 ? ~(delta << 1) : delta << 1
+    while n >= 0x20 {
+      out.unicodeScalars.append(UnicodeScalar(UInt8((0x20 | (n & 0x1f)) + 63)))
+      n >>= 5
+    }
+    out.unicodeScalars.append(UnicodeScalar(UInt8(n + 63)))
+  }
+  for p in points {
+    // JavaScript's Math.round (halves toward +∞), so both ends agree to the last digit.
+    let lat = Int((p.latitude * 1e5 + 0.5).rounded(.down))
+    let lng = Int((p.longitude * 1e5 + 0.5).rounded(.down))
+    put(lat - lastLat)
+    put(lng - lastLng)
+    lastLat = lat
+    lastLng = lng
+  }
+  return out
 }

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTIVITY_TYPES } from '@ascensis/engine';
+import { ACTIVITY_TYPES, decodePolyline, encodePolyline } from '@ascensis/engine';
 import { describe, expect, it } from 'vitest';
 import { WATCH_SPORTS } from '../modules/ascensis-watch/sports';
 
@@ -113,5 +113,32 @@ describe('Wear OS sports', () => {
     for (const [key, sport] of Object.entries(wearSports)) {
       for (const dir of ['values', 'values-pt']) expect(strings(dir), `${key} ${dir}`).toContain(`<string name="${sport.stringName}">`);
     }
+  });
+});
+
+describe('live route from the watch', () => {
+  // wear/src/test/.../PolylineTest.kt pins the Wear OS encoder to this string, and the Apple Watch
+  // encoder was checked against it too; here it is pinned to the engine the phone decodes with.
+  const pinned = readFileSync(join(root, 'wear/src/test/java/com/ascensis/wear/PolylineTest.kt'), 'utf8');
+  const points = [...pinned.slice(pinned.indexOf('listOf(')).matchAll(/(-?[\d.]+) to (-?[\d.]+)/g)].map((m) => ({ latitude: Number(m[1]), longitude: Number(m[2]) }));
+  const expected = /assertEquals\("([^"]+)"/.exec(pinned)?.[1];
+
+  it('the watch encoders produce what the engine produces', () => {
+    expect(points).toHaveLength(8);
+    expect(encodePolyline(points)).toBe(expected);
+  });
+
+  it('the phone decodes it back to the points, to 1e-5 degrees', () => {
+    const decoded = decodePolyline(expected ?? '') ?? [];
+    expect(decoded).toHaveLength(points.length);
+    decoded.forEach((p, i) => {
+      expect(Math.abs(p.latitude - points[i]!.latitude)).toBeLessThanOrEqual(0.000005 + 1e-12);
+      expect(Math.abs(p.longitude - points[i]!.longitude)).toBeLessThanOrEqual(0.000005 + 1e-12);
+    });
+  });
+
+  it('both watch apps send the route with their metrics', () => {
+    expect(readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/ExerciseService.kt'), 'utf8')).toContain('body.put("route", encodePolyline(ui.route))');
+    expect(readFileSync(join(root, 'targets/watch/WorkoutManager.swift'), 'utf8')).toContain('message["route"] = encodePolyline(route)');
   });
 });
