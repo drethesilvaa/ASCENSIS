@@ -26,7 +26,7 @@ export default function StaffContent() {
                   title={spec.title(row)}
                   detail={spec.detail(row)}
                   right={row.active ? undefined : <View><Pill label="Retired" color={colors.textMuted} /></View>}
-                  onPress={() => router.push({ pathname: '/staff/content/edit', params: { kind, key: row.key } })}
+                  onPress={() => router.push({ pathname: '/staff/content/edit', params: { kind, contentKey: row.key } })}
                 />
               ))}
             </Card>
