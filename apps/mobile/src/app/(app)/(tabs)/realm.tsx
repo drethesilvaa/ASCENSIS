@@ -12,7 +12,6 @@ import { DailyPost } from '@/components/game/DailyPost';
 import { playDailyGame, PuzzlesToday, usePuzzleDare } from '@/components/game/MindCards';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { Button, Card, Dotted, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
-import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
 import { tr, trMaybe } from '@/lib/i18n';

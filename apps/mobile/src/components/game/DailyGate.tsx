@@ -37,6 +37,8 @@ export function DailyGate({ gameKey, daily, slot, title, children }: { gameKey: 
     const done = today && today.date === daily ? today.done : null;
     if (done || queued) {
       removeSave(slot);
+      // A one-time latch, taken once the fresh overview arrives; it never runs again after that.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDecision(done ?? 'queued');
     } else setDecision('play');
   }, [decision, ready, daily, outbox, games.data, gameKey, slot, removeSave]);

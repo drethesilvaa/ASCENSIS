@@ -14,7 +14,7 @@ function ReportLink({ name, url, onDone }: { name: string; url: string; onDone: 
   return (
     <Card style={{ marginTop: space.md, borderColor: colors.gold, borderWidth: 1 }}>
       <T variant="heading">Report link for {name}</T>
-      <T variant="small" style={{ marginTop: space.xs }}>Send this to the creator now. It is shown only once; if it is lost, make a new one. The page follows their browser's language; send the Portuguese version to Portuguese creators to be sure.</T>
+      <T variant="small" style={{ marginTop: space.xs }}>Send this to the creator now. It is shown only once; if it is lost, make a new one. The page follows their browser&apos;s language; send the Portuguese version to Portuguese creators to be sure.</T>
       <T variant="tiny" selectable style={{ marginTop: space.sm, color: colors.text }}>{url}</T>
       <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
         <Button label="Share or copy" icon="link" small onPress={() => void Share.share({ message: url })} />

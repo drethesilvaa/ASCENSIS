@@ -45,9 +45,13 @@ export function PermissionsPrompt() {
   // Give the tutorial time to finish its fade-out before opening this sheet.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!tutorialDone) return setReady(false);
+    if (!tutorialDone) return;
     const timer = setTimeout(() => setReady(true), HANDOFF_MS);
-    return () => clearTimeout(timer);
+    // The tutorial reopening hides the sheet again until it has faded out once more.
+    return () => {
+      clearTimeout(timer);
+      setReady(false);
+    };
   }, [tutorialDone]);
   const visible = notAskedYet && ready;
   const mounted = useLinger(visible);
