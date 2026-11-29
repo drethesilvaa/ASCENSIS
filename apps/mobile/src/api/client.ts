@@ -89,7 +89,9 @@ async function parse(response: Response): Promise<unknown> {
   try {
     return JSON.parse(text);
   } catch {
-    return { message: text };
+    // A failed request that is not JSON came from something in front of the API (a proxy,
+    // a host's "service suspended" page), not from the API: never show that body to people.
+    return response.ok ? { message: text } : null;
   }
 }
 
@@ -180,7 +182,11 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   if (!response.ok) {
     throw new ApiError(
-      typeof data?.message === 'string' ? data.message : 'Something went wrong. Try again.',
+      typeof data?.message === 'string'
+        ? data.message
+        : response.status >= 500
+          ? 'The Ascensis server is unavailable right now. Try again in a few minutes.'
+          : 'Something went wrong. Try again.',
       response.status,
       Array.isArray(data?.issues) ? (data.issues as ApiIssue[]) : [],
       typeof data?.code === 'string' ? data.code : undefined,

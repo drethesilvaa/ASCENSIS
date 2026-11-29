@@ -1687,6 +1687,7 @@ export const PT: Record<string, string> = {
   'belts': 'cintos',
   // mobile/src/api/client.ts
   'You appear to be offline, or the Ascensis server cannot be reached.': 'Parece que estás offline ou que não é possível contactar o servidor do Ascensis.',
+  'The Ascensis server is unavailable right now. Try again in a few minutes.': 'O servidor do Ascensis está indisponível de momento. Tenta novamente daqui a uns minutos.',
   'Something went wrong. Try again.': 'Algo correu mal. Tenta novamente.',
   // mobile/src/api/community.ts
   'Harassment or bullying': 'Assédio ou bullying',
