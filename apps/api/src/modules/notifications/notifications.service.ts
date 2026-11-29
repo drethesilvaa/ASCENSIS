@@ -118,8 +118,24 @@ export class NotificationsService {
     try {
       const limit = this.config.get('PUSH_DAILY_LIMIT', { infer: true });
       const since = new Date(now.getTime() - 24 * 3600 * 1000);
-      for (const userId of new Set(pending.map((p) => p.userId))) {
-        const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { language: true, utcOffsetMinutes: true } });
+      const userIds = [...new Set(pending.map((p) => p.userId))];
+      // Read everything per-athlete up front in a few queries, instead of four or five per athlete.
+      const [profiles, allTokens] = await Promise.all([
+        this.prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, language: true, utcOffsetMinutes: true } }),
+        this.prisma.pushToken.findMany({ where: { userId: { in: userIds } } }),
+      ]);
+      const profileOf = new Map(profiles.map((p) => [p.userId, p]));
+      const tokensOf = new Map<string, typeof allTokens>();
+      for (const t of allTokens) tokensOf.set(t.userId, [...(tokensOf.get(t.userId) ?? []), t]);
+      const reachable = userIds.filter((id) => tokensOf.has(id));
+      const [sentRows, unreadRows] = reachable.length === 0 ? [[], []] : await Promise.all([
+        this.prisma.notification.groupBy({ by: ['userId'], where: { userId: { in: reachable }, pushedAt: { gte: since } }, _count: { _all: true } }),
+        this.prisma.notification.groupBy({ by: ['userId'], where: { userId: { in: reachable }, readAt: null }, _count: { _all: true } }),
+      ]);
+      const sentOf = new Map(sentRows.map((r) => [r.userId, r._count._all]));
+      const unreadOf = new Map(unreadRows.map((r) => [r.userId, r._count._all]));
+      for (const userId of userIds) {
+        const profile = profileOf.get(userId);
         const offset = profile?.utcOffsetMinutes ?? 0;
         const mine = byPriority(pending.filter((p) => p.userId === userId));
 
@@ -129,7 +145,10 @@ export class NotificationsService {
           continue;
         }
 
-        let sentToday = await this.prisma.notification.count({ where: { userId, pushedAt: { gte: since } } });
+        const tokens = tokensOf.get(userId) ?? [];
+        // No device: nothing to deliver (the inbox row is already written).
+        if (tokens.length === 0) continue;
+        let sentToday = sentOf.get(userId) ?? 0;
         const groups = new Set<string>();
         const toSend: PendingPush[] = [];
         for (const p of mine) {
@@ -140,12 +159,10 @@ export class NotificationsService {
           sentToday++;
         }
         if (toSend.length === 0) continue;
-        const tokens = await this.prisma.pushToken.findMany({ where: { userId } });
-        if (tokens.length === 0) continue;
         // Pushes go out in the athlete's app language. The inbox copy stays in English and the app translates it on screen.
         const lang = toLang(profile?.language);
         // The app icon badge mirrors the inbox's unread count (iOS; Android launchers count notifications themselves).
-        const badge = await this.prisma.notification.count({ where: { userId, readAt: null } });
+        const badge = unreadOf.get(userId) ?? 0;
 
         const messages = toSend.flatMap((p) => tokens.map((t) => ({
           to: t.token,
