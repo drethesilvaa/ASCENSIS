@@ -1,4 +1,5 @@
 import { getActivityType, getExercise, localDateFor, type ActivityMetrics } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -69,6 +70,7 @@ const exerciseKey = (name: string): string | null => {
 };
 const groupDuration = (typeKey: string): number => typeKey === 'strength_training' ? 3600 : 1800;
 
+@Feature('imports')
 @Controller('imports')
 export class ImportsController {
   constructor(private readonly prisma: PrismaService, private readonly activities: ActivitiesService, private readonly progression: ProgressionService) {}

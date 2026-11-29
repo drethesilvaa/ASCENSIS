@@ -1,5 +1,7 @@
 # Status
 
+> Launch hardening (kill switches, `/ready`, request ids, the daylight-saving fix, the restore drill) and the checklist of what still needs doing by hand are in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) (2026-11-29).
+
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
 ## Checks

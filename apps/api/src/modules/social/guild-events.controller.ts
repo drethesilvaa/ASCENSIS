@@ -1,4 +1,5 @@
 import { getActivityType, GUILD_REWARDS } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -25,6 +26,7 @@ const createSchema = z.object({
  * window gets a small bonus, once at least two of them did: training together
  * is the point. Location is free text the guild chooses to share with itself.
  */
+@Feature('guilds')
 @Controller('guilds')
 export class GuildEventsController {
   constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService) {}

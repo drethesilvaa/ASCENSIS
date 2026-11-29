@@ -1,4 +1,5 @@
 import { addDays } from '@ascensis/engine';
+import { Feature } from '../../common/features.js';
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Put, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -31,6 +32,7 @@ const PAGE = 20;
  * Privacy stays as promised: members appear to each other only on the
  * leaderboard, by character name and XP, and only after turning it on.
  */
+@Feature('organisations')
 @Controller('organisations')
 export class ClubsController {
   constructor(

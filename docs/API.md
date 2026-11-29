@@ -20,6 +20,9 @@ Base path: `/api/v1`. JSON in and out. Every route needs `Authorization: Bearer 
 | 409 | Conflict (duplicate activity, already claimed, already a member…) |
 | 422 | Well-formed but refused by the rules (`issues` explains) |
 | 429 | Rate limited |
+| 503 | A kill switch is off: `{ code: "FEATURE_DISABLED", feature, message }`. Temporary; retry later. |
+
+Every response carries an `x-request-id` header (a well-formed incoming one is kept); a 500's body also includes `requestId`, so a support message can be matched to the log line and the Sentry event.
 
 ## Writes that change progression
 
@@ -220,8 +223,10 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 | POST | `/admin/creators` | `{ code, name }` → creator + `storeLink` + `reportUrl` (shown once) |
 | PATCH | `/admin/creators/:id` | `{ name?, active? }`. Inactive codes are refused for new sign-ups; past ones still count. |
 | POST | `/admin/creators/:id/report-link` | New `reportUrl`; the old link stops working |
+| GET | `/admin/features` | Every kill switch with its state and default message |
+| PUT | `/admin/features/:key` | `{ enabled, message? }`. Keys: `maintenance`, `read_only`, `registration`, `quest_claims`, `leaderboards`, `guilds`, `rivalries`, `challenges`, `games`, `imports`, `health_sync`, `coach`, `organisations`, `photo_uploads`. Takes effect within 15 s. Staff accounts, public routes and `/auth/*` are never blocked. |
 | POST | `/admin/creators/:id/club` | `{ userId, name? }` → the creator's club (`kind: creator`), owned by that account, with the Organisations plan given free. One per creator. |
 
 ## Public
 
-`GET /health`, `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name, club }`; `club` has `id`, `name`, `bio`, `photoUrl`, `accentColor`, `members`), `GET /c/:code` (a creator club's share link: a page that opens `<scheme>://join?code=…` in the app, with store buttons and the code for people without it; taps count like `/r/:code`), `GET /organisation-photos/:id`, `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).
+`GET /health` (process is up), `GET /ready` (database answers within 3 s, plus whether the scheduler ticked in the last 35 minutes; 503 when the database is down), `GET /catalog`, `GET /r/:code` (a creator's store link: phones are redirected to their store with the creator's campaign tag, other devices get a page; taps are counted), `GET /creators/codes/:code` (`{ valid, code, name, club }`; `club` has `id`, `name`, `bio`, `photoUrl`, `accentColor`, `members`), `GET /c/:code` (a creator club's share link: a page that opens `<scheme>://join?code=…` in the app, with store buttons and the code for people without it; taps count like `/r/:code`), `GET /organisation-photos/:id`, `GET /creators/report/:token` (a creator's private HTML report: totals only, never who).

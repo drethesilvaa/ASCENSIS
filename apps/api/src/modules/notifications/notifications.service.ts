@@ -33,6 +33,10 @@ export const DEFAULT_PREFERENCES: Record<NotificationCategory, { inApp: boolean;
   staff: { inApp: true, push: true },
 };
 
+/** Expo's limit per send request, and how long to wait for it before giving up. */
+const EXPO_BATCH = 100;
+const EXPO_TIMEOUT_MS = 15_000;
+
 export interface NewNotification {
   userId: string;
   category: NotificationCategory;
@@ -175,19 +179,30 @@ export class NotificationsService {
           // Someone waiting on you is delivered straight away; routine news may wait for Android's battery saver.
           priority: DIRECT.has(p.category) ? 'high' : 'default',
         })));
-        const response = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: this.expoHeaders(), body: JSON.stringify(messages) });
-        if (!response.ok) {
-          this.logger.error(`Expo push service responded ${response.status}: ${(await response.text()).slice(0, 300)}`);
-          continue;
+        // One athlete's failed send (timeout, Expo down) must not stop everyone else's.
+        try {
+          let delivered = false;
+          // Expo accepts at most 100 messages per request.
+          for (let i = 0; i < messages.length; i += EXPO_BATCH) {
+            const batch = messages.slice(i, i + EXPO_BATCH);
+            const response = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: this.expoHeaders(), body: JSON.stringify(batch), signal: AbortSignal.timeout(EXPO_TIMEOUT_MS) });
+            if (!response.ok) {
+              this.logger.error(`Expo push service responded ${response.status}: ${(await response.text()).slice(0, 300)}`);
+              continue;
+            }
+            delivered = true;
+            const { data } = (await response.json()) as { data: ExpoTicket[] };
+            // Tokens Expo reports as no longer registered are removed so they are not retried forever.
+            const dead = batch.filter((_, j) => data[j]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
+            if (dead.length > 0) await this.prisma.pushToken.deleteMany({ where: { token: { in: dead } } });
+            data.forEach((ticket, j) => { if (ticket.status === 'ok' && ticket.id && batch[j]) this.tickets.set(ticket.id, { token: batch[j]!.to, at: now.getTime() }); });
+            const failed = data.filter((t) => t.status === 'error');
+            if (failed.length > 0) this.logger.warn(`${failed.length} push message(s) were rejected: ${failed[0]?.message ?? 'unknown error'}`);
+          }
+          if (delivered) await this.prisma.notification.updateMany({ where: { id: { in: toSend.map((p) => p.notificationId) } }, data: { pushedAt: now, pushDueAt: null } });
+        } catch (error) {
+          this.logger.error(`Push delivery failed for one athlete: ${(error as Error).message}`);
         }
-        const { data } = (await response.json()) as { data: ExpoTicket[] };
-        // Tokens Expo reports as no longer registered are removed so they are not retried forever.
-        const dead = messages.filter((_, i) => data[i]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
-        if (dead.length > 0) await this.prisma.pushToken.deleteMany({ where: { token: { in: dead } } });
-        data.forEach((ticket, i) => { if (ticket.status === 'ok' && ticket.id && messages[i]) this.tickets.set(ticket.id, { token: messages[i]!.to, at: now.getTime() }); });
-        const failed = data.filter((t) => t.status === 'error');
-        if (failed.length > 0) this.logger.warn(`${failed.length} push message(s) were rejected: ${failed[0]?.message ?? 'unknown error'}`);
-        await this.prisma.notification.updateMany({ where: { id: { in: toSend.map((p) => p.notificationId) } }, data: { pushedAt: now, pushDueAt: null } });
       }
     } catch (error) {
       this.logger.error(`Push delivery failed: ${(error as Error).message}`, (error as Error).stack);
@@ -230,7 +245,7 @@ export class NotificationsService {
     try {
       for (let i = 0; i < ready.length; i += 1000) {
         const chunk = ready.slice(i, i + 1000);
-        const response = await fetch('https://exp.host/--/api/v2/push/getReceipts', { method: 'POST', headers: this.expoHeaders(), body: JSON.stringify({ ids: chunk.map(([id]) => id) }) });
+        const response = await fetch('https://exp.host/--/api/v2/push/getReceipts', { method: 'POST', headers: this.expoHeaders(), body: JSON.stringify({ ids: chunk.map(([id]) => id) }), signal: AbortSignal.timeout(EXPO_TIMEOUT_MS) });
         if (!response.ok) { this.logger.warn(`Expo receipts responded ${response.status}`); return removed; }
         const { data } = (await response.json()) as { data: Record<string, ExpoTicket> };
         const dead = chunk.filter(([id]) => data[id]?.details?.error === 'DeviceNotRegistered').map(([, t]) => t.token);

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
+import { Feature } from '../../common/features.js';
 import { Throttle } from '@nestjs/throttler';
 import { AllowUnverified, type AuthUser, CurrentUser, Public } from '../../common/auth.js';
 import { toLang } from '../../common/i18n.js';
@@ -16,6 +17,7 @@ export class AuthController {
 
   @Public()
   @Throttle(AUTH_LIMIT)
+  @Feature('registration')
   @Post('register')
   async register(
     @Body(new ZodPipe(registerSchema)) body: RegisterDto,

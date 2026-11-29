@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -68,6 +69,7 @@ export class NotificationsController {
   }
 
   @HttpCode(204)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('push-token')
   async registerToken(@CurrentUser() user: AuthUser, @Body(new ZodPipe(tokenSchema)) body: z.infer<typeof tokenSchema>): Promise<void> {
     // A device token belongs to whoever is signed in on that device now.

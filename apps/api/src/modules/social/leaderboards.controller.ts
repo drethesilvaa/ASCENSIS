@@ -1,3 +1,4 @@
+import { Feature } from '../../common/features.js';
 import {
   BENCHMARK_MIN_ASSESSED,
   benchmarkLevel,
@@ -71,6 +72,7 @@ export class LeaderboardsController {
    * own starting point. The Hall of Legacy recognises lifetime mastery and is
    * kept apart from current standing.
    */
+  @Feature('leaderboards')
   @Get('leaderboards')
   async board(@CurrentUser() user: AuthUser, @Query(new ZodPipe(query)) q: z.infer<typeof query>) {
     await this.progression.ensureFresh(user.id);

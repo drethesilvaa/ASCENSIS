@@ -1,4 +1,6 @@
+import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
+import { Feature } from '../../common/features.js';
 import { Body, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Put, StreamableFile } from '@nestjs/common';
 import type { z } from 'zod';
 import { type AuthUser, CurrentUser, Public } from '../../common/auth.js';
@@ -12,6 +14,8 @@ export class PhotosController {
   constructor(private readonly prisma: PrismaService, private readonly storage: PhotoStorage) {}
 
   /** Set or replace the profile photo. The old URL stops working immediately. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Feature('photo_uploads')
   @Put('me/photo')
   async upload(@CurrentUser() user: AuthUser, @Body(new ZodPipe(photoUploadSchema)) body: z.infer<typeof photoUploadSchema>) {
     const { bytes, width, height } = decodePhoto(body.data);
