@@ -1,8 +1,8 @@
-import { getActivityType, sourceAppName } from '@ascensis/engine';
+import { getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import type { ActivityPhoto, PlayerCard, ReactionSummary } from '@/api/types';
+import type { ActivityPhoto, PlayerCard, PublicExercise, ReactionSummary } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { activityIcon, Card, Icon, Row, T } from '@/components/ui';
 import { formatDate, formatDuration, formatNumber, formatPace, formatTime, relativeTime, sourceLabel } from '@/lib/format';
@@ -13,6 +13,7 @@ import { RouteOutline } from './RouteMap';
 import { BjjPostBlock } from './Bjj';
 import { ContentMenu } from './ReportContent';
 import { trMaybe } from '@/lib/i18n';
+import { formatWeight, useUnits, type UnitPrefs } from '@/lib/units';
 
 /** One shared session, as a profile or the friends feed shows it. */
 export interface PostItem {
@@ -86,6 +87,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
         {!photo && !largePhoto && item.route ? <RouteOutline route={item.route} width={56} height={56} label={`Route of ${title}`} /> : null}
       </Row>
+      {a.exercises?.length ? <ExerciseList exercises={a.exercises} limit={largePhoto || player ? 4 : 3} style={{ marginTop: space.md }} /> : null}
       {a.bjj ? <BjjPostBlock bjj={a.bjj} /> : null}
       {largePhoto && item.route ? (
         <View style={{ marginTop: space.md }}>
@@ -100,6 +102,40 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
       ) : null}
       <KudosBar activityId={item.id} reactions={item.reactions} canReact={canReact} />
     </Card>
+  );
+}
+
+/** One set as text: "10 × 40 kg", "15 reps" or "45s". */
+function setText(set: PublicExercise['sets'][number], units: UnitPrefs): string {
+  if (set.holdSec) return `${set.holdSec}s`;
+  return set.weightKg > 0 ? `${set.reps} × ${formatWeight(set.weightKg, units.weight)}` : `${set.reps} reps`;
+}
+
+/** An exercise's sets in one line; identical sets fold into "3 sets · 10 × 40 kg". */
+export function exerciseSetsText(sets: PublicExercise['sets'], units: UnitPrefs): string {
+  const parts = sets.map((set) => setText(set, units));
+  if (parts.length > 1 && parts.every((p) => p === parts[0])) return `${parts.length} sets · ${parts[0]}`;
+  return parts.join('  ·  ');
+}
+
+/**
+ * What was done in a shared session, exercise by exercise: a WOD's movements or
+ * the lifts. `limit` keeps feed cards short; the rest is summarised as "+N more".
+ */
+export function ExerciseList({ exercises, limit, style }: { exercises: PublicExercise[]; limit?: number; style?: object }) {
+  const units = useUnits();
+  const shown = limit ? exercises.slice(0, limit) : exercises;
+  const hidden = exercises.length - shown.length;
+  return (
+    <View style={[{ gap: space.xs }, style]}>
+      {shown.map((e) => (
+        <View key={e.exerciseKey}>
+          <T variant="bodyStrong" numberOfLines={1}>{getExercise(e.exerciseKey)?.name ?? e.exerciseKey}</T>
+          <T variant="small">{exerciseSetsText(e.sets, units)}</T>
+        </View>
+      ))}
+      {hidden > 0 ? <T variant="tiny">{trMaybe(`+${hidden} more`)}</T> : null}
+    </View>
   );
 }
 

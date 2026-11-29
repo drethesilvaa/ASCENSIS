@@ -19,7 +19,7 @@ const challengeKind = (objective: unknown): string => {
 export type PhotoActivityRow = {
   typeKey: string; startedAt: Date; localDate: string; durationSec: number; metrics: unknown;
   source: string; sourceApp: string | null; sourceDevice: string | null;
-  sets: { reps: number; weightKg: number; isWarmup: boolean }[];
+  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; isWarmup: boolean }[];
 };
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
@@ -53,9 +53,23 @@ export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; he
       sets: working.length || null,
       volumeKg: num(working.reduce((sum, set) => sum + set.reps * set.weightKg, 0)),
     },
+    // What was done, exercise by exercise (working sets only, in logged order): the WOD's movements
+    // or the lifts. Per-set effort stays private, like the session's own RPE.
+    exercises: exerciseBreakdown(working),
     // Counts and belt colours only: who tapped whom stays in the athlete's own journal.
     ...(a.typeKey === 'bjj' ? { bjj: publicBjj(m.bjj as BjjSession | undefined) } : {}),
   };
+}
+
+/** Working sets grouped by exercise, keeping the order the athlete logged them in. */
+function exerciseBreakdown(sets: PhotoActivityRow['sets']) {
+  const out: { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }[] = [];
+  for (const set of sets) {
+    let entry = out.find((e) => e.exerciseKey === set.exerciseKey);
+    if (!entry) out.push(entry = { exerciseKey: set.exerciseKey, sets: [] });
+    entry.sets.push({ reps: set.reps, weightKg: set.weightKg, holdSec: set.holdSec });
+  }
+  return out;
 }
 
 const requestSchema = z.object({ userId: z.uuid() });
@@ -169,7 +183,7 @@ export class FriendsController {
       take: query.limit + 1,
       select: {
         id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
-        sets: { select: { reps: true, weightKg: true, isWarmup: true } },
+        sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
         photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
         route: { select: { polyline: true } },
       },
@@ -283,6 +297,49 @@ export class FriendsController {
   }
 
   /**
+   * One of a friend's sessions in full, photo or not: what the feed card shows, with every
+   * exercise. Same rules as the feed: accepted friends only, only when the athlete shares
+   * recent activities, never notes or heart rate, routes only when shared and with the ends
+   * trimmed. A block, a private profile or someone else's session all look like a missing one.
+   */
+  @Get('players/:userId/activities/:activityId')
+  async playerActivity(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string, @Param('activityId', ParseUUIDPipe) activityId: string) {
+    const notFound = new NotFoundException('Activity not found.');
+    const isMe = userId === user.id;
+    if (!isMe) {
+      const [friendship, blocked] = await Promise.all([
+        this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] }, select: { id: true } }),
+        isBlockedBetween(this.prisma, user.id, userId),
+      ]);
+      if (!friendship || blocked) throw notFound;
+    }
+    const [profile, row, cards] = await Promise.all([
+      this.prisma.profile.findUnique({ where: { userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true } }),
+      this.prisma.activity.findFirst({
+        where: { id: activityId, userId, status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } },
+        select: {
+          id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
+          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
+          photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
+          route: { select: { polyline: true } },
+        },
+      }),
+      cardsFor(this.prisma, [userId]),
+    ]);
+    if (!row || !cards.has(userId) || (!isMe && profile?.publicRecentActivities === false)) throw notFound;
+    const reactionRows = await this.prisma.activityReaction.findMany({ where: { activityId }, select: { activityId: true, userId: true, emoji: true } });
+    const photo = isMe || (profile?.publicActivityPhotos ?? true) ? row.photos[0] : undefined;
+    return {
+      id: row.id,
+      player: cards.get(userId)!,
+      activity: photoActivity(row, { details: true, heartRate: isMe }),
+      photo: photo ? { id: photo.id, photoId: photo.id, caption: photo.caption, createdAt: photo.createdAt } : null,
+      route: isMe || profile?.publicActivityRoutes ? friendVisibleRoute(row.route?.polyline) : null,
+      reactions: summariseReactions(reactionRows, user.id).get(activityId) ?? EMPTY_REACTIONS,
+    };
+  }
+
+  /**
    * A climber's whole trophy room: every achievement, earned or still locked, and every
    * challenge they finished. Open to the athlete and to accepted friends, unless the
    * athlete keeps their recognition private.
@@ -358,7 +415,7 @@ export class FriendsController {
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
       this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
       this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
-      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { select: { reps: true, weightKg: true, isWarmup: true } } } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } } } } } }) : Promise.resolve([]),
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
@@ -375,7 +432,7 @@ export class FriendsController {
         take: 20,
         select: {
           id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
-          sets: { select: { reps: true, weightKg: true, isWarmup: true } },
+          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
           photos: visibility.photos ? { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } } : false,
         },
       }) : Promise.resolve([]),

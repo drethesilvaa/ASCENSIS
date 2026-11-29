@@ -12,7 +12,7 @@ import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
-import { ActivityPost, photoStats } from './ActivityPost';
+import { ActivityPost, ExerciseList, photoStats } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
@@ -138,7 +138,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           {tab === 'photos'
             ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={openPhoto} />
             : tab === 'activities'
-              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} onOpenPhoto={openPhoto} />
+              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} userId={p.userId} onOpenPhoto={openPhoto} />
               : <Journey player={p} summary={summary} />}
         </>
       ) : (
@@ -349,7 +349,7 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
  * The athlete's latest events, Strava-style: what, when, the headline numbers
  * and the photo if there is one. Your own rows open the full activity.
  */
-function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentActivity[] | null; isMe: boolean; name: string; onOpenPhoto: (photo: ActivityPhoto) => void }) {
+function RecentActivities({ items, isMe, name, userId, onOpenPhoto }: { items: RecentActivity[] | null; isMe: boolean; name: string; userId: string; onOpenPhoto: (photo: ActivityPhoto) => void }) {
   if (items === null) {
     if (isMe) return <ShareSection field="publicRecentActivities" icon="run" body="Your recent activities are hidden from friends." />;
     return (
@@ -379,7 +379,7 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
           key={item.id}
           item={item}
           canReact={!isMe}
-          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : undefined}
+          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : () => router.push(`/sessions/${item.id}?userId=${userId}`)}
         />
       ))}
     </>
@@ -471,6 +471,12 @@ function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: Ac
                 <T variant="heading" style={{ marginTop: 2 }}>{item.value}</T>
               </View>
             ))}
+          </View>
+        ) : null}
+        {a.exercises?.length ? (
+          <View style={{ marginTop: space.lg, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface }}>
+            <T variant="label" style={{ marginBottom: space.sm }}>Exercises</T>
+            <ExerciseList exercises={a.exercises} />
           </View>
         ) : null}
         {photo.activityId ? <View style={{ marginTop: space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={!isMe} /></View> : null}
