@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { objectiveSchema } from '../social/challenges.controller.js';
+import { ProgressionService } from '../progression/progression.service.js';
 
 const key = z.string().regex(/^[a-z0-9_]{3,60}$/, 'Use lowercase letters, digits and underscores.');
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
@@ -82,7 +83,10 @@ const universeSchema = z.object({
  */
 @Controller()
 export class ContentController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly progression: ProgressionService,
+  ) {}
 
   /** The codex. Locked entries are listed by title only, so the athlete can see what is ahead. */
   @Get('lore')
@@ -142,7 +146,16 @@ export class ContentController {
     if (issues.length > 0) throw new BadRequestException({ message: 'This quest does not pass the safety guardrails.', issues, code: 'unsafe_quest' });
     if (body.reward.achievementKey && !(await this.prisma.achievementDefinition.findUnique({ where: { key: body.reward.achievementKey } }))) throw new BadRequestException('Unknown achievement key.');
     const data = { ...body, lore: body.lore ?? null, disciplineKey: body.disciplineKey ?? null, startsOn: body.startsOn ?? null, endsOn: body.endsOn ?? null, objective: json(body.objective), reward: json(body.reward) };
-    return this.prisma.questDefinition.upsert({ where: { key: questKey }, create: { key: questKey, ...data }, update: data });
+    const saved = await this.prisma.questDefinition.upsert({ where: { key: questKey }, create: { key: questKey, ...data }, update: data });
+    const openInstances = await this.prisma.userQuest.findMany({
+      where: { questKey, status: { in: ['active', 'completed'] } },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    for (const { userId } of openInstances) {
+      await this.progression.recalculate(userId, { type: 'quest_definition_updated', ref: questKey });
+    }
+    return saved;
   }
 
   @Roles('ADMIN')
