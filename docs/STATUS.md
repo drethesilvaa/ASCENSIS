@@ -12,6 +12,10 @@ Review fixes (2026-11-29): a pending run only pre-fills the log of the session i
 
 The route/privacy model remains unchanged: the athlete sees the full route, while friend-visible routes are still opt-in and have their ends trimmed. Apple Health and Health Connect remain read-only integrations; imported watch/Strava/Garmin routes continue to use the existing route-import path.
 
+## Start countdown — 2026-11-29 (branch `codex-ascensis-watch`)
+
+Sports timed from the first second start with 3 · 2 · 1 on the phone and the watch, and say so under the Start button: running, cycling, swimming, rowing, wheelchair racing, handcycling, para swimming, HIIT and WOD (`COUNTDOWN_ACTIVITY_TYPES` in the engine; the watch list is checked against it by a test). Strength, walks, hikes, yoga, mobility, matches, combat sports and the rest start straight away. On the phone the countdown buzzes each second, can be tapped to start now, or cancelled; a watch workout started from the phone counts down on the phone only. Checked: typecheck, lint, tests, the watch notice in the simulator. **Not checked:** the phone countdown on screen.
+
 ## Saved routes and the watch map — 2026-11-29 (branch `codex-ascensis-watch`)
 
 - **Saving:** "Save route" on any session with a GPS route: your own (whole route), or a friend's in the feed when they share routes (ends trimmed 200 m, same as the feed). Kept in `SavedRoute` (migration `20261130150000_saved_routes`), up to 100 per athlete, under `/routes` (list, detail, save, rename, delete).

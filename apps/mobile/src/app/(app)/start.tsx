@@ -1,8 +1,9 @@
-import { ACTIVITY_TYPES, encodePolyline, simplifyRoute } from '@ascensis/engine';
+import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, START_COUNTDOWN_SEC } from '@ascensis/engine';
+import * as Haptics from 'expo-haptics';
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, Modal, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
@@ -227,6 +228,43 @@ export default function StartActivity() {
   // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
   const typeName = ACTIVITY_TYPES.find((type) => type.key === typeKey)?.name ?? t('a.start.activity');
+  // Timed from the first second (runs, rides, intervals…): 3 · 2 · 1 first, so the clock starts on "go".
+  const countsDown = hasStartCountdown(typeKey);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const startNow = () => {
+    setRunError(null);
+    setElapsed(0);
+    if (startOn === 'watch' && isWatchSport(typeKey)) {
+      useLiveActivity.getState().beginOnWatch(typeKey);
+      // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
+      watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance, chosenRoute?.id ?? null).catch((error: unknown) => {
+        setRunError(error instanceof Error ? error.message : tr('Your Apple Watch could not start the workout.'));
+        useLiveActivity.getState().clear();
+      });
+      return;
+    }
+    begin(chosenRoute?.id ?? null);
+    void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
+      setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
+      useLiveActivity.getState().clear();
+    }) : Promise.resolve()).then(() => {
+      if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 });
+    });
+  };
+  /** The count reached zero (or the athlete tapped to go now). */
+  const go = () => {
+    setCountdown(null);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    startNow();
+  };
+  useEffect(() => {
+    if (countdown === null) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+    const timer = setTimeout(() => (countdown <= 1 ? go() : setCountdown(countdown - 1)), 1000);
+    return () => clearTimeout(timer);
+    // go/startNow read the current choices when the count ends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdown]);
   // The store keeps the distance as fixes arrive (same accuracy rule as the saved run, pauses not bridged).
   const gpsDistanceKm = typeKey === 'running' ? distanceM / 1000 : 0;
   const livePace = typeKey === 'running' ? formatPaceIn(gpsDistanceKm, elapsed, units.distance) : null;
@@ -428,26 +466,13 @@ export default function StartActivity() {
             </Section>
           ) : null}
           {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
-          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => {
-            setRunError(null);
-            setElapsed(0);
-            if (startOn === 'watch' && isWatchSport(typeKey)) {
-              useLiveActivity.getState().beginOnWatch(typeKey);
-              // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
-              watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance, chosenRoute?.id ?? null).catch((error: unknown) => {
-                setRunError(error instanceof Error ? error.message : tr('Your Apple Watch could not start the workout.'));
-                useLiveActivity.getState().clear();
-              });
-              return;
-            }
-            begin(chosenRoute?.id ?? null);
-            void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
-              setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
-              useLiveActivity.getState().clear();
-            }) : Promise.resolve()).then(() => {
-              if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 });
-            });
-          }} icon="run" style={{ marginTop: space.xl }} />
+          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon="run" style={{ marginTop: space.xl }} />
+          {countsDown ? (
+            <Row gap={space.xs} style={{ justifyContent: 'center', marginTop: space.sm }}>
+              <Icon name="clock" size={14} color={colors.gold} />
+              <T variant="tiny" color={colors.gold}>{tr('{seconds}-second countdown before the clock starts', { seconds: START_COUNTDOWN_SEC })}</T>
+            </Row>
+          ) : null}
           <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>{t('a.start.beginNote')}</T>
         </>
       ) : onWatch ? (
@@ -465,11 +490,32 @@ export default function StartActivity() {
           )}
         </>
       )}
+      <StartCountdown value={countdown} name={typeName} onSkip={go} onCancel={() => setCountdown(null)} />
     </Screen>
   );
 }
 
+/** Full-screen 3 · 2 · 1 over the start screen: a gold ring fills as it counts. Tap to go now. */
+function StartCountdown({ value, name, onSkip, onCancel }: { value: number | null; name: string; onSkip: () => void; onCancel: () => void }) {
+  const shown = value !== null && value > 0;
+  return (
+    <Modal visible={shown} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('Start now')} onPress={onSkip} style={styles.countdownBackdrop}>
+        <T variant="label" color={colors.gold}>{tr('{name} starts in', { name: tr(name) }).toUpperCase()}</T>
+        <View style={styles.countdownRing}>
+          <Text style={styles.countdownNumber} accessibilityLiveRegion="assertive">{value ?? ''}</Text>
+        </View>
+        <T variant="small" color={colors.textMuted}>{tr('Tap to start now')}</T>
+        <Button label={tr('Cancel')} variant="ghost" small onPress={onCancel} style={{ marginTop: space.lg }} />
+      </Pressable>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
+  countdownBackdrop: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: space.lg },
+  countdownRing: { width: 220, height: 220, borderRadius: 110, borderWidth: 3, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  countdownNumber: { fontSize: 112, fontWeight: '300', color: colors.gold, fontVariant: ['tabular-nums'] },
   timerAction: { position: 'absolute', right: 8, top: 4 },
   timerCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.lg, paddingHorizontal: space.lg },
   timerIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },

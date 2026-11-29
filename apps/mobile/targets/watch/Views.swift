@@ -144,6 +144,11 @@ struct PreStartView: View {
               .font(.system(size: 12))
               .foregroundStyle(Theme.textFaint)
           }
+          if sport.countsDown {
+            Label("3-second countdown", systemImage: "timer")
+              .font(.system(size: 11))
+              .foregroundStyle(Theme.goldDeep)
+          }
         }
       }
     }
@@ -158,13 +163,16 @@ struct PreStartView: View {
     }
   }
 
-  /// 3 · 2 · 1, then the workout starts (its clock starts at the end, not the tap).
+  /// 3 · 2 · 1 for sports timed from the first second (its clock starts at the end, not the tap);
+  /// the others start straight away.
   private func begin() {
     Task { @MainActor in
-      for n in stride(from: 3, through: 1, by: -1) {
-        withAnimation(.easeOut(duration: 0.25)) { countdown = n }
-        WKInterfaceDevice.current().play(.click)
-        try? await Task.sleep(for: .seconds(1))
+      if sport.countsDown {
+        for n in stride(from: 3, through: 1, by: -1) {
+          withAnimation(.easeOut(duration: 0.25)) { countdown = n }
+          WKInterfaceDevice.current().play(.click)
+          try? await Task.sleep(for: .seconds(1))
+        }
       }
       WKInterfaceDevice.current().play(.start)
       await workout.start(sport, outdoor: outdoor, route: route)

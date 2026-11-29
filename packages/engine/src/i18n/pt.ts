@@ -5191,4 +5191,8 @@ export const PT: Record<string, string> = {
   '{climb} climb': '{climb} de subida',
   'Your watch shows the way and buzzes if you leave it.': 'O relógio mostra o caminho e vibra se saíres dele.',
   'Counts as an attempt at this route.': 'Conta como uma tentativa neste percurso.',
+  '{seconds}-second countdown before the clock starts': 'Contagem de {seconds} segundos antes de o relógio começar',
+  'Start now': 'Começar já',
+  '{name} starts in': '{name} começa em',
+  'Tap to start now': 'Toca para começar já',
 };

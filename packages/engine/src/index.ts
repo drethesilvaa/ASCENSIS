@@ -34,6 +34,7 @@ export * from './activities/duplicates.js';
 export * from './activities/derive.js';
 export * from './activities/sources.js';
 export * from './activities/sourceApps.js';
+export * from './activities/countdown.js';
 export * from './assessments/score.js';
 export * from './assessments/age.js';
 export * from './belts/journey.js';
