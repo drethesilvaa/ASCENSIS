@@ -21,8 +21,8 @@ interface AvatarProps {
 }
 
 const DEFAULT_AVATARS = {
-  male: require('../../../assets/avatar/default/male.png') as number,
-  female: require('../../../assets/avatar/default/female.png') as number,
+  male: require('../../../assets/avatar/default/male.webp') as number,
+  female: require('../../../assets/avatar/default/female.webp') as number,
 } as const;
 
 /** Your own picture follows your profile; anyone else's is neutral, so sex is never implied. */

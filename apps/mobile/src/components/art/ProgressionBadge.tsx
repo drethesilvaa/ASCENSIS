@@ -12,29 +12,29 @@ type BadgeKind = 'profile' | 'class';
 type BadgeArt = { source: ImageSourcePropType };
 
 const PROFILE_BADGES: Record<string, BadgeArt> = {
-  human: { source: require('../../../assets/badges/everyday-athlete.png') },
-  wakened: { source: require('../../../assets/badges/trained-athlete.png') },
-  stoneblood: { source: require('../../../assets/badges/strength-athlete.png') },
-  galeborn: { source: require('../../../assets/badges/endurance-athlete.png') },
-  tidewoven: { source: require('../../../assets/badges/mobility-athlete.png') },
-  emberheart: { source: require('../../../assets/badges/power-athlete.png') },
-  duskstrider: { source: require('../../../assets/badges/agility-athlete.png') },
-  solari: { source: require('../../../assets/badges/complete-athlete.png') },
-  nocturne: { source: require('../../../assets/badges/specialist.png') },
+  human: { source: require('../../../assets/badges/everyday-athlete.webp') },
+  wakened: { source: require('../../../assets/badges/trained-athlete.webp') },
+  stoneblood: { source: require('../../../assets/badges/strength-athlete.webp') },
+  galeborn: { source: require('../../../assets/badges/endurance-athlete.webp') },
+  tidewoven: { source: require('../../../assets/badges/mobility-athlete.webp') },
+  emberheart: { source: require('../../../assets/badges/power-athlete.webp') },
+  duskstrider: { source: require('../../../assets/badges/agility-athlete.webp') },
+  solari: { source: require('../../../assets/badges/complete-athlete.webp') },
+  nocturne: { source: require('../../../assets/badges/specialist.webp') },
 };
 
 const CLASS_BADGES: Record<string, BadgeArt> = {
-  vanguard: { source: require('../../../assets/badges/powerhouse.png') },
-  bulwark: { source: require('../../../assets/badges/workhorse.png') },
-  shadeblade: { source: require('../../../assets/badges/speedster.png') },
-  pathfinder: { source: require('../../../assets/badges/distance-specialist.png') },
-  lumenweaver: { source: require('../../../assets/badges/habit-builder.png') },
-  stillhand: { source: require('../../../assets/badges/mover.png') },
-  seer: { source: require('../../../assets/badges/strategist.png') },
+  vanguard: { source: require('../../../assets/badges/powerhouse.webp') },
+  bulwark: { source: require('../../../assets/badges/workhorse.webp') },
+  shadeblade: { source: require('../../../assets/badges/speedster.webp') },
+  pathfinder: { source: require('../../../assets/badges/distance-specialist.webp') },
+  lumenweaver: { source: require('../../../assets/badges/habit-builder.webp') },
+  stillhand: { source: require('../../../assets/badges/mover.webp') },
+  seer: { source: require('../../../assets/badges/strategist.webp') },
 };
 
 /** The Mind badge (Focus and games). */
-export const MIND_BADGE: ImageSourcePropType = require('../../../assets/badges/mind.png');
+export const MIND_BADGE: ImageSourcePropType = require('../../../assets/badges/mind.webp');
 
 export function ProgressionBadge({ kind, badgeKey, size, label }: { kind: BadgeKind; badgeKey: string; size: number; label: string }) {
   const art = (kind === 'profile' ? PROFILE_BADGES : CLASS_BADGES)[badgeKey];

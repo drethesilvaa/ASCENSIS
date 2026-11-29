@@ -7,14 +7,14 @@ import type { ImageSourcePropType } from 'react-native';
  * vector medal (TrophyMedal).
  */
 export const ACHIEVEMENT_ART: Record<string, ImageSourcePropType> = {
-  streak_3: require('../../../assets/badges/achievements/streak_3.png'),
-  streak_7: require('../../../assets/badges/achievements/streak_7.png'),
-  streak_30: require('../../../assets/badges/achievements/streak_30.png'),
-  streak_100: require('../../../assets/badges/achievements/streak_100.png'),
-  first_solve: require('../../../assets/badges/achievements/first_solve.png'),
-  games_25: require('../../../assets/badges/achievements/games_25.png'),
-  games_100: require('../../../assets/badges/achievements/games_100.png'),
-  games_500: require('../../../assets/badges/achievements/games_500.png'),
-  hard_logic: require('../../../assets/badges/achievements/hard_logic.png'),
-  quick_reckoner: require('../../../assets/badges/achievements/quick_reckoner.png'),
+  streak_3: require('../../../assets/badges/achievements/streak_3.webp'),
+  streak_7: require('../../../assets/badges/achievements/streak_7.webp'),
+  streak_30: require('../../../assets/badges/achievements/streak_30.webp'),
+  streak_100: require('../../../assets/badges/achievements/streak_100.webp'),
+  first_solve: require('../../../assets/badges/achievements/first_solve.webp'),
+  games_25: require('../../../assets/badges/achievements/games_25.webp'),
+  games_100: require('../../../assets/badges/achievements/games_100.webp'),
+  games_500: require('../../../assets/badges/achievements/games_500.webp'),
+  hard_logic: require('../../../assets/badges/achievements/hard_logic.webp'),
+  quick_reckoner: require('../../../assets/badges/achievements/quick_reckoner.webp'),
 };
