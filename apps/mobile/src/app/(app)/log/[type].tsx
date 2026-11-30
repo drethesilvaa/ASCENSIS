@@ -19,7 +19,7 @@ import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState,
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
-import { useLiveActivity } from '@/stores/liveActivity';
+import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
 import { colors, radius, space } from '@/theme';
 import { pickEventPhoto, type PickedPhoto } from '@/services/photo';
 import { canShareImages } from '@/services/shareImage';
@@ -87,7 +87,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const m0 = existing?.metrics ?? {};
   const storedPendingRun = useLiveActivity((state) => state.pendingRun);
   // Only the run that was just finished on the live screen pre-fills this form, never an older one.
-  const pendingRun = !existing && typeKey === 'running' && timerStartedAt && storedPendingRun?.sessionStartedAt === Date.parse(timerStartedAt) ? storedPendingRun : null;
+  const pendingRun = !existing && tracksPhoneGps(typeKey) && timerStartedAt && storedPendingRun?.sessionStartedAt === Date.parse(timerStartedAt) ? storedPendingRun : null;
   const clearPendingRun = useLiveActivity((state) => state.clearPendingRun);
   const [when, setWhen] = useState<When>(existing ? 'custom' : isSleep ? 'today' : 'now');
   const [date, setDate] = useState(toDateInput(started ?? new Date()));

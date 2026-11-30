@@ -145,6 +145,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
   private func start(_ configuration: HKWorkoutConfiguration, sport: WatchSport, route: SavedRoute?) async {
     guard !isActive else { return }
+    RecentSports.shared.used(sport.typeKey)
     errorMessage = nil
     summary = nil
     do {

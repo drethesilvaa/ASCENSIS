@@ -37,6 +37,10 @@ When it ends, the watch saves the workout to Health, tagged with its Ascensis ty
 
 Verified: the watch target and the full iOS app compile for the simulator. **Not verified:** anything at runtime. Mirroring, `startWatchApp`, live heart rate and the Health import need a real iPhone with a paired Apple Watch. Signing needs `ios.appleTeamId` (or EAS credentials) and a provisioning profile for `com.ascensis.reality.watchkitapp`. Wear OS: see the next section.
 
+## Phone GPS for distance sports; seated strength sets — 2026-11-30 (branch `codex-ascensis-wearos`)
+
+Recorded on the phone, walking / hiking, cycling, wheelchair racing and handcycling now track GPS like running: live distance, route trace, saved routes to follow, and the distance, route and elevation carried into the log form (`PHONE_GPS_TYPES` in `stores/liveActivity.ts`). Bike and handbike show average speed (km/h or mph) instead of pace (`SPEED_TYPES`), on the phone and in the watch console. Seated strength now gets the sets editor and rest timer live, like the other lifting sports. The API already accepted routes for these sports, so nothing changes there. Typecheck, lint and tests pass; not yet tried on a device outdoors.
+
 ## Same session from several sources — 2026-11-30 (branch `codex-ascensis-wearos`)
 
 A Garmin runner's sessions reach Ascensis through the health platform: Garmin Connect, and/or Strava (fed automatically by Garmin Connect), write the workout to Health Connect or Apple Health, and the app imports it from there. There is no direct Strava or Garmin connection yet; `integrations/external` is OAuth scaffolding only.
@@ -213,3 +217,19 @@ The Expo project is linked to `@drethesilva/ascensis` (EAS project ID `672974c4-
 4. Add email (verification, password reset) and an EAS project for push.
 5. Build the staff console: flagged-data review, result verification, content editing.
 6. Move mastery to an incremental ledger.
+
+## Recent sports first; WebP art; start-live audit — 2026-11-30
+- Start live opens on the athlete's most recent sport (a sport passed in the link or a manual tap wins), and recent sports lead the quick list and "show all" (`src/lib/recentSports.ts`, tests in `test/recent-sports.test.ts`).
+- The phone sends the last 8 watch sports to the watches: Wear Data Layer `/ascensis/recent`, WatchConnectivity applicationContext `recentSports` (merged, keeps `pendingRouteId`). Both watches order their sport pickers recent-first and remember locally what was started on the wrist (`wear/.../RecentSports.kt`, `targets/watch/Sports.swift`).
+- Art converted to WebP: 26 crest/fantasy PNGs 40.7 MB → 2.3 MB; 62 sport headers 1.6 MB (`components/art/sportHeaders.ts`, not imported yet, so not bundled). `assets/images/icon.png` stays PNG.
+- Start-live UX audit (design canvas, board "Start live — UX audit and 2026 trends"), all findings built:
+  - Fixed start bar (Screen footer) with a readiness line: GPS state from `lib/gpsReadiness.ts` (listens only before start, only if location is already allowed; ready under 20 m), or "<watch> paired", plus the countdown note.
+  - Sport hero: `sportHeader()` art (dark/light) and "Last time · distance · time · weekday", or "Your first … session".
+  - Up to 7 sports (recent first) and an "All sports" sheet with search; record-on is a Segmented control remembered per sport (`lib/recordOn.ts`, SecureStore/localStorage).
+  - Optional target (30/45/60 min; 5/10 km or 20/40 km for rides, 3/6 or 10/25 mi): `LiveTarget` saved in the live session, shown as a progress bar while live (phone and watch sessions).
+  - "Free run" / "Free ride" / "No route" by sport; 37 PT strings for the live console, start bar, target and sheet; the begin note shows only while the log is empty.
+  - Chips get a hit slop up to 44 pt; the countdown's Cancel is no longer nested inside the tap-to-start button.
+  - Motion (Reanimated, `motion` presets, so the system reduce-motion setting applies): sport photo cross-fades and the caption rises in on a sport change; sport and target chips fade and reflow; the readiness line fades on change and its dot pops in, breathing while GPS searches (still with reduce motion); the target bar glides between values.
+  - Checked in the web build (dark, light, Portuguese, sheet, wheelchair racing, a 30-min target live, photo cross-fade measured at about 40/40 % at 120 ms). Not checked on devices, with real GPS, or with a paired watch.
+  - Local dev reads `@ascensis/engine` from `dist`: run `pnpm engine:build` after editing `pt.ts`, or new strings show in English (release builds already rebuild it).
+- Not verified on devices; AscensisWatchModule.swift not compiled outside Expo.

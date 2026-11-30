@@ -2,14 +2,15 @@ import { AppState, Platform } from 'react-native';
 import { api } from '@/api/client';
 import { queryClient } from '@/api/query';
 import type { SavedRoute } from '@/api/routes';
-import type { HealthStatus, Me } from '@/api/types';
+import type { Activity, HealthStatus, Me } from '@/api/types';
 import { tr } from '@/lib/i18n';
 import { healthProvider } from '@/services/health/provider';
 import { syncHealth } from '@/services/health/sync';
 import { endLiveActivity, startLiveActivity } from '@/services/liveActivity';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { ACTIVITY_TYPES } from '@ascensis/engine';
-import { watch, type WatchEnded, type WatchMetrics } from '../../modules/ascensis-watch';
+import { recentSportKeys } from '@/lib/recentSports';
+import { isWatchSport, watch, type WatchEnded, type WatchMetrics } from '../../modules/ascensis-watch';
 
 /**
  * Keeps the live session in step with a workout recorded on Apple Watch or Wear OS.
@@ -61,9 +62,11 @@ export function startWatchBridge(): () => void {
     }
   });
   const stopRoutes = syncRoutesToWatch();
+  const stopRecent = syncRecentSportsToWatch();
   return () => {
     unsubscribe();
     stopRoutes();
+    stopRecent();
   };
 }
 
@@ -97,6 +100,42 @@ function syncRoutesToWatch(): () => void {
   };
 }
 
+/** The log's newest sports that the watch can record, newest first. */
+const toWatchRecent = (items: readonly Activity[]) => recentSportKeys(items, (key) => isWatchSport(key), 8);
+
+/**
+ * Orders the watch's sport ring by what the athlete practised lately: sent at
+ * start and whenever the log is refetched (a session saved, imported or deleted).
+ */
+function syncRecentSportsToWatch(): () => void {
+  let last = '';
+  const send = (items: readonly Activity[]) => {
+    const keys = toWatchRecent(items);
+    const signature = keys.join(',');
+    if (!keys.length || signature === last || !watch.availability().installed) return;
+    last = signature;
+    watch.syncRecentSports(keys);
+  };
+  const fetchAndSend = () => {
+    if (!watch.availability().installed) return;
+    void queryClient.fetchQuery<{ items: Activity[] }>({ queryKey: ['activities', {}], queryFn: () => api('/activities', { query: { limit: 60 } }), staleTime: 60_000 })
+      .then((data) => send(data.items))
+      .catch(() => undefined);
+  };
+  fetchAndSend();
+  const stopAvailability = watch.subscribe((event) => { if (event.event === 'availability' && event.installed) { last = ''; fetchAndSend(); } });
+  const stopCache = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const key = event.query.queryKey;
+    const items = (event.query.state.data as { items?: Activity[] } | undefined)?.items;
+    // The unfiltered log only: a list filtered by sport would say every recent session was that sport.
+    if (key[0] === 'activities' && key.length === 2 && JSON.stringify(key[1]) === '{}' && items) send(items);
+  });
+  return () => {
+    stopAvailability();
+    stopCache();
+  };
+}
 
 /** Health on the phone receives the watch's workout a few seconds to a minute after it is saved. */
 const IMPORT_TRIES_MS = [4_000, 15_000, 45_000, 120_000];

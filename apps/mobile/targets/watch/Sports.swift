@@ -52,3 +52,38 @@ struct WatchSport: Identifiable, Hashable {
 
 /// Metadata key that tells the iPhone import which Ascensis type a workout is.
 let ascensisTypeKeyMetadata = "AscensisTypeKey"
+
+/// The athlete's recent sports, newest first, so the ring opens on what they actually do.
+///
+/// The iPhone sends the list from the athlete's log (in the application context), and
+/// a sport started here moves to the front at once, so it works without the phone too.
+@MainActor
+final class RecentSports: ObservableObject {
+  static let shared = RecentSports()
+  private static let key = "AscensisRecentSports"
+  private static let limit = 12
+
+  @Published private(set) var keys: [String] = UserDefaults.standard.stringArray(forKey: key) ?? []
+
+  /// The phone's list replaces ours: it already includes what was recorded here.
+  func received(_ keys: [String]) {
+    var seen = Set<String>()
+    save(keys.filter { seen.insert($0).inserted })
+  }
+
+  /// A sport started on the watch goes to the front.
+  func used(_ typeKey: String) { save([typeKey] + keys.filter { $0 != typeKey }) }
+
+  /// Recent sports first, newest first, then the rest in their usual order.
+  func ordered(_ all: [WatchSport]) -> [WatchSport] {
+    let first = keys.compactMap { key in all.first { $0.typeKey == key } }
+    return first + all.filter { !first.contains($0) }
+  }
+
+  private func save(_ list: [String]) {
+    let trimmed = Array(list.prefix(Self.limit))
+    guard trimmed != keys else { return }
+    keys = trimmed
+    UserDefaults.standard.set(trimmed, forKey: Self.key)
+  }
+}

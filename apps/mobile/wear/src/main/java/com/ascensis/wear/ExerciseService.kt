@@ -166,6 +166,7 @@ class ExerciseService : LifecycleService() {
     /** `route`: a saved route to follow (always recorded outdoors, with GPS). */
     fun start(context: Context, sport: WearSport, outdoor: Boolean, route: SavedRoute? = null) {
       if (state.value.isActive) return
+      RecentSports.used(context, sport.typeKey)
       state.update { WorkoutUi(sport = sport, phase = Phase.STARTING, maxHeartRate = it.maxHeartRate) }
       val intent = Intent(context, ExerciseService::class.java).setAction(ACTION_START).putExtra(EXTRA_TYPE, sport.typeKey)
         .putExtra(EXTRA_OUTDOOR, outdoor || route != null).putExtra(EXTRA_ROUTE, route?.id)

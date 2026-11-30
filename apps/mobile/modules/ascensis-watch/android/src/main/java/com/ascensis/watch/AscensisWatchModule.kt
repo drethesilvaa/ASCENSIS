@@ -63,6 +63,10 @@ class AscensisWatchModule : Module() {
     Function("resume") { WearSessionCenter.control("resume") }
     Function("end") { WearSessionCenter.control("end") }
     Function("setMaxHeartRate") { bpm: Int -> WearSessionCenter.setMaxHeartRate(bpm) }
+    Function("syncRecentSports") { keys: List<String> ->
+      WearSessionCenter.init(context)
+      WearSessionCenter.syncRecentSports(keys)
+    }
     Function("syncRoutes") { json: String ->
       WearSessionCenter.init(context)
       WearSessionCenter.syncRoutes(json)

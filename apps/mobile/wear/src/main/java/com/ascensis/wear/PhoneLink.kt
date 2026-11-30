@@ -26,6 +26,8 @@ object Paths {
   const val PROFILE = "/ascensis/profile"
   /** Phone → watch data item: the saved routes, `{"version":1,"routes":[…]}` in the asset "routes". */
   const val ROUTES = "/ascensis/routes"
+  /** Phone → watch data item: the athlete's recent sports, newest first, in the string list "sports". */
+  const val RECENT = "/ascensis/recent"
   /** Deep link the phone opens on the watch (RemoteActivityHelper) to start a workout. */
   const val START_SCHEME = "ascensis-wear"
 }

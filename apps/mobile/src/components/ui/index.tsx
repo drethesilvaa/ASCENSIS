@@ -805,6 +805,8 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
       accessibilityLabel={trMaybe(label)}
       accessibilityState={{ selected: !!selected }}
       disabled={!onPress}
+      // 36 pt tall to keep rows compact; the slop brings the touch area to the 44 pt minimum.
+      hitSlop={(HIT - 36) / 2}
       onPress={() => { tap(); onPress?.(); }}
       style={[styles.chip, selected ? { borderColor: `${color}AA`, backgroundColor: `${color}14` } : null]}>
       {icon ? <Icon name={icon} size={14} color={selected ? color : colors.textMuted} /> : null}

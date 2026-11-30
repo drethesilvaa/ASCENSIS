@@ -28,7 +28,7 @@ export interface LiveSession {
   distanceM: number;
   /** Last fix that counted toward the distance. */
   lastFix: TimedRouteSample | null;
-  /** A finished run waiting for the log form to be submitted. */
+  /** A finished GPS session (run, walk or ride) waiting for the log form to be submitted. */
   pendingRun: PendingRun | null;
   /**
    * Where the session is recorded. A `watch` session runs on Apple Watch: the phone
@@ -37,7 +37,12 @@ export interface LiveSession {
   device: 'phone' | 'watch';
   /** Saved route this session follows, if the athlete picked one. */
   savedRouteId?: string | null;
+  /** Optional target set before the start: a distance or a duration. */
+  target?: LiveTarget | null;
 }
+
+/** A target picked on the start screen; the live screen shows the progress toward it. */
+export type LiveTarget = { kind: 'distance'; km: number } | { kind: 'time'; minutes: number };
 
 export interface TimedRouteSample {
   latitude: number;
@@ -60,6 +65,12 @@ export interface PendingRun {
 
 const KEY = 'ascensis.live-session';
 const file = () => new File(Paths.document, 'ascensis-live-session.json');
+/** Sports whose distance and route the phone records itself with GPS (on a watch, the watch does). */
+export const PHONE_GPS_TYPES: readonly string[] = ['running', 'walking', 'cycling', 'wheelchair_racing', 'handcycling'];
+/** GPS sports read as speed (km/h, mph) rather than pace. */
+export const SPEED_TYPES: readonly string[] = ['cycling', 'handcycling'];
+export const tracksPhoneGps = (typeKey: string): boolean => PHONE_GPS_TYPES.includes(typeKey);
+
 const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null, device: 'phone' };
 /** Track points kept in memory; past this the track is thinned (the distance is kept separately). */
 const MAX_ROUTE_SAMPLES = 6_000;
@@ -111,7 +122,7 @@ interface LiveActivityState extends LiveSession {
   hydrated: boolean;
   chooseType: (typeKey: string) => void;
   /** `savedRouteId`: a saved route the session follows. */
-  begin: (savedRouteId?: string | null) => void;
+  begin: (savedRouteId?: string | null, target?: LiveTarget | null) => void;
   pause: () => void;
   resume: () => void;
   setSets: (sets: StrengthSet[]) => void;
@@ -130,7 +141,7 @@ interface LiveActivityState extends LiveSession {
   /** Bringing the finished watch workout into Ascensis through Apple Health. */
   watchImport: 'waiting' | 'imported' | 'not_connected' | 'not_found' | 'failed' | null;
   /** Begin a session that the watch records. */
-  beginOnWatch: (typeKey: string) => void;
+  beginOnWatch: (typeKey: string, target?: LiveTarget | null) => void;
   /** Mirror the watch's clock and numbers; adopts a session started on the watch. */
   applyWatchMetrics: (metrics: WatchMetrics) => void;
   setWatchPaused: (paused: boolean) => void;
@@ -141,7 +152,7 @@ interface LiveActivityState extends LiveSession {
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null, target: s.target ?? null,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -169,7 +180,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: (savedRouteId = null) => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId }),
+    begin: (savedRouteId = null, target = null) => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId, target }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -184,7 +195,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
         samplesBeforeHydration.push(sample);
         return;
       }
-      if (!current.startedAt || current.pausedAt || current.typeKey !== 'running') return;
+      if (!current.startedAt || current.pausedAt || !tracksPhoneGps(current.typeKey)) return;
       const previous = current.routeSamples.at(-1);
       // Ignore duplicate callbacks and obviously invalid coordinates. The engine performs the
       // stricter accuracy filtering when the route is encoded for upload.
@@ -212,22 +223,22 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
         elevationGainM: elevationGainFromSamples(routeSamples) || null,
         savedRouteId: state.savedRouteId ?? null,
       };
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null, target: null });
       return pendingRun;
     },
     clearPendingRun: () => change({ pendingRun: null }),
     clear: () => {
       set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false });
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null });
+      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null, target: null });
     },
     watchMetrics: null,
     watchLiveRoute: null,
     watchEnding: false,
     watchResult: null,
     watchImport: null,
-    beginOnWatch: (typeKey) => {
+    beginOnWatch: (typeKey, target = null) => {
       set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false, watchResult: null, watchImport: null });
-      change({ startedAt: Date.now(), typeKey, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch' });
+      change({ startedAt: Date.now(), typeKey, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch', target });
     },
     applyWatchMetrics: (metrics) => {
       const current = get();

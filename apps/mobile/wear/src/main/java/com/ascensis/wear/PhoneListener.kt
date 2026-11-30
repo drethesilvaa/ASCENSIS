@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * Pause, resume and end from the phone, the phone asking what is running, the
- * athlete's max heart rate, and the saved routes the phone keeps in a data item.
+ * athlete's max heart rate, and the saved routes and recent sports the phone keeps in data items.
  */
 class PhoneListener : WearableListenerService() {
   override fun onMessageReceived(event: MessageEvent) {
@@ -31,6 +31,10 @@ class PhoneListener : WearableListenerService() {
   /** Runs on a background thread, so the asset can be read here (blocking is allowed). */
   override fun onDataChanged(events: DataEventBuffer) {
     for (event in events) {
+      if (event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == Paths.RECENT) {
+        DataMapItem.fromDataItem(event.dataItem).dataMap.getStringArrayList("sports")?.let { RecentSports.received(this, it) }
+        continue
+      }
       if (event.type != DataEvent.TYPE_CHANGED || event.dataItem.uri.path != Paths.ROUTES) continue
       try {
         val asset = DataMapItem.fromDataItem(event.dataItem).dataMap.getAsset("routes") ?: continue

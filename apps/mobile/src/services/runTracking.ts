@@ -30,7 +30,7 @@ TaskManager.defineTask<LocationTaskData>(RUN_LOCATION_TASK, async ({ data, error
 
 export async function requestRunLocationPermission(): Promise<{ background: boolean }> {
   const foreground = await Location.requestForegroundPermissionsAsync();
-  if (foreground.status !== Location.PermissionStatus.GRANTED) throw new Error(tr('Location access is needed to record a live run.'));
+  if (foreground.status !== Location.PermissionStatus.GRANTED) throw new Error(tr('Location access is needed to record your route.'));
 
   // Background permission is best-effort. A foreground-only run is still useful when the
   // athlete declines it, while the UI can explain that locking the phone may pause tracking.
@@ -59,7 +59,7 @@ export async function startRunTracking(): Promise<{ background: boolean }> {
       activityType: Location.ActivityType.Fitness,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
-        notificationTitle: tr('Ascensis is recording your run'),
+        notificationTitle: tr('Ascensis is recording your session'),
         notificationBody: tr('GPS tracking is active'),
         notificationColor: '#D9B76A',
       },
@@ -96,7 +96,7 @@ export async function resumeRunTrackingIfPossible(): Promise<boolean> {
     activityType: Location.ActivityType.Fitness,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: tr('Ascensis is recording your run'),
+      notificationTitle: tr('Ascensis is recording your session'),
       notificationBody: tr('GPS tracking is active'),
       notificationColor: '#D9B76A',
     },

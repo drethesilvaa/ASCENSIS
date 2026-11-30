@@ -50,7 +50,9 @@ struct SportRingView: View {
   @State private var direction: Double = 1
   @State private var chosen: WatchSport?
 
-  private let sports = WatchSport.all
+  @ObservedObject private var recent = RecentSports.shared
+  /// Recent sports first: the most recent sits in the highlighted slot when the ring opens.
+  private var sports: [WatchSport] { recent.ordered(WatchSport.all) }
 
   private var turns: Int { Int(crown.rounded()) }
 
@@ -109,6 +111,8 @@ struct SportRingView: View {
       direction = new > old ? 1 : -1
       withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { position = Double(new) }
     }
+    // A new order (a sport just used, or the phone's list) opens on the newest sport again.
+    .onChange(of: recent.keys) { _, _ in crown = 0; position = 0 }
     .animation(.easeOut(duration: 0.25), value: selected)
     .navigationDestination(item: $chosen) { sport in PreStartView(sport: sport) }
     .overlay(alignment: .bottom) {

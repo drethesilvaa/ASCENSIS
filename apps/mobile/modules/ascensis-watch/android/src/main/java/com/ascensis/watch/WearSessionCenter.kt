@@ -150,6 +150,20 @@ internal object WearSessionCenter {
     }
   }
 
+  /** The athlete's recent sports, newest first; the watch orders its ring by them. */
+  fun syncRecentSports(keys: List<String>) {
+    scope.launch {
+      try {
+        val request = PutDataMapRequest.create(WearProtocol.RECENT).apply {
+          dataMap.putStringArrayList("sports", ArrayList(keys))
+        }.asPutDataRequest()
+        Wearable.getDataClient(app).putDataItem(request).await()
+      } catch (e: Exception) {
+        Log.d(TAG, "syncRecentSports: ${e.message}")
+      }
+    }
+  }
+
   private fun send(path: String, data: ByteArray) {
     scope.launch {
       try {

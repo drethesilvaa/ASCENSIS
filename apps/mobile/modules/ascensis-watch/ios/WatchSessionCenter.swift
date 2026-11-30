@@ -98,8 +98,21 @@ final class WatchSessionCenter: NSObject {
   }
 
   private func sendPendingRoute(_ routeId: String?) {
+    updateContext(["pendingRouteId": routeId ?? "", "pendingAt": Date().timeIntervalSince1970])
+  }
+
+  /// The athlete's recent sports, newest first; the watch orders its ring by them.
+  func syncRecentSports(_ keys: [String]) {
+    updateContext(["recentSports": keys])
+  }
+
+  /// The application context is one dictionary that replaces the last: merge so the
+  /// pending route and the recent sports never wipe each other out.
+  private func updateContext(_ values: [String: Any]) {
     guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-    try? WCSession.default.updateApplicationContext(["pendingRouteId": routeId ?? "", "pendingAt": Date().timeIntervalSince1970])
+    var context = WCSession.default.applicationContext
+    for (key, value) in values { context[key] = value }
+    try? WCSession.default.updateApplicationContext(context)
   }
 
   // MARK: controls (forwarded to the watch by HealthKit)

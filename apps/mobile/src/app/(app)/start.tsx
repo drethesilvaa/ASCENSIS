@@ -1,23 +1,31 @@
 import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, START_COUNTDOWN_SEC } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, Notice, Row, Screen, Section, T, Text } from '@/components/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, motion, Notice, Row, Screen, Section, Segmented, T, Text } from '@/components/ui';
+import { sportHeader } from '@/components/art/sportHeaders';
+import { useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
+import { loadRecordOn, saveRecordOn, type RecordOn } from '@/lib/recordOn';
 import { SetsEditor } from '@/components/game/SetsEditor';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { RouteOutline } from '@/components/game/RouteMap';
-import { activeSeconds, STALE_SESSION_MS, useLiveActivity } from '@/stores/liveActivity';
+import { activeSeconds, SPEED_TYPES, STALE_SESSION_MS, tracksPhoneGps, useLiveActivity, type LiveTarget } from '@/stores/liveActivity';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { resumeRunTrackingIfPossible, startRunTracking, stopRunTracking } from '@/services/runTracking';
-import { colors, space } from '@/theme';
-import { formatDistance, formatElevation, formatPaceIn, useUnits } from '@/lib/units';
+import { colors, isDark, space } from '@/theme';
+import { formatDistance, formatElevation, formatPaceIn, formatSpeedIn, parseDistance, useUnits, type DistanceUnit } from '@/lib/units';
 import { useSavedRoutes } from '@/api/routes';
+import { useActivities } from '@/api/hooks';
+import { lastSessionOf, noRouteLabel, recentFirst, recentSportKeys } from '@/lib/recentSports';
 import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
-const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training']);
+/** How many sports the start screen shows before "All sports". */
+const QUICK_SIZE = 7;
+const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training', 'seated_strength']);
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
 const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
 
@@ -46,7 +54,7 @@ const WATCH_TEXT = ANDROID
       stopFollowing: 'Stop following on this phone',
       saved: 'Saved to Health Connect',
       notSaved: 'This workout could not be saved to Health Connect yet',
-      phoneHint: 'Your phone keeps the time and, for runs, the GPS route.',
+      phoneHint: 'Your phone keeps the time and, for distance sports, the GPS route.',
       startFailed: 'Your watch could not start the workout.',
     }
   : {
@@ -57,9 +65,79 @@ const WATCH_TEXT = ANDROID
       stopFollowing: 'Stop following on iPhone',
       saved: 'Saved on your Apple Watch',
       notSaved: 'Your Apple Watch could not save this workout',
-      phoneHint: 'Your iPhone keeps the time and, for runs, the GPS route.',
+      phoneHint: 'Your iPhone keeps the time and, for distance sports, the GPS route.',
       startFailed: 'Your Apple Watch could not start the workout.',
     };
+
+/** Targets offered before the start: round numbers in the athlete's own unit, longer for rides. */
+function targetChoicesFor(typeKey: string, distanceCapable: boolean, unit: DistanceUnit): LiveTarget[] {
+  const times: LiveTarget[] = [30, 45, 60].map((minutes) => ({ kind: 'time', minutes }));
+  if (!distanceCapable) return times;
+  const rides = SPEED_TYPES.includes(typeKey);
+  const steps = unit === 'mi' ? (rides ? [10, 25] : [3, 6]) : rides ? [20, 40] : [5, 10];
+  return [...steps.map((value): LiveTarget => ({ kind: 'distance', km: parseDistance(value, unit) })), ...times];
+}
+const targetKey = (target: LiveTarget) => (target.kind === 'time' ? `t${target.minutes}` : `d${target.km}`);
+const targetLabel = (target: LiveTarget, unit: DistanceUnit) =>
+  target.kind === 'time' ? tr('{minutes} min', { minutes: target.minutes }) : formatDistance(target.km, unit, 0);
+
+/** The line under the start button: whether GPS (or the watch) is ready to record. */
+function readinessText(readiness: GpsReadiness): { text: string; tone: string } | null {
+  switch (readiness.state) {
+    case 'ready': return { text: tr('GPS ready ±{meters} m', { meters: readiness.accuracyM }), tone: colors.success };
+    case 'searching': return { text: tr('Finding GPS…'), tone: colors.gold };
+    case 'ask': return { text: tr('Location access is asked when you start'), tone: colors.textMuted };
+    case 'denied': return { text: tr('Location is off for Ascensis: no route this time'), tone: colors.danger };
+    case 'off': return { text: tr('Location services are off: no route this time'), tone: colors.danger };
+    default: return null;
+  }
+}
+
+/** The bar glides to each new value over the second until the next one (instant with reduce motion). */
+function TargetFill({ share, color }: { share: number; color: string }) {
+  const progress = useSharedValue(share);
+  useEffect(() => {
+    progress.set(withTiming(share, { duration: 900, easing: Easing.out(Easing.quad) }));
+  }, [share, progress]);
+  const style = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return <Reanimated.View style={[styles.targetFill, { backgroundColor: color }, style]} />;
+}
+
+/** The readiness dot: breathes while GPS is searching, pops in when its state changes; still with reduce motion. */
+function ReadyDot({ tone, searching }: { tone: string; searching: boolean }) {
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    if (searching && !reduceMotion) {
+      opacity.set(withRepeat(withSequence(withTiming(0.3, { duration: 700 }), withTiming(1, { duration: 700 })), -1));
+    } else {
+      cancelAnimation(opacity);
+      opacity.set(1);
+    }
+  }, [searching, reduceMotion, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Reanimated.View key={tone} entering={motion.pop} style={[styles.readyDot, { backgroundColor: tone }, style]} />;
+}
+
+/** Progress toward the target set before the start. */
+function TargetProgress({ target, elapsed, distanceKm, unit }: { target: LiveTarget; elapsed: number; distanceKm: number; unit: DistanceUnit }) {
+  const goal = target.kind === 'time' ? target.minutes * 60 : target.km;
+  const done = target.kind === 'time' ? elapsed : distanceKm;
+  const share = goal > 0 ? Math.min(1, done / goal) : 0;
+  const reached = share >= 1;
+  const left = target.kind === 'time'
+    ? tr('{time} left', { time: clock(Math.max(0, goal - done)) })
+    : tr('{distance} to go', { distance: formatDistance(Math.max(0, goal - done), unit, 2) });
+  return (
+    <View style={styles.targetCard} accessible accessibilityLabel={`${tr('Target')} ${targetLabel(target, unit)}: ${reached ? tr('Target reached') : left}`}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T variant="label" color={colors.textMuted}>{`${tr('Target').toUpperCase()} · ${targetLabel(target, unit)}`}</T>
+        <T variant="label" color={reached ? colors.success : colors.gold}>{reached ? tr('Target reached').toUpperCase() : left}</T>
+      </Row>
+      <View style={styles.targetTrack}><TargetFill share={share} color={reached ? colors.success : colors.gold} /></View>
+    </View>
+  );
+}
 
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -125,6 +203,7 @@ function RunningLiveConsole({
   source,
   distanceKm,
   pace,
+  rateLabel = 'AVERAGE PACE',
   heartRate,
   energyKcal,
   units,
@@ -134,10 +213,12 @@ function RunningLiveConsole({
   paused: boolean;
   watchEnding: boolean;
   liveRoute: string | null;
-  /** The watch recording it, or null for a run this phone records. */
+  /** The watch recording it, or null for a session this phone records. */
   source: string | null;
   distanceKm: number;
+  /** Average pace, or average speed for rides (see `rateLabel`). */
   pace: string | null;
+  rateLabel?: string;
   heartRate: number;
   energyKcal: number;
   units: ReturnType<typeof useUnits>;
@@ -185,7 +266,7 @@ function RunningLiveConsole({
       </View>
 
       <View style={styles.metricGrid}>
-        {metric('AVERAGE PACE', pace ?? '—', colors.gold)}
+        {metric(rateLabel, pace ?? '—', colors.gold)}
         {metric('HEART RATE', hasHeartRate ? `${Math.round(heartRate)} bpm` : '—', colors.lume)}
         {metric('ENERGY', energyKcal > 0 ? `${Math.round(energyKcal)} kcal` : '—', colors.text)}
       </View>
@@ -205,6 +286,7 @@ function RunningLiveConsole({
 export default function StartActivity() {
   const { t } = useT();
   const startedAt = useLiveActivity((state) => state.startedAt);
+  const liveTarget = useLiveActivity((state) => state.target ?? null);
   const typeKey = useLiveActivity((state) => state.typeKey);
   const sets = useLiveActivity((state) => state.sets);
   const routeSamples = useLiveActivity((state) => state.routeSamples);
@@ -229,10 +311,18 @@ export default function StartActivity() {
     if (event.event === 'availability') setWatchAvailability(event);
   }), []);
   /** Where a new session is recorded; the watch is preferred once its app is installed. */
-  const [recordOn, setRecordOn] = useState<'phone' | 'watch'>('watch');
+  // Remembered per sport: a runner may run with the watch and lift with the phone.
+  const [recordChoices, setRecordChoices] = useState<Record<string, RecordOn>>(() => loadRecordOn());
+  const recordOn: RecordOn = recordChoices[typeKey] ?? 'watch';
+  const setRecordOn = (value: RecordOn) => {
+    const next = { ...recordChoices, [typeKey]: value };
+    setRecordChoices(next);
+    saveRecordOn(next);
+  };
+  const [target, setTarget] = useState<LiveTarget | null>(null);
   const [elapsed, setElapsed] = useState(() => activeSeconds({ startedAt, pausedAt, pausedMs }));
   const [search, setSearch] = useState('');
-  const [showAll, setShowAll] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   /** Rest between sets (A12): a template's own, else 90 s. */
   const [restSec, setRestSec] = useState(90);
   const [runError, setRunError] = useState<string | null>(null);
@@ -242,19 +332,19 @@ export default function StartActivity() {
   const onWatch = running && device === 'watch';
   const canUseWatch = watchAvailability.installed && isWatchSport(typeKey);
   const startOn = canUseWatch ? recordOn : 'phone';
-  // Saved routes the session can follow: the watch guides any distance sport, the phone records runs.
+  // Saved routes the session can follow: the watch guides any distance sport, the phone records runs, walks and rides.
   const { route: routeParam, type: typeParam } = useLocalSearchParams<{ route?: string; type?: string }>();
   const [routeId, setRouteId] = useState<string | null>(routeParam ?? null);
   // "Run it again" from a saved route opens here with its sport picked.
   useEffect(() => {
     if (typeParam && !useLiveActivity.getState().startedAt && ACTIVITY_TYPES.some((x) => x.key === typeParam)) useLiveActivity.getState().chooseType(typeParam);
   }, [typeParam]);
-  const routeCapable = startOn === 'watch' ? isWatchSport(typeKey) && WATCH_SPORTS[typeKey].tracksDistance : typeKey === 'running';
+  const routeCapable = startOn === 'watch' ? isWatchSport(typeKey) && WATCH_SPORTS[typeKey].tracksDistance : tracksPhoneGps(typeKey);
   const savedRoutes = useSavedRoutes(routeCapable);
   const routeChoices = useMemo(() => (savedRoutes.data?.items ?? []).filter((r) => sameRouteFamily(r.typeKey, typeKey)), [savedRoutes.data, typeKey]);
   const chosenRoute = routeCapable ? routeChoices.find((r) => r.id === routeId) ?? null : null;
   useEffect(() => {
-    if (running && device === 'phone' && typeKey === 'running' && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
+    if (running && device === 'phone' && tracksPhoneGps(typeKey) && !paused) void resumeRunTrackingIfPossible().catch(() => undefined);
   }, [running, device, typeKey, paused]);
   // Still running from a launch before the app was closed, likely forgotten.
   const [stale] = useState(() => !!startedAt && Date.now() - startedAt > STALE_SESSION_MS);
@@ -263,10 +353,11 @@ export default function StartActivity() {
   const countsDown = hasStartCountdown(typeKey);
   const [countdown, setCountdown] = useState<number | null>(null);
   const startNow = () => {
+    const startTarget = target && (target.kind === 'time' || routeCapable) ? target : null;
     setRunError(null);
     setElapsed(0);
     if (startOn === 'watch' && isWatchSport(typeKey)) {
-      useLiveActivity.getState().beginOnWatch(typeKey);
+      useLiveActivity.getState().beginOnWatch(typeKey, startTarget);
       // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
       watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance, chosenRoute?.id ?? null).catch((error: unknown) => {
         setRunError(error instanceof Error ? error.message : tr(WATCH_TEXT.startFailed));
@@ -274,8 +365,8 @@ export default function StartActivity() {
       });
       return;
     }
-    begin(chosenRoute?.id ?? null);
-    void (typeKey === 'running' ? startRunTracking().catch((error: unknown) => {
+    begin(chosenRoute?.id ?? null, startTarget);
+    void (tracksPhoneGps(typeKey) ? startRunTracking().catch((error: unknown) => {
       setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
       useLiveActivity.getState().clear();
     }) : Promise.resolve()).then(() => {
@@ -297,8 +388,12 @@ export default function StartActivity() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countdown]);
   // The store keeps the distance as fixes arrive (same accuracy rule as the saved run, pauses not bridged).
-  const gpsDistanceKm = typeKey === 'running' ? distanceM / 1000 : 0;
-  const livePace = typeKey === 'running' ? formatPaceIn(gpsDistanceKm, elapsed, units.distance) : null;
+  const gpsDistanceKm = tracksPhoneGps(typeKey) ? distanceM / 1000 : 0;
+  // Rides (bike and handbike) read as speed; runs, walks and pushes as pace.
+  const rides = SPEED_TYPES.includes(typeKey);
+  const rate = (km: number) => (rides ? formatSpeedIn(km, elapsed, units.distance) : formatPaceIn(km, elapsed, units.distance));
+  const rateLabel = rides ? 'AVERAGE SPEED' : 'AVERAGE PACE';
+  const livePace = tracksPhoneGps(typeKey) ? rate(gpsDistanceKm) : null;
   // Redrawing the outline on every fix is wasted work: refresh it every 10 points, from a simplified track.
   const routeStep = routeSamples.length < 2 ? -1 : Math.floor(routeSamples.length / 10);
   const liveRoute = useMemo(() => {
@@ -306,14 +401,37 @@ export default function StartActivity() {
     return encodePolyline(simplifyRoute(useLiveActivity.getState().routeSamples, 300));
   }, [routeStep]);
   const needle = search.trim().toLowerCase();
+  // The sports this athlete practised most recently come first, then the usual picks.
+  const log = useActivities();
+  const recentKeys = useMemo(() => recentSportKeys(log.data?.items ?? [], (key) => TIMED_TYPES.some((t) => t.key === key)), [log.data]);
+  // Open on the sport practised last, unless the athlete already picked one or came with a sport in the link.
+  const picked = useRef(false);
+  useEffect(() => {
+    const last = recentKeys[0];
+    if (picked.current || typeParam || !last || useLiveActivity.getState().startedAt) return;
+    picked.current = true;
+    useLiveActivity.getState().chooseType(last);
+  }, [recentKeys, typeParam]);
+  // The sheet with every sport: recent first, then the rest; search filters it.
+  const sheetTypes = useMemo(() => {
+    if (needle) return TIMED_TYPES.filter((t) => `${t.name} ${tr(t.name)} ${t.key}`.toLowerCase().includes(needle));
+    const recent = recentKeys.map((key) => TIMED_TYPES.find((type) => type.key === key)).filter((t) => t !== undefined);
+    return [...recent, ...TIMED_TYPES.filter((t) => !recentKeys.includes(t.key))];
+  }, [needle, recentKeys]);
   const types = useMemo(() => {
-    if (needle) return TIMED_TYPES.filter((t) => `${t.name} ${t.key}`.toLowerCase().includes(needle));
-    if (showAll) return TIMED_TYPES;
-    const quick = QUICK_TYPES.map((key) => TIMED_TYPES.find((type) => type.key === key)).filter((t) => t !== undefined);
+    const quick = recentFirst(recentKeys, QUICK_TYPES, QUICK_SIZE).map((key) => TIMED_TYPES.find((type) => type.key === key)).filter((t) => t !== undefined);
     // Keep a type chosen from the full list visible after collapsing it.
     const chosen = TIMED_TYPES.find((t) => t.key === typeKey);
     return chosen && !quick.includes(chosen) ? [chosen, ...quick] : quick;
-  }, [needle, showAll, typeKey]);
+  }, [typeKey, recentKeys]);
+  const lastSession = useMemo(() => lastSessionOf(log.data?.items ?? [], typeKey), [log.data, typeKey]);
+  // The note about how live sessions work is for the first one only.
+  const firstSession = !!log.data && log.data.items.length === 0;
+  const targetChoices = useMemo(() => targetChoicesFor(typeKey, routeCapable, units.distance), [typeKey, routeCapable, units.distance]);
+  // A distance target only counts for a sport that records distance; switching to one that doesn't drops it.
+  const activeTarget = target && (target.kind === 'time' || routeCapable) ? target : null;
+  const gps = useGpsReadiness(!running && startOn === 'phone' && tracksPhoneGps(typeKey));
+  const ready = startOn === 'watch' ? { text: tr('{device} paired', { device: tr(WATCH_TEXT.watch) }), tone: colors.success } : readinessText(gps);
 
   useEffect(() => {
     if (!startedAt) return;
@@ -350,10 +468,10 @@ export default function StartActivity() {
     }
     if (paused) {
       resume();
-      if (typeKey === 'running') void startRunTracking().catch(() => useLiveActivity.getState().pause());
+      if (tracksPhoneGps(typeKey)) void startRunTracking().catch(() => useLiveActivity.getState().pause());
     } else {
       pause();
-      if (typeKey === 'running') void stopRunTracking();
+      if (tracksPhoneGps(typeKey)) void stopRunTracking();
     }
   };
 
@@ -366,11 +484,11 @@ export default function StartActivity() {
       return;
     }
     const durationSec = Math.max(1, activeSeconds({ startedAt, pausedAt, pausedMs }));
-    if (typeKey === 'running') finishRun();
+    if (tracksPhoneGps(typeKey)) finishRun();
     void stopRunTracking();
     router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined } });
     endLiveActivity();
-    if (typeKey !== 'running') clear();
+    if (!tracksPhoneGps(typeKey)) clear();
   };
 
   return (
@@ -387,8 +505,44 @@ export default function StartActivity() {
             <Button label={t('a.start.finish')} icon="check" variant="secondary" small onPress={finish} />
           </Row>
         </View>
-      ) : undefined}>
-      {onWatch && typeKey !== 'running' ? (
+      ) : (
+        // The start button stays at the thumb, with what is ready and what happens next.
+        <View style={{ gap: space.sm }}>
+          {ready || countsDown ? (
+            // One line: what is ready, then what happens on the tap. Each part keeps its own translation.
+            <Row gap={space.sm} align="flex-start" style={{ justifyContent: 'center', paddingHorizontal: space.sm }}>
+              {ready ? <ReadyDot tone={ready.tone} searching={gps.state === 'searching' && startOn === 'phone'} /> : null}
+              <Reanimated.View key={ready?.text ?? 'none'} entering={motion.fade} style={{ flexShrink: 1 }}>
+                <T variant="tiny" color={colors.textMuted} accessibilityLiveRegion="polite">
+                  <Dotted parts={[ready?.text, countsDown ? tr('{seconds} s countdown', { seconds: START_COUNTDOWN_SEC }) : null]} />
+                </T>
+              </Reanimated.View>
+            </Row>
+          ) : null}
+          <Button label={t('a.start.begin', { name: tr(typeName).toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon="run" />
+        </View>
+      )}>
+      {!running ? (
+        <View style={styles.hero}>
+          {/* Keyed by sport: the new photo fades in under the old one as it fades out. */}
+          <Reanimated.View key={`art-${typeKey}`} entering={motion.fade} exiting={motion.exit} style={styles.heroImage}>
+            <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.heroImage} resizeMode="cover" accessibilityIgnoresInvertColors />
+          </Reanimated.View>
+          <Reanimated.View key={`caption-${typeKey}`} entering={motion.enter} style={styles.heroCaption}>
+            <T variant="title" color={colors.text}>{tr(typeName)}</T>
+            <T variant="small" color={colors.textMuted}>
+              {lastSession ? (
+                <Dotted parts={[
+                  tr('Last time'),
+                  lastSession.metrics.distanceKm ? formatDistance(lastSession.metrics.distanceKm, units.distance, 1) : null,
+                  lastSession.durationSec ? clock(lastSession.durationSec) : null,
+                  new Date(lastSession.startedAt).toLocaleDateString(dateLocale(), { weekday: 'long' }),
+                ]} />
+              ) : tr('Your first {name} session', { name: tr(typeName).toLowerCase() })}
+            </T>
+          </Reanimated.View>
+        </View>
+      ) : onWatch && typeKey !== 'running' ? (
         <View style={styles.runConsole}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T variant="label" color={colors.gold}>{WATCH_TEXT.console}</T>
@@ -404,7 +558,7 @@ export default function StartActivity() {
               {watchMetrics.tracksDistance ? (
                 <>
                   <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatDistance(watchMetrics.distanceM / 1000, units.distance, 2)}</T></View>
-                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>PACE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatPaceIn(watchMetrics.distanceM / 1000, elapsed, units.distance) ?? '—'}</T></View>
+                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>{rides ? 'SPEED' : 'PACE'}</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{rate(watchMetrics.distanceM / 1000) ?? '—'}</T></View>
                 </>
               ) : (
                 <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>CALORIES</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{`${Math.round(watchMetrics.energyKcal)} kcal`}</T></View>
@@ -422,8 +576,8 @@ export default function StartActivity() {
             </View>
           )}
         </View>
-      ) : running && typeKey === 'running' ? (
-        <RunningLiveConsole elapsed={elapsed} startedAt={startedAt} paused={paused} watchEnding={watchEnding} liveRoute={onWatch ? watchLiveRoute : liveRoute} source={onWatch ? tr(WATCH_TEXT.watch) : null} distanceKm={onWatch && watchMetrics ? watchMetrics.distanceM / 1000 : gpsDistanceKm} pace={onWatch && watchMetrics ? formatPaceIn(watchMetrics.distanceM / 1000, elapsed, units.distance) : livePace} heartRate={onWatch && watchMetrics ? watchMetrics.heartRate : 0} energyKcal={onWatch && watchMetrics ? watchMetrics.energyKcal : 0} units={units} />
+      ) : running && tracksPhoneGps(typeKey) ? (
+        <RunningLiveConsole elapsed={elapsed} startedAt={startedAt} paused={paused} watchEnding={watchEnding} liveRoute={onWatch ? watchLiveRoute : liveRoute} source={onWatch ? tr(WATCH_TEXT.watch) : null} distanceKm={onWatch && watchMetrics ? watchMetrics.distanceM / 1000 : gpsDistanceKm} pace={onWatch && watchMetrics ? rate(watchMetrics.distanceM / 1000) : livePace} rateLabel={rateLabel} heartRate={onWatch && watchMetrics ? watchMetrics.heartRate : 0} energyKcal={onWatch && watchMetrics ? watchMetrics.energyKcal : 0} units={units} />
       ) : (
         <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
           <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
@@ -436,6 +590,7 @@ export default function StartActivity() {
           {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
         </Card>
       )}
+      {running && liveTarget ? <Reanimated.View entering={motion.enter}><TargetProgress target={liveTarget} elapsed={elapsed} distanceKm={onWatch ? (watchMetrics?.distanceM ?? 0) / 1000 : gpsDistanceKm} unit={units.distance} /></Reanimated.View> : null}
       {running && stale ? (
         <Notice tone="warning" title={t('a.start.staleTitle')}>
           <View>
@@ -466,28 +621,27 @@ export default function StartActivity() {
       {!running ? (
         <>
           <Section title={t('a.start.type')} style={{ marginTop: space.xl }}>
-            <Field label={t('a.start.search')} value={search} onChangeText={setSearch} placeholder={t('a.start.searchPlaceholder')} autoCorrect={false} returnKeyType="search" />
             <View style={styles.grid}>
-              {types.map((type) => <Chip key={type.key} label={type.name} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => chooseType(type.key)} />)}
+              {types.map((type) => (
+                <Reanimated.View key={type.key} entering={motion.fade} exiting={motion.exit} layout={motion.layout}>
+                  <Chip label={tr(type.name)} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => { picked.current = true; chooseType(type.key); }} />
+                </Reanimated.View>
+              ))}
+              <Reanimated.View layout={motion.layout}><Chip label={tr('All sports')} icon="search" onPress={() => setSheetOpen(true)} /></Reanimated.View>
             </View>
-            {types.length === 0 ? <T variant="small" style={{ marginTop: space.sm }}>{t('a.start.noMatch', { search })}</T> : null}
-            {!needle ? <Button label={showAll ? t('a.start.showFewer') : t('a.start.showAll', { count: TIMED_TYPES.length })} variant="ghost" small icon={showAll ? 'close' : 'chevronDown'} onPress={() => setShowAll(!showAll)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
           </Section>
           {canUseWatch ? (
-            <Section title="Record on" style={{ marginTop: space.lg }}>
-              <View style={styles.grid}>
-                <Chip label={WATCH_TEXT.watch} icon="heart" selected={startOn === 'watch'} onPress={() => setRecordOn('watch')} />
-                <Chip label={WATCH_TEXT.phone} icon={activityIcon(typeKey)} selected={startOn === 'phone'} onPress={() => setRecordOn('phone')} />
-              </View>
+            <Section title={tr('Record on')} style={{ marginTop: space.lg }}>
+              <Segmented options={[{ value: 'watch', label: tr(WATCH_TEXT.watch) }, { value: 'phone', label: tr(WATCH_TEXT.phone) }]} value={startOn} onChange={setRecordOn} />
               <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>
-                {startOn === 'watch' ? 'Your watch records heart rate, distance and route; follow it live here.' : WATCH_TEXT.phoneHint}
+                {startOn === 'watch' ? tr('Your watch records heart rate, distance and route; follow it live here.') : tr(WATCH_TEXT.phoneHint)}
               </T>
             </Section>
           ) : null}
           {routeCapable && routeChoices.length ? (
-            <Section title="Route" style={{ marginTop: space.lg }}>
+            <Section title={tr('Route')} style={{ marginTop: space.lg }}>
               <View style={styles.grid}>
-                <Chip label="Free run" icon="compass" selected={!chosenRoute} onPress={() => setRouteId(null)} />
+                <Chip label={tr(noRouteLabel(typeKey))} icon="compass" selected={!chosenRoute} onPress={() => setRouteId(null)} />
                 {routeChoices.slice(0, 8).map((r) => <Chip key={r.id} label={r.name} icon="flag" selected={chosenRoute?.id === r.id} onPress={() => setRouteId(r.id)} />)}
               </View>
               {chosenRoute ? (
@@ -500,15 +654,18 @@ export default function StartActivity() {
               ) : null}
             </Section>
           ) : null}
+          <Section title={tr('Target')} style={{ marginTop: space.lg }}>
+            <View style={styles.grid}>
+              <Chip label={tr('No target')} selected={!activeTarget} onPress={() => setTarget(null)} />
+              {targetChoices.map((choice) => (
+                <Reanimated.View key={targetKey(choice)} entering={motion.fade} exiting={motion.exit} layout={motion.layout}>
+                  <Chip label={targetLabel(choice, units.distance)} icon={choice.kind === 'time' ? 'clock' : 'ruler'} selected={!!activeTarget && targetKey(activeTarget) === targetKey(choice)} onPress={() => setTarget(choice)} />
+                </Reanimated.View>
+              ))}
+            </View>
+          </Section>
           {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
-          <Button label={t('a.start.begin', { name: typeName.toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon="run" style={{ marginTop: space.xl }} />
-          {countsDown ? (
-            <Row gap={space.xs} style={{ justifyContent: 'center', marginTop: space.sm }}>
-              <Icon name="clock" size={14} color={colors.gold} />
-              <T variant="tiny" color={colors.gold}>{tr('{seconds}-second countdown before the clock starts', { seconds: START_COUNTDOWN_SEC })}</T>
-            </Row>
-          ) : null}
-          <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>{t('a.start.beginNote')}</T>
+          {firstSession ? <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.lg }}>{t('a.start.beginNote')}</T> : null}
         </>
       ) : onWatch ? (
         <T variant="lore" center style={{ marginTop: space.xl }}>Your watch is recording. Pause, resume or finish from here or on your wrist.</T>
@@ -525,6 +682,21 @@ export default function StartActivity() {
           )}
         </>
       )}
+      <Modal visible={sheetOpen} animationType="slide" presentationStyle="pageSheet" transparent={false} onRequestClose={() => setSheetOpen(false)}>
+        <View style={styles.sheet}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="title" accessibilityRole="header">{tr('All sports')}</T>
+            <Button label={tr('Close')} variant="ghost" small icon="close" onPress={() => setSheetOpen(false)} />
+          </Row>
+          <Field label={t('a.start.search')} value={search} onChangeText={setSearch} placeholder={t('a.start.searchPlaceholder')} autoCorrect={false} returnKeyType="search" />
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.grid, { paddingBottom: space.xxxl }]}>
+            {sheetTypes.map((type) => (
+              <Chip key={type.key} label={tr(type.name)} icon={activityIcon(type.key)} selected={type.key === typeKey} onPress={() => { picked.current = true; chooseType(type.key); setSearch(''); setSheetOpen(false); }} />
+            ))}
+            {sheetTypes.length === 0 ? <T variant="small">{t('a.start.noMatch', { search })}</T> : null}
+          </ScrollView>
+        </View>
+      </Modal>
       <StartCountdown value={countdown} name={typeName} onSkip={go} onCancel={() => setCountdown(null)} />
     </Screen>
   );
@@ -535,20 +707,33 @@ function StartCountdown({ value, name, onSkip, onCancel }: { value: number | nul
   const shown = value !== null && value > 0;
   return (
     <Modal visible={shown} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
-      <Pressable accessibilityRole="button" accessibilityLabel={tr('Start now')} onPress={onSkip} style={styles.countdownBackdrop}>
-        <T variant="label" color={colors.gold}>{tr('{name} starts in', { name: tr(name) }).toUpperCase()}</T>
-        <View style={styles.countdownRing}>
-          <Text style={styles.countdownNumber} accessibilityLiveRegion="assertive">{value ?? ''}</Text>
-        </View>
-        <T variant="small" color={colors.textMuted}>{tr('Tap to start now')}</T>
-        <Button label={tr('Cancel')} variant="ghost" small onPress={onCancel} style={{ marginTop: space.lg }} />
-      </Pressable>
+      {/* Cancel sits beside the tap-to-start area, not inside it: two separate controls for screen readers. */}
+      <View style={styles.countdownBackdrop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr('Start now')} onPress={onSkip} style={styles.countdownTap}>
+          <T variant="label" color={colors.gold}>{tr('{name} starts in', { name: tr(name) }).toUpperCase()}</T>
+          <View style={styles.countdownRing}>
+            <Text style={styles.countdownNumber} accessibilityLiveRegion="assertive">{value ?? ''}</Text>
+          </View>
+          <T variant="small" color={colors.textMuted}>{tr('Tap to start now')}</T>
+        </Pressable>
+        <Button label={tr('Cancel')} variant="ghost" small onPress={onCancel} />
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  countdownBackdrop: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: space.lg },
+  hero: { height: 196, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.surface },
+  heroImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  heroCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: isDark ? 'rgba(11,13,20,0.72)' : 'rgba(245,243,247,0.86)' },
+  // Lined up with the first line of the tiny text next to it.
+  readyDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
+  sheet: { flex: 1, backgroundColor: colors.bg, padding: space.lg, paddingTop: space.xl, gap: space.md },
+  targetCard: { marginTop: space.md, padding: space.lg, backgroundColor: colors.surface, borderRadius: 16, gap: space.sm },
+  targetTrack: { height: 6, borderRadius: 3, backgroundColor: colors.lumeSoft, overflow: 'hidden' },
+  targetFill: { height: 6, borderRadius: 3 },
+  countdownBackdrop: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingBottom: space.xxxl },
+  countdownTap: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
   countdownRing: { width: 220, height: 220, borderRadius: 110, borderWidth: 3, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   countdownNumber: { fontSize: 112, fontWeight: '300', color: colors.gold, fontVariant: ['tabular-nums'] },
   timerAction: { position: 'absolute', right: 8, top: 4 },

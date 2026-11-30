@@ -73,6 +73,8 @@ type NativeWatch = {
   start(activity: number | string, outdoor: boolean, routeId?: string | null): Promise<void>;
   /** Saved routes for the watch (WatchConnectivity file on iOS, a Data Layer item on Android). */
   syncRoutes(json: string): void;
+  /** The athlete's recent sports, newest first, for the watch to list first. */
+  syncRecentSports?(keys: string[]): void;
   pause(): void;
   resume(): void;
   end(): void;
@@ -140,6 +142,14 @@ export const watch = {
       Native?.syncRoutes(JSON.stringify({ version: 1, routes }));
     } catch {
       // A watch that cannot take them now gets them with the next list.
+    }
+  },
+  /** Orders the watch's sport ring: these first (newest first), then the rest. Newest list wins. */
+  syncRecentSports(keys: string[]): void {
+    try {
+      Native?.syncRecentSports?.(keys);
+    } catch {
+      // The watch keeps its last list, and its own starts, until the next one.
     }
   },
   pause: () => Native?.pause(),

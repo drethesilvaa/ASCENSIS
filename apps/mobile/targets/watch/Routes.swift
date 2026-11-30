@@ -92,7 +92,18 @@ final class RouteStore: NSObject, ObservableObject {
 }
 
 extension RouteStore: WCSessionDelegate {
-  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+    // A list sent while this app was not running is waiting in the last context.
+    if let keys = session.receivedApplicationContext["recentSports"] as? [String] {
+      Task { @MainActor in RecentSports.shared.received(keys) }
+    }
+  }
+
+  nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+    if let keys = context["recentSports"] as? [String] {
+      Task { @MainActor in RecentSports.shared.received(keys) }
+    }
+  }
 
   nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
     guard (file.metadata?["kind"] as? String) == "routes", let data = try? Data(contentsOf: file.fileURL) else { return }

@@ -149,6 +149,8 @@ class MainActivity : ComponentActivity() {
     ExerciseService.loadProfile(this)
     RouteStore.load(this)
     lifecycleScope.launch { RouteStore.refresh(this@MainActivity) }
+    RecentSports.load(this)
+    lifecycleScope.launch { RecentSports.refresh(this@MainActivity) }
     ExerciseService.recover(this)
     handle(intent)
     setContent { App(requestStart = ::withPermissions) }
@@ -253,9 +255,13 @@ private fun App(requestStart: RequestStart) {
  */
 @Composable
 private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
-  val sports = WearSport.all
+  // Recent sports first: the most recent sits at three o'clock when the ring opens.
+  val recent by RecentSports.keys.collectAsState()
+  val sports = remember(recent) { RecentSports.ordered(WearSport.all, recent) }
   val count = sports.size
   var turns by rememberSaveable { mutableIntStateOf(0) }
+  // A new order (a sport just used, or the phone's list) opens on the newest sport again.
+  LaunchedEffect(sports) { if (sports.isNotEmpty() && turns != 0) turns = 0 }
   var accumulated by remember { mutableFloatStateOf(0f) }
   val selected = Math.floorMod(turns, count)
   val position by animateFloatAsState(turns.toFloat(), animationSpec = spring(dampingRatio = 0.78f, stiffness = 260f), label = "ring")

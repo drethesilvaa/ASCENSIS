@@ -71,6 +71,12 @@ export function formatPaceIn(km: number, seconds: number, u: DistanceUnit): stri
   return `${formatClock(paceTo(seconds / km, u))} /${u}`;
 }
 
+/** "24.6 km/h" or "15.3 mph": average speed, for rides. */
+export function formatSpeedIn(km: number, seconds: number, u: DistanceUnit): string | null {
+  if (!km || !seconds) return null;
+  return `${formatNumber(Math.round((kmTo(km, u) / (seconds / 3600)) * 10) / 10)} ${u === 'mi' ? 'mph' : 'km/h'}`;
+}
+
 /** Label for a weight input: "kg", "lb", or "+ lb (optional)" for bodyweight moves. */
 export const weightLabel = (u: WeightUnit, bodyweight = false) => (bodyweight ? `+ ${u} (optional)` : u);
 

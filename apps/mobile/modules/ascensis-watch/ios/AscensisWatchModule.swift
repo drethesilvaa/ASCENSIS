@@ -38,6 +38,12 @@ public class AscensisWatchModule: Module {
       WatchSessionCenter.shared.syncRoutes(json)
     }
 
+    /// Recent sports, newest first: the watch lists them first.
+    Function("syncRecentSports") { (keys: [String]) in
+      WatchSessionCenter.shared.install()
+      WatchSessionCenter.shared.syncRecentSports(keys)
+    }
+
     Function("pause") { WatchSessionCenter.shared.pause() }
     Function("resume") { WatchSessionCenter.shared.resume() }
     Function("end") { WatchSessionCenter.shared.end() }
