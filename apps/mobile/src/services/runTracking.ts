@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { tr } from '@/lib/i18n';
 import { useLiveActivity, type TimedRouteSample } from '@/stores/liveActivity';
 
@@ -59,8 +59,9 @@ export async function requestRunLocationPermission(): Promise<{ background: bool
   try {
     const current = await Location.getBackgroundPermissionsAsync();
     if (current.status === Location.PermissionStatus.GRANTED) return { background: true };
-    if (!current.canAskAgain || backgroundDeclined) return { background: false };
-    if (!(await discloseBackgroundLocation())) {
+    if (!current.canAskAgain) return { background: false };
+    // The disclosure is a Google Play rule; iOS explains with its own prompt text.
+    if (Platform.OS === 'android' && (backgroundDeclined || !(await discloseBackgroundLocation()))) {
       backgroundDeclined = true;
       return { background: false };
     }
