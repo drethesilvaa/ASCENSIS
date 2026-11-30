@@ -1,9 +1,9 @@
-import { canHavePhoto, getActivityType, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type Meal, type StrengthSet } from '@ascensis/engine';
+import { canHavePhoto, getActivityType, isEditableSource, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type Meal, type StrengthSet } from '@ascensis/engine';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
-import { useT, trMaybe } from '@/lib/i18n';
+import { dateLocale, tr, useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useMe, useUpdateActivity, useUploadActivityPhoto } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
@@ -16,7 +16,8 @@ import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
 import { useMyCoachWorkout, type CoachWorkout } from '@/api/coachWorkouts';
 import { WorkoutView } from '@/components/coach/WorkoutView';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
-import { formatClock, formatNumber } from '@/lib/format';
+import { MetricGrid, RouteTraceCard, sessionKicker, sessionMetrics, SessionPage, SessionSection, SplitsCard, SummaryRing, ValueSheet } from '@/components/session/SessionKit';
+import { formatClock, formatNumber, sourceLabel } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
 import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
@@ -81,7 +82,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const has = (f: ActivityField) => type.fields.includes(f);
   const isSleep = typeKey === 'sleep';
   const instant = !type.requiresDuration && !has('sets'); // nutrition, hydration, habit
-  const imported = !!existing && existing.source !== 'manual';
+  const imported = !!existing && !isEditableSource(existing.source);
 
   const started = existing ? new Date(existing.startedAt) : null;
   const m0 = existing?.metrics ?? {};
@@ -89,6 +90,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   // Only the run that was just finished on the live screen pre-fills this form, never an older one.
   const pendingRun = !existing && tracksPhoneGps(typeKey) && timerStartedAt && storedPendingRun?.sessionStartedAt === Date.parse(timerStartedAt) ? storedPendingRun : null;
   const clearPendingRun = useLiveActivity((state) => state.clearPendingRun);
+  // Finished on the live screen: the session-complete screen. It saves as recorded unless its time or distance is changed.
+  const fromLive = !existing && !!timerStartedAt && !!startedDuration;
+  const [fixing, setFixing] = useState(false);
+  const [touchedRecording, setTouchedRecording] = useState(false);
+  const markRecording = () => { if (fromLive) setTouchedRecording(true); };
+  const [sheet, setSheet] = useState<SheetKey | null>(null);
   const [when, setWhen] = useState<When>(existing ? 'custom' : isSleep ? 'today' : 'now');
   const [date, setDate] = useState(toDateInput(started ?? new Date()));
   const [time, setTime] = useState(started ? toTimeInput(started) : '');
@@ -247,7 +254,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       put('bjj', cleaned);
       put('rounds', cleaned.rolls?.length || rounds);
     } else if (has('rounds')) put('rounds', rounds);
-    if (has('splits') && splitsParsed.length) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
+    if (has('splits') && splitsParsed.length && !touchedRecording) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
     if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
@@ -260,7 +267,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
-    if (pendingRun?.route) body.route = pendingRun.route;
+    if (pendingRun?.route && !touchedRecording) body.route = pendingRun.route;
+    if (fromLive && !touchedRecording) body.live = true;
     if (pendingRun?.savedRouteId) body.savedRouteId = pendingRun.savedRouteId;
     if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;
     if (coachWorkout && !existing) body.coachWorkoutId = coachWorkout.id;
@@ -400,15 +408,55 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     ? [{ value: 'today', label: t('a.form.lastNight') }, { value: 'yesterday', label: t('a.form.nightBefore') }, { value: 'custom', label: t('a.form.anotherNight') }]
     : [{ value: 'now', label: instant ? t('a.form.now') : t('a.form.justFinished') }, { value: 'today', label: t('a.form.earlierToday') }, { value: 'yesterday', label: t('a.common.yesterday') }, { value: 'custom', label: t('a.form.anotherDay') }];
 
+  // The header line: when it happened, and how it was recorded.
+  const at = existing ? new Date(existing.startedAt) : timerStartedAt ? new Date(timerStartedAt) : null;
+  const day = (d: Date) => d.toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const hour = (d: Date) => d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+  const kicker = fromLive && at
+    ? sessionKicker([pendingRun?.route ? `${tr('Outdoor')} · GPS` : tr('Timed live'), day(at), hour(at)])
+    : existing && at
+      ? sessionKicker([sourceLabel[existing.source] ?? existing.source, day(at), hour(at)])
+      : sessionKicker([whenOptions.find((o) => o.value === when)?.label, when === 'custom' ? date : null, when !== 'now' && !isSleep ? time : null]);
+  const pill = fromLive
+    ? { label: tr(touchedRecording ? 'CHANGED' : 'COMPLETE'), tone: touchedRecording ? colors.lume : colors.success }
+    : { label: tr(imported ? 'IMPORTED' : existing ? 'EDITING' : 'BY HAND'), tone: colors.lume };
+  const closeLive = () => Alert.alert(tr('Discard this session?'), tr('It has not been saved. Close it without saving, or keep it to save.'), [
+    { text: tr('Keep it'), style: 'cancel' },
+    { text: tr('Discard'), style: 'destructive', onPress: () => { if (pendingRun) clearPendingRun(); router.canGoBack() ? router.back() : router.replace('/'); } },
+  ]);
+
+  // Numbers are tiles of the session grid; tapping one (by hand, or after "Fix something") changes it.
+  const editable = !imported && (!fromLive || fixing);
+  const timed = !isSleep && !instant && has('duration');
+  const sleepMinutes = (() => {
+    const b = parseTime(bed);
+    const w = parseTime(wake);
+    if (!b || !w) return null;
+    const minutes = w.h * 60 + w.m - (b.h * 60 + b.m);
+    return minutes <= 0 ? minutes + 1440 : minutes;
+  })();
+  const tileKeys = [has('elevation') ? 'elevation' : null, has('heartRate') ? 'heartRate' : null, has('heartRate') ? 'maxHeartRate' : null, has('power') ? 'power' : null, has('rounds') && !isBjj ? 'rounds' : null, has('steps') ? 'steps' : null].filter((k): k is string => !!k);
+  const volumeKg = sets.reduce((sum, set) => sum + (set.isWarmup ? 0 : (set.reps ?? 0) * (set.weightKg ?? 0)), 0);
+  const grid = (instant && !has('steps')) || isSleep ? [] : sessionMetrics(
+    { typeKey, durationSec, distanceKm: has('distance') ? distanceKm : null, elevationGainM, avgHeartRate, maxHeartRate, avgPowerW, rounds: isBjj ? null : rounds, steps, setCount: sets.filter(isSetFilled).length || null, volumeKg: volumeKg || null },
+    units,
+    { distanceSport: has('distance'), always: editable ? tileKeys : [] },
+  ).map((item) => (editable && SHEET_KEYS.includes(item.key as SheetKey) ? { ...item, onPress: () => setSheet(item.key as SheetKey) } : item));
+  const sheetTitle: Record<SheetKey, string> = {
+    distance: t('a.form.distance'), elevation: t('a.form.elevation'), heartRate: t('a.form.avgHr'), maxHeartRate: t('a.form.maxHr'), power: t('a.form.power20'), rounds: t('a.form.rounds'), steps: t('a.form.steps'),
+  };
+  const recordedSplits = fromLive && !touchedRecording ? pendingRun?.splitsSecPerKm ?? null : null;
+  const ringValue = timed ? (durationSec ? formatClock(durationSec) : '0:00') : isSleep ? (sleepMinutes ? `${Math.floor(sleepMinutes / 60)}:${String(sleepMinutes % 60).padStart(2, '0')}` : '0:00') : null;
+  const ringLabel = fromLive ? tr('ACTIVE TIME') : isSleep ? tr('ASLEEP') : tr('DURATION');
+  const ringSub = fromLive ? tr(touchedRecording ? 'Changed by hand' : 'Recorded on this phone') : editable && timed ? tr('Tap the time to change it') : null;
+
   return (
-    <Screen
-      title={existing ? t('a.form.editTitle', { name: type.name.toLowerCase() }) : type.verb}
-      back="close"
-      glow={false}
+    <SessionPage
+      header={{ typeKey, title: tr(type.name), kicker, pill, onLeading: fromLive ? closeLive : undefined, leadingLabel: fromLive ? tr('Close without saving') : undefined }}
       footer={
         <View>
           {localError ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{localError}</Notice></View> : null}
-          <Button label={existing ? t('a.form.saveChanges') : t('a.form.logIt')} onPress={() => void submit()} loading={mutation.isPending} />
+          <Button label={fromLive ? tr('Save session') : existing ? t('a.form.saveChanges') : t('a.form.logIt')} icon={fromLive ? 'check' : undefined} onPress={() => void submit()} loading={mutation.isPending} />
         </View>
       }>
       {imported ? <Notice title={t('a.form.importedTitle')}>{t('a.form.importedBody', { source: sourceAppName(existing?.sourceApp) ?? t('a.form.yourHealthApp') })}</Notice> : null}
@@ -427,88 +475,97 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       ) : null}
 
       {coachWorkout ? (
-        <View style={{ marginBottom: space.lg }}>
+        <View>
           <T variant="label" style={{ marginBottom: space.sm }}>{`From your coach: ${coachWorkout.name}`}</T>
           {coachWorkout.kind === 'strength' ? (coachWorkout.note ? <Notice>{`“${coachWorkout.note}”`}</Notice> : null) : <WorkoutView workout={coachWorkout} />}
           <T variant="tiny" style={{ marginTop: space.xs }}>Your coach will see this session.</T>
         </View>
       ) : null}
-      {!imported ? (
-        <>
-          <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.when')}</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>
+
+      {/* When: a new entry typed by hand picks its day; a recorded one already knows. */}
+      {!imported && !fromLive ? (
+        <SessionSection label={t('a.form.when')} style={{ marginTop: 0 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md }}>
             {whenOptions.map((o) => <Chip key={o.value} label={o.label} selected={when === o.value} onPress={() => setWhen(o.value)} />)}
           </View>
           {when === 'custom' ? <DateField label={t('a.form.date')} value={date} onChange={setDate} /> : null}
           {!existing && when === 'custom' ? <XpWindowNote date={date} /> : null}
-          {lastSession ? (
-            <Button label={t('a.form.repeat', { date: lastSession.localDate })} icon="refresh" variant="secondary" small onPress={repeatLast} style={{ alignSelf: 'flex-start', marginBottom: space.lg }} />
-          ) : null}
-
+          {!isSleep && when !== 'now' ? <TimeField label={instant ? t('a.form.time') : t('a.form.startTime')} value={time} onChange={setTime} /> : null}
           {isSleep ? (
             <Row align="flex-start">
               <View style={{ flex: 1 }}><TimeField label={t('a.form.fellAsleep')} value={bed} onChange={setBed} /></View>
               <View style={{ flex: 1 }}><TimeField label={t('a.form.wokeUp')} value={wake} onChange={setWake} /></View>
             </Row>
-          ) : (
-            <>
-              {when !== 'now' ? <TimeField label={instant ? t('a.form.time') : t('a.form.startTime')} value={time} onChange={setTime} /> : null}
-              {has('sets') && !existing ? <TemplateBar typeKey={typeKey} sets={sets} onApply={setSets} /> : null}
-              {has('sets') ? <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} /> : null}
-              {has('duration') ? (
-                <DurationField
-                  label={type.requiresDuration ? t('a.form.duration') : t('a.form.durationOptional')}
-                  seconds={durationSec}
-                  onChange={setDurationSec}
-                  showSeconds={['running', 'swimming', 'cycling'].includes(typeKey)}
-                  error={apiError?.issueFor('durationSec')}
-                />
+          ) : null}
+          {lastSession ? (
+            <Button label={t('a.form.repeat', { date: lastSession.localDate })} icon="refresh" variant="secondary" small onPress={repeatLast} style={{ alignSelf: 'flex-start' }} />
+          ) : null}
+        </SessionSection>
+      ) : null}
+
+      {/* The ring: the session's time, the same one the live screen counted. */}
+      {ringValue ? (
+        editable && timed ? (
+          <DurationField
+            label={fromLive ? tr('Active time') : tr('How long it lasted')}
+            seconds={durationSec}
+            onChange={(v) => { setDurationSec(v); markRecording(); }}
+            showSeconds={['running', 'swimming', 'cycling'].includes(typeKey) || fromLive}
+            error={apiError?.issueFor('durationSec')}
+            trigger={(open) => <SummaryRing label={ringLabel} value={ringValue} sub={ringSub} subTone={colors.textMuted} tone={fromLive && !touchedRecording ? colors.success : colors.gold} onPressValue={open} />}
+          />
+        ) : (
+          <SummaryRing label={ringLabel} value={ringValue} sub={ringSub} subTone={fromLive && !touchedRecording ? colors.success : colors.textMuted} tone={fromLive && !touchedRecording ? colors.success : colors.gold} />
+        )
+      ) : null}
+
+      {grid.length ? <MetricGrid items={grid} /> : null}
+      {editable && grid.some((item) => item.onPress) ? <T variant="tiny" color={colors.textMuted} center>{tr('Tap a number to change it.')}</T> : null}
+      {!imported && distanceHint ? (
+        <Notice tone="warning" title={t('a.form.checkUnit')}>
+          <View>
+            <T variant="small" color={colors.text}>{distanceHint.message}</T>
+            <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.form.unitNote', { unit: units.distance })}</T>
+          </View>
+        </Notice>
+      ) : null}
+
+      {fromLive && tracksPhoneGps(typeKey) ? <RouteTraceCard route={touchedRecording ? null : pendingRun?.route ?? null} distanceKm={distanceKm ?? 0} units={units} finished /> : null}
+      {recordedSplits?.length ? <SplitsCard splitsSecPerKm={recordedSplits} units={units} /> : null}
+      {fromLive && touchedRecording ? <T variant="tiny" color={colors.textMuted} center>{tr('You changed the recorded time or distance, so this is saved as logged by hand, without its GPS route.')}</T> : null}
+
+      {!imported ? (
+        <>
+          {has('sets') ? (
+            <SessionSection label={tr('Sets')}>
+              {!existing ? <TemplateBar typeKey={typeKey} sets={sets} onApply={setSets} /> : null}
+              <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} />
+            </SessionSection>
+          ) : null}
+          {has('label') ? (
+            <View>
+              <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
+              {typeKey === 'recovery' ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: -space.sm }}>
+                  {RECOVERY_KINDS.map((k) => { const name = t(`a.form.rec.${k}`); return <Chip key={k} label={name} selected={label === name} onPress={() => setLabel(name)} />; })}
+                </View>
               ) : null}
-              {has('distance') ? (
-                <>
-                  <NumberField label={t('a.form.distance')} unit={distanceUnitLabel} value={distance} onChange={setDistance} error={apiError?.issueFor('distanceKm')} hint={pace ? t('a.form.pace', { pace }) : undefined} />
-                  {distanceHint ? (
-                    <Notice tone="warning" title={t('a.form.checkUnit')}>
-                      <View>
-                        <T variant="small" color={colors.text}>{distanceHint.message}</T>
-                        <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.form.unitNote', { unit: units.distance })}</T>
-                      </View>
-                    </Notice>
-                  ) : null}
-                </>
-              ) : null}
-              {has('label') ? (
-                <>
-                  <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
-                  {typeKey === 'recovery' ? (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: -space.sm, marginBottom: space.lg }}>
-                      {RECOVERY_KINDS.map((k) => { const name = t(`a.form.rec.${k}`); return <Chip key={k} label={name} selected={label === name} onPress={() => setLabel(name)} />; })}
-                    </View>
-                  ) : null}
-                </>
-              ) : null}
-              {has('steps') ? <NumberField label={t('a.form.steps')} value={steps} onChange={setSteps} decimals={false} error={apiError?.issueFor('steps')} hint={t('a.form.stepsHint')} /> : null}
-              {isBjj ? <BjjEditor value={bjj} onChange={setBjj} /> : null}
-              {has('rounds') && !isBjj ? <NumberField label={t('a.form.rounds')} value={rounds} onChange={setRounds} decimals={false} /> : null}
-              {INDOOR_TYPES.has(typeKey) ? (
-                <Toggle label={typeKey === 'swimming' ? t('a.form.pool') : typeKey === 'cycling' ? t('a.form.indoorTrainer') : t('a.form.indoorMachine')} description={typeKey === 'cycling' ? t('a.form.trainerNote') : undefined} value={indoor} onChange={setIndoor} />
-              ) : null}
-              {ASSISTED_TYPES.has(typeKey) ? (
-                <Toggle label={t('a.form.assisted')} description={t('a.form.assistedNote')} value={assisted} onChange={setAssisted} />
-              ) : null}
-            </>
-          )}
+            </View>
+          ) : null}
+          {isBjj ? <BjjEditor value={bjj} onChange={setBjj} /> : null}
+          {editable && INDOOR_TYPES.has(typeKey) && !(fromLive && pendingRun?.route) ? (
+            <Toggle label={typeKey === 'swimming' ? t('a.form.pool') : typeKey === 'cycling' ? t('a.form.indoorTrainer') : t('a.form.indoorMachine')} description={typeKey === 'cycling' ? t('a.form.trainerNote') : undefined} value={indoor} onChange={setIndoor} />
+          ) : null}
+          {editable && ASSISTED_TYPES.has(typeKey) ? <Toggle label={t('a.form.assisted')} description={t('a.form.assistedNote')} value={assisted} onChange={setAssisted} /> : null}
 
           {has('sleepQuality') ? (
-            <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.sleepQuality')}</T>
-              <Row gap={space.sm}>{[1, 2, 3, 4, 5].map((q) => <Chip key={q} label={t(`a.form.q${q as 1 | 2 | 3 | 4 | 5}`)} selected={sleepQuality === q} onPress={() => setSleepQuality(sleepQuality === q ? null : q)} />)}</Row>
-            </View>
+            <SessionSection label={t('a.form.sleepQuality')}>
+              <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>{[1, 2, 3, 4, 5].map((q) => <Chip key={q} label={t(`a.form.q${q as 1 | 2 | 3 | 4 | 5}`)} selected={sleepQuality === q} onPress={() => setSleepQuality(sleepQuality === q ? null : q)} />)}</Row>
+            </SessionSection>
           ) : null}
 
           {has('meals') ? (
-            <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.meals')}</T>
+            <SessionSection label={t('a.form.meals')}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 {MEAL_NAMES.map((name) => {
                   const on = meals.some((x) => x.name === name);
@@ -527,34 +584,31 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
                 </View>
               ))}
               <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.form.mealNote')}</T>
-            </View>
+            </SessionSection>
           ) : null}
 
           {has('water') ? (
-            <View style={{ marginBottom: space.sm }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>Water{typeKey === 'nutrition' ? ' (optional)' : ''}</T>
+            <SessionSection label={`Water${typeKey === 'nutrition' ? ' (optional)' : ''}`}>
               <Row gap={space.sm} style={{ flexWrap: 'wrap', marginBottom: space.sm }}>
                 {WATER_STEPS.map((ml) => <Chip key={ml} label={`${ml} ml`} icon="drop" selected={waterMl === ml} onPress={() => setWaterMl(waterMl === ml && typeKey === 'nutrition' ? null : ml)} />)}
               </Row>
               <NumberField label={t('a.form.amount')} unit="ml" value={waterMl} onChange={setWaterMl} decimals={false} error={apiError?.issueFor('waterMl')} />
-            </View>
+            </SessionSection>
           ) : null}
 
           {has('rpe') ? (
-            <View style={{ marginBottom: space.lg }}>
-              <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.effort')}</T>
+            <SessionSection label={fromLive ? tr('How did it feel?') : t('a.form.effort')}>
               <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <Chip key={v} label={String(v)} selected={rpe === v} onPress={() => setRpe(rpe === v ? null : v)} />)}
               </Row>
               <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.form.effortScale')}</T>
-            </View>
+            </SessionSection>
           ) : null}
         </>
       ) : null}
 
       {canPhoto ? (
-        <View style={{ marginBottom: space.lg }}>
-          <T variant="label" style={{ marginBottom: space.sm }}>{t('a.form.photo')}</T>
+        <SessionSection label={t('a.form.photo')}>
           {photo ? (
             <Row align="flex-start" gap={space.md}>
               <Image source={{ uri: photo.uri }} style={{ width: 96, height: 120, borderRadius: radius.md, backgroundColor: colors.surfaceRaised }} accessibilityIgnoresInvertColors />
@@ -582,30 +636,38 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
               </View>
             </Pressable>
           )}
-        </View>
+        </SessionSection>
       ) : null}
 
-      {/* Everything below is optional and tucked away so a quick log stays quick. */}
-      {!more && !imported ? (
-        <Button label={t('a.form.more')} variant="ghost" icon="chevronDown" small onPress={() => setMore(true)} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
-      ) : (
-        <>
-          {!imported && has('heartRate') ? (
-            <Row align="flex-start">
-              <View style={{ flex: 1 }}><NumberField label={t('a.form.avgHr')} unit="bpm" value={avgHeartRate} onChange={setAvgHeartRate} decimals={false} error={apiError?.issueFor('avgHeartRate')} /></View>
-              <View style={{ flex: 1 }}><NumberField label={t('a.form.maxHr')} unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /></View>
-            </Row>
-          ) : null}
-          {!imported && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder={trMaybe('5:10, 5:05, 5:12')} hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
-          {!imported && has('elevation') ? <NumberField label={t('a.form.elevation')} unit="m" value={elevationGainM} onChange={setElevation} decimals={false} /> : null}
-          {!imported && has('power') ? <NumberField label={t('a.form.power20')} unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint={t('a.form.powerHint')} /> : null}
+      {/* A recorded session shows its notes and friends straight away; a quick log tucks them away. */}
+      {fromLive || more || imported ? (
+        <View style={{ marginTop: space.md }}>
+          {!imported && !fromLive && has('splits') ? <Field label={mileSplits ? t('a.form.mileSplits') : t('a.form.kmSplits')} value={splits} onChangeText={setSplits} placeholder={trMaybe('5:10, 5:05, 5:12')} hint={t('a.form.splitsHint')} error={apiError?.issueFor('splitsSecPerKm')} /> : null}
           {canTag ? <TagFriendsPicker selected={tagged} onChange={setTagged} /> : null}
           <Field label={t('a.form.notes')} value={notes} onChangeText={setNotes} multiline maxLength={2000} style={{ minHeight: 88, paddingTop: space.md, textAlignVertical: 'top' }} />
-        </>
+        </View>
+      ) : (
+        <Button label={t('a.form.more')} variant="ghost" icon="chevronDown" small onPress={() => setMore(true)} style={{ alignSelf: 'flex-start' }} />
       )}
-    </Screen>
+      {fromLive && !fixing ? (
+        <Button label={tr('Fix something')} variant="ghost" icon="edit" small onPress={() => setFixing(true)} style={{ alignSelf: 'center' }} />
+      ) : null}
+
+      <ValueSheet visible={sheet !== null} title={sheet ? sheetTitle[sheet] : ''} onClose={() => setSheet(null)}>
+        {sheet === 'distance' ? <NumberField label={t('a.form.distance')} unit={distanceUnitLabel} value={distance} onChange={(v) => { setDistance(v); markRecording(); }} error={apiError?.issueFor('distanceKm')} hint={pace ? t('a.form.pace', { pace }) : undefined} /> : null}
+        {sheet === 'elevation' ? <NumberField label={t('a.form.elevation')} unit="m" value={elevationGainM} onChange={(v) => { setElevation(v); markRecording(); }} decimals={false} /> : null}
+        {sheet === 'heartRate' ? <NumberField label={t('a.form.avgHr')} unit="bpm" value={avgHeartRate} onChange={setAvgHeartRate} decimals={false} error={apiError?.issueFor('avgHeartRate')} /> : null}
+        {sheet === 'maxHeartRate' ? <NumberField label={t('a.form.maxHr')} unit="bpm" value={maxHeartRate} onChange={setMaxHeartRate} decimals={false} error={apiError?.issueFor('maxHeartRate')} /> : null}
+        {sheet === 'power' ? <NumberField label={t('a.form.power20')} unit="W" value={avgPowerW} onChange={setPower} decimals={false} hint={t('a.form.powerHint')} /> : null}
+        {sheet === 'rounds' ? <NumberField label={t('a.form.rounds')} value={rounds} onChange={setRounds} decimals={false} /> : null}
+        {sheet === 'steps' ? <NumberField label={t('a.form.steps')} value={steps} onChange={setSteps} decimals={false} error={apiError?.issueFor('steps')} hint={t('a.form.stepsHint')} /> : null}
+      </ValueSheet>
+    </SessionPage>
   );
 }
+
+type SheetKey = 'distance' | 'elevation' | 'heartRate' | 'maxHeartRate' | 'power' | 'rounds' | 'steps';
+const SHEET_KEYS: readonly SheetKey[] = ['distance', 'elevation', 'heartRate', 'maxHeartRate', 'power', 'rounds', 'steps'];
 
 /** D09: say up front whether a backdated entry still earns XP. */
 function XpWindowNote({ date }: { date: string }) {

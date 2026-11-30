@@ -7,6 +7,7 @@ import {
   findDuplicate,
   getActivityType,
   getAssessmentType,
+  isEditableSource,
   localDateFor,
   scoreAssessment,
   validateActivity,
@@ -32,6 +33,7 @@ import { xpDayFor } from '../progression/xp-day.js';
 import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 import { withEffort } from './effort.js';
+import { changesRecording } from './recording.js';
 import { storedBjj } from '../bjj/bjj-belt.js';
 import { linkSavedRoute } from '../routes/saved-routes.js';
 
@@ -124,7 +126,7 @@ export class ActivitiesService {
     if (validation.status === 'rejected' || !type) return { outcome: 'rejected', validation };
 
     const duplicate = opts.force ? null : findDuplicate(engineInput, nearbyEngine);
-    if (duplicate && input.source === 'manual') {
+    if (duplicate && isEditableSource(input.source)) {
       throw new ConflictException({ message: 'This looks like an activity you have already logged.', duplicateOfId: duplicate.existingId, code: 'duplicate_activity' });
     }
 
@@ -317,7 +319,7 @@ export class ActivitiesService {
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const { route, savedRouteId, ...activityDto } = dto;
+      const { route, savedRouteId, live, ...activityDto } = dto;
       if (route) {
         const problem = submittedRouteProblem(route, dto.typeKey, dto.metrics?.distanceKm);
         if (problem) {
@@ -325,7 +327,7 @@ export class ActivitiesService {
           throw new BadRequestException({ message, code: 'route_invalid' });
         }
       }
-      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...activityDto, source: 'manual' }, { force: dto.force });
+      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...activityDto, source: live ? 'live' : 'manual' }, { force: dto.force });
       if (result.outcome === 'rejected') {
         throw new UnprocessableEntityException({ message: 'This activity could not be recorded.', issues: result.validation.issues, code: 'activity_rejected' });
       }
@@ -398,7 +400,7 @@ export class ActivitiesService {
       const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null }, include: { sets: true } });
       if (!existing) throw new NotFoundException('Activity not found.');
       // Imported records keep the measurements their source reported; only the note is yours to edit.
-      if (existing.source !== 'manual' && (dto.startedAt || dto.durationSec !== undefined || dto.metrics)) {
+      if (!isEditableSource(existing.source) && (dto.startedAt || dto.durationSec !== undefined || dto.metrics)) {
         throw new ConflictException('Imported activities cannot be edited. You can add a note or delete it.');
       }
 
@@ -439,6 +441,8 @@ export class ActivitiesService {
           status: validation.status,
           validationIssues: validation.issues.length > 0 ? json(validation.issues) : json([]),
           editedAt: this.clock.now(),
+          // A recorded session whose time or GPS numbers were changed by hand is no longer what was recorded.
+          ...(existing.source === 'live' && changesRecording(current, { startedAt, durationSec, metrics }) ? { source: 'manual' as const } : {}),
           sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
         },
       });

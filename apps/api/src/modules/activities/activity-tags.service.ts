@@ -123,6 +123,8 @@ export class ActivityTagsService {
       durationSec: source.durationSec,
       metrics: metrics as CreateActivityDto['metrics'],
       notes: null,
+      // A friend's copy is added from a tag, not recorded on their phone.
+      live: false,
       force: false,
       indoor: source.indoor,
       assisted: source.assisted,

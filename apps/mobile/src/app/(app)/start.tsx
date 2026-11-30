@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, START_COUNTDOWN_SEC } from '@ascensis/engine';
+import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, splitsFromSamples, START_COUNTDOWN_SEC } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useT, dateLocale, tr } from '@/lib/i18n';
@@ -10,7 +10,8 @@ import { sportHeader } from '@/components/art/sportHeaders';
 import { useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
 import { loadRecordOn, saveRecordOn, type RecordOn } from '@/lib/recordOn';
 import { adjustRest, SetsEditor, type RestState } from '@/components/game/SetsEditor';
-import { LiveSession, MetricGrid, splitUnit, type LiveStatus, type RingProgress } from '@/components/live/LiveSession';
+import { LiveSession, type LiveStatus } from '@/components/live/LiveSession';
+import { MetricGrid, RouteTraceCard, SplitsCard, splitUnit, ZoneCard, type RingProgress } from '@/components/session/SessionKit';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { RouteOutline } from '@/components/game/RouteMap';
 import { activeSeconds, SPEED_TYPES, STALE_SESSION_MS, tracksPhoneGps, useLiveActivity, type LiveTarget } from '@/stores/liveActivity';
@@ -141,19 +142,27 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
   const offset = useMemo(() => new Animated.Value(0), []);
   const thumb = 48;
   const max = Math.max(0, trackWidth - thumb - 12);
-  const pan = useMemo(() => PanResponder.create({
+  // The clock re-renders this screen every second, so the latest values are read through refs:
+  // rebuilding the responder mid-drag would drop the gesture.
+  const liveRef = useRef({ max, onFinish });
+  useEffect(() => { liveRef.current = { max, onFinish }; }, [max, onFinish]);
+  // The ref is read only inside gesture callbacks, never while rendering.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
-    onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, Math.min(max, gesture.dx))),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, Math.min(liveRef.current.max, gesture.dx))),
     onPanResponderRelease: (_, gesture) => {
-      if (max > 0 && gesture.dx >= max * 0.82) {
-        Animated.timing(offset, { toValue: max, duration: 120, useNativeDriver: true }).start(onFinish);
+      const { max: end, onFinish: done } = liveRef.current;
+      if (end > 0 && gesture.dx >= end * 0.82) {
+        Animated.timing(offset, { toValue: end, duration: 120, useNativeDriver: true }).start(() => done());
       } else {
         Animated.spring(offset, { toValue: 0, useNativeDriver: true, bounciness: 8 }).start();
       }
     },
     onPanResponderTerminate: () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(),
-  }), [max, offset, onFinish]);
+  }));
 
   return (
     <View style={styles.sliderWrap}>
@@ -173,44 +182,6 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
           <Icon name="chevronRight" size={24} color={colors.textInverse} />
         </Animated.View>
       </View>
-    </View>
-  );
-}
-
-/** The route drawn so far, with where it started and where the athlete is. */
-function RouteTraceCard({ liveRoute, distanceKm, units }: { liveRoute: string | null; distanceKm: number; units: ReturnType<typeof useUnits> }) {
-  return (
-    <View style={styles.routeCard}>
-      <View style={styles.routeHeader}>
-        <T variant="label" color={colors.lume}>ROUTE TRACE</T>
-        <T variant="bodyStrong" color={colors.text} style={{ fontVariant: ['tabular-nums'] }}>{formatDistance(distanceKm, units.distance, 2)}</T>
-      </View>
-      <View style={styles.routeCanvas}>
-        {liveRoute ? <RouteOutline route={liveRoute} height={142} label={tr('Live route trace')} background="transparent" stroke={colors.gold} strokeWidth={3} /> : (
-          <View style={styles.routeWaiting}><T variant="tiny" color={colors.textMuted}>Waiting for GPS trace</T></View>
-        )}
-      </View>
-      <Row gap={space.lg} style={{ marginTop: space.sm }}>
-        <Row gap={6}><View style={[styles.routeMarker, { backgroundColor: colors.success }]} /><T variant="tiny" color={colors.textMuted}>START</T></Row>
-        <Row gap={6}><View style={[styles.routeMarker, { backgroundColor: colors.gold }]} /><T variant="tiny" color={colors.textMuted}>CURRENT POSITION</T></Row>
-      </Row>
-    </View>
-  );
-}
-
-/** Heart-rate zone from the watch: five segments, the current one in gold. */
-function ZoneCard({ heartRate }: { heartRate: number }) {
-  const hasHeartRate = heartRate > 0;
-  const zone = !hasHeartRate ? 0 : heartRate < 120 ? 1 : heartRate < 140 ? 2 : heartRate < 160 ? 3 : heartRate < 175 ? 4 : 5;
-  const zoneDescription = zone === 1 ? 'easy effort' : zone === 2 ? 'steady effort' : zone === 3 ? 'tempo effort' : zone === 4 ? 'hard effort' : zone === 5 ? 'peak effort' : 'waiting for heart rate';
-  return (
-    <View style={styles.zoneCard} accessible accessibilityLabel={hasHeartRate ? `${tr('Heart-rate zone')} ${zone} / 5` : undefined}>
-      <View style={styles.zoneHeader}>
-        <View><T variant="label" color={colors.lume}>HEART-RATE ZONE</T><T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{zoneDescription}</T></View>
-        <T variant="numberSmall" color={colors.text}>{hasHeartRate ? `${Math.round(heartRate)}` : '—'}<T variant="tiny" color={colors.textMuted}> BPM</T></T>
-      </View>
-      <View style={styles.zoneSegments}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.zoneSegment, { backgroundColor: item === zone ? colors.gold : colors.lumeSoft }]} />)}</View>
-      <View style={styles.zoneScale}><T variant="tiny" color={colors.textMuted}>Z1 · EASY</T><T variant="tiny" color={colors.textMuted}>Z5 · PEAK</T></View>
     </View>
   );
 }
@@ -331,6 +302,12 @@ export default function StartActivity() {
   const liveRoute = useMemo(() => {
     if (routeStep < 0) return null;
     return encodePolyline(simplifyRoute(useLiveActivity.getState().routeSamples, 300));
+  }, [routeStep]);
+  // Kilometre splits so far, refreshed with the outline (the same rule the saved run uses).
+  const liveSplits = useMemo(() => {
+    if (routeStep < 0) return null;
+    const live = useLiveActivity.getState();
+    return splitsFromSamples(live.routeSamples, live.distanceM / 1000, activeSeconds({ startedAt: live.startedAt, pausedAt: live.pausedAt, pausedMs: live.pausedMs }));
   }, [routeStep]);
   const needle = search.trim().toLowerCase();
   // The sports this athlete practised most recently come first, then the usual picks.
@@ -572,7 +549,8 @@ export default function StartActivity() {
               { label: tr('HEART RATE'), ...(heartRate > 0 ? { value: String(Math.round(heartRate)), unit: 'bpm' } : { value: '—' }) },
               { label: tr('ENERGY'), ...(energyKcal > 0 ? { value: String(Math.round(energyKcal)), unit: 'kcal' } : { value: '—' }) },
             ]} />
-            <RouteTraceCard liveRoute={onWatch ? watchLiveRoute : liveRoute} distanceKm={liveDistanceKm} units={units} />
+            <RouteTraceCard route={onWatch ? watchLiveRoute : liveRoute} distanceKm={liveDistanceKm} units={units} />
+            {!onWatch && liveSplits?.length ? <SplitsCard splitsSecPerKm={liveSplits} units={units} live /> : null}
             <ZoneCard heartRate={heartRate} />
           </>
         ) : onWatch ? (
@@ -616,7 +594,9 @@ export default function StartActivity() {
               </Reanimated.View>
             </Row>
           ) : null}
-          <Button label={t('a.start.begin', { name: tr(typeName).toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon="run" />
+          <Button label={t('a.start.begin', { name: tr(typeName).toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon={activityIcon(typeKey)} />
+          {/* Already done it: the same session screen, filled in by hand. */}
+          <Button label={tr('Already done? Log it by hand')} variant="ghost" small icon="edit" onPress={() => router.push(`/log/${typeKey}`)} />
         </View>
       }>
       <View style={styles.hero}>
@@ -770,14 +750,4 @@ const styles = StyleSheet.create({
   roundBigText: { fontSize: 18, fontWeight: '700', letterSpacing: 2, color: colors.textInverse },
   roundSmall: { height: 40, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   roundSmallText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2, color: colors.textInverse },
-  routeCard: { padding: space.lg, backgroundColor: colors.surfaceRaised, borderRadius: 16 },
-  routeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
-  routeCanvas: { height: 142, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface },
-  routeWaiting: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  routeMarker: { width: 7, height: 7, borderRadius: 4 },
-  zoneCard: { padding: space.lg, backgroundColor: colors.surface, borderRadius: 16 },
-  zoneHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  zoneSegments: { flexDirection: 'row', gap: 5, marginTop: space.lg },
-  zoneSegment: { flex: 1, height: 7, borderRadius: 4 },
-  zoneScale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm },
 });

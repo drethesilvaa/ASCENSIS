@@ -1,4 +1,4 @@
-import { areaCounts, bjjNeedsRolls, bjjSubmissionName, publicBjj, rollOutcome, sessionSubs, sessionTaps, type BjjMatchMethod, type BjjRollOutcome } from '@ascensis/engine';
+import { areaCounts, isEditableSource, bjjNeedsRolls, bjjSubmissionName, publicBjj, rollOutcome, sessionSubs, sessionTaps, type BjjMatchMethod, type BjjRollOutcome } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useBjjClass, useBjjTogether } from '@/api/bjj';
@@ -40,7 +40,7 @@ export function BjjSessionDetail({ activity: a }: { activity: ActivityDetail }) 
             <View style={{ flex: 1 }}>
               <T variant="heading">Add your rolls?</T>
               <T variant="small" style={{ marginTop: space.xs }}>
-                {a.source === 'manual' ? 'Who you rolled with and what you hit. It builds your game over time.' : 'Your watch logged the time, not the rolls. Add who you rolled with and what you hit.'}
+                {isEditableSource(a.source) ? 'Who you rolled with and what you hit. It builds your game over time.' : 'Your watch logged the time, not the rolls. Add who you rolled with and what you hit.'}
               </T>
               <Button label="Add rolls" icon="plus" small onPress={editRolls} style={{ alignSelf: 'flex-start', marginTop: space.md }} />
             </View>

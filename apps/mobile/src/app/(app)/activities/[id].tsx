@@ -1,15 +1,16 @@
-import { canHavePhoto, explainActivityXp, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
+import { canHavePhoto, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
 import { tr, useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
+import { Alert, View, useWindowDimensions } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
 import { RouteMap } from '@/components/game/RouteMap';
 import { SaveRouteButton } from '@/components/game/SaveRouteButton';
+import { RouteSharingNote } from '@/components/game/RouteSharingNote';
 import { BjjSessionDetail } from '@/components/game/BjjSession';
 import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/components/game/ShareCard';
 import { rankName } from '@/lib/names';
@@ -17,9 +18,10 @@ import { canShareImages } from '@/services/shareImage';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
-import { activityIcon, Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
-import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
-import { formatDistance, formatSwim, formatWeight, useUnits } from '@/lib/units';
+import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { HeaderButton, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, SplitsCard, SummaryRing, ZoneCard } from '@/components/session/SessionKit';
+import { formatAssessmentValue, formatClock, formatDate, formatTime, sourceLabel } from '@/lib/format';
+import { formatWeight, useUnits } from '@/lib/units';
 import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 
@@ -83,195 +85,197 @@ export default function ActivityDetail() {
     ]);
   };
 
+  const a = activity.data;
+  if (!a) {
+    return (
+      <Screen title={t('a.act.title')} back>
+        <Async query={activity}>{() => null}</Async>
+      </Screen>
+    );
+  }
+
+  const type = getActivityType(a.typeKey);
+  const m = a.metrics ?? {};
+  const exercises = [...new Set((a.sets ?? []).map((s) => s.exerciseKey))];
+  const hero = a.photos?.[0];
+  const xp = a.xp ?? 0;
+  const rolls = !!m.bjj?.rolls?.length;
+  const workSets = (a.sets ?? []).filter((s) => !s.isWarmup);
+  const volumeKg = workSets.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
+  const grid = sessionMetrics(
+    { typeKey: a.typeKey, durationSec: a.durationSec, distanceKm: m.distanceKm, elevationGainM: m.elevationGainM, avgHeartRate: m.avgHeartRate, maxHeartRate: m.maxHeartRate, rounds: rolls ? null : m.rounds, setCount: workSets.length || null, volumeKg: volumeKg || null, rpe: m.rpe, avgPowerW: m.avgPowerW, steps: m.steps },
+    units,
+    { distanceSport: !!m.distanceKm },
+  );
+  const pill = a.status === 'flagged' ? { label: t('a.act.held').toUpperCase(), tone: colors.warning } : xp > 0 ? { label: `+${xp} XP`, tone: colors.gold } : null;
+  const details = [
+    m.sleepQuality ? { label: t('a.act.sleepQuality'), value: `${m.sleepQuality} / 5` } : null,
+    m.waterMl ? { label: t('a.act.water'), value: `${m.waterMl} ml` } : null,
+    ...(m.meals ?? []).map((meal) => ({ label: meal.name, value: (meal.items ?? []).map((i) => i.name).filter(Boolean).join(', ') || t('a.act.mealLogged') })),
+  ].filter((x): x is { label: string; value: string } => !!x);
+
   return (
-    <Screen
-      title={t('a.act.title')}
-      back
-      right={openShare ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('a.act.share')} hitSlop={12} onPress={openShare} style={{ padding: space.xs }}>
-          <Icon name="share" size={24} />
-        </Pressable>
-      ) : undefined}
+    <SessionPage
+      header={{
+        typeKey: a.typeKey,
+        title: type ? tr(type.name) : a.typeKey,
+        kicker: sessionKicker([sourceLabel[a.source] ?? a.source, formatDate(a.startedAt, false), formatTime(a.startedAt)]),
+        pill,
+        leading: 'back',
+        right: openShare ? <HeaderButton icon="share" label={t('a.act.share')} onPress={openShare} /> : undefined,
+      }}
       refreshing={activity.isRefetching}
       onRefresh={() => void activity.refetch()}>
-      <Async query={activity}>
-        {(a) => {
-          const type = getActivityType(a.typeKey);
-          const m = a.metrics ?? {};
-          const exercises = [...new Set((a.sets ?? []).map((s) => s.exerciseKey))];
-          const hero = a.photos?.[0];
-          return (
-            <>
-              {hero ? (
-                <View style={{ marginBottom: space.md }}>
-                  <EventPhoto photoId={hero.id} width={screenWidth - space.lg * 2} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />
-                  {hero.caption ? <T variant="body" style={{ marginTop: space.sm }}>{hero.caption}</T> : null}
-                </View>
-              ) : null}
-              <Card>
-                <Row>
-                  <Icon name={activityIcon(a.typeKey)} size={28} color={colors.gold} />
-                  <View style={{ flex: 1 }}>
-                    <T variant="title">{type?.name ?? a.typeKey}</T>
-                    <T variant="small">{formatDate(a.startedAt)} · {formatTime(a.startedAt)}</T>
-                  </View>
-                  <T variant="numberSmall" color={(a.xp ?? 0) > 0 ? colors.gold : colors.textFaint}>{(a.xp ?? 0) > 0 ? `+${a.xp}` : '0'} XP</T>
-                </Row>
-                <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
-                  <Pill label={sourceLabel[a.source] ?? a.source} icon={a.source === 'manual' ? 'edit' : 'link'} color={colors.textMuted} />
-                  {a.sourceApp ? <Pill label={a.sourceDevice ? `${sourceAppName(a.sourceApp)} · ${a.sourceDevice}` : sourceAppName(a.sourceApp)!} color={colors.textMuted} /> : null}
-                  {a.status === 'flagged' ? <Pill label={t('a.act.held')} color={colors.warning} icon="warning" /> : null}
-                  {a.editedAt ? <Pill label={t('a.act.edited')} color={colors.textFaint} /> : null}
-                </Row>
-              </Card>
+      {a.durationSec ? (
+        <SummaryRing
+          label={a.source === 'live' ? tr('ACTIVE TIME') : tr('DURATION')}
+          value={formatClock(a.durationSec)}
+          sub={xp > 0 ? `+${xp} XP` : activitySummary(a, units)}
+          subTone={xp > 0 ? colors.gold : colors.textMuted}
+          tone={a.status === 'flagged' ? colors.warning : colors.gold}
+        />
+      ) : (
+        <T variant="body" center color={colors.textMuted}>{activitySummary(a, units)}</T>
+      )}
 
-              {openShare ? (
-                <Button label={t('a.act.share')} icon="share" variant="secondary" onPress={openShare} style={{ marginTop: space.md }} />
-              ) : null}
+      <Row gap={space.sm} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+        <Pill label={sourceLabel[a.source] ?? a.source} icon={a.source === 'manual' ? 'edit' : a.source === 'live' ? 'check' : 'link'} color={a.source === 'live' ? colors.success : colors.textMuted} />
+        {a.sourceApp ? <Pill label={a.sourceDevice ? `${sourceAppName(a.sourceApp)} · ${a.sourceDevice}` : sourceAppName(a.sourceApp)!} color={colors.textMuted} /> : null}
+        {a.editedAt ? <Pill label={t('a.act.edited')} color={colors.textFaint} /> : null}
+      </Row>
 
-              <Together activity={a} />
+      {grid.length ? <MetricGrid items={grid} /> : null}
 
-              {a.typeKey === 'bjj' ? <BjjSessionDetail activity={a} /> : null}
+      {a.status === 'flagged' ? (
+        <View>
+          <Notice tone="warning" title={t('a.act.held')}>
+            <View>{(a.validationIssues ?? []).filter((i) => i.severity === 'warning').map((i) => <T key={i.code} variant="small" color={colors.text}>• {i.message}</T>)}</View>
+          </Notice>
+          <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { activityId: a.id, label: `${getActivityType(a.typeKey)?.name ?? a.typeKey} · ${formatDate(a.startedAt, false)}` } })} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+        </View>
+      ) : null}
 
-              {a.route ? (
-                <Section title={t('a.act.route')}>
-                  <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
-                  <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.routeNote')}</T>
-                  {a.savedRoute && a.savedRoute.id !== a.savedAs ? (
-                    <T variant="small" color={colors.gold} style={{ marginTop: space.sm }} onPress={() => router.push(`/routes/${a.savedRoute!.id}`)}>{tr('Followed {name}', { name: a.savedRoute.name })}</T>
-                  ) : null}
-                  <SaveRouteButton activityId={a.id} typeKey={a.typeKey} startedAt={a.startedAt} savedAs={a.savedAs} style={{ marginTop: space.sm }} />
-                </Section>
-              ) : routeCouldShow(a) ? (
-                <RouteAccessNotice activity={a} onLoaded={() => void activity.refetch()} />
-              ) : null}
+      {a.route ? (
+        <SessionSection label={tr('ROUTE')}>
+          <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
+          <RouteSharingNote />
+          {a.savedRoute && a.savedRoute.id !== a.savedAs ? (
+            <T variant="small" color={colors.gold} style={{ marginTop: space.sm }} onPress={() => router.push(`/routes/${a.savedRoute!.id}`)}>{tr('Followed {name}', { name: a.savedRoute.name })}</T>
+          ) : null}
+          <SaveRouteButton activityId={a.id} typeKey={a.typeKey} startedAt={a.startedAt} savedAs={a.savedAs} style={{ marginTop: space.sm }} />
+        </SessionSection>
+      ) : routeCouldShow(a) ? (
+        <RouteAccessNotice activity={a} onLoaded={() => void activity.refetch()} />
+      ) : null}
 
-              {a.status === 'flagged' ? (
-                <View style={{ marginTop: space.md }}>
-                  <Notice tone="warning" title={t('a.act.held')}>
-                    <View>{(a.validationIssues ?? []).filter((i) => i.severity === 'warning').map((i) => <T key={i.code} variant="small" color={colors.text}>• {i.message}</T>)}</View>
-                  </Notice>
-                  <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { activityId: a.id, label: `${getActivityType(a.typeKey)?.name ?? a.typeKey} · ${formatDate(a.startedAt, false)}` } })} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
-                </View>
-              ) : null}
+      {m.splitsSecPerKm?.length ? <SplitsCard splitsSecPerKm={m.splitsSecPerKm} units={units} /> : null}
+      {m.avgHeartRate ? <ZoneCard heartRate={m.avgHeartRate} max={m.maxHeartRate} caption={tr('Average heart rate')} /> : null}
 
-              <Section title={t('a.act.details')}>
-                <Card>
-                  <Line label={t('a.act.summary')} value={activitySummary(a, units)} />
-                  <Line label={t('a.act.duration')} value={a.durationSec ? formatDuration(a.durationSec) : null} />
-                  <Line label={t('a.act.distance')} value={m.distanceKm ? (a.typeKey === 'swimming' ? formatSwim(m.distanceKm * 1000, units.swim) : formatDistance(m.distanceKm, units.distance)) : null} />
-                  <Line label={t('a.act.pace')} value={a.typeKey === 'running' && m.distanceKm ? formatPace(m.distanceKm, a.durationSec, units) : null} />
-                  <Line label={t('a.act.hr')} value={m.avgHeartRate ? `${t('a.act.hrValue', { avg: m.avgHeartRate })}${m.maxHeartRate ? t('a.act.hrMax', { max: m.maxHeartRate }) : ''}` : null} />
-                  <Line label={t('a.act.effort')} value={m.rpe ? `${m.rpe} / 10` : null} />
-                  <Line label={t('a.act.elevation')} value={m.elevationGainM ? `${m.elevationGainM} m` : null} />
-                  <Line label={t('a.act.power')} value={m.avgPowerW ? `${m.avgPowerW} W` : null} />
-                  <Line label={t('a.act.rounds')} value={m.rounds && !m.bjj?.rolls?.length ? String(m.rounds) : null} />
-                  <Line label={t('a.act.splits')} value={m.splitsSecPerKm?.length ? m.splitsSecPerKm.map((s) => formatClock(s)).join(' · ') : null} />
-                  <Line label={t('a.act.sleepQuality')} value={m.sleepQuality ? `${m.sleepQuality} / 5` : null} />
-                  <Line label={t('a.act.water')} value={m.waterMl ? `${m.waterMl} ml` : null} />
-                  <Line label={t('a.act.steps')} value={m.steps ? formatNumber(Math.round(m.steps)) : null} />
-                  {m.meals?.map((meal) => <Line key={meal.name} label={meal.name} value={(meal.items ?? []).map((i) => i.name).filter(Boolean).join(', ') || t('a.act.mealLogged')} />)}
-                  {a.notes ? <T variant="lore" style={{ marginTop: space.sm, fontSize: 16, lineHeight: 22 }}>{a.notes}</T> : null}
-                </Card>
-              </Section>
+      <Together activity={a} />
+      {a.typeKey === 'bjj' ? <BjjSessionDetail activity={a} /> : null}
 
-              {canHavePhoto(a.typeKey) ? (
-                <Section title={t('a.act.photos')}>
-                  <Card>
-                    <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.act.photosNote')}</T>
-                    {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
-                    {(a.photos ?? []).length === 0 ? (
-                      <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void choosePhoto(false)} />
-                    ) : (
-                      <Row gap={space.sm}>
-                        <Button label={t('a.act.changePhoto')} icon="edit" variant="secondary" small loading={replacePhoto.isPending} disabled={removePhoto.isPending} onPress={() => void choosePhoto(true)} style={{ flex: 1 }} />
-                        <Button label={t('a.act.removePhoto')} icon="trash" variant="secondary" small loading={removePhoto.isPending} disabled={replacePhoto.isPending} onPress={() => confirmRemovePhoto(a.photos![0]!.id)} style={{ flex: 1 }} />
-                      </Row>
-                    )}
-                  </Card>
-                </Section>
-              ) : null}
-
-              {exercises.length > 0 ? (
-                <Section title={t('a.act.sets')}>
-                  <Card>
-                    {exercises.map((key) => (
-                      <View key={key} style={{ marginBottom: space.sm }}>
-                        <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
-                        <T variant="small">
-                          {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}${s.effort != null ? ` · ${t('a.sets.rpe')} ${s.effort}` : ''}`).join('   ·   ')}
-                        </T>
-                      </View>
-                    ))}
-                  </Card>
-                </Section>
-              ) : null}
-
-              {a.xpEntries.length > 0 ? (
-                <Section title={t('a.act.xp')}>
-                  <Card>
-                    {a.xpEntries.map((e) => (
-                      <Row key={e.id} style={{ justifyContent: 'space-between', paddingVertical: space.xs }} align="flex-start">
-                        <T variant="small" style={{ flex: 1 }}>{e.reason}</T>
-                        <T variant="body" color={e.amount > 0 ? colors.gold : colors.textFaint}>{e.amount > 0 ? `+${e.amount}` : '0'}</T>
-                      </Row>
-                    ))}
-                  </Card>
-                </Section>
-              ) : (
-                <Section title={t('a.act.xp')}>
-                  <Card>
-                    {/* No ledger entry: say why instead of a bare 0 (A5). */}
-                    <T variant="small">{explainActivityXp({ typeKey: a.typeKey, status: a.status as 'accepted' | 'flagged' | 'rejected' | 'duplicate' }).reason}</T>
-                  </Card>
-                </Section>
-              )}
-
-              {a.assessments.length > 0 ? (
-                <Section title={t('a.act.evidence')}>
-                  <Card>
-                    {a.assessments.map((e) => (
-                      <View key={e.id} style={{ paddingVertical: space.xs }}>
-                        <Row style={{ justifyContent: 'space-between' }}>
-                          <T variant="body" style={{ flex: 1 }}>{e.typeName}</T>
-                          <T variant="body">{formatAssessmentValue(e.rawValue, e.unit, units)} → <T variant="bodyStrong" color={colors.gold}>{Math.round(e.score)}</T></T>
-                        </Row>
-                        {e.note ? <T variant="tiny">{e.note}</T> : null}
-                      </View>
-                    ))}
-                    <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.evidenceNote')}</T>
-                  </Card>
-                </Section>
-              ) : null}
-
-              {a.records.some((r) => r.isRecord) ? (
-                <Section title={t('a.act.records')}>
-                  <Card>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T></Row>)}</Card>
-                </Section>
-              ) : null}
-
-              <View style={{ marginTop: space.xl, gap: space.sm }}>
-                {remove.error ? <Notice tone="danger">{errorMessage(remove.error)}</Notice> : null}
-                <Button label={a.source === 'manual' ? t('a.act.edit') : t('a.act.addNote')} icon="edit" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: a.typeKey, id: a.id } })} />
-                {confirming ? (
-                  <Card accent={colors.danger}>
-                    <T variant="heading">{t('a.act.deleteTitle')}</T>
-                    <T variant="small" style={{ marginTop: space.xs }}>{t('a.act.deleteBody')}</T>
-                    <Row style={{ marginTop: space.md }}>
-                      <Button label={t('a.act.keep')} variant="ghost" onPress={() => setConfirming(false)} style={{ flex: 1 }} />
-                      <Button label={t('a.act.delete')} variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back(), onQueued: () => router.back() })} style={{ flex: 1 }} />
-                    </Row>
-                  </Card>
-                ) : (
-                  <Button label={t('a.act.delete')} icon="trash" variant="ghost" onPress={() => setConfirming(true)} />
-                )}
+      {exercises.length > 0 ? (
+        <SessionSection label={t('a.act.sets').toUpperCase()}>
+          <SessionCard>
+            {exercises.map((key) => (
+              <View key={key} style={{ marginBottom: space.sm }}>
+                <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
+                <T variant="small">
+                  {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}${s.effort != null ? ` · ${t('a.sets.rpe')} ${s.effort}` : ''}`).join('   ·   ')}
+                </T>
               </View>
-            </>
-          );
-        }}
-      </Async>
+            ))}
+          </SessionCard>
+        </SessionSection>
+      ) : null}
+
+      {details.length || a.notes ? (
+        <SessionSection label={t('a.act.details').toUpperCase()}>
+          <SessionCard>
+            {details.map((d) => <Line key={d.label} label={d.label} value={d.value} />)}
+            {a.notes ? <T variant="lore" style={{ marginTop: details.length ? space.sm : 0, fontSize: 16, lineHeight: 22 }}>{a.notes}</T> : null}
+          </SessionCard>
+        </SessionSection>
+      ) : null}
+
+      {hero || canHavePhoto(a.typeKey) ? (
+        <SessionSection label={t('a.act.photos').toUpperCase()}>
+          {hero ? (
+            <View style={{ marginBottom: space.sm }}>
+              <EventPhoto photoId={hero.id} width={screenWidth - space.lg * 2} label={t('a.act.photoFrom', { date: formatDate(a.startedAt, false) })} />
+              {hero.caption ? <T variant="body" style={{ marginTop: space.sm }}>{hero.caption}</T> : null}
+            </View>
+          ) : <T variant="tiny" style={{ marginBottom: space.sm }}>{t('a.act.photosNote')}</T>}
+          {photoProblem ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{photoProblem}</Notice></View> : null}
+          {canHavePhoto(a.typeKey) ? (
+            (a.photos ?? []).length === 0 ? (
+              <Button label={t('a.act.addPhoto')} icon="plus" variant="secondary" loading={uploadPhoto.isPending} onPress={() => void choosePhoto(false)} />
+            ) : (
+              <Row gap={space.sm}>
+                <Button label={t('a.act.changePhoto')} icon="edit" variant="secondary" small loading={replacePhoto.isPending} disabled={removePhoto.isPending} onPress={() => void choosePhoto(true)} style={{ flex: 1 }} />
+                <Button label={t('a.act.removePhoto')} icon="trash" variant="secondary" small loading={removePhoto.isPending} disabled={replacePhoto.isPending} onPress={() => confirmRemovePhoto(a.photos![0]!.id)} style={{ flex: 1 }} />
+              </Row>
+            )
+          ) : null}
+        </SessionSection>
+      ) : null}
+
+      <SessionSection label={t('a.act.xp').toUpperCase()}>
+        <SessionCard>
+          {a.xpEntries.length > 0 ? a.xpEntries.map((e) => (
+            <Row key={e.id} style={{ justifyContent: 'space-between', paddingVertical: space.xs }} align="flex-start">
+              <T variant="small" style={{ flex: 1 }}>{e.reason}</T>
+              <T variant="body" color={e.amount > 0 ? colors.gold : colors.textFaint}>{e.amount > 0 ? `+${e.amount}` : '0'}</T>
+            </Row>
+          )) : (
+            // No ledger entry: say why instead of a bare 0 (A5).
+            <T variant="small">{explainActivityXp({ typeKey: a.typeKey, status: a.status as 'accepted' | 'flagged' | 'rejected' | 'duplicate' }).reason}</T>
+          )}
+        </SessionCard>
+      </SessionSection>
+
+      {a.assessments.length > 0 ? (
+        <SessionSection label={t('a.act.evidence').toUpperCase()}>
+          <SessionCard>
+            {a.assessments.map((e) => (
+              <View key={e.id} style={{ paddingVertical: space.xs }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <T variant="body" style={{ flex: 1 }}>{e.typeName}</T>
+                  <T variant="body">{formatAssessmentValue(e.rawValue, e.unit, units)} → <T variant="bodyStrong" color={colors.gold}>{Math.round(e.score)}</T></T>
+                </Row>
+                {e.note ? <T variant="tiny">{e.note}</T> : null}
+              </View>
+            ))}
+            <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.act.evidenceNote')}</T>
+          </SessionCard>
+        </SessionSection>
+      ) : null}
+
+      {a.records.some((r) => r.isRecord) ? (
+        <SessionSection label={t('a.act.records').toUpperCase()}>
+          <SessionCard>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T></Row>)}</SessionCard>
+        </SessionSection>
+      ) : null}
+
+      <View style={{ marginTop: space.lg, gap: space.sm }}>
+        {remove.error ? <Notice tone="danger">{errorMessage(remove.error)}</Notice> : null}
+        {openShare ? <Button label={t('a.act.share')} icon="share" onPress={openShare} /> : null}
+        <Button label={isEditableSource(a.source) ? t('a.act.edit') : t('a.act.addNote')} icon="edit" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: a.typeKey, id: a.id } })} />
+        {confirming ? (
+          <Card accent={colors.danger}>
+            <T variant="heading">{t('a.act.deleteTitle')}</T>
+            <T variant="small" style={{ marginTop: space.xs }}>{t('a.act.deleteBody')}</T>
+            <Row style={{ marginTop: space.md }}>
+              <Button label={t('a.act.keep')} variant="ghost" onPress={() => setConfirming(false)} style={{ flex: 1 }} />
+              <Button label={t('a.act.delete')} variant="danger" loading={remove.isPending} onPress={() => remove.mutate(a.id, { onSuccess: () => router.back(), onQueued: () => router.back() })} style={{ flex: 1 }} />
+            </Row>
+          </Card>
+        ) : (
+          <Button label={t('a.act.delete')} icon="trash" variant="ghost" onPress={() => setConfirming(true)} />
+        )}
+      </View>
       <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
-    </Screen>
+    </SessionPage>
   );
 }
 

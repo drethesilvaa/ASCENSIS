@@ -36,6 +36,29 @@ const WEAR_ASKED_KEY = 'ascensis.healthConnect.askedWearWrite';
 
 const offsetMinutes = (zone?: { totalSeconds: number }, at?: string): number => (zone ? Math.round(zone.totalSeconds / 60) : -new Date(at ?? Date.now()).getTimezoneOffset());
 
+type Span = { startTime: string; endTime: string };
+
+/** How much of `piece` (0–1) lies inside `session`. A zero-length piece counts whole. */
+const shareInside = (piece: Span, session: Span): number => {
+  const start = Date.parse(piece.startTime);
+  const end = Date.parse(piece.endTime);
+  const inside = Math.min(end, Date.parse(session.endTime)) - Math.max(start, Date.parse(session.startTime));
+  return end > start ? Math.max(0, Math.min(1, inside / (end - start))) : 1;
+};
+
+/**
+ * A session's moving time: start to end minus its pause segments, matching the time the watch
+ * or app showed (and a workout recorded live in Ascensis). Sources that write no pauses keep
+ * the full span.
+ */
+const activeSeconds = (session: Span & { segments?: (Span & { segmentType: number })[] }, pauseType: number): number => {
+  const total = (Date.parse(session.endTime) - Date.parse(session.startTime)) / 1000;
+  const paused = (session.segments ?? [])
+    .filter((s) => s.segmentType === pauseType)
+    .reduce((sum, s) => sum + shareInside(s, session) * Math.max(0, Date.parse(s.endTime) - Date.parse(s.startTime)) / 1000, 0);
+  return Math.round(Math.max(total - paused, Math.min(total, 1)));
+};
+
 /** Health Connect (Android), read-only. */
 export const healthProvider: HealthProvider = {
   key: 'health_connect',
@@ -123,7 +146,15 @@ export const healthProvider: HealthProvider = {
         try {
           if (granted.has('Distance')) {
             const d = await hc.aggregateRecord({ recordType: 'Distance', timeRangeFilter: session, dataOriginFilter });
-            if (d.DISTANCE?.inKilometers > 0) metrics.distanceKm = Math.round(d.DISTANCE.inKilometers * 1000) / 1000;
+            let km = d.DISTANCE?.inKilometers ?? 0;
+            // Health Connect aggregates distance only from apps in its data-priority list, so a source
+            // missing from it (often Ascensis's own watch workouts) aggregates to 0. Sum the session's
+            // own records instead, counting the share of each that falls inside the session.
+            if (!(km > 0)) {
+              const { records: pieces } = await hc.readRecords('Distance', { timeRangeFilter: session, dataOriginFilter });
+              km = pieces.reduce((sum, p) => sum + (p.distance?.inKilometers ?? 0) * shareInside(p, r), 0);
+            }
+            if (km > 0) metrics.distanceKm = Math.round(km * 1000) / 1000;
           }
           if (granted.has('HeartRate')) {
             const hr = await hc.aggregateRecord({ recordType: 'HeartRate', timeRangeFilter: session, dataOriginFilter });
@@ -151,7 +182,7 @@ export const healthProvider: HealthProvider = {
           externalId: id,
           typeKey,
           startedAt: r.startTime,
-          durationSec: Math.round((Date.parse(r.endTime) - Date.parse(r.startTime)) / 1000),
+          durationSec: activeSeconds(r, hc.ExerciseSegmentType.PAUSE),
           utcOffsetMinutes: offsetMinutes(r.startZoneOffset, r.startTime),
           metrics,
           sourceApp: r.metadata?.dataOrigin,

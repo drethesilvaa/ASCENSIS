@@ -4,10 +4,12 @@ import { useTrainingPreferences } from '@/api/training';
 import type { TrackAKey } from '@/locales/track-a';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useActivities } from '@/api/hooks';
 import { activityIcon, Button, Card, Field, Icon, Row, Screen, Section, T } from '@/components/ui';
-import { colors, radius, space } from '@/theme';
+import { colors, isDark, radius, space } from '@/theme';
+import { sportHeader } from '@/components/art/sportHeaders';
+import type { IconName } from '@/components/ui';
 import { useLiveActivity } from '@/stores/liveActivity';
 
 const GROUPS: { category: ActivityCategory; title: TrackAKey }[] = [
@@ -26,6 +28,22 @@ function Tile({ typeKey, name }: { typeKey: string; name: string }) {
   );
 }
 
+/** The start screen's sport photo with its caption, then the button that opens it. */
+function SessionHero({ typeKey, title, body, action, icon }: { typeKey: string; title: string; body: string; action: string; icon: IconName }) {
+  const open = () => router.push('/start');
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={open} style={({ pressed }) => [styles.hero, pressed ? { opacity: 0.9 } : null]}>
+        <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.heroImage} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <View style={styles.heroCaption}>
+          <T variant="title" color={colors.text}>{title}</T>
+          <T variant="small" color={colors.textMuted}>{body}</T>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 /** One tap from anywhere to here, one more to the form. Recently used types come first. */
 export default function LogPicker() {
   const { t } = useT();
@@ -36,24 +54,21 @@ export default function LogPicker() {
   const matches = (name: string, key: string) => !needle || `${name} ${key}`.toLowerCase().includes(needle);
   const recentKeys = [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].slice(0, 4);
   const adaptive = useTrainingPreferences().data?.adaptiveAthlete ?? false;
+  // The photo of the sport you do most recently, the same art the start screen shows.
+  const heroType = recentKeys[0] ?? 'running';
+  const liveType = useLiveActivity((state) => state.typeKey);
   const adaptiveKeys = ADAPTIVE_ACTIVITY_TYPES.filter((k) => !recentKeys.includes(k));
 
   return (
     <Screen title={t('a.log.title')} back="close" glow={false}>
       {liveActivity ? (
-        <Card accent={colors.gold}>
-          <T variant="heading">{t('a.log.inProgress')}</T>
-          <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('a.log.inProgressBody')}</T>
-          <Button label={t('a.log.return')} icon="clock" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
-        </Card>
+        <SessionHero typeKey={liveType ?? heroType} title={t('a.log.inProgress')} body={t('a.log.inProgressBody')} action={t('a.log.return')} icon="clock" />
       ) : null}
       {!liveActivity ? (
         <>
-      <Card accent={colors.gold} style={{ marginBottom: space.lg, overflow: 'hidden', minHeight: 168 }}>
-        <T variant="heading">{t('a.log.startTitle')}</T>
-        <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('a.log.startBody')}</T>
-        <Button label={t('a.log.start')} icon="run" onPress={() => router.push('/start')} style={{ marginTop: space.md }} />
-      </Card>
+      <View style={{ marginBottom: space.lg }}>
+        <SessionHero typeKey={heroType} title={t('a.log.startTitle')} body={t('a.log.startBody')} action={t('a.log.start')} icon="run" />
+      </View>
       <Row gap={space.sm} style={{ marginBottom: space.md }}>
         <Button label={t('a.log.week')} icon="scroll" variant="secondary" small onPress={() => router.push('/log/week')} style={{ flex: 1 }} />
         <Button label={t('a.log.brick')} icon="bolt" variant="secondary" small onPress={() => router.push('/log/brick')} style={{ flex: 1 }} />
@@ -70,7 +85,7 @@ export default function LogPicker() {
         </Section>
       ) : null}
       {adaptive && adaptiveKeys.some((k) => matches(ACTIVITY_TYPES.find((t) => t.key === k)?.name ?? k, k)) ? (
-        <Section title={t('a.log.adaptive')} style={{ marginTop: recentKeys.length ? undefined : 0 }}>
+        <Section title={t('a.log.adaptive')} style={recentKeys.length ? undefined : { marginTop: 0 }}>
           <View style={styles.grid}>
             {adaptiveKeys.map((key) => {
               const type = ACTIVITY_TYPES.find((t) => t.key === key);
@@ -93,6 +108,9 @@ export default function LogPicker() {
 }
 
 const styles = StyleSheet.create({
+  hero: { height: 196, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.surface },
+  heroImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  heroCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: isDark ? 'rgba(11,13,20,0.72)' : 'rgba(245,243,247,0.86)' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: { width: '31.5%', minHeight: 84, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: space.sm },
 });
