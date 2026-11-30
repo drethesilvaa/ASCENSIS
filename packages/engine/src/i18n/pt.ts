@@ -5113,6 +5113,9 @@ export const PT: Record<string, string> = {
   'Location services are turned off on this device.': 'Os serviços de localização estão desligados neste dispositivo.',
   'Ascensis is recording your run': 'O Ascensis está a gravar a tua corrida',
   'Ascensis is recording your session': 'O Ascensis está a gravar a tua sessão',
+  'Keep recording with the screen locked': 'Continuar a gravar com o ecrã bloqueado',
+  'Ascensis uses your location in the background to keep recording your route, distance and pace while the phone is locked or in your pocket. It is used only while a session is running, with a notification showing, and stops when you end the session.':
+    'A Ascensis usa a tua localização em segundo plano para continuar a gravar o percurso, a distância e o ritmo enquanto o telemóvel está bloqueado ou no bolso. Só é usada durante uma sessão, com uma notificação visível, e para quando terminas a sessão.',
   'Location access is needed to record your route.': 'É preciso acesso à localização para gravar o teu percurso.',
   'GPS tracking is active': 'O registo GPS está ativo',
 

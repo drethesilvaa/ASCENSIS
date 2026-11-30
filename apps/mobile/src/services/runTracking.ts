@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { Alert } from 'react-native';
 import { tr } from '@/lib/i18n';
 import { useLiveActivity, type TimedRouteSample } from '@/stores/liveActivity';
 
@@ -7,6 +8,26 @@ export const RUN_LOCATION_TASK = 'ascensis-live-run-location';
 
 type LocationTaskData = { locations?: Location.LocationObject[] };
 let foregroundSubscription: Location.LocationSubscription | null = null;
+/** "Not now" on the disclosure holds until the app restarts, so pausing and resuming a session does not ask again. */
+let backgroundDeclined = false;
+
+/**
+ * Prominent disclosure shown before the system's background location prompt (Google Play
+ * requires it): what is collected, when, and why, with a way to decline. Resolves true to continue.
+ */
+function discloseBackgroundLocation(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      tr('Keep recording with the screen locked'),
+      tr('Ascensis uses your location in the background to keep recording your route, distance and pace while the phone is locked or in your pocket. It is used only while a session is running, with a notification showing, and stops when you end the session.'),
+      [
+        { text: tr('Not now'), style: 'cancel', onPress: () => resolve(false) },
+        { text: tr('Continue'), onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
 
 function addLocations(locations: readonly Location.LocationObject[]): void {
   const add = useLiveActivity.getState().addRouteSample;
@@ -36,6 +57,13 @@ export async function requestRunLocationPermission(): Promise<{ background: bool
   // athlete declines it, while the UI can explain that locking the phone may pause tracking.
   let background = false;
   try {
+    const current = await Location.getBackgroundPermissionsAsync();
+    if (current.status === Location.PermissionStatus.GRANTED) return { background: true };
+    if (!current.canAskAgain || backgroundDeclined) return { background: false };
+    if (!(await discloseBackgroundLocation())) {
+      backgroundDeclined = true;
+      return { background: false };
+    }
     const result = await Location.requestBackgroundPermissionsAsync();
     background = result.status === Location.PermissionStatus.GRANTED;
   } catch {
