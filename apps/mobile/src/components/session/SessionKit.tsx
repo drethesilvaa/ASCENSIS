@@ -205,23 +205,29 @@ export function Arc({ size, stroke, share, tone }: { size: number; stroke: numbe
  * The live clock's ring at rest: the time a session took inside a closed ring (filling in once
  * on arrival), with a line under it for what it earned.
  */
-export function SummaryRing({ label, value, sub, subTone, tone = colors.gold, size = 220, onPressValue }: { label: string; value: string; sub?: string | null; subTone?: string; tone?: string; size?: number; onPressValue?: () => void }) {
+export function SummaryRing({ label, value, sub, subTone, tone = colors.gold, size = 220, onPressValue, progress }: {
+  label: string; value: string; sub?: string | null; subTone?: string; tone?: string; size?: number; onPressValue?: () => void;
+  /** 0–1: how far round the ring fills (Home: today's XP against the daily caps). Without it the ring closes. */
+  progress?: number;
+}) {
+  const target = progress === undefined ? 1 : Math.max(0, Math.min(1, progress));
   const [share, setShare] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => setShare(1), 60);
+    const timer = setTimeout(() => setShare(target), 60);
     return () => clearTimeout(timer);
-  }, []);
+  }, [target]);
   const time = <Text style={[styles.clock, size < 200 ? { fontSize: 44, lineHeight: 52 } : null]}>{value}</Text>;
   return (
     <View style={{ alignItems: 'center', paddingTop: 4 }}>
       <View style={{ width: size, height: size }}>
         <Arc size={size} stroke={4} share={share} tone={tone} />
-        <View style={styles.ringInner}>
+        {/* Keeps the words clear of the ring at every size. */}
+        <View style={[styles.ringInner, { paddingHorizontal: Math.round(size * 0.16) }]}>
           <T variant="label" color={colors.textFaint} style={{ letterSpacing: 3 }}>{label}</T>
           {onPressValue ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}`} accessibilityHint={tr('Change it')} onPress={onPressValue} hitSlop={8}>{time}</Pressable>
           ) : time}
-          {sub ? <T variant="small" color={subTone ?? colors.textMuted} style={styles.clockSub}>{sub}</T> : null}
+          {sub ? <T variant="small" color={subTone ?? colors.textMuted} style={styles.clockSub} center numberOfLines={2}>{sub}</T> : null}
         </View>
       </View>
     </View>

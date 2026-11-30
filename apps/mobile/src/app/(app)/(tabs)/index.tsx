@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { useActivities, useClaimQuest, useDaily, useFriends, useMe, useNotifications, useOverview, useQuests } from '@/api/hooks';
 import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
+import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { ActivityRow, EvolutionCard, QuestCard } from '@/components/game';
 import { MindCards, MindRow } from '@/components/game/MindCards';
@@ -14,12 +15,14 @@ import { BeltReminderCard } from '@/components/game/BeltReminderCard';
 import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
-import { Appear, Async, Button, Card, CountUp, EmptyState, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import { Appear, Async, Button, Card, CountUp, EmptyState, Icon, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
+import type { ReactNode } from 'react';
 import type { Overview, Quest } from '@/api/types';
 import { copy, isReality } from '@/edition';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { SportHomeCard } from '@/components/game/SportHomeCard';
+import { HomeHero, mainSport } from '@/components/game/HomeHero';
 import { hubsFor } from '@/components/game/SportHub';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
@@ -244,9 +247,20 @@ export default function Dashboard() {
           if (isReality) {
             return (
               <>
-                {headerBlock}
-                <TodayCard sessionsToday={sessionsToday} xpToday={o.xpToday} goal={openQuests[0] ?? null} goalsLoading={quests.isLoading} onClaim={(id) => claim.mutate(id)} claiming={claim.isPending} />
-                <RankCard o={o} />
+                <HomeHero
+                  typeKey={mainSport((recent.data?.items ?? []).map((a) => a.typeKey))}
+                  name={o.character.name}
+                  kicker={[race?.name, cls?.name].filter(Boolean).join(' · ')}
+                  level={o.level.level}
+                  photoUrl={me.data?.photoUrl}
+                  sex={me.data?.profile.sex}
+                  unread={notifications.data?.unread}
+                  xpToday={o.xpToday}
+                  xpCap={xpCap((o as { xpDay?: XpDayMeter }).xpDay)}
+                  sessionsToday={sessionsToday}
+                />
+                <RankList o={o} />
+                <GoalCard goal={openQuests[0] ?? null} goalsLoading={quests.isLoading} onClaim={(id) => claim.mutate(id)} claiming={claim.isPending} />
                 {attentionBlock}
                 {weekBlock}
                 <SportHomeCard hub={primaryHub} style={{ marginTop: space.lg }} />
@@ -289,103 +303,128 @@ const styles = StyleSheet.create({
   heroCopy: { padding: space.lg },
   friendsCard: { paddingVertical: space.lg, paddingHorizontal: space.lg },
   friendItem: { alignItems: 'center', width: 66 },
+  rankRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  rankRowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  rowIcon: { width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });
 
-/**
- * Reality: the first thing on Home. Whether you have trained today, what it
- * earned, the way to log or start a session, and the next open goal.
- */
-function TodayCard({ sessionsToday, xpToday, goal, goalsLoading, onClaim, claiming }: { sessionsToday: number; xpToday: number; goal: Quest | null; goalsLoading: boolean; onClaim: (id: string) => void; claiming: boolean }) {
+/** Today's XP ceiling: training plus rest & fuel caps (300 + 60 when the server sends none). */
+function xpCap(meter?: XpDayMeter): number {
+  return meter ? meter.activity.cap + meter.lifestyle.cap : 360;
+}
+
+/** Reality: the next open goal, under the Home ring. */
+function GoalCard({ goal, goalsLoading, onClaim, claiming }: { goal: Quest | null; goalsLoading: boolean; onClaim: (id: string) => void; claiming: boolean }) {
   const { t } = useT();
-  const trained = sessionsToday > 0;
+  if (goalsLoading) return null;
   return (
-    <Card label={t('a.dash.todayTitle')}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="label">{t('a.dash.todayTitle')}</T>
-        <T variant="small" color={xpToday > 0 ? colors.gold : colors.textMuted}>+<CountUp value={xpToday} format={formatNumber} /> XP</T>
-      </Row>
-      <T variant="heading" style={{ marginTop: space.xs }}>
-        {trained ? (sessionsToday === 1 ? t('a.dash.trainedOne') : t('a.dash.trainedMany', { count: sessionsToday })) : t('a.dash.notTrained')}
-      </T>
-      <Row gap={space.sm} style={{ marginTop: space.md }}>
-        <Button label={t('a.dash.logWorkout')} icon="plus" onPress={() => router.push('/log')} style={{ flex: 1 }} />
-        <Button label={t('a.dash.startSession')} icon="clock" variant="secondary" onPress={() => router.push('/start')} />
-      </Row>
-      {goalsLoading ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={trMaybe(goal ? `${t('a.dash.nextGoal')}: ${goal.title}` : t('a.dash.questsDone'))}
-          onPress={() => router.push('/quests')}
-          style={({ pressed }) => ({ marginTop: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
-          {goal ? (
-            // Keyed on the goal: once one is claimed the next fades in.
-            <Animated.View key={goal.id} entering={motion.fade}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T variant="label">{t('a.dash.nextGoal')}</T>
-                <T variant="tiny">+{goal.reward.xp} XP</T>
-              </Row>
-              <T variant="bodyStrong" numberOfLines={1} style={{ marginTop: space.xs }}>{goal.title}</T>
-              {goal.status === 'completed' ? (
-                <Button label={t('a.dash.claim')} small icon="check" onPress={() => onClaim(goal.id)} loading={claiming} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
-              ) : (
-                <>
-                  <View style={{ marginTop: space.sm }}><ProgressBar value={goal.progress} max={Math.max(1, goal.target)} /></View>
-                  <T variant="tiny" style={{ marginTop: space.xs }}>{formatNumber(goal.progress)} / {formatNumber(goal.target)}</T>
-                </>
-              )}
-            </Animated.View>
+    <Card onPress={() => router.push('/quests')} label={trMaybe(goal ? `${t('a.dash.nextGoal')}: ${goal.title}` : t('a.dash.questsDone'))} style={{ marginTop: space.md }}>
+      {goal ? (
+        // Keyed on the goal: once one is claimed the next fades in.
+        <Animated.View key={goal.id} entering={motion.fade}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="label">{t('a.dash.nextGoal')}</T>
+            <T variant="tiny">+{goal.reward.xp} XP</T>
+          </Row>
+          <T variant="bodyStrong" numberOfLines={1} style={{ marginTop: space.xs }}>{goal.title}</T>
+          {goal.status === 'completed' ? (
+            <Button label={t('a.dash.claim')} small icon="check" onPress={() => onClaim(goal.id)} loading={claiming} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
           ) : (
-            <Animated.View key="done" entering={motion.fade}><T variant="small">{t('a.dash.questsDone')}</T></Animated.View>
+            <>
+              <View style={{ marginTop: space.sm }}><ProgressBar value={goal.progress} max={Math.max(1, goal.target)} /></View>
+              <T variant="tiny" style={{ marginTop: space.xs }}>{formatNumber(goal.progress)} / {formatNumber(goal.target)}</T>
+            </>
           )}
-        </Pressable>
+        </Animated.View>
+      ) : (
+        <Animated.View key="done" entering={motion.fade}><T variant="small">{t('a.dash.questsDone')}</T></Animated.View>
       )}
     </Card>
   );
 }
 
 /**
- * Reality: the rank leads (a real athlete reads "Novice, 67% to Active"
- * better than a power number), with power, level and athlete profile below it.
+ * Reality: rank, power, level and athlete profile as one compact list, one tappable
+ * row each, so Home stays short and the week and recent sessions come up sooner.
  */
-function RankCard({ o }: { o: Overview }) {
+function RankList({ o }: { o: Overview }) {
   const { t } = useT();
   const rank = getRank(o.character.rankKey);
   const race = getRace(o.character.raceKey);
   const next = o.rank.next;
   const ready = o.evolutions.find((e) => e.eligible);
   return (
-    <Card onPress={() => router.push('/power')} label={t('a.dash.powerRank')} style={{ marginTop: space.md }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1 }}>
-          <T variant="label">{t('a.dash.rank')}</T>
-          <T variant="title" color={rank?.color}>{rank?.name}</T>
-        </View>
-        <RankBadge rankKey={o.character.rankKey} size={54} />
-      </Row>
-      {next ? (
-        <View style={{ marginTop: space.sm }}>
-          <ProgressBar value={next.progress} max={1} color={rank?.color} />
-          <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.dash.next', { name: getRank(next.rankKey)?.name ?? next.name, pct: Math.round(next.progress * 100) })}</T>
-        </View>
-      ) : <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.dash.summit')}</T>}
-      <Row style={{ marginTop: space.md, justifyContent: 'space-between' }}>
-        <T variant="small">{t('a.dash.powerValue', { value: formatNumber(o.power.overall) })}</T>
-        <Pill label={confidenceLabel[o.power.confidenceLevel] ?? t('a.dash.notAssessed')} color={confidenceColor[o.power.confidenceLevel]} />
-      </Row>
-      <Row align="stretch" style={{ marginTop: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })} onPress={() => router.push('/progress-log')} style={({ pressed }) => ({ flex: 1, paddingRight: space.md, opacity: pressed ? 0.7 : 1 })}>
-          <T variant="label">{t('a.dash.level')} {o.level.level}</T>
-          <View style={{ marginTop: space.xs }}><ProgressBar value={o.level.xpIntoLevel} max={Math.max(1, o.level.xpForNextLevel)} /></View>
-          <T variant="tiny" numberOfLines={1} style={{ marginTop: space.xs }}><CountUp value={o.level.xpIntoLevel} format={formatNumber} />/{formatNumber(o.level.xpForNextLevel)} XP</T>
-        </Pressable>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(copy.evolutionTitle)} onPress={() => router.push('/evolution')} style={({ pressed }) => ({ flex: 1, paddingLeft: space.md, opacity: pressed ? 0.7 : 1 })}>
-          <T variant="label">{copy.evolutionTitle}</T>
-          <T variant="bodyStrong" numberOfLines={1} style={{ marginTop: space.xs }}>{race?.name}</T>
-          <T variant="tiny" numberOfLines={1} color={ready ? colors.lume : colors.textMuted}>{ready ? t('a.dash.profileReady', { name: ready.name }) : race?.aspect}</T>
-        </Pressable>
-      </Row>
+    <Card style={{ marginTop: space.md, paddingVertical: space.xs }}>
+      <RankRow
+        leading={<RankBadge rankKey={o.character.rankKey} size={44} />}
+        title={rank?.name ?? ''}
+        titleColor={rank?.color}
+        bar={next ? { value: next.progress, max: 1, color: rank?.color } : undefined}
+        detail={next ? t('a.dash.next', { name: getRank(next.rankKey)?.name ?? next.name, pct: Math.round(next.progress * 100) }) : t('a.dash.summit')}
+        label={t('a.dash.powerRank')}
+        onPress={() => router.push('/power')}
+      />
+      <RankRow
+        leading={<RowIcon name="bolt" color={colors.gold} />}
+        title={t('a.dash.power')}
+        detail={confidenceLabel[o.power.confidenceLevel] ?? t('a.dash.notAssessed')}
+        value={formatNumber(o.power.overall)}
+        label={t('a.dash.powerValue', { value: formatNumber(o.power.overall) })}
+        onPress={() => router.push('/power')}
+      />
+      <RankRow
+        leading={<RowIcon name="star" color={colors.gold} />}
+        title={`${t('a.dash.level')} ${o.level.level}`}
+        bar={{ value: o.level.xpIntoLevel, max: Math.max(1, o.level.xpForNextLevel) }}
+        detail={`${formatNumber(o.level.xpIntoLevel)} / ${formatNumber(o.level.xpForNextLevel)} XP`}
+        label={t('a.dash.levelLabel', { level: o.level.level, into: formatNumber(o.level.xpIntoLevel), next: formatNumber(o.level.xpForNextLevel) })}
+        onPress={() => router.push('/progress-log')}
+      />
+      <RankRow
+        leading={<ProgressionBadge kind="profile" badgeKey={o.character.raceKey} size={44} label={race?.name ?? copy.evolutionTitle} />}
+        title={race?.name ?? copy.evolutionTitle}
+        detail={ready ? t('a.dash.profileReady', { name: ready.name }) : `${copy.evolutionTitle} · ${race?.aspect ?? ''}`}
+        detailColor={ready ? colors.lume : undefined}
+        label={trMaybe(copy.evolutionTitle)}
+        onPress={() => router.push('/evolution')}
+        last
+      />
     </Card>
+  );
+}
+
+/** A line icon in the same round frame as the rank badge beside it. */
+function RowIcon({ name, color }: { name: IconName; color: string }) {
+  return (
+    <View style={styles.rowIcon}>
+      <Icon name={name} size={20} color={color} />
+    </View>
+  );
+}
+
+function RankRow({ leading, title, titleColor, bar, detail, detailColor, value, label, onPress, last }: {
+  leading: ReactNode;
+  title: string;
+  titleColor?: string;
+  bar?: { value: number; max: number; color?: string };
+  detail: string;
+  detailColor?: string;
+  value?: string;
+  label: string;
+  onPress: () => void;
+  last?: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.rankRow, last ? null : styles.rankRowLine, pressed ? { opacity: 0.7 } : null]}>
+      {leading}
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong" color={titleColor ?? colors.text} numberOfLines={1}>{title}</T>
+        {bar ? <View style={{ marginTop: space.xs }}><ProgressBar value={bar.value} max={bar.max} color={bar.color} /></View> : null}
+        <T variant="tiny" color={detailColor ?? colors.textMuted} numberOfLines={1} style={{ marginTop: space.xxs }}>{detail}</T>
+      </View>
+      {value ? <T variant="numberSmall" style={{ fontWeight: '300' }}>{value}</T> : null}
+      <Icon name="chevronRight" size={16} color={colors.textFaint} />
+    </Pressable>
   );
 }
 

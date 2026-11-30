@@ -5324,4 +5324,15 @@ export const PT: Record<string, string> = {
   'No GPS trace this time': 'Sem traçado GPS desta vez',
   'Active time': 'Tempo ativo',
   'How long it lasted': 'Quanto tempo durou',
+  // apps/mobile: Home header
+  'Level {level}': 'Nível {level}',
+  'LEVEL {level}': 'NÍVEL {level}',
+  'TODAY': 'HOJE',
+  'XP · {count} sessions': 'XP · {count} sessões',
+  'XP · nothing logged yet': 'XP · ainda nada registado',
+  'Start {sport}': 'Começar {sport}',
+  'XP TODAY': 'XP HOJE',
+  '1 session': '1 sessão',
+  '{count} sessions': '{count} sessões',
+  'Notifications, {count} unread': 'Notificações, {count} por ler',
 };
