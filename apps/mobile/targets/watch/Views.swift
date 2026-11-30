@@ -35,18 +35,28 @@ struct RootView: View {
 
 /// The sports sit on a ring, like the gold ring of the Ascensis mark. The Digital Crown
 /// turns it; the chosen sport sits at three o'clock and is named in the middle.
+/// The sports sit on a ring around the Ascensis emblem. The crown turns it; the chosen
+/// sport sits at three o'clock, in gold, and is named in the middle.
+///
+/// The ring turns continuously: every sport's place comes from an animated position,
+/// so the icons glide round on a spring and the gold highlight and size pass from one
+/// sport to the next as they cross three o'clock. Same design as the Wear OS ring.
 struct SportRingView: View {
   @EnvironmentObject private var workout: WorkoutManager
   @State private var crown: Double = 0
+  /// The ring's turn, animated towards the crown's whole-number position.
+  @State private var position: Double = 0
+  /// +1 when the last turn went down the list, -1 when up: the name slides that way.
+  @State private var direction: Double = 1
   @State private var chosen: WatchSport?
 
   private let sports = WatchSport.all
-  /// Positions on the ring, either side of the selected one.
-  private let slots = Array(-4...5)
+
+  private var turns: Int { Int(crown.rounded()) }
 
   private var selected: Int {
-    let n = Double(sports.count)
-    return Int(((crown.rounded().truncatingRemainder(dividingBy: n)) + n).truncatingRemainder(dividingBy: n))
+    let n = sports.count
+    return ((turns % n) + n) % n
   }
 
   var body: some View {
@@ -55,42 +65,37 @@ struct SportRingView: View {
       let radius = size * 0.40
       let icon = size * 0.17
       ZStack {
-        Circle().stroke(Theme.line, lineWidth: 1).frame(width: radius * 2, height: radius * 2)
-        ForEach(slots, id: \.self) { slot in
-          let index = (selected + slot + sports.count * 2) % sports.count
-          let sport = sports[index]
-          let angle = Angle.degrees(Double(slot) * 36)
-          let isSelected = slot == 0
-          Button {
-            withAnimation(.snappy) { crown += Double(slot) }
-          } label: {
-            Image(systemName: sport.symbol)
-              .font(.system(size: icon * 0.48, weight: .medium))
-              .foregroundStyle(isSelected ? Theme.bg : Theme.textMuted)
-              .frame(width: icon, height: icon)
-              .background(Circle().fill(isSelected ? Theme.gold : Theme.surfaceRaised))
-              .overlay(Circle().stroke(isSelected ? Theme.gold : Theme.lineStrong, lineWidth: 1))
-              .scaleEffect(isSelected ? 1.18 : 1 - abs(Double(slot)) * 0.04)
-              .opacity(1 - abs(Double(slot)) * 0.11)
+        ForEach(sports.indices, id: \.self) { index in
+          RingSport(position: position, index: index, count: sports.count, sport: sports[index], radius: radius, icon: icon) { by in
+            crown = (crown.rounded() + Double(by))
           }
-          .buttonStyle(.plain)
-          .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
-          .accessibilityLabel(Text(LocalizedStringKey(sport.name)))
         }
-        // The mark: a gold ring around the chosen sport's name.
+        // The emblem in a gold ring, with the chosen sport's name. Small enough that
+        // the enlarged selection at three o'clock keeps clear of it.
         Button { chosen = sports[selected] } label: {
           VStack(spacing: 2) {
-            TrackedLabel("Ascensis", color: Theme.goldDeep)
+            Image("Emblem")
+              .resizable()
+              .renderingMode(.template)
+              .scaledToFit()
+              .foregroundStyle(Theme.gold)
+              .frame(width: size * 0.11, height: size * 0.11)
+              .accessibilityLabel(Text("Ascensis"))
             Text(LocalizedStringKey(sports[selected].name))
-              .font(.system(size: size * 0.10, weight: .light))
+              .font(.system(size: size * 0.09, weight: .light))
               .foregroundStyle(Theme.text)
               .multilineTextAlignment(.center)
               .minimumScaleFactor(0.6)
               .lineLimit(2)
-            TrackedLabel("Start", color: Theme.gold).padding(.top, 2)
+              .id(selected)
+              .transition(.asymmetric(
+                insertion: .opacity.combined(with: .offset(y: direction * size * 0.05)),
+                removal: .opacity.combined(with: .offset(y: -direction * size * 0.05))
+              ))
+            TrackedLabel("Start", color: Theme.gold)
           }
-          .padding(size * 0.06)
-          .frame(width: radius * 1.22, height: radius * 1.22)
+          .padding(size * 0.05)
+          .frame(width: size * 0.44, height: size * 0.44)
           .background(Circle().fill(Theme.surface))
           .overlay(Circle().stroke(Theme.gold, lineWidth: 2))
         }
@@ -100,11 +105,72 @@ struct SportRingView: View {
     }
     .focusable()
     .digitalCrownRotation($crown, from: -1_000, through: 1_000, by: 1, sensitivity: .low, isContinuous: true, isHapticFeedbackEnabled: true)
-    .animation(.snappy, value: selected)
+    .onChange(of: turns) { old, new in
+      direction = new > old ? 1 : -1
+      withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { position = Double(new) }
+    }
+    .animation(.easeOut(duration: 0.25), value: selected)
     .navigationDestination(item: $chosen) { sport in PreStartView(sport: sport) }
     .overlay(alignment: .bottom) {
       if let error = workout.errorMessage {
         Text(error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal)
+      }
+    }
+  }
+}
+
+/// One sport on the ring, placed from the ring's (animated) position so it travels
+/// along the circle rather than in a straight line.
+private struct RingSport: View, Animatable {
+  var position: Double
+  let index: Int
+  let count: Int
+  let sport: WatchSport
+  let radius: CGFloat
+  let icon: CGFloat
+  let onTap: (Int) -> Void
+
+  var animatableData: Double {
+    get { position }
+    set { position = newValue }
+  }
+
+  var body: some View {
+    // Where this sport is relative to three o'clock, in slots (fractional while turning), wrapped round the ring.
+    let n = Double(count)
+    var offset = (Double(index) - position).truncatingRemainder(dividingBy: n)
+    if offset >= n / 2 { offset -= n }
+    if offset < -n / 2 { offset += n }
+    let distance = abs(offset)
+    // 1 at three o'clock, 0 a slot or more away: the highlight blends across.
+    let emphasis = max(0, 1 - distance)
+    let scale = (1 - distance * 0.04) + (1.18 - (1 - distance * 0.04)) * emphasis
+    // Both sides meet at nine o'clock; anything past four slots fades out so they never overlap there.
+    let fade = max(0, 1 - distance * 0.11) * min(1, max(0, 5 - distance))
+    let angle = offset * 36 * .pi / 180
+    return Group {
+      if distance < 5 {
+        Button { onTap(Int(offset.rounded())) } label: {
+          ZStack {
+            Circle().fill(Theme.surfaceRaised)
+            Circle().fill(Theme.gold).opacity(emphasis)
+            Circle().stroke(Theme.lineStrong, lineWidth: 1)
+            Circle().stroke(Theme.gold, lineWidth: 1).opacity(emphasis)
+            Image(systemName: sport.symbol)
+              .font(.system(size: icon * 0.48, weight: .medium))
+              .foregroundStyle(Theme.textMuted)
+            Image(systemName: sport.symbol)
+              .font(.system(size: icon * 0.48, weight: .medium))
+              .foregroundStyle(Theme.bg)
+              .opacity(emphasis)
+          }
+          .frame(width: icon, height: icon)
+          .scaleEffect(scale)
+          .opacity(fade)
+        }
+        .buttonStyle(.plain)
+        .offset(x: cos(angle) * radius, y: sin(angle) * radius)
+        .accessibilityLabel(Text(LocalizedStringKey(sport.name)))
       }
     }
   }

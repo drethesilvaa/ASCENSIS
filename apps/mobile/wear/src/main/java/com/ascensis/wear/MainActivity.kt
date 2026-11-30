@@ -9,6 +9,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -232,16 +243,22 @@ private fun App(requestStart: RequestStart) {
 // region choosing a sport: the ring
 
 /**
- * The sports sit on a ring, like the gold ring of the Ascensis mark. The crown or
- * bezel turns it (a vertical drag does too); the chosen sport sits at three
- * o'clock and is named in the middle.
+ * The sports sit on a ring around the Ascensis emblem. The crown or bezel turns it
+ * (a vertical drag does too); the chosen sport sits at three o'clock, in gold, and is
+ * named in the middle.
+ *
+ * The ring turns continuously: every sport's place is worked out from an animated
+ * position, so the icons glide round on a spring and the gold highlight and size pass
+ * from one sport to the next as they cross three o'clock, instead of jumping.
  */
 @Composable
 private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
   val sports = WearSport.all
+  val count = sports.size
   var turns by rememberSaveable { mutableIntStateOf(0) }
   var accumulated by remember { mutableFloatStateOf(0f) }
-  val selected = Math.floorMod(turns, sports.size)
+  val selected = Math.floorMod(turns, count)
+  val position by animateFloatAsState(turns.toFloat(), animationSpec = spring(dampingRatio = 0.78f, stiffness = 260f), label = "ring")
   val focus = remember { FocusRequester() }
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
@@ -280,12 +297,19 @@ private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
     // Smaller than on Apple Watch: a round screen clips the enlarged selection at three o'clock.
     val radius = size * 0.355f
     val icon = size * 0.16f
-    Box(Modifier.size(radius * 2).border(1.dp, Palette.line, CircleShape))
-    for (slot in -4..5) {
-      val sport = sports[Math.floorMod(selected + slot, sports.size)]
-      val angle = Math.toRadians(slot * 36.0)
-      val isSelected = slot == 0
-      val scale = if (isSelected) 1.18f else 1f - abs(slot) * 0.04f
+    for (index in sports.indices) {
+      // Where this sport is relative to three o'clock, in slots (fractional while turning), wrapped round the ring.
+      var offset = (index - position) % count
+      if (offset >= count / 2f) offset -= count
+      if (offset < -count / 2f) offset += count
+      val distance = abs(offset)
+      // Both sides meet at nine o'clock; anything past four slots fades out so they never overlap there.
+      if (distance >= 5f) continue
+      val sport = sports[index]
+      val angle = Math.toRadians(offset * 36.0)
+      // 1 at three o'clock, 0 a slot or more away: the highlight blends across.
+      val emphasis = (1f - distance).coerceIn(0f, 1f)
+      val scale = lerp(1f - distance * 0.04f, 1.18f, emphasis)
       Box(
         modifier = Modifier
           .offset(x = radius * cos(angle).toFloat(), y = radius * sin(angle).toFloat())
@@ -293,40 +317,59 @@ private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
           .graphicsLayer {
             scaleX = scale
             scaleY = scale
-            alpha = 1f - abs(slot) * 0.11f
+            alpha = (1f - distance * 0.11f).coerceIn(0f, 1f) * (5f - distance).coerceIn(0f, 1f)
           }
           .clip(CircleShape)
-          .background(if (isSelected) Palette.gold else Palette.surfaceRaised)
-          .border(1.dp, if (isSelected) Palette.gold else Palette.lineStrong, CircleShape)
-          .clickable { turn(slot) },
+          .background(lerp(Palette.surfaceRaised, Palette.gold, emphasis))
+          .border(1.dp, lerp(Palette.lineStrong, Palette.gold, emphasis), CircleShape)
+          .clickable { turn(Math.round(offset)) },
         contentAlignment = Alignment.Center,
       ) {
-        Icon(iconFor(sport), contentDescription = stringResource(sport.name), tint = if (isSelected) Palette.bg else Palette.textMuted, modifier = Modifier.size(icon * 0.48f))
+        Icon(iconFor(sport), contentDescription = stringResource(sport.name), tint = lerp(Palette.textMuted, Palette.bg, emphasis), modifier = Modifier.size(icon * 0.48f))
       }
     }
-    // The mark: a gold ring around the chosen sport's name.
+    // The emblem in a gold ring, with the chosen sport's name. Small enough that the
+    // enlarged selection at three o'clock keeps clear of it.
     Column(
       modifier = Modifier
-        .size(size * 0.52f)
+        .size(size * 0.44f)
         .clip(CircleShape)
         .background(Palette.surface)
         .border(2.dp, Palette.gold, CircleShape)
         .clickable { onChoose(sports[selected]) }
-        .padding(size * 0.04f),
+        .padding(size * 0.035f),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      TrackedLabel(stringResource(R.string.app_name), color = Palette.goldDeep)
-      Text(
-        stringResource(sports[selected].name),
-        color = Palette.text,
-        fontSize = with(density) { (size * 0.082f).toSp() },
-        fontWeight = FontWeight.Light,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        lineHeight = with(density) { (size * 0.09f).toSp() },
+      Icon(
+        painterResource(R.drawable.ascensis_emblem),
+        contentDescription = stringResource(R.string.app_name),
+        tint = Palette.gold,
+        modifier = Modifier.size(size * 0.1f),
       )
-      TrackedLabel(stringResource(R.string.start), color = Palette.gold, modifier = Modifier.padding(top = 2.dp))
+      // The name slides in from the side the ring is turning towards.
+      AnimatedContent(
+        targetState = turns,
+        transitionSpec = {
+          val down = targetState > initialState
+          (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(260)) { h -> if (down) h / 3 else -h / 3 })
+            .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(200)) { h -> if (down) -h / 3 else h / 3 })
+            .using(SizeTransform(clip = false))
+        },
+        label = "sport name",
+      ) { target ->
+        Text(
+          stringResource(sports[Math.floorMod(target, count)].name),
+          color = Palette.text,
+          fontSize = with(density) { (size * 0.072f).toSp() },
+          fontWeight = FontWeight.Light,
+          textAlign = TextAlign.Center,
+          maxLines = 2,
+          lineHeight = with(density) { (size * 0.08f).toSp() },
+          modifier = Modifier.padding(vertical = 2.dp),
+        )
+      }
+      TrackedLabel(stringResource(R.string.start), color = Palette.gold)
     }
     if (error != null) {
       Text(
