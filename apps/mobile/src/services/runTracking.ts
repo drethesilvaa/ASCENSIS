@@ -56,6 +56,8 @@ export async function requestRunLocationPermission(): Promise<{ background: bool
   // Background permission is best-effort. A foreground-only run is still useful when the
   // athlete declines it, while the UI can explain that locking the phone may pause tracking.
   let background = false;
+  // The web has no background location task: track while the page is open.
+  if (Platform.OS === 'web') return { background };
   try {
     const current = await Location.getBackgroundPermissionsAsync();
     if (current.status === Location.PermissionStatus.GRANTED) return { background: true };

@@ -39,6 +39,8 @@ export interface LiveSession {
   savedRouteId?: string | null;
   /** Optional target set before the start: a distance or a duration. */
   target?: LiveTarget | null;
+  /** Rounds counted live (WOD and other round-based sessions), carried to the log form. */
+  rounds?: number;
 }
 
 /** A target picked on the start screen; the live screen shows the progress toward it. */
@@ -71,7 +73,7 @@ export const PHONE_GPS_TYPES: readonly string[] = ['running', 'walking', 'cyclin
 export const SPEED_TYPES: readonly string[] = ['cycling', 'handcycling'];
 export const tracksPhoneGps = (typeKey: string): boolean => PHONE_GPS_TYPES.includes(typeKey);
 
-const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null, device: 'phone' };
+const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], rounds: 0, pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null, device: 'phone' };
 /** Track points kept in memory; past this the track is thinned (the distance is kept separately). */
 const MAX_ROUTE_SAMPLES = 6_000;
 /** GPS samples are written to disk at most this often; any other change is written at once. */
@@ -126,12 +128,15 @@ interface LiveActivityState extends LiveSession {
   pause: () => void;
   resume: () => void;
   setSets: (sets: StrengthSet[]) => void;
+  setRounds: (rounds: number) => void;
   addRouteSample: (sample: TimedRouteSample) => void;
   finishRun: () => PendingRun | null;
   clearPendingRun: () => void;
   clear: () => void;
   /** Latest live numbers from the watch (not persisted: the watch re-sends them). */
   watchMetrics: WatchMetrics | null;
+  /** When the watch last sent anything (not persisted): a long silence means the link dropped. */
+  watchSeenAt: number | null;
   /** The watch's live route (encoded polyline), kept between the metrics that carry it. */
   watchLiveRoute: string | null;
   /** Ending was asked for and the watch is saving the workout. */
@@ -152,7 +157,7 @@ interface LiveActivityState extends LiveSession {
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null, target: s.target ?? null,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null, target: s.target ?? null, rounds: s.rounds ?? 0,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -180,7 +185,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     ...EMPTY,
     hydrated: false,
     chooseType: (typeKey) => change({ typeKey }),
-    begin: (savedRouteId = null, target = null) => change({ startedAt: Date.now(), sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId, target }),
+    begin: (savedRouteId = null, target = null) => change({ startedAt: Date.now(), sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId, target }),
     pause: () => {
       if (get().startedAt && !get().pausedAt) change({ pausedAt: Date.now() });
     },
@@ -189,6 +194,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       if (pausedAt) change({ pausedAt: null, pausedMs: pausedMs + (Date.now() - pausedAt), segment: get().segment + 1 });
     },
     setSets: (sets) => change({ sets }),
+    setRounds: (rounds) => change({ rounds: Math.max(0, Math.round(rounds)) }),
     addRouteSample: (sample) => {
       const current = get();
       if (!current.hydrated) {
@@ -223,22 +229,23 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
         elevationGainM: elevationGainFromSamples(routeSamples) || null,
         savedRouteId: state.savedRouteId ?? null,
       };
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null, target: null });
+      change({ startedAt: null, sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null, target: null });
       return pendingRun;
     },
     clearPendingRun: () => change({ pendingRun: null }),
     clear: () => {
       set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false });
-      change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null, target: null });
+      change({ startedAt: null, sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone', savedRouteId: null, target: null });
     },
     watchMetrics: null,
+    watchSeenAt: null,
     watchLiveRoute: null,
     watchEnding: false,
     watchResult: null,
     watchImport: null,
     beginOnWatch: (typeKey, target = null) => {
       set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false, watchResult: null, watchImport: null });
-      change({ startedAt: Date.now(), typeKey, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch', target });
+      change({ startedAt: Date.now(), typeKey, sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'watch', target });
     },
     applyWatchMetrics: (metrics) => {
       const current = get();
@@ -250,9 +257,9 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       const timing = { startedAt: metrics.startedAt, typeKey: metrics.typeKey, device: 'watch' as const, pausedMs, pausedAt: metrics.state === 'paused' ? now : null };
       // A new session starts without the previous one's route.
       const watchLiveRoute = metrics.route ?? (current.watchMetrics?.startedAt === metrics.startedAt ? current.watchLiveRoute : null);
-      set({ watchMetrics: metrics, watchLiveRoute });
+      set({ watchMetrics: metrics, watchLiveRoute, watchSeenAt: now });
       // Write to disk only when the session is adopted or changes shape, not on every tick.
-      if (current.startedAt !== metrics.startedAt || current.typeKey !== metrics.typeKey || (current.pausedAt !== null) !== (metrics.state === 'paused')) change({ ...timing, sets: [], ...RESET_TRACK, pendingRun: null });
+      if (current.startedAt !== metrics.startedAt || current.typeKey !== metrics.typeKey || (current.pausedAt !== null) !== (metrics.state === 'paused')) change({ ...timing, sets: [], rounds: 0, ...RESET_TRACK, pendingRun: null });
       else set(timing);
     },
     setWatchPaused: (paused) => {
@@ -264,7 +271,7 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     setWatchEnding: (watchEnding) => set({ watchEnding }),
     watchEnded: (result) => {
       set({ watchMetrics: null, watchLiveRoute: null, watchEnding: false, watchResult: result });
-      if (get().device === 'watch') change({ startedAt: null, sets: [], pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
+      if (get().device === 'watch') change({ startedAt: null, sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun: null, device: 'phone' });
     },
     dismissWatchResult: () => set({ watchResult: null, watchImport: null }),
   };

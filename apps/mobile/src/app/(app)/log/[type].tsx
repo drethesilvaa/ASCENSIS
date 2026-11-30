@@ -60,7 +60,7 @@ const RECOVERY_KINDS = ['rest', 'sauna', 'massage', 'cold', 'meditation', 'nap']
 
 export default function LogActivity() {
   const { t } = useT();
-  const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets, coachWorkoutId } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string; coachWorkoutId?: string }>();
+  const { type: typeKey, id, durationSec: startedDuration, startedAt: timerStartedAt, sets: startedSets, rounds: startedRounds, coachWorkoutId } = useLocalSearchParams<{ type: string; id?: string; durationSec?: string; startedAt?: string; sets?: string; rounds?: string; coachWorkoutId?: string }>();
   const type = getActivityType(typeKey);
   const editing = useActivity(id);
   // Units come from the profile; wait for it so the form starts in the athlete's own units.
@@ -70,10 +70,10 @@ export default function LogActivity() {
   if (!type) return <Screen title={t('a.log.title')} back="close"><EmptyState icon="warning" title={t('a.form.unknown')} body={t('a.form.unknownBody')} /></Screen>;
   if ((id && editing.isLoading) || me.isLoading || (coachWorkoutId && !id && coachWorkout.isLoading)) return <Screen title={type.name} back="close"><Loading /></Screen>;
   // Remount when the record to edit arrives, so the form starts from its values.
-  return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}-${coachWorkout.data?.id ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} coachWorkout={!id && coachWorkout.data?.status !== 'done' ? coachWorkout.data : undefined} />;
+  return <Form key={`${editing.data?.id ?? 'new'}-${startedDuration ?? ''}-${coachWorkout.data?.id ?? ''}`} typeKey={type.key} existing={id ? editing.data : undefined} startedDuration={startedDuration ? Number(startedDuration) : undefined} timerStartedAt={timerStartedAt} startedSets={startedSets} startedRounds={startedRounds} coachWorkout={!id && coachWorkout.data?.status !== 'done' ? coachWorkout.data : undefined} />;
 }
 
-function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets, coachWorkout }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string; coachWorkout?: CoachWorkout }) {
+function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets, startedRounds, coachWorkout }: { typeKey: string; existing?: ReturnType<typeof useActivity>['data']; startedDuration?: number; timerStartedAt?: string; startedSets?: string; startedRounds?: string; coachWorkout?: CoachWorkout }) {
   const { t } = useT();
   /** Meal names are stored in English; only the label is translated. */
   const mealName = (name: string) => ((MEAL_NAMES as readonly string[]).includes(name) ? t(`a.form.meal.${name as (typeof MEAL_NAMES)[number]}`) : name);
@@ -111,7 +111,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const [maxHeartRate, setMaxHeartRate] = useState<number | null>(m0.maxHeartRate ?? null);
   const [elevationGainM, setElevation] = useState<number | null>(m0.elevationGainM ?? pendingRun?.elevationGainM ?? null);
   const [avgPowerW, setPower] = useState<number | null>(m0.avgPowerW ?? null);
-  const [rounds, setRounds] = useState<number | null>(m0.rounds ?? null);
+  const [rounds, setRounds] = useState<number | null>(m0.rounds ?? (Number(startedRounds) > 0 ? Number(startedRounds) : null));
   const [rpe, setRpe] = useState<number | null>(m0.rpe ?? null);
   const [sleepQuality, setSleepQuality] = useState<number | null>(m0.sleepQuality ?? null);
   const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
