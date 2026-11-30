@@ -78,7 +78,7 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
     }
   }
 
-  if (input.source === 'manual') {
+  if (input.source === 'manual' || input.source === 'live') {
     const ageDays = (nowMs - startMs) / DAY_MS;
     if (ageDays > ACTIVITY_LIMITS.flagBackdateDays) {
       warn('backdated', `Logged more than ${ACTIVITY_LIMITS.flagBackdateDays} days after it happened. It is kept in your history and held for review.`, 'startedAt');

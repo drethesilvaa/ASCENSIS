@@ -235,6 +235,7 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
   const heroSize = fitHero(hero.value, tr(hero.unit), (poster ? (story ? 136 : 104) : story ? 72 : 60) * u, width - pad * 2);
   const tape = poster && data.bjj && !data.bjj.competition && data.bjj.strip.length > 0 ? data.bjj.strip : null;
   const medal = poster ? data.bjj?.competition?.medal ?? null : null;
+  const showRoute = poster && !!data.route && !tape && !medal;
 
   return (
     <View style={{ width, height, backgroundColor: INK.bg, overflow: 'hidden' }}>
@@ -287,15 +288,16 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
               {hero.unit ? <Text allowFontScaling={false} style={{ fontFamily: fonts.bodyBold, fontSize: heroSize * 0.24, color: INK.muted, marginBottom: heroSize * 0.16, marginLeft: -heroSize * 0.06 }}>{tr(hero.unit)}</Text> : null}
             </Row>
           ) : null}
-          {hero.label && hero.unit !== tr(hero.label).toLowerCase() ? (
+          {/* With a route drawn, the caption is dropped so the card keeps its header clear. */}
+          {hero.label && hero.unit !== tr(hero.label).toLowerCase() && !showRoute ? (
             <Text allowFontScaling={false} style={{ fontFamily: fonts.bodySemiBold, fontSize: 11 * u, letterSpacing: 1.6 * u, color: INK.faint, marginTop: 2 * u }}>{tr(hero.label).toUpperCase()}</Text>
           ) : null}
 
           {tape ? <RollTape strip={tape} u={u} width={width - pad * 2} tall={story} live={live} /> : null}
           {medal ? <Medal medal={medal} u={u} size={story ? 104 : 60} live={live} /> : null}
-          {poster && data.route && !tape && !medal ? (
-            <Animated.View entering={live ? FadeIn.delay(500).duration(1000) : undefined} style={{ marginTop: 18 * u, alignItems: 'center' }}>
-              <RouteOutline route={data.route} width={width - pad * 2} height={(story ? 170 : 110) * u} stroke={accent} background="transparent" strokeWidth={3.5 * u} label="Route" />
+          {showRoute ? (
+            <Animated.View entering={live ? FadeIn.delay(500).duration(1000) : undefined} style={{ marginTop: (story ? 18 : 10) * u, alignItems: 'center' }}>
+              <RouteOutline route={data.route} width={width - pad * 2} height={(story ? 170 : 76) * u} stroke={accent} background="transparent" strokeWidth={3.5 * u} label="Route" />
             </Animated.View>
           ) : null}
         </View>

@@ -72,7 +72,7 @@ export class HealthController {
     const [connections, batches, imported] = await Promise.all([
       this.prisma.healthConnection.findMany({ where: { userId: user.id } }),
       this.prisma.syncBatch.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 10 }),
-      this.prisma.activity.groupBy({ by: ['source'], where: { userId: user.id, deletedAt: null, source: { not: 'manual' } }, _count: true }),
+      this.prisma.activity.groupBy({ by: ['source'], where: { userId: user.id, deletedAt: null, source: { notIn: ['manual', 'live'] } }, _count: true }),
     ]);
     return { connections, recentSyncs: batches, importedCounts: imported.map((i) => ({ source: i.source, count: i._count })) };
   }

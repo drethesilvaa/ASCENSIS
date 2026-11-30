@@ -102,6 +102,8 @@ export const createActivitySchema = z.object({
   coachWorkoutId: z.uuid().optional(),
   /** Saved route this session followed. One the athlete no longer has is ignored. */
   savedRouteId: z.uuid().optional(),
+  /** Recorded on the app's live screen rather than typed in: stored as source `live` (trusted like a manual entry). */
+  live: z.boolean().default(false),
 });
 
 /**
@@ -111,7 +113,7 @@ export const createActivitySchema = z.object({
  */
 export const batchActivitiesSchema = z
   .object({
-    items: z.array(createActivitySchema.omit({ tagUserIds: true, coachWorkoutId: true, savedRouteId: true })).min(1).max(21),
+    items: z.array(createActivitySchema.omit({ tagUserIds: true, coachWorkoutId: true, savedRouteId: true, live: true })).min(1).max(21),
     brick: z.boolean().default(false),
   })
   .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });

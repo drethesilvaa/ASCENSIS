@@ -43,22 +43,77 @@ function useRoute(encoded: string | null | undefined): LatLng[] | null {
  * `interactive`; otherwise it is a still preview. Falls back to `RouteOutline`
  * where a native map is not available.
  */
+type Region = { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
+type MapHandle = {
+  fitToCoordinates: (c: LatLng[], o: { edgePadding: { top: number; right: number; bottom: number; left: number }; animated: boolean }) => void;
+  animateToRegion: (region: Region, durationMs?: number) => void;
+  getCamera?: () => Promise<{ zoom?: number }>;
+  setMapBoundaries?: (northEast: LatLng, southWest: LatLng) => void;
+};
+
+/** Hides shops, museums and other points of interest so the route stays the subject (Google maps). */
+const NO_POI_STYLE = [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }, { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }];
+
+/**
+ * The area the map may show: the route's box plus a margin (half its size, at least ~300 m),
+ * so the athlete can look around the route but not wander off across the city.
+ */
+function routeLimits(points: LatLng[]) {
+  const lats = points.map((p) => p.latitude);
+  const lngs = points.map((p) => p.longitude);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const padLat = Math.max((maxLat - minLat) * 0.5, 0.003);
+  const padLng = Math.max((maxLng - minLng) * 0.5, 0.003 / Math.max(0.2, Math.cos(((minLat + maxLat) / 2) * Math.PI / 180)));
+  return {
+    initial: { latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2, latitudeDelta: Math.max(0.005, (maxLat - minLat) * 1.4), longitudeDelta: Math.max(0.005, (maxLng - minLng) * 1.4) },
+    south: minLat - padLat, north: maxLat + padLat, west: minLng - padLng, east: maxLng + padLng,
+  };
+}
+
+/** The region moved back inside the limits, or null when it is already inside. */
+function clampRegion(region: Region, limits: ReturnType<typeof routeLimits>): Region | null {
+  const maxLatDelta = limits.north - limits.south;
+  const maxLngDelta = limits.east - limits.west;
+  const latitudeDelta = Math.min(region.latitudeDelta, maxLatDelta);
+  const longitudeDelta = Math.min(region.longitudeDelta, maxLngDelta);
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const latitude = clamp(region.latitude, limits.south + latitudeDelta / 2, limits.north - latitudeDelta / 2);
+  const longitude = clamp(region.longitude, limits.west + longitudeDelta / 2, limits.east - longitudeDelta / 2);
+  const moved = Math.abs(latitude - region.latitude) > 1e-6 || Math.abs(longitude - region.longitude) > 1e-6 || latitudeDelta < region.latitudeDelta - 1e-6 || longitudeDelta < region.longitudeDelta - 1e-6;
+  return moved ? { latitude, longitude, latitudeDelta, longitudeDelta } : null;
+}
+
 export function RouteMap({ route, height = 220, interactive = true, label = 'Route map' }: { route: string | null | undefined; height?: number; interactive?: boolean; label?: string }) {
   const points = useRoute(route);
-  const ref = useRef<{ fitToCoordinates: (c: LatLng[], o: { edgePadding: { top: number; right: number; bottom: number; left: number }; animated: boolean }) => void } | null>(null);
-  if (!points) return null;
+  const ref = useRef<MapHandle | null>(null);
+  const limits = useMemo(() => (points ? routeLimits(points) : null), [points]);
+  // Zooming out stops a little past the view that fits the whole route.
+  const [minZoom, setMinZoom] = useState<number | undefined>(undefined);
+  if (!points || !limits) return null;
   const lib = loadMaps();
   if (!lib) return <RouteOutline route={route} height={height} label={label} />;
 
   const MapView = lib.default as unknown as ComponentType<Record<string, unknown>>;
   const { Polyline, Marker } = lib as unknown as { Polyline: ComponentType<Record<string, unknown>>; Marker: ComponentType<Record<string, unknown>> };
-  const lats = points.map((p) => p.latitude);
-  const lngs = points.map((p) => p.longitude);
-  const initialRegion = {
-    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
-    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
-    latitudeDelta: Math.max(0.005, (Math.max(...lats) - Math.min(...lats)) * 1.4),
-    longitudeDelta: Math.max(0.005, (Math.max(...lngs) - Math.min(...lngs)) * 1.4),
+  const onMapReady = () => {
+    const map = ref.current;
+    if (!map) return;
+    map.fitToCoordinates(points, { edgePadding: { top: 32, right: 32, bottom: 32, left: 32 }, animated: false });
+    if (!interactive) return;
+    // Android (Google) keeps the camera inside these bounds while dragging.
+    map.setMapBoundaries?.({ latitude: limits.north, longitude: limits.east }, { latitude: limits.south, longitude: limits.west });
+    // Read the zoom after the fit has applied.
+    setTimeout(() => {
+      void map.getCamera?.().then((camera) => {
+        if (typeof camera.zoom === 'number') setMinZoom(Math.max(2, camera.zoom - 0.75));
+      }).catch(() => undefined);
+    }, 300);
+  };
+  // Everywhere else (and as a backstop), ease back once a pan or zoom ends outside the area.
+  const onRegionChangeComplete = (region: Region) => {
+    if (!interactive) return;
+    const inside = clampRegion(region, limits);
+    if (inside) ref.current?.animateToRegion(inside, 250);
   };
   const dot = (color: string) => <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: color, borderWidth: 2, borderColor: '#FFFFFF' }} />;
 
@@ -67,8 +122,11 @@ export function RouteMap({ route, height = 220, interactive = true, label = 'Rou
       <MapView
         ref={ref}
         style={{ flex: 1 }}
-        initialRegion={initialRegion}
-        onMapReady={() => ref.current?.fitToCoordinates(points, { edgePadding: { top: 32, right: 32, bottom: 32, left: 32 }, animated: false })}
+        initialRegion={limits.initial}
+        onMapReady={onMapReady}
+        onRegionChangeComplete={onRegionChangeComplete}
+        minZoomLevel={minZoom}
+        customMapStyle={Platform.OS === 'android' ? NO_POI_STYLE : undefined}
         scrollEnabled={interactive}
         zoomEnabled={interactive}
         rotateEnabled={false}

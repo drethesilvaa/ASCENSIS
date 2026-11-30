@@ -746,6 +746,8 @@ model ClassHistory {
 
 enum ActivitySource {
   manual
+  /// Recorded on the phone's live screen (timer, GPS). Trusted like `manual`: the phone is not a verified device.
+  live
   import
   apple_health
   health_connect

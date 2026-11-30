@@ -746,7 +746,7 @@ export function formatDurationEntry(total: number, fraction = false): string {
  * optionally hundredths for sprints); reports total seconds.
  * Built in JS so it works in OTA updates without a new native module.
  */
-export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, fraction = false, maxSeconds, hint }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; fraction?: boolean; maxSeconds?: number; hint?: string }) {
+export function DurationField({ label, seconds, onChange, error, showHours = true, showSeconds = true, fraction = false, maxSeconds, hint, trigger }: { label: string; seconds: number | null; onChange: (s: number | null) => void; error?: string; showHours?: boolean; showSeconds?: boolean; fraction?: boolean; maxSeconds?: number; hint?: string; /** Draws its own control in place of the field (the session ring); calling `open` shows the picker. */ trigger?: (open: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const mounted = useLinger(open);
   const split = (total: number | null) => {
@@ -765,11 +765,15 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
   };
   const shown = seconds ? (showSeconds ? formatDurationEntry(seconds, fraction) : `${Math.floor(seconds / 3600)} h ${pad2(Math.floor((seconds % 3600) / 60))} min`) : '';
   return (
-    <View style={{ marginBottom: space.lg }}>
-      <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} accessibilityValue={{ text: shown || trMaybe('Not set') }} accessibilityHint={trMaybe('Opens the time picker')} onPress={openSheet} style={[styles.input, { justifyContent: 'center' }, error ? { borderColor: colors.danger } : null]}>
-        <T variant="body" color={shown ? colors.text : colors.textMuted}>{shown || 'Tap to set'}</T>
-      </Pressable>
+    <View style={trigger ? null : { marginBottom: space.lg }}>
+      {trigger ? trigger(openSheet) : (
+        <>
+          <T variant="label" style={{ marginBottom: space.xs }}>{label}</T>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(label)} accessibilityValue={{ text: shown || trMaybe('Not set') }} accessibilityHint={trMaybe('Opens the time picker')} onPress={openSheet} style={[styles.input, { justifyContent: 'center' }, error ? { borderColor: colors.danger } : null]}>
+            <T variant="body" color={shown ? colors.text : colors.textMuted}>{shown || 'Tap to set'}</T>
+          </Pressable>
+        </>
+      )}
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: space.xs }}>{error}</T> : hint ? <T variant="tiny" style={{ marginTop: space.xs }}>{hint}</T> : null}
       {mounted ? (
         <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
