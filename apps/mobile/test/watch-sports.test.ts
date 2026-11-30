@@ -156,3 +156,48 @@ describe('live route from the watch', () => {
     expect(readFileSync(join(root, 'targets/watch/WorkoutManager.swift'), 'utf8')).toContain('message["route"] = encodePolyline(route)');
   });
 });
+
+describe('saved routes on Wear OS', () => {
+  const routesKt = readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/Routes.kt'), 'utf8');
+  const routesSwift = readFileSync(join(root, 'targets/watch/Routes.swift'), 'utf8');
+  const startScreen = readFileSync(join(root, 'src/app/(app)/start.tsx'), 'utf8');
+  const provider = readFileSync(join(root, 'src/services/health/provider.android.ts'), 'utf8');
+  const list = (text: string | undefined) => [...(text ?? '').matchAll(/"([a-z_]+)"|'([a-z_]+)'/g)].map((m) => m[1] ?? m[2]).sort();
+
+  it('the phone and both watches agree on which sports share routes', () => {
+    const phone = list(/const FOOT = \[([^\]]*)\]/.exec(startScreen)?.[1]);
+    expect(phone.length).toBeGreaterThan(1);
+    expect(list(/footSports = setOf\(([^)]*)\)/.exec(routesKt)?.[1])).toEqual(phone);
+    expect(list(/footSports: Set<String> = \[([^\]]*)\]/.exec(routesSwift)?.[1])).toEqual(phone);
+  });
+
+  it('a session that followed a route is tagged the way the import reads it', () => {
+    // HealthConnectWriter: the session's clientRecordId is "ascensis-watch:<typeKey>:<sessionId>" + ":route:<routeId>".
+    expect(writer).toContain('val tag = "$TAG_PREFIX$typeKey:$sessionId"');
+    expect(writer).toContain('?.let { ":route:$it" }');
+    const source = /const WEAR_ROUTE_TAG = \/(.+)\/i;/.exec(provider)?.[1];
+    expect(source).toBeDefined();
+    const tag = new RegExp(source!, 'i');
+    const routeId = '7d8f1c1e-1234-4abc-8def-0123456789ab';
+    const sessionId = 'c0ffee00-1111-4222-8333-444455556666';
+    expect(tag.exec(`ascensis-watch:running:${sessionId}:route:${routeId}`)?.[1]).toBe(routeId);
+    // Other records of the same workout, and sessions without a route, are not attempts.
+    expect(tag.exec(`ascensis-watch:running:${sessionId}`)).toBeNull();
+    expect(tag.exec(`ascensis-watch:running:${sessionId}:hr:0`)).toBeNull();
+    expect(tag.exec(`ascensis-watch:running:${sessionId}:route:not-a-uuid`)).toBeNull();
+  });
+
+  it('the phone starts the watch with the route and keeps the routes in sync', () => {
+    const module = readFileSync(join(root, 'modules/ascensis-watch/android/src/main/java/com/ascensis/watch/AscensisWatchModule.kt'), 'utf8');
+    expect(module).toContain('AsyncFunction("start") { typeKey: String, outdoor: Boolean, routeId: String?');
+    expect(module).toContain('Function("syncRoutes")');
+    const center = readFileSync(join(root, 'modules/ascensis-watch/android/src/main/java/com/ascensis/watch/WearSessionCenter.kt'), 'utf8');
+    expect(center).toContain('appendQueryParameter("route", routeId)');
+    const activity = readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/MainActivity.kt'), 'utf8');
+    expect(activity).toContain('uri.getQueryParameter("route")');
+    // Same data item path on both ends.
+    expect(readFileSync(join(root, 'modules/ascensis-watch/android/src/main/java/com/ascensis/watch/WearProtocol.kt'), 'utf8')).toContain('ROUTES = "/ascensis/routes"');
+    expect(readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/PhoneLink.kt'), 'utf8')).toContain('ROUTES = "/ascensis/routes"');
+    expect(readFileSync(join(root, 'wear/src/main/AndroidManifest.xml'), 'utf8')).toContain('android:path="/ascensis/routes"');
+  });
+});

@@ -29,11 +29,14 @@ import java.time.ZoneId
  * `clientRecordId` starts with `ascensis-watch:<typeKey>:<sessionId>`, which
  * makes a repeated write replace rather than duplicate, and tells the Health
  * Connect import (src/services/health/provider.android.ts) which Ascensis type
- * the session is, since several sports share a Health Connect type.
+ * the session is, since several sports share a Health Connect type. A session
+ * that followed a saved route ends in `:route:<routeId>` (Health Connect has no
+ * free metadata), so the import counts it as an attempt at that route.
  */
 internal object HealthConnectWriter {
   private const val TAG = "AscensisWatch"
   const val TAG_PREFIX = "ascensis-watch:"
+  private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
   data class Result(val saved: Boolean, val recordId: String?)
 
@@ -112,7 +115,7 @@ internal object HealthConnectWriter {
         startZoneOffset = startOffset,
         endTime = end,
         endZoneOffset = endOffset,
-        metadata = metadata(),
+        metadata = metadata(workout.optString("routeId").takeIf { UUID_PATTERN.matches(it) }?.let { ":route:$it" } ?: ""),
         exerciseType = EXERCISE_TYPES[workout.optString("healthConnect")] ?: ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT,
         segments = segments,
         exerciseRoute = route,

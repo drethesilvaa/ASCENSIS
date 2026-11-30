@@ -21,6 +21,9 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 def appId = findProperty('ascensis.wear.applicationId') ?: 'com.ascensis.app'
 def phoneDebugKeystore = rootProject.file('app/debug.keystore')
+// The live map uses Google Maps with the phone app's key (same app id and certificate, so the same
+// key restriction covers both). Without one the map page draws the lines on a plain background.
+def mapsApiKey = System.getenv('GOOGLE_MAPS_ANDROID_API_KEY') ?: ''
 
 android {
   namespace 'com.ascensis.wear'
@@ -33,6 +36,8 @@ android {
     targetSdk rootProject.ext.targetSdkVersion
     versionCode((findProperty('ascensis.wear.versionCode') ?: '1').toInteger())
     versionName(findProperty('ascensis.wear.versionName') ?: '1.0.0')
+    manifestPlaceholders = [mapsApiKey: mapsApiKey]
+    resValue 'bool', 'has_maps_key', mapsApiKey ? 'true' : 'false'
   }
 
   signingConfigs {
@@ -59,6 +64,7 @@ android {
 
   buildFeatures {
     compose true
+    resValues true
   }
 
   compileOptions {
@@ -90,6 +96,10 @@ dependencies {
   implementation 'androidx.fragment:fragment:1.8.5'
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2'
+  // Live map page. 7.0.0 is the last release on Kotlin 2.2 and this Compose BOM (8.x needs Kotlin 2.3+).
+  implementation 'com.google.maps.android:maps-compose:7.0.0'
 
   testImplementation 'junit:junit:4.13.2'
+  // The real org.json for unit tests (Android's is a stub off the device).
+  testImplementation 'org.json:json:20250517'
 }

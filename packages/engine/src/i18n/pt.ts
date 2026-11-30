@@ -5209,4 +5209,9 @@ export const PT: Record<string, string> = {
   'Connect Health Connect in Settings to add watch workouts to your log.': 'Liga o Health Connect nas Definições para adicionar os treinos do relógio ao teu registo.',
   'Health Connect has not received it yet. It is added at the next sync.': 'O Health Connect ainda não o recebeu. É adicionado na próxima sincronização.',
   'Live from {device}': 'Em direto: {device}',
+  // Saved routes on Android (Wear OS)
+  'Run them again, on your phone or Wear OS watch': 'Repete-os, no telemóvel ou no relógio Wear OS',
+  'Also on your Wear OS watch: Start, then Route.': 'Também no relógio Wear OS: Começar e depois Percurso.',
+  'Your phone records it as an attempt at this route.': 'O telemóvel regista-a como uma tentativa neste percurso.',
+  'Run a saved route again and race your best time, on your phone or Wear OS watch.': 'Repete um percurso guardado e bate o teu melhor tempo, no telemóvel ou no relógio Wear OS.',
 };

@@ -69,10 +69,10 @@ export type WatchEvent =
 type NativeWatch = {
   availability(): WatchAvailability;
   current(): (Partial<WatchMetrics> & { event: string; state?: string }) | null;
-  /** iOS takes the HealthKit type number and an optional saved route; Android the Ascensis type key (no route following yet). */
+  /** iOS takes the HealthKit type number, Android the Ascensis type key; both take an optional saved route to follow. */
   start(activity: number | string, outdoor: boolean, routeId?: string | null): Promise<void>;
-  /** iOS only: saved routes for the Apple Watch. Wear OS does not follow routes yet. */
-  syncRoutes?(json: string): void;
+  /** Saved routes for the watch (WatchConnectivity file on iOS, a Data Layer item on Android). */
+  syncRoutes(json: string): void;
   pause(): void;
   resume(): void;
   end(): void;
@@ -123,21 +123,21 @@ export const watch = {
   current() {
     return Native?.current() ?? null;
   },
-  /** `routeId`: a saved route the watch guides the athlete along (Apple Watch only for now). */
+  /** `routeId`: a saved route the watch guides the athlete along. */
   async start(typeKey: WatchSportKey, outdoor: boolean, routeId: string | null = null): Promise<void> {
     if (!Native) throw new Error('The watch is not available in this build.');
     if (Platform.OS === 'android') {
       // Asked here, while the athlete is looking, so the finished workout can be saved; it still records without it.
       await requestWearWriteAccess();
-      await Native.start(typeKey, outdoor);
+      await Native.start(typeKey, outdoor, routeId);
       return;
     }
     await Native.start(WATCH_SPORTS[typeKey].raw, outdoor, routeId);
   },
-  /** Hands the saved routes to the watch app (sent in the background, newest list wins). Apple Watch only for now. */
+  /** Hands the saved routes to the watch app (sent in the background, newest list wins). */
   syncRoutes(routes: WatchRoute[]): void {
     try {
-      Native?.syncRoutes?.(JSON.stringify({ version: 1, routes }));
+      Native?.syncRoutes(JSON.stringify({ version: 1, routes }));
     } catch {
       // A watch that cannot take them now gets them with the next list.
     }

@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
@@ -95,9 +97,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
@@ -110,6 +114,7 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Alert
 import androidx.wear.compose.material.dialog.Dialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -131,6 +136,8 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     ExerciseService.loadProfile(this)
+    RouteStore.load(this)
+    lifecycleScope.launch { RouteStore.refresh(this@MainActivity) }
     ExerciseService.recover(this)
     handle(intent)
     setContent { App(requestStart = ::withPermissions) }
@@ -141,13 +148,17 @@ class MainActivity : ComponentActivity() {
     handle(intent)
   }
 
-  /** The phone opened `ascensis-wear://start?type=running&outdoor=1`: start at once, no countdown. */
+  /**
+   * The phone opened `ascensis-wear://start?type=running&outdoor=1[&route=<id>]`: start at once, no countdown.
+   * A route the phone picked is followed when this watch already has it (the phone syncs the list ahead).
+   */
   private fun handle(intent: Intent?) {
     val uri = intent?.data ?: return
     if (uri.scheme != Paths.START_SCHEME || uri.host != "start") return
     val sport = WearSport.forTypeKey(uri.getQueryParameter("type")) ?: return
-    val outdoor = uri.getQueryParameter("outdoor") == "1"
-    withPermissions(sport, outdoor) { ExerciseService.start(this, sport, outdoor) }
+    val route = RouteStore.route(uri.getQueryParameter("route"))?.takeIf { sport.tracksDistance && sameRouteFamily(it.typeKey, sport.typeKey) }
+    val outdoor = uri.getQueryParameter("outdoor") == "1" || route != null
+    withPermissions(sport, outdoor) { ExerciseService.start(this, sport, outdoor, route) }
   }
 
   private fun withPermissions(sport: WearSport, outdoor: Boolean, then: () -> Unit) {
@@ -337,9 +348,22 @@ private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
 private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: RequestStart) {
   var outdoor by rememberSaveable { mutableStateOf(true) }
   var countdown by remember { mutableStateOf<Int?>(null) }
+  var pickingRoute by remember { mutableStateOf(false) }
+  var route by remember { mutableStateOf<SavedRoute?>(null) }
+  val savedRoutes by RouteStore.routes.collectAsState()
+  val routeChoices = remember(savedRoutes, sport) { RouteStore.routesFor(sport) }
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
-  BackHandler(enabled = countdown == null) { onBack() }
+  BackHandler(enabled = countdown == null && !pickingRoute) { onBack() }
+
+  /** Starts now or after the countdown; a route is always followed outdoors. */
+  fun begin(withRoute: SavedRoute?) {
+    route = withRoute
+    val gps = (outdoor || withRoute != null) && sport.tracksDistance
+    requestStart(sport, gps) {
+      if (sport.countsDown) countdown = 3 else ExerciseService.start(context, sport, gps, withRoute)
+    }
+  }
 
   // 3 · 2 · 1 for sports timed from the first second, then the workout starts (its clock starts at the end, not the tap).
   LaunchedEffect(countdown) {
@@ -350,8 +374,16 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
       countdown = n - 1
     } else {
       haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-      ExerciseService.start(context, sport, outdoor && sport.tracksDistance)
+      ExerciseService.start(context, sport, (outdoor || route != null) && sport.tracksDistance, route)
     }
+  }
+
+  if (pickingRoute && countdown == null) {
+    RouteListScreen(routeChoices, onBack = { pickingRoute = false }) {
+      pickingRoute = false
+      begin(it)
+    }
+    return
   }
 
   Box(Modifier.fillMaxSize().background(Palette.bg), contentAlignment = Alignment.Center) {
@@ -361,19 +393,22 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
     } else {
       Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TrackedLabel(stringResource(sport.name), color = Palette.gold)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Three buttons (with Route) are smaller, so the outer ones clear the round edge.
+        val buttonSize = if (routeChoices.isEmpty()) 62.dp else 52.dp
+        Row(horizontalArrangement = Arrangement.spacedBy(if (routeChoices.isEmpty()) 14.dp else 8.dp)) {
+          // Saved routes for this sport: pick one and the watch guides along it.
+          if (routeChoices.isNotEmpty()) {
+            RoundAction(icon = Icons.Rounded.Route, label = stringResource(R.string.route), filled = false, tint = Palette.lume, size = buttonSize) { pickingRoute = true }
+          }
           if (sport.tracksDistance) {
             RoundAction(
               icon = if (outdoor) Icons.Rounded.LocationOn else Icons.Rounded.Home,
               label = stringResource(if (outdoor) R.string.outdoor else R.string.indoor),
               filled = false,
+              size = buttonSize,
             ) { outdoor = !outdoor }
           }
-          RoundAction(icon = Icons.Rounded.FiberManualRecord, label = stringResource(R.string.start), filled = true) {
-            requestStart(sport, outdoor && sport.tracksDistance) {
-              if (sport.countsDown) countdown = 3 else ExerciseService.start(context, sport, outdoor && sport.tracksDistance)
-            }
-          }
+          RoundAction(icon = Icons.Rounded.FiberManualRecord, label = stringResource(R.string.start), filled = true, size = buttonSize) { begin(null) }
         }
         if (sport.tracksDistance) {
           Text(stringResource(if (outdoor) R.string.gps_route else R.string.distance_motion), fontSize = 12.sp, color = Palette.textFaint)
@@ -401,11 +436,11 @@ private fun Countdown(value: Int) {
 
 /** A big round control with its label underneath, like the start screen of a session. */
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, filled: Boolean, tint: Color = Palette.gold, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, label: String, filled: Boolean, tint: Color = Palette.gold, size: Dp = 62.dp, onClick: () -> Unit) {
   Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Box(
       modifier = Modifier
-        .size(62.dp)
+        .size(size)
         .clip(CircleShape)
         .background(if (filled) tint else Palette.surfaceRaised)
         .border(if (filled) 0.dp else 1.5.dp, tint, CircleShape)
@@ -427,7 +462,8 @@ private enum class MetricPage(val title: Int) {
   CURRENT_PACE(R.string.pace),
   HEART_RATE(R.string.heart_rate),
   DISTANCE(R.string.distance),
-  ROUTE(R.string.route),
+  ROUTE_PROGRESS(R.string.to_go),
+  MAP(R.string.route),
   ENERGY(R.string.energy),
   TIME(R.string.time),
 }
@@ -439,10 +475,11 @@ private enum class MetricPage(val title: Int) {
  */
 @Composable
 private fun RecordingScreen(ui: WorkoutUi) {
-  val pages = if (ui.sport?.tracksDistance == true) {
-    listOf(MetricPage.AVERAGE_PACE, MetricPage.CURRENT_PACE, MetricPage.HEART_RATE, MetricPage.DISTANCE, MetricPage.ROUTE)
-  } else {
-    listOf(MetricPage.HEART_RATE, MetricPage.ENERGY, MetricPage.TIME)
+  val pages = when {
+    ui.sport?.tracksDistance != true -> listOf(MetricPage.HEART_RATE, MetricPage.ENERGY, MetricPage.TIME)
+    // Following a route: where you are on it first, then the map (as on Apple Watch).
+    ui.plannedRoute != null -> listOf(MetricPage.ROUTE_PROGRESS, MetricPage.MAP, MetricPage.AVERAGE_PACE, MetricPage.CURRENT_PACE, MetricPage.HEART_RATE, MetricPage.DISTANCE)
+    else -> listOf(MetricPage.AVERAGE_PACE, MetricPage.CURRENT_PACE, MetricPage.HEART_RATE, MetricPage.DISTANCE, MetricPage.MAP)
   }
   val pager = rememberPagerState { pages.size }
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -455,7 +492,7 @@ private fun RecordingScreen(ui: WorkoutUi) {
   }
   Box(Modifier.fillMaxSize().background(Palette.bg)) {
     VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-      MetricScreen(pages[page], ui, now, onEnd = { confirmEnd = true })
+      if (pages[page] == MetricPage.MAP) LiveMapScreen(ui, ui.elapsedMs(now) / 1000.0) else MetricScreen(pages[page], ui, now, onEnd = { confirmEnd = true })
     }
     PageDots(count = pages.size, current = pager.currentPage, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 5.dp))
   }
@@ -501,7 +538,8 @@ private fun MetricScreen(metric: MetricPage, ui: WorkoutUi, now: Long, onEnd: ()
     Text(stringResource(metric.title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.textMuted, modifier = Modifier.padding(top = 6.dp))
     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterEnd) {
       when (metric) {
-        MetricPage.ROUTE -> RouteTrace(ui.route, Modifier.fillMaxWidth().height(62.dp))
+        MetricPage.ROUTE_PROGRESS -> RouteProgressBlock(ui)
+        MetricPage.MAP -> Unit
         MetricPage.HEART_RATE -> HeartRateBlock(ui)
         MetricPage.AVERAGE_PACE -> Format.pace(ui.averagePaceSecPerKm(now)).let { BigValue(it.first, it.second) }
         MetricPage.CURRENT_PACE -> Format.pace(ui.currentPaceSecPerKm).let { BigValue(it.first, it.second) }
@@ -537,7 +575,7 @@ private fun StatusHeader(ui: WorkoutUi, elapsed: Double) {
 }
 
 @Composable
-private fun BigValue(value: String, unit: String) {
+internal fun BigValue(value: String, unit: String) {
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
     Text(value, style = Type.number(52.sp), maxLines = 1, modifier = Modifier.alignByBaseline())
     if (unit.isNotEmpty()) {
@@ -590,7 +628,7 @@ private fun BottomRow(ui: WorkoutUi, onEnd: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-private fun SmallFigure(value: String, unit: String?, heart: Boolean) {
+internal fun SmallFigure(value: String, unit: String?, heart: Boolean) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
     Text(value, style = Type.figure(19.sp))
     if (unit != null) Text(unit, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Palette.textFaint, maxLines = 1, softWrap = false)
@@ -611,38 +649,6 @@ private fun SmallRound(icon: ImageVector, label: String, tint: Color, filled: Bo
     contentAlignment = Alignment.Center,
   ) {
     Icon(icon, contentDescription = label, tint = if (filled) Palette.bg else tint, modifier = Modifier.size(20.dp))
-  }
-}
-
-/** The route so far as a gold line, with a lavender dot where the athlete is now. */
-@Composable
-private fun RouteTrace(points: List<Pair<Double, Double>>, modifier: Modifier = Modifier) {
-  if (points.size < 2) {
-    Box(modifier, contentAlignment = Alignment.Center) { Text(stringResource(R.string.waiting_gps), fontSize = 12.sp, color = Palette.textFaint) }
-    return
-  }
-  Canvas(modifier) {
-    // Fits the route into the box, keeping its proportions (longitude scaled by latitude).
-    val lat0 = Math.toRadians(points[0].first)
-    val xs = points.map { it.second * cos(lat0) }
-    val ys = points.map { it.first }
-    val minX = xs.min()
-    val maxX = xs.max()
-    val minY = ys.min()
-    val maxY = ys.max()
-    val span = maxOf(maxX - minX, maxY - minY, 0.0002)
-    val scale = min(size.width, size.height) / span * 0.9
-    val offsetX = (size.width - (maxX - minX) * scale) / 2
-    val offsetY = (size.height - (maxY - minY) * scale) / 2
-    val projected = xs.indices.map { i -> Offset((offsetX + (xs[i] - minX) * scale).toFloat(), (offsetY + (maxY - ys[i]) * scale).toFloat()) }
-    val path = Path().apply {
-      moveTo(projected[0].x, projected[0].y)
-      for (p in projected.drop(1)) lineTo(p.x, p.y)
-    }
-    drawPath(path, Palette.gold, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    val last = projected.last()
-    drawCircle(Palette.lume.copy(alpha = 0.3f), radius = 8.dp.toPx(), center = last)
-    drawCircle(Palette.lume, radius = 4.dp.toPx(), center = last)
   }
 }
 
@@ -667,6 +673,18 @@ private fun SummaryScreen(summary: Summary) {
         Text(stringResource(summary.sport.name), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
       }
     }
+    summary.routeName?.let { name ->
+      item {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Icon(if (summary.routeCompleted) Icons.Rounded.Flag else Icons.Rounded.Route, contentDescription = null, tint = Palette.lume, modifier = Modifier.size(12.dp))
+          Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Palette.lume, maxLines = 1)
+        }
+      }
+      // A completed route faster than the best before it (or the first time round) is a new best.
+      if (summary.routeCompleted && summary.sent && (summary.previousBestSec?.let { summary.durationSec < it } != false)) {
+        item { TrackedLabel(stringResource(R.string.new_best), color = Palette.gold) }
+      }
+    }
     item { Text(Format.clock(summary.durationSec), style = Type.number(44.sp)) }
     item { Hairline(color = Palette.gold.copy(alpha = 0.7f), modifier = Modifier.padding(horizontal = 12.dp)) }
     if (summary.distanceM > 0) {
@@ -678,6 +696,9 @@ private fun SummaryScreen(summary: Summary) {
         val (value, unit) = Format.pace(summary.durationSec / (summary.distanceM / 1000))
         SummaryStat(stringResource(R.string.avg_pace)) { SmallFigure(value, unit, heart = false) }
       }
+    }
+    summary.elevationGainM?.let { climb ->
+      item { SummaryStat(stringResource(R.string.climb)) { SmallFigure(Format.climb(climb), null, heart = false) } }
     }
     summary.averageHeartRate?.let { hr ->
       item { SummaryStat(stringResource(R.string.avg_heart_rate)) { SmallFigure("${hr.toInt()}", null, heart = true) } }

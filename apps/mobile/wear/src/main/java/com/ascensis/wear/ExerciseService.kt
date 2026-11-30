@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -42,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.max
 
 enum class Phase { IDLE, STARTING, RUNNING, PAUSED, ENDING }
 
@@ -53,6 +57,12 @@ data class Summary(
   val energyKcal: Double,
   /** Handed to the Data Layer, which delivers it to the phone when it is in reach. */
   val sent: Boolean,
+  val elevationGainM: Double? = null,
+  /** Set when the workout followed a saved route. */
+  val routeName: String? = null,
+  val routeCompleted: Boolean = false,
+  /** The route's best time before this workout (to show a new best). */
+  val previousBestSec: Double? = null,
 )
 
 /** What the watch screen shows. */
@@ -71,12 +81,22 @@ data class WorkoutUi(
   val currentPaceSecPerKm: Double? = null,
   /** The route so far (latitude, longitude), thinned to stay light enough to draw. */
   val route: List<Pair<Double, Double>> = emptyList(),
+  /** Climb so far, metres: the barometer through Health Services, else GPS altitude (3 m hysteresis, like the phone). */
+  val elevationGainM: Double = 0.0,
+  /** Following a saved route: the route, metres covered along it (by position, not by distance run), whether off it, whether done. */
+  val plannedRoute: SavedRoute? = null,
+  val routeTotalM: Double = 0.0,
+  val routeAlongM: Double = 0.0,
+  val offRoute: Boolean = false,
+  val routeCompleted: Boolean = false,
   /** For heart-rate zones: 220 − age from the Ascensis profile (sent by the phone), else a common default. */
   val maxHeartRate: Double = ExerciseService.DEFAULT_MAX_HEART_RATE,
   val summary: Summary? = null,
   val error: String? = null,
 ) {
   val isActive get() = phase != Phase.IDLE
+
+  val routeRemainingM: Double? get() = plannedRoute?.let { max(0.0, routeTotalM - routeAlongM) }
 
   /** Heart-rate zone 1–5 (50/60/70/80/90 % of max), 0 below zone 1. */
   val heartRateZone: Int
@@ -118,6 +138,7 @@ class ExerciseService : LifecycleService() {
     private const val ACTION_START = "com.ascensis.wear.START"
     private const val EXTRA_TYPE = "typeKey"
     private const val EXTRA_OUTDOOR = "outdoor"
+    private const val EXTRA_ROUTE = "routeId"
     private const val CHANNEL = "workout"
     private const val NOTIFICATION_ID = 7
     private const val PREFS = "ascensis.workout"
@@ -129,6 +150,11 @@ class ExerciseService : LifecycleService() {
     private const val ROUTE_SEND_MS = 5_000L
     /** Same accuracy bar as routes recorded on the phone (engine LIVE_MAX_ACCURACY_M). */
     private const val MAX_ACCURACY_M = 50.0
+    /** Off the route for 3 fixes in a row past 40 m: one buzz. Back on it for 3 fixes inside 25 m: another (as on Apple Watch). */
+    private const val OFF_ROUTE_M = 40.0
+    private const val BACK_ON_ROUTE_M = 25.0
+    /** GPS altitude is used for the climb only when its vertical error is at most this. */
+    private const val MAX_VERTICAL_ERROR_M = 25.0
 
     private val state = MutableStateFlow(WorkoutUi())
     val ui: StateFlow<WorkoutUi> = state
@@ -137,10 +163,12 @@ class ExerciseService : LifecycleService() {
     var instance: ExerciseService? = null
       private set
 
-    fun start(context: Context, sport: WearSport, outdoor: Boolean) {
+    /** `route`: a saved route to follow (always recorded outdoors, with GPS). */
+    fun start(context: Context, sport: WearSport, outdoor: Boolean, route: SavedRoute? = null) {
       if (state.value.isActive) return
       state.update { WorkoutUi(sport = sport, phase = Phase.STARTING, maxHeartRate = it.maxHeartRate) }
-      val intent = Intent(context, ExerciseService::class.java).setAction(ACTION_START).putExtra(EXTRA_TYPE, sport.typeKey).putExtra(EXTRA_OUTDOOR, outdoor)
+      val intent = Intent(context, ExerciseService::class.java).setAction(ACTION_START).putExtra(EXTRA_TYPE, sport.typeKey)
+        .putExtra(EXTRA_OUTDOOR, outdoor || route != null).putExtra(EXTRA_ROUTE, route?.id)
       ContextCompat.startForegroundService(context, intent)
     }
 
@@ -190,6 +218,12 @@ class ExerciseService : LifecycleService() {
   private var sentRoute: List<Pair<Double, Double>>? = null
   private var routeSentAt = 0L
   private var callbackSet = false
+  private var guide: RouteGuide? = null
+  private var offFixes = 0
+  private var onFixes = 0
+  /** Health Services measures the climb (barometer); otherwise it comes from GPS altitude. */
+  private var barometricClimb = false
+  private var climbBase: Double? = null
 
   override fun onCreate() {
     super.onCreate()
@@ -212,16 +246,18 @@ class ExerciseService : LifecycleService() {
       }
       val gps = outdoor && sport.tracksDistance && granted(Manifest.permission.ACCESS_FINE_LOCATION)
       if (!goForeground(sport, gps)) return START_NOT_STICKY
-      lifecycleScope.launch { startWorkout(sport, gps) }
+      RouteStore.load(this)
+      val route = RouteStore.route(intent.getStringExtra(EXTRA_ROUTE))?.takeIf { gps && sameRouteFamily(it.typeKey, sport.typeKey) }
+      lifecycleScope.launch { startWorkout(sport, gps, route) }
     } else {
-      lifecycleScope.launch { recoverWorkout() }
+      lifecycleScope.launch { recoverWorkout(startId) }
     }
     return START_STICKY
   }
 
   // region starting
 
-  private suspend fun startWorkout(sport: WearSport, gpsWanted: Boolean) {
+  private suspend fun startWorkout(sport: WearSport, gpsWanted: Boolean, route: SavedRoute?) {
     reset()
     try {
       val current = client.getCurrentExerciseInfo()
@@ -241,7 +277,9 @@ class ExerciseService : LifecycleService() {
         add(DataType.CALORIES_TOTAL)
         if (sport.tracksDistance) add(DataType.DISTANCE_TOTAL)
         if (gps) add(DataType.LOCATION)
+        if (gps) add(DataType.ELEVATION_GAIN_TOTAL)
       }.filter { it in supported }.toSet()
+      barometricClimb = DataType.ELEVATION_GAIN_TOTAL in wanted
       val config = ExerciseConfig.builder(sport.exerciseType)
         .setDataTypes(wanted)
         .setIsAutoPauseAndResumeEnabled(false)
@@ -252,8 +290,10 @@ class ExerciseService : LifecycleService() {
       outdoor = gps
       val id = UUID.randomUUID().toString()
       sessionId = id
-      prefs.edit().putString("sessionId", id).putString("typeKey", sport.typeKey).putBoolean("outdoor", gps).apply()
+      prefs.edit().putString("sessionId", id).putString("typeKey", sport.typeKey).putBoolean("outdoor", gps)
+        .putString("routeId", route?.takeIf { gps }?.id).putBoolean("barometricClimb", barometricClimb).apply()
       state.update { it.copy(sport = sport, phase = Phase.RUNNING, startedAt = System.currentTimeMillis(), checkpointAt = System.currentTimeMillis()) }
+      follow(route?.takeIf { gps })
       sendState("running")
       sendMetrics(force = true)
     } catch (e: Exception) {
@@ -262,12 +302,16 @@ class ExerciseService : LifecycleService() {
     }
   }
 
-  private suspend fun recoverWorkout() {
+  /**
+   * `startId`: stopping uses it, so a start that arrived meanwhile (the phone's deep link right
+   * after launch) keeps the service; a plain stopSelf() would cancel that workout's start.
+   */
+  private suspend fun recoverWorkout(startId: Int) {
     if (state.value.isActive) return
     try {
       val info = client.getCurrentExerciseInfo()
       if (info.exerciseTrackedStatus != ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) {
-        stopSelf()
+        stopSelf(startId)
         return
       }
       val sport = WearSport.forTypeKey(prefs.getString("typeKey", null))
@@ -276,13 +320,17 @@ class ExerciseService : LifecycleService() {
       reset()
       sessionId = prefs.getString("sessionId", null) ?: UUID.randomUUID().toString()
       outdoor = prefs.getBoolean("outdoor", false)
+      barometricClimb = prefs.getBoolean("barometricClimb", false)
       if (!goForeground(sport, outdoor)) return
       // Heart rate and route samples from before the restart are not recovered; the totals are.
+      // Route guidance starts again from the next fix (the guide finds its place on the route).
       state.update { it.copy(sport = sport, phase = Phase.RUNNING) }
+      RouteStore.load(this)
+      follow(RouteStore.route(prefs.getString("routeId", null)))
       setCallback()
     } catch (e: Exception) {
       Log.w(TAG, "recover failed", e)
-      stopSelf()
+      stopSelf(startId)
     }
   }
 
@@ -305,6 +353,20 @@ class ExerciseService : LifecycleService() {
     lastSentAt = 0
     sentRoute = null
     routeSentAt = 0
+    guide = null
+    offFixes = 0
+    onFixes = 0
+    barometricClimb = false
+    climbBase = null
+  }
+
+  private fun follow(route: SavedRoute?) {
+    guide = route?.let { RouteGuide.of(it) }
+    offFixes = 0
+    onFixes = 0
+    state.update {
+      it.copy(plannedRoute = route.takeIf { guide != null }, routeTotalM = guide?.totalM ?: 0.0, routeAlongM = 0.0, offRoute = false, routeCompleted = false)
+    }
   }
 
   private fun fail(message: String) {
@@ -358,6 +420,8 @@ class ExerciseService : LifecycleService() {
       if (accuracy != null && (accuracy < 0 || accuracy > MAX_ACCURACY_M)) continue
       if (pausedAt != null) continue
       val altitude = point.value.altitude.takeIf { !it.isNaN() && it != Double.MAX_VALUE }
+      if (!barometricClimb && altitude != null) trackClimb(altitude, (point.accuracy as? LocationAccuracy)?.verticalPositionErrorMeters)
+      guideAlong(point.value.latitude, point.value.longitude)
       drawn += point.value.latitude to point.value.longitude
       route += JSONArray().put(point.getTimeInstant(boot).toEpochMilli()).put(point.value.latitude).put(point.value.longitude).put(altitude ?: JSONObject.NULL).put(accuracy ?: JSONObject.NULL)
     }
@@ -368,6 +432,7 @@ class ExerciseService : LifecycleService() {
       beats.lastOrNull()?.let { next = next.copy(heartRate = it.value) }
       metrics.getData(DataType.CALORIES_TOTAL)?.let { next = next.copy(energyKcal = it.total) }
       metrics.getData(DataType.DISTANCE_TOTAL)?.let { next = next.copy(distanceM = it.total) }
+      if (barometricClimb) metrics.getData(DataType.ELEVATION_GAIN_TOTAL)?.let { next = next.copy(elevationGainM = it.total) }
       if (drawn.isNotEmpty()) {
         var points = next.route + drawn
         // Drawing only: keep it light by dropping every other point.
@@ -400,6 +465,54 @@ class ExerciseService : LifecycleService() {
       }
       else -> sendMetrics()
     }
+  }
+
+  /** Following a route: progress only moves forward (from fixes on the route), off-route and back-on buzzes, and a finish buzz. */
+  private fun guideAlong(lat: Double, lng: Double) {
+    val guide = guide ?: return
+    val ui = state.value
+    if (ui.routeCompleted) return
+    val fix = guide.locate(lat, lng)
+    if (fix.offM > OFF_ROUTE_M) {
+      offFixes += 1
+      onFixes = 0
+    } else if (fix.offM < BACK_ON_ROUTE_M) {
+      onFixes += 1
+      offFixes = 0
+    }
+    // Only a fix on the route moves progress, so a GPS jump (or a shortcut) never counts ground not run.
+    val along = if (fix.offM <= OFF_ROUTE_M) max(ui.routeAlongM, fix.alongM) else ui.routeAlongM
+    var off = ui.offRoute
+    if (!off && offFixes >= 3) {
+      off = true
+      buzz(longArrayOf(0, 120, 90, 120, 90, 120))
+    } else if (off && onFixes >= 3) {
+      off = false
+      buzz(longArrayOf(0, 80))
+    }
+    // Finished: near the end of the route having covered most of it.
+    val done = guide.totalM - along < 40 && ui.distanceM >= guide.totalM * 0.9
+    if (done) buzz(longArrayOf(0, 400, 150, 400))
+    state.update { it.copy(routeAlongM = along, offRoute = off && !done, routeCompleted = done) }
+  }
+
+  /** Climb from GPS altitude with a 3 m hysteresis band (the phone's rule), when there is no barometer. */
+  private fun trackClimb(altitude: Double, verticalError: Double?) {
+    if (verticalError == null || verticalError.isNaN() || verticalError < 0 || verticalError > MAX_VERTICAL_ERROR_M) return
+    val base = climbBase
+    if (base != null && altitude >= base) {
+      if (altitude - base >= 3) {
+        state.update { it.copy(elevationGainM = it.elevationGainM + (altitude - base)) }
+        climbBase = altitude
+      }
+    } else {
+      climbBase = altitude
+    }
+  }
+
+  private fun buzz(pattern: LongArray) {
+    val vibrator = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
+    runCatching { vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1)) }
   }
 
   /** Pace over the last 30 s of distance readings, as on Apple Watch. */
@@ -436,9 +549,19 @@ class ExerciseService : LifecycleService() {
       .put("heartRate", JSONArray().apply { for ((t, bpm) in heartRates) put(JSONArray().put(t).put(bpm)) })
       .put("route", JSONArray(route))
       .put("pauses", JSONArray().apply { for (p in pauses) put(JSONArray().put(p[0]).put(p[1])) })
+      .put("elevationGainM", if (ui.elevationGainM > 0) ui.elevationGainM else JSONObject.NULL)
+      // The saved route followed: the phone tags the Health Connect session with it, so the import counts an attempt.
+      .put("routeId", ui.plannedRoute?.id ?: JSONObject.NULL)
     lifecycleScope.launch {
       val sent = PhoneLink.putWorkout(this@ExerciseService, id, workout)
-      state.value = WorkoutUi(summary = Summary(sport, activeMs / 1000.0, ui.distanceM, averageHeartRate, ui.energyKcal, sent), maxHeartRate = ui.maxHeartRate)
+      val summary = Summary(
+        sport, activeMs / 1000.0, ui.distanceM, averageHeartRate, ui.energyKcal, sent,
+        elevationGainM = ui.elevationGainM.takeIf { it > 0 },
+        routeName = ui.plannedRoute?.name,
+        routeCompleted = ui.routeCompleted,
+        previousBestSec = ui.plannedRoute?.bestSec,
+      )
+      state.value = WorkoutUi(summary = summary, maxHeartRate = ui.maxHeartRate)
       prefs.edit().clear().apply()
       stopWorking()
     }

@@ -55,4 +55,14 @@
   <string name="sport_mobility">Mobility</string>
   <string name="sport_core_training">Core training</string>
   <string name="sport_other_sport">Other sport</string>
+  <!-- Saved routes -->
+  <string name="routes">Routes</string>
+  <string name="to_go">To go</string>
+  <string name="to_go_short">to go</string>
+  <string name="off_route">Off route</string>
+  <string name="route_complete">Route complete</string>
+  <string name="no_best_yet">No best yet</string>
+  <string name="start_route">Start route</string>
+  <string name="climb">Climb</string>
+  <string name="new_best">New best on this route</string>
 </resources>

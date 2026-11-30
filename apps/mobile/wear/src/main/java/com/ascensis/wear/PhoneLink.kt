@@ -24,6 +24,8 @@ object Paths {
   const val PING = "/ascensis/ping"
   /** Phone → watch: `{"maxHeartRate": 187}` from the athlete's Ascensis profile. */
   const val PROFILE = "/ascensis/profile"
+  /** Phone → watch data item: the saved routes, `{"version":1,"routes":[…]}` in the asset "routes". */
+  const val ROUTES = "/ascensis/routes"
   /** Deep link the phone opens on the watch (RemoteActivityHelper) to start a workout. */
   const val START_SCHEME = "ascensis-wear"
 }

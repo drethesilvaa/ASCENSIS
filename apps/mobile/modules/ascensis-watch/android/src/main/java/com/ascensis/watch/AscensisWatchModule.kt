@@ -47,11 +47,11 @@ class AscensisWatchModule : Module() {
       WearSessionCenter.latest
     }
 
-    AsyncFunction("start") { typeKey: String, outdoor: Boolean, promise: Promise ->
+    AsyncFunction("start") { typeKey: String, outdoor: Boolean, routeId: String?, promise: Promise ->
       WearSessionCenter.init(context)
       scope.launch {
         try {
-          WearSessionCenter.start(typeKey, outdoor)
+          WearSessionCenter.start(typeKey, outdoor, routeId)
           promise.resolve(null)
         } catch (e: Exception) {
           promise.reject("ERR_WATCH_START", e.message ?: "The watch could not start the workout.", e)
@@ -63,5 +63,9 @@ class AscensisWatchModule : Module() {
     Function("resume") { WearSessionCenter.control("resume") }
     Function("end") { WearSessionCenter.control("end") }
     Function("setMaxHeartRate") { bpm: Int -> WearSessionCenter.setMaxHeartRate(bpm) }
+    Function("syncRoutes") { json: String ->
+      WearSessionCenter.init(context)
+      WearSessionCenter.syncRoutes(json)
+    }
   }
 }

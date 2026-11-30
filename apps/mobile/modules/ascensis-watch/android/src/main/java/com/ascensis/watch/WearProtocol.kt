@@ -19,6 +19,8 @@ internal object WearProtocol {
   const val PING = "/ascensis/ping"
   /** `{"maxHeartRate": 187}`: 220 − age from the Ascensis profile, for the watch's heart-rate zones. */
   const val PROFILE = "/ascensis/profile"
+  /** Phone → watch data item: the saved routes, `{"version":1,"routes":[…]}` in the asset "routes". */
+  const val ROUTES = "/ascensis/routes"
   /** Declared by the watch app (res/values/wear.xml). */
   const val CAPABILITY = "ascensis_watch_app"
   const val START_SCHEME = "ascensis-wear"

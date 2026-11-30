@@ -1,7 +1,7 @@
 import { getActivityType } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { ROUTE_COMPLETE_SHARE, useDeleteRoute, useRenameRoute, useSavedRoute } from '@/api/routes';
 import { RouteMap } from '@/components/game/RouteMap';
@@ -55,7 +55,9 @@ export default function SavedRouteDetail() {
 
               <Button label={tr('Run it again')} icon="run" onPress={() => router.push({ pathname: '/start', params: { route: r.id, type: r.typeKey } })} style={{ marginTop: space.md }} />
               <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.sm }}>
-                {watchReady ? tr('Also on your Apple Watch: Start, then Route.') : tr('Your iPhone records it as an attempt at this route.')}
+                {Platform.OS === 'android'
+                  ? watchReady ? tr('Also on your Wear OS watch: Start, then Route.') : tr('Your phone records it as an attempt at this route.')
+                  : watchReady ? tr('Also on your Apple Watch: Start, then Route.') : tr('Your iPhone records it as an attempt at this route.')}
               </T>
 
               {r.fromFriend ? (

@@ -417,8 +417,9 @@ extension WorkoutManager {
     guard var guide, !routeCompleted else { return }
     let fix = guide.locate(location.coordinate)
     self.guide = guide
-    // Progress only moves forward, so a GPS wobble does not count back.
-    routeAlongM = max(routeAlongM, fix.alongM)
+    // Progress only moves forward, so a GPS wobble does not count back; and only from a fix on
+    // the route, so a GPS jump (or a shortcut) never counts ground not run.
+    if fix.offM <= Self.offRouteM { routeAlongM = max(routeAlongM, fix.alongM) }
     if fix.offM > Self.offRouteM { offFixes += 1; onFixes = 0 } else if fix.offM < Self.backOnRouteM { onFixes += 1; offFixes = 0 }
     if !offRoute && offFixes >= 3 {
       offRoute = true

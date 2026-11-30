@@ -80,6 +80,9 @@ object Format {
     return String.format(Locale.getDefault(), "%.2f", value) to (if (usesMiles) "mi" else "km")
   }
 
+  /** Climb, in feet where distances are in miles. */
+  fun climb(meters: Double): String = if (usesMiles) "${Math.round(meters * 3.28084)} ft" else "${Math.round(meters)} m"
+
   fun pace(secPerKm: Double?): Pair<String, String> {
     val unit = if (usesMiles) "/mi" else "/km"
     if (secPerKm == null || !secPerKm.isFinite() || secPerKm <= 0) return "--:--" to unit

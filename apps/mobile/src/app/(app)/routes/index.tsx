@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSavedRoutes } from '@/api/routes';
 import { RouteOutline } from '@/components/game/RouteMap';
 import { Async, Card, Dotted, EmptyState, Icon, Row, Screen, T } from '@/components/ui';
@@ -13,7 +13,7 @@ export default function SavedRoutes() {
   const units = useUnits();
   const routes = useSavedRoutes();
   return (
-    <Screen title="Your routes" subtitle="Run them again, on your iPhone or Apple Watch" back refreshing={routes.isRefetching} onRefresh={() => void routes.refetch()}>
+    <Screen title="Your routes" subtitle={Platform.OS === 'android' ? 'Run them again, on your phone or Wear OS watch' : 'Run them again, on your iPhone or Apple Watch'} back refreshing={routes.isRefetching} onRefresh={() => void routes.refetch()}>
       <Async query={routes}>
         {({ items }) =>
           items.length === 0 ? (

@@ -10,8 +10,10 @@ import androidx.concurrent.futures.await
 import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Node
+import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,12 +109,16 @@ internal object WearSessionCenter {
     return nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
   }
 
-  /** Opens Ascensis on the watch, which then starts the workout and streams it here. */
-  suspend fun start(typeKey: String, outdoor: Boolean) {
+  /**
+   * Opens Ascensis on the watch, which then starts the workout and streams it here.
+   * `routeId`: a saved route (sent earlier with [syncRoutes]) for the watch to guide along; always outdoors.
+   */
+  suspend fun start(typeKey: String, outdoor: Boolean, routeId: String?) {
     val node = watchNode() ?: throw IllegalStateException("Your watch is not connected, or Ascensis is not installed on it.")
     val uri = Uri.Builder().scheme(WearProtocol.START_SCHEME).authority("start")
       .appendQueryParameter("type", typeKey)
-      .appendQueryParameter("outdoor", if (outdoor) "1" else "0")
+      .appendQueryParameter("outdoor", if (outdoor || routeId != null) "1" else "0")
+      .apply { if (!routeId.isNullOrEmpty()) appendQueryParameter("route", routeId) }
       .build()
     val intent = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setData(uri)
     RemoteActivityHelper(app, remoteExecutor).startRemoteActivity(intent, node.id).await()
@@ -123,6 +129,26 @@ internal object WearSessionCenter {
 
   /** Wear OS has no date of birth to read, so the phone passes the max heart rate from the athlete's profile. */
   fun setMaxHeartRate(bpm: Int) = send(WearProtocol.PROFILE, JSONObject().put("maxHeartRate", bpm).toString().toByteArray())
+
+  /**
+   * The athlete's saved routes for the watch, as one JSON document (`{"version":1,"routes":[…]}`).
+   * A data item rather than a message: the Data Layer keeps the newest one and delivers it
+   * whenever the watch is next connected, and the watch reads it again on launch.
+   */
+  fun syncRoutes(json: String) {
+    scope.launch {
+      try {
+        val request = PutDataMapRequest.create(WearProtocol.ROUTES).apply {
+          dataMap.putAsset("routes", Asset.createFromBytes(json.toByteArray()))
+          // Identical lists leave the item unchanged, so the watch is not woken for nothing.
+          dataMap.putInt("hash", json.hashCode())
+        }.asPutDataRequest()
+        Wearable.getDataClient(app).putDataItem(request).await()
+      } catch (e: Exception) {
+        Log.d(TAG, "syncRoutes: ${e.message}")
+      }
+    }
+  }
 
   private fun send(path: String, data: ByteArray) {
     scope.launch {

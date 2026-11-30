@@ -1,6 +1,6 @@
 import type { HybridSummary, RunningSummary, StrengthSummary } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
@@ -227,7 +227,7 @@ function Running({ s }: { s: RunningSummary }) {
           <Icon name="flag" size={20} color={colors.gold} />
           <View style={{ flex: 1, marginLeft: space.sm }}>
             <T variant="bodyStrong">Your routes</T>
-            <T variant="tiny" color={colors.textMuted}>Run a saved route again and race your best time, on iPhone or Apple Watch.</T>
+            <T variant="tiny" color={colors.textMuted}>{Platform.OS === 'android' ? 'Run a saved route again and race your best time, on your phone or Wear OS watch.' : 'Run a saved route again and race your best time, on iPhone or Apple Watch.'}</T>
           </View>
           <Icon name="chevronRight" size={16} color={colors.textFaint} />
         </Row>

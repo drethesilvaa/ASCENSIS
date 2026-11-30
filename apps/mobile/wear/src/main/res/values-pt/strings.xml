@@ -55,4 +55,14 @@
   <string name="sport_mobility">Mobilidade</string>
   <string name="sport_core_training">Treino de core</string>
   <string name="sport_other_sport">Outro desporto</string>
+  <!-- Percursos guardados -->
+  <string name="routes">Percursos</string>
+  <string name="to_go">Falta</string>
+  <string name="to_go_short">falta</string>
+  <string name="off_route">Fora do percurso</string>
+  <string name="route_complete">Percurso concluído</string>
+  <string name="no_best_yet">Ainda sem melhor tempo</string>
+  <string name="start_route">Começar percurso</string>
+  <string name="climb">Subida</string>
+  <string name="new_best">Novo recorde neste percurso</string>
 </resources>

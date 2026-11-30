@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, correctedPlatformType, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, correctedPlatformType, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { getSecret, setSecret } from '@/api/storage';
 import { requestWearWriteAccess, watch, WEAR_WRITE_RECORDS } from '../../../modules/ascensis-watch';
@@ -22,6 +22,9 @@ const ASKED_KEY = 'ascensis.healthConnect.askedTypes';
 
 /** Wear OS workouts the phone saved say which Ascensis type they are: `ascensis-watch:<typeKey>:<sessionId>`. */
 const WEAR_TAG = /^ascensis-watch:([a-z_]+):/;
+/** The saved route a Wear OS session followed: its session record's tag ends in `:route:<uuid>`. */
+const WEAR_ROUTE_TAG = /^ascensis-watch:[a-z_]+:[^:]+:route:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const followedRoute = (clientRecordId?: string): string | undefined => (clientRecordId && WEAR_ROUTE_TAG.exec(clientRecordId)?.[1]) || undefined;
 const taggedType = (clientRecordId?: string): string | undefined => {
   const key = clientRecordId && WEAR_TAG.exec(clientRecordId)?.[1];
   return key && ACTIVITY_TYPES.some((t) => t.key === key) ? key : undefined;
@@ -134,6 +137,12 @@ export const healthProvider: HealthProvider = {
         const points = ROUTE_ACTIVITY_TYPES.includes(typeKey) ? r.exerciseRoute?.route ?? [] : [];
         // Lengths arrive as { inMeters, … } maps at runtime, whatever the typings say.
         const route = points.length ? routeFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters }))) ?? undefined : undefined;
+        // Climb from the route's altitudes (Health Connect keeps them with each point), as Apple Health imports do without a barometer figure.
+        if (points.length) {
+          const meters = (v: unknown) => (v as { inMeters?: number } | undefined)?.inMeters;
+          const climb = elevationGainFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, altitude: meters(p.altitude), accuracy: meters(p.verticalAccuracy) ?? meters(p.horizontalAccuracy) })));
+          if (climb != null && climb <= 20_000) metrics.elevationGainM = climb;
+        }
         if (points.length && SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
           const splits = splitsFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters, time: Date.parse(p.time) })), metrics.distanceKm, (Date.parse(r.endTime) - Date.parse(r.startTime)) / 1000);
           if (splits) metrics.splitsSecPerKm = splits;
@@ -148,6 +157,8 @@ export const healthProvider: HealthProvider = {
           sourceApp: r.metadata?.dataOrigin,
           sourceDevice: [r.metadata?.device?.manufacturer, r.metadata?.device?.model].filter(Boolean).join(' ') || undefined,
           route,
+          // A Wear OS session that followed a saved route counts as an attempt at it.
+          savedRouteId: followedRoute(r.metadata?.clientRecordId),
         });
       }
     }
