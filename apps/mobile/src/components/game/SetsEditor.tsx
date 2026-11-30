@@ -85,6 +85,8 @@ function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: s
 
 /** Called from press handlers only. */
 const restEnd = (sec: number) => Date.now() + sec * 1000;
+/** Moves the end of a rest by `deltaSec` (−15 s, +15 s); never into the past. */
+export const adjustRest = (rest: { until: number; total: number }, deltaSec: number) => ({ until: Math.max(Date.now(), rest.until + deltaSec * 1000), total: Math.max(15, rest.total + deltaSec) });
 
 /** Effort for one set, 0–100. Empty clears it. The API converts it to the engine's RPE. */
 const parseEffort = (v: string): number | null => (v === '' ? null : Math.min(100, Math.max(0, Math.round(Number(v)))));
@@ -119,7 +121,18 @@ function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: n
  * pre-filled with its working sets from last time (A12). With `restSec`, a
  * rest timer starts each time a set is added.
  */
-export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false, restSec }: { sets: StrengthSet[]; onChange: (sets: StrengthSet[]) => void; bodyweightOnly?: boolean; compactPicker?: boolean; restSec?: number }) {
+export type RestState = { until: number; total: number } | null;
+
+export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = false, restSec, rest: restProp, onRestChange }: {
+  sets: StrengthSet[];
+  onChange: (sets: StrengthSet[]) => void;
+  bodyweightOnly?: boolean;
+  compactPicker?: boolean;
+  restSec?: number;
+  /** With `onRestChange`, the caller owns the rest timer and shows it itself (the live screen's ring). */
+  rest?: RestState;
+  onRestChange?: (rest: RestState) => void;
+}) {
   const { t } = useT();
   const [picking, setPicking] = useState(false);
   const units = useUnits();
@@ -158,7 +171,10 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
       .finally(() => setSaving(false));
   };
 
-  const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
+  const [restLocal, setRestLocal] = useState<RestState>(null);
+  const controlled = onRestChange !== undefined;
+  const rest = controlled ? restProp ?? null : restLocal;
+  const setRest = (next: RestState) => (controlled ? onRestChange(next) : setRestLocal(next));
   const [lastTime, setLastTime] = useState<Record<string, string>>({});
   // First-time guide: open until dismissed once, then reopened from "How it works".
   const [guide, setGuide] = useState(false);
@@ -244,7 +260,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
           </View>
         );
       })}
-      {rest ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest((r) => (r ? { until: Math.max(Date.now(), r.until + d * 1000), total: Math.max(15, r.total + d) } : r))} /> : null}
+      {rest && !controlled ? <RestTimer until={rest.until} total={rest.total} onDone={() => setRest(null)} onAdjust={(d) => setRest(adjustRest(rest, d))} /> : null}
       <Button label={exerciseKeys.length ? t('a.sets.addAnother') : t('a.sets.addFirst')} icon="plus" variant="secondary" onPress={() => { if (editing) closeEdit(); setPicking(true); }} />
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.warmupNote')}</T> : null}
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.rpeNote')}</T> : null}

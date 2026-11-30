@@ -1,15 +1,16 @@
 import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, START_COUNTDOWN_SEC } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
-import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useT, dateLocale, tr } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { activityIcon, Button, Card, Chip, Dotted, Field, Icon, motion, Notice, Row, Screen, Section, Segmented, T, Text } from '@/components/ui';
+import { activityIcon, Button, Chip, Dotted, Field, Icon, motion, Notice, Row, Screen, Section, Segmented, T, Text } from '@/components/ui';
 import { sportHeader } from '@/components/art/sportHeaders';
 import { useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
 import { loadRecordOn, saveRecordOn, type RecordOn } from '@/lib/recordOn';
-import { SetsEditor } from '@/components/game/SetsEditor';
+import { adjustRest, SetsEditor, type RestState } from '@/components/game/SetsEditor';
+import { LiveSession, MetricGrid, splitUnit, type LiveStatus, type RingProgress } from '@/components/live/LiveSession';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { RouteOutline } from '@/components/game/RouteMap';
 import { activeSeconds, SPEED_TYPES, STALE_SESSION_MS, tracksPhoneGps, useLiveActivity, type LiveTarget } from '@/stores/liveActivity';
@@ -25,6 +26,7 @@ import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-wat
 const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 /** How many sports the start screen shows before "All sports". */
 const QUICK_SIZE = 7;
+const WATCH_QUIET_MS = 20_000;
 const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training', 'seated_strength']);
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
 const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
@@ -93,16 +95,6 @@ function readinessText(readiness: GpsReadiness): { text: string; tone: string } 
   }
 }
 
-/** The bar glides to each new value over the second until the next one (instant with reduce motion). */
-function TargetFill({ share, color }: { share: number; color: string }) {
-  const progress = useSharedValue(share);
-  useEffect(() => {
-    progress.set(withTiming(share, { duration: 900, easing: Easing.out(Easing.quad) }));
-  }, [share, progress]);
-  const style = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
-  return <Reanimated.View style={[styles.targetFill, { backgroundColor: color }, style]} />;
-}
-
 /** The readiness dot: breathes while GPS is searching, pops in when its state changes; still with reduce motion. */
 function ReadyDot({ tone, searching }: { tone: string; searching: boolean }) {
   const reduceMotion = useReducedMotion();
@@ -119,24 +111,15 @@ function ReadyDot({ tone, searching }: { tone: string; searching: boolean }) {
   return <Reanimated.View key={tone} entering={motion.pop} style={[styles.readyDot, { backgroundColor: tone }, style]} />;
 }
 
-/** Progress toward the target set before the start. */
-function TargetProgress({ target, elapsed, distanceKm, unit }: { target: LiveTarget; elapsed: number; distanceKm: number; unit: DistanceUnit }) {
+/** Progress toward the target set before the start, for the ring and the line under it. */
+function targetStatus(target: LiveTarget, elapsed: number, distanceKm: number, unit: DistanceUnit): { share: number; reached: boolean; left: string } {
   const goal = target.kind === 'time' ? target.minutes * 60 : target.km;
   const done = target.kind === 'time' ? elapsed : distanceKm;
   const share = goal > 0 ? Math.min(1, done / goal) : 0;
-  const reached = share >= 1;
   const left = target.kind === 'time'
     ? tr('{time} left', { time: clock(Math.max(0, goal - done)) })
     : tr('{distance} to go', { distance: formatDistance(Math.max(0, goal - done), unit, 2) });
-  return (
-    <View style={styles.targetCard} accessible accessibilityLabel={`${tr('Target')} ${targetLabel(target, unit)}: ${reached ? tr('Target reached') : left}`}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="label" color={colors.textMuted}>{`${tr('Target').toUpperCase()} · ${targetLabel(target, unit)}`}</T>
-        <T variant="label" color={reached ? colors.success : colors.gold}>{reached ? tr('Target reached').toUpperCase() : left}</T>
-      </Row>
-      <View style={styles.targetTrack}><TargetFill share={share} color={reached ? colors.success : colors.gold} /></View>
-    </View>
-  );
+  return { share, reached: share >= 1, left };
 }
 
 function clock(seconds: number): string {
@@ -156,8 +139,8 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
   const { t } = useT();
   const [trackWidth, setTrackWidth] = useState(0);
   const offset = useMemo(() => new Animated.Value(0), []);
-  const thumb = 60;
-  const max = Math.max(0, trackWidth - thumb - 10);
+  const thumb = 48;
+  const max = Math.max(0, trackWidth - thumb - 12);
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
@@ -187,98 +170,47 @@ function SlideToFinish({ onFinish }: { onFinish: () => void }) {
             if (e.nativeEvent.actionName === 'activate') onFinish();
           }}
           style={[styles.sliderThumb, { transform: [{ translateX: offset }] }]}>
-          <Icon name="chevronRight" size={28} color={colors.bg} />
+          <Icon name="chevronRight" size={24} color={colors.textInverse} />
         </Animated.View>
       </View>
     </View>
   );
 }
 
-function RunningLiveConsole({
-  elapsed,
-  startedAt,
-  paused,
-  watchEnding,
-  liveRoute,
-  source,
-  distanceKm,
-  pace,
-  rateLabel = 'AVERAGE PACE',
-  heartRate,
-  energyKcal,
-  units,
-}: {
-  elapsed: number;
-  startedAt: number | null;
-  paused: boolean;
-  watchEnding: boolean;
-  liveRoute: string | null;
-  /** The watch recording it, or null for a session this phone records. */
-  source: string | null;
-  distanceKm: number;
-  /** Average pace, or average speed for rides (see `rateLabel`). */
-  pace: string | null;
-  rateLabel?: string;
-  heartRate: number;
-  energyKcal: number;
-  units: ReturnType<typeof useUnits>;
-}) {
-  const status = watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING';
+/** The route drawn so far, with where it started and where the athlete is. */
+function RouteTraceCard({ liveRoute, distanceKm, units }: { liveRoute: string | null; distanceKm: number; units: ReturnType<typeof useUnits> }) {
+  return (
+    <View style={styles.routeCard}>
+      <View style={styles.routeHeader}>
+        <T variant="label" color={colors.lume}>ROUTE TRACE</T>
+        <T variant="bodyStrong" color={colors.text} style={{ fontVariant: ['tabular-nums'] }}>{formatDistance(distanceKm, units.distance, 2)}</T>
+      </View>
+      <View style={styles.routeCanvas}>
+        {liveRoute ? <RouteOutline route={liveRoute} height={142} label={tr('Live route trace')} background="transparent" stroke={colors.gold} strokeWidth={3} /> : (
+          <View style={styles.routeWaiting}><T variant="tiny" color={colors.textMuted}>Waiting for GPS trace</T></View>
+        )}
+      </View>
+      <Row gap={space.lg} style={{ marginTop: space.sm }}>
+        <Row gap={6}><View style={[styles.routeMarker, { backgroundColor: colors.success }]} /><T variant="tiny" color={colors.textMuted}>START</T></Row>
+        <Row gap={6}><View style={[styles.routeMarker, { backgroundColor: colors.gold }]} /><T variant="tiny" color={colors.textMuted}>CURRENT POSITION</T></Row>
+      </Row>
+    </View>
+  );
+}
+
+/** Heart-rate zone from the watch: five segments, the current one in gold. */
+function ZoneCard({ heartRate }: { heartRate: number }) {
   const hasHeartRate = heartRate > 0;
   const zone = !hasHeartRate ? 0 : heartRate < 120 ? 1 : heartRate < 140 ? 2 : heartRate < 160 ? 3 : heartRate < 175 ? 4 : 5;
   const zoneDescription = zone === 1 ? 'easy effort' : zone === 2 ? 'steady effort' : zone === 3 ? 'tempo effort' : zone === 4 ? 'hard effort' : zone === 5 ? 'peak effort' : 'waiting for heart rate';
-  const startedLabel = startedAt ? new Date(startedAt).toLocaleString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-  const metric = (label: string, value: string, tone = colors.text) => (
-    <View style={styles.runningMetric}>
-      <T variant="label" color={colors.textMuted}>{label}</T>
-      <T variant="heading" color={tone} style={styles.runningMetricValue}>{value}</T>
-    </View>
-  );
-
   return (
-    <View style={styles.runningConsole}>
-      <View style={styles.recordingRow}>
-        <View style={[styles.recordingDot, paused && { backgroundColor: colors.lume }]} />
-        <T variant="label" color={paused ? colors.lume : colors.gold} style={styles.recordingLabel}>{status}</T>
-        <T variant="tiny" color={colors.textMuted} style={styles.recordingDate}>{startedLabel}</T>
+    <View style={styles.zoneCard} accessible accessibilityLabel={hasHeartRate ? `${tr('Heart-rate zone')} ${zone} / 5` : undefined}>
+      <View style={styles.zoneHeader}>
+        <View><T variant="label" color={colors.lume}>HEART-RATE ZONE</T><T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{zoneDescription}</T></View>
+        <T variant="numberSmall" color={colors.text}>{hasHeartRate ? `${Math.round(heartRate)}` : '—'}<T variant="tiny" color={colors.textMuted}> BPM</T></T>
       </View>
-      <View style={styles.goldDivider} />
-
-      <View style={styles.timerHero}>
-        <T variant="label" color={colors.textMuted}>ACTIVE TIME</T>
-        <T variant="number" color={colors.text} style={styles.runningClock} accessibilityLiveRegion="polite">{clock(elapsed)}</T>
-        {source ? <T variant="small" color={colors.lume}>{tr('Live from {device}', { device: source })}</T> : null}
-        <T variant="tiny" color={colors.textMuted} style={styles.timerSupport}>Outdoor · GPS</T>
-      </View>
-
-      <View style={styles.routeCard}>
-        <View style={styles.routeHeader}>
-          <T variant="label" color={colors.lume}>ROUTE TRACE</T>
-          <T variant="heading" color={colors.text}>{formatDistance(distanceKm, units.distance, 2)}</T>
-        </View>
-        <View style={styles.routeCanvas}>
-          {liveRoute ? <RouteOutline route={liveRoute} height={142} label={tr('Live route trace')} background="transparent" stroke={colors.gold} strokeWidth={3} /> : (
-            <View style={styles.routeWaiting}><T variant="tiny" color={colors.textMuted}>Waiting for GPS trace</T></View>
-          )}
-          <View style={styles.routeLabelStart}><View style={[styles.routeMarker, { backgroundColor: colors.success }]} /><T variant="tiny" color={colors.textMuted}>START</T></View>
-          <View style={styles.routeLabelCurrent}><View style={[styles.routeMarker, { backgroundColor: colors.gold }]} /><T variant="tiny" color={colors.textMuted}>CURRENT POSITION</T></View>
-        </View>
-      </View>
-
-      <View style={styles.metricGrid}>
-        {metric(rateLabel, pace ?? '—', colors.gold)}
-        {metric('HEART RATE', hasHeartRate ? `${Math.round(heartRate)} bpm` : '—', colors.lume)}
-        {metric('ENERGY', energyKcal > 0 ? `${Math.round(energyKcal)} kcal` : '—', colors.text)}
-      </View>
-
-      <View style={styles.zoneCard}>
-        <View style={styles.zoneHeader}>
-          <View><T variant="label" color={colors.lume}>HEART-RATE ZONE</T><T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>{zoneDescription}</T></View>
-          <T variant="numberSmall" color={colors.text}>{hasHeartRate ? `${Math.round(heartRate)}` : '—'}<T variant="tiny" color={colors.textMuted}> BPM</T></T>
-        </View>
-        <View style={styles.zoneSegments}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.zoneSegment, { backgroundColor: item === zone ? colors.gold : colors.lumeSoft }]} />)}</View>
-        <View style={styles.zoneScale}><T variant="tiny" color={colors.textMuted}>Z1 · EASY</T><T variant="tiny" color={colors.textMuted}>Z5 · PEAK</T></View>
-      </View>
+      <View style={styles.zoneSegments}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.zoneSegment, { backgroundColor: item === zone ? colors.gold : colors.lumeSoft }]} />)}</View>
+      <View style={styles.zoneScale}><T variant="tiny" color={colors.textMuted}>Z1 · EASY</T><T variant="tiny" color={colors.textMuted}>Z5 · PEAK</T></View>
     </View>
   );
 }
@@ -451,6 +383,55 @@ export default function StartActivity() {
     return () => clearInterval(timer);
   }, [sets.length, startedAt, typeName, paused, pausedAt, pausedMs]);
 
+  // The live screen's own state: the rest between sets (shown in the ring), rounds, the route being followed.
+  const [rest, setRest] = useState<RestState>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!rest) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [rest]);
+  const restOver = !!rest && now >= rest.until;
+  useEffect(() => {
+    if (restOver) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  }, [restOver]);
+  // The watch reports about once a second while recording; 20 s of silence (not paused) means the link dropped.
+  const watchSeenAt = useLiveActivity((state) => state.watchSeenAt);
+  const [silent, setSilent] = useState(false);
+  const watchListening = onWatch && !paused && !watchEnding;
+  useEffect(() => {
+    if (!watchListening) return;
+    const check = () => setSilent(!!watchSeenAt && Date.now() - watchSeenAt > WATCH_QUIET_MS);
+    // Checked at once on each new message (so the warning clears straight away), then every 2 s.
+    const first = setTimeout(check, 0);
+    const timer = setInterval(check, 2000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [watchListening, watchSeenAt]);
+  const watchQuiet = watchListening && silent;
+  const setSession = !onWatch && SET_TYPES.has(typeKey);
+  const roundsSession = !onWatch && typeKey !== 'bjj' && !!ACTIVITY_TYPES.find((type) => type.key === typeKey)?.fields.includes('rounds');
+  const rounds = useLiveActivity((state) => state.rounds ?? 0);
+  const setRounds = useLiveActivity((state) => state.setRounds);
+  const addRound = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+    setRounds(rounds + 1);
+  };
+  const distanceSession = onWatch ? !!watchMetrics?.tracksDistance : tracksPhoneGps(typeKey);
+  const liveDistanceKm = onWatch ? (watchMetrics?.distanceM ?? 0) / 1000 : gpsDistanceKm;
+  const savedRouteId = useLiveActivity((state) => state.savedRouteId ?? null);
+  const followRoutes = useSavedRoutes(running && !!savedRouteId);
+  const followed = savedRouteId ? followRoutes.data?.items.find((r) => r.id === savedRouteId) ?? null : null;
+  const followShare = followed && followed.distanceM > 0 && distanceSession ? Math.min(1, liveDistanceKm / (followed.distanceM / 1000)) : null;
+  const targetNow = liveTarget ? targetStatus(liveTarget, elapsed, liveDistanceKm, units.distance) : null;
+  const liveKicker = [
+    onWatch ? tr(WATCH_TEXT.watch) : tracksPhoneGps(typeKey) ? `${tr('Outdoor')} · GPS` : null,
+    startedAt ? new Date(startedAt).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' }) : null,
+    startedAt ? new Date(startedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) : null,
+  ].filter(Boolean).join(' · ').replace(/\./g, '').toUpperCase();
+
   const discard = () => {
     // The watch saves what it recorded to Health either way; ending it there stops the recording.
     if (onWatch) watch.end();
@@ -486,26 +467,142 @@ export default function StartActivity() {
     const durationSec = Math.max(1, activeSeconds({ startedAt, pausedAt, pausedMs }));
     if (tracksPhoneGps(typeKey)) finishRun();
     void stopRunTracking();
-    router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined } });
+    router.replace({ pathname: `/log/${typeKey}`, params: { durationSec: String(durationSec), startedAt: new Date(startedAt).toISOString(), sets: sets.length ? JSON.stringify(sets) : undefined, rounds: rounds > 0 ? String(rounds) : undefined } });
     endLiveActivity();
     if (!tracksPhoneGps(typeKey)) clear();
   };
 
+  if (running) {
+    const status: LiveStatus = watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING';
+    const restLeft = rest ? Math.max(0, Math.ceil((rest.until - now) / 1000)) : 0;
+    const progress: RingProgress = setSession && rest
+      ? { share: rest.total > 0 ? restLeft / rest.total : 0, tone: restLeft === 0 ? colors.success : colors.gold }
+      : followShare !== null ? { share: followShare, tone: followShare >= 1 ? colors.success : colors.gold }
+      : targetNow ? { share: targetNow.share, tone: targetNow.reached ? colors.success : colors.gold }
+      : { share: (elapsed % 60) / 60 };
+    const clockSub = setSession && rest ? (restLeft === 0 ? tr('Rest done') : tr('Rest {time}', { time: clock(restLeft) })) : null;
+    const pace = onWatch && watchMetrics ? rate(liveDistanceKm) : livePace;
+    const heartRate = onWatch && watchMetrics ? watchMetrics.heartRate : 0;
+    const energyKcal = onWatch && watchMetrics ? watchMetrics.energyKcal : 0;
+    const distanceText = formatDistance(liveDistanceKm, units.distance, 2);
+    const roundsButton = (size: 'big' | 'small') => (
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('Add a round')} onPress={addRound} style={({ pressed }) => [size === 'big' ? styles.roundBig : styles.roundSmall, pressed ? { opacity: 0.8 } : null]}>
+        <Text style={size === 'big' ? styles.roundBigText : styles.roundSmallText}>{tr('+1 ROUND')}</Text>
+      </Pressable>
+    );
+    return (
+      <LiveSession
+        typeKey={typeKey}
+        title={tr(typeName)}
+        kicker={liveKicker}
+        status={status}
+        paused={paused}
+        busy={watchEnding}
+        onPause={togglePause}
+        onFinish={finish}
+        clock={{ label: setSession ? tr('TIME') : tr('ACTIVE TIME'), value: clock(elapsed), sub: clockSub, subTone: restLeft === 0 ? colors.success : colors.gold, progress }}
+        barSub={distanceSession ? (
+          <T variant="tiny" color={colors.textMuted} numberOfLines={1}>{distanceText}{pace ? <T variant="tiny" color={colors.gold}>{` · ${pace}`}</T> : null}</T>
+        ) : roundsSession ? <T variant="tiny" color={colors.textMuted}>{tr('{count} rounds', { count: rounds })}</T> : undefined}
+        barAction={roundsSession ? roundsButton('small') : undefined}
+        footer={<SlideToFinish onFinish={finish} />}
+        belowRing={
+          <View style={styles.belowRing}>
+            {followed && followShare !== null ? (
+              <T variant="small" color={colors.textMuted} center>
+                {`${followed.name} · `}
+                <T variant="small" color={followShare >= 1 ? colors.success : colors.gold}>{followShare >= 1 ? tr('Route done') : tr('{distance} to go', { distance: formatDistance(Math.max(0, followed.distanceM / 1000 - liveDistanceKm), units.distance, 1) })}</T>
+              </T>
+            ) : liveTarget && targetNow ? (
+              <T variant="small" color={colors.textMuted} center>
+                {`${tr('Target')} · ${targetLabel(liveTarget, units.distance)} · `}
+                <T variant="small" color={targetNow.reached ? colors.success : colors.gold}>{targetNow.reached ? tr('Target reached') : targetNow.left}</T>
+              </T>
+            ) : null}
+            {onWatch ? (
+              // Whether the watch is still talking to the phone: a green dot while it reports, a warning when it goes quiet.
+              <Row gap={6} style={{ justifyContent: 'center' }}>
+                <View style={[styles.linkDot, { backgroundColor: watchQuiet ? colors.danger : watchMetrics ? colors.success : colors.textFaint }]} />
+                <T variant="tiny" color={watchQuiet ? colors.danger : colors.lume} accessibilityLiveRegion="polite">
+                  {watchQuiet ? tr('{device} not responding · keep it near your phone', { device: tr(WATCH_TEXT.watch) }) : watchMetrics ? tr('Live from your {device}', { device: tr(WATCH_TEXT.watch) }) : tr('Connecting to your {device}…', { device: tr(WATCH_TEXT.watch) })}
+                </T>
+              </Row>
+            ) : null}
+            {setSession && rest ? (
+              <Row gap={space.sm} style={{ justifyContent: 'center', marginTop: space.xs }}>
+                <Button label="−15s" variant="ghost" small onPress={() => setRest(adjustRest(rest, -15))} />
+                <Button label="+15s" variant="ghost" small onPress={() => setRest(adjustRest(rest, 15))} />
+                <Button label={restLeft === 0 ? tr('Dismiss') : tr('Skip rest')} variant="ghost" small onPress={() => setRest(null)} />
+              </Row>
+            ) : null}
+            {roundsSession ? (
+              <View style={styles.roundsRow}>
+                <View style={{ minWidth: 64 }}>
+                  <T variant="label" color={colors.textFaint}>{tr('ROUNDS')}</T>
+                  <Text style={styles.roundsCount} accessibilityLiveRegion="polite">{rounds}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr('Take back a round')} disabled={rounds === 0} onPress={() => setRounds(rounds - 1)} style={({ pressed }) => [styles.roundMinus, rounds === 0 ? { opacity: 0.4 } : null, pressed ? { opacity: 0.7 } : null]}>
+                  <Text style={styles.roundMinusText}>−</Text>
+                </Pressable>
+                {roundsButton('big')}
+              </View>
+            ) : null}
+          </View>
+        }>
+        {stale ? (
+          <Notice tone="warning" title={t('a.start.staleTitle')}>
+            <View>
+              <T variant="small" color={colors.text}>{t('a.start.staleBody', { when: sessionDate(startedAt)?.split(' · ')[0] ?? '' })}</T>
+              <Button label={t('a.start.discard')} variant="ghost" small onPress={discard} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+            </View>
+          </Notice>
+        ) : null}
+        {onWatch && !watchMetrics ? (
+          <View>
+            <T variant="small" color={colors.textMuted}>{WATCH_TEXT.waiting}</T>
+            <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>If the workout does not start, open Ascensis on your watch.</T>
+            {/* If this phone lost the session (app closed while the watch finished), let the athlete let go of it. */}
+            <Button label={tr(WATCH_TEXT.stopFollowing)} variant="ghost" small onPress={() => { endLiveActivity(); clear(); }} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+          </View>
+        ) : distanceSession ? (
+          <>
+            <MetricGrid items={[
+              { label: tr(rateLabel), ...splitUnit(pace), tone: colors.gold },
+              { label: tr('DISTANCE'), ...splitUnit(distanceText) },
+              { label: tr('HEART RATE'), ...(heartRate > 0 ? { value: String(Math.round(heartRate)), unit: 'bpm' } : { value: '—' }) },
+              { label: tr('ENERGY'), ...(energyKcal > 0 ? { value: String(Math.round(energyKcal)), unit: 'kcal' } : { value: '—' }) },
+            ]} />
+            <RouteTraceCard liveRoute={onWatch ? watchLiveRoute : liveRoute} distanceKm={liveDistanceKm} units={units} />
+            <ZoneCard heartRate={heartRate} />
+          </>
+        ) : onWatch ? (
+          <>
+            <MetricGrid items={[
+              { label: tr('HEART RATE'), ...(heartRate > 0 ? { value: String(Math.round(heartRate)), unit: 'bpm' } : { value: '—' }) },
+              { label: tr('ENERGY'), ...(energyKcal > 0 ? { value: String(Math.round(energyKcal)), unit: 'kcal' } : { value: '—' }) },
+            ]} />
+            <ZoneCard heartRate={heartRate} />
+          </>
+        ) : setSession ? (
+          <View>
+            {sets.length === 0 ? <TemplateBar typeKey={typeKey} sets={sets} onApply={(next, template) => { setSets(next); setRestSec(template.restSec ?? 90); }} /> : null}
+            <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} compactPicker restSec={restSec} rest={rest} onRestChange={setRest} />
+            <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('a.start.rest', { sec: restSec })}</T>
+          </View>
+        ) : (
+          <T variant="lore" center style={{ marginTop: space.md }}>{t('a.start.lore')}</T>
+        )}
+        {onWatch && watchMetrics ? <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.md }}>Your watch is recording. Pause, resume or finish from here or on your wrist.</T> : null}
+      </LiveSession>
+    );
+  }
+
   return (
     <Screen
-      title={running ? typeName : t('a.start.title')}
-      subtitle={running ? sessionDate(startedAt) : undefined}
+      title={t('a.start.title')}
       back="close"
       glow={false}
-      footer={running ? (
-        <View style={{ gap: space.sm }}>
-          <SlideToFinish onFinish={finish} />
-          <Row gap={space.sm} style={{ justifyContent: 'center' }}>
-            <Button label={paused ? t('a.start.resume') : t('a.start.pause')} icon={paused ? 'run' : 'clock'} variant="secondary" small onPress={togglePause} />
-            <Button label={t('a.start.finish')} icon="check" variant="secondary" small onPress={finish} />
-          </Row>
-        </View>
-      ) : (
+      footer={
         // The start button stays at the thumb, with what is ready and what happens next.
         <View style={{ gap: space.sm }}>
           {ready || countsDown ? (
@@ -521,86 +618,27 @@ export default function StartActivity() {
           ) : null}
           <Button label={t('a.start.begin', { name: tr(typeName).toLowerCase() })} onPress={() => (countsDown ? setCountdown(START_COUNTDOWN_SEC) : startNow())} icon="run" />
         </View>
-      )}>
-      {!running ? (
-        <View style={styles.hero}>
-          {/* Keyed by sport: the new photo fades in under the old one as it fades out. */}
-          <Reanimated.View key={`art-${typeKey}`} entering={motion.fade} exiting={motion.exit} style={styles.heroImage}>
-            <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.heroImage} resizeMode="cover" accessibilityIgnoresInvertColors />
-          </Reanimated.View>
-          <Reanimated.View key={`caption-${typeKey}`} entering={motion.enter} style={styles.heroCaption}>
-            <T variant="title" color={colors.text}>{tr(typeName)}</T>
-            <T variant="small" color={colors.textMuted}>
-              {lastSession ? (
-                <Dotted parts={[
-                  tr('Last time'),
-                  lastSession.metrics.distanceKm ? formatDistance(lastSession.metrics.distanceKm, units.distance, 1) : null,
-                  lastSession.durationSec ? clock(lastSession.durationSec) : null,
-                  new Date(lastSession.startedAt).toLocaleDateString(dateLocale(), { weekday: 'long' }),
-                ]} />
-              ) : tr('Your first {name} session', { name: tr(typeName).toLowerCase() })}
-            </T>
-          </Reanimated.View>
-        </View>
-      ) : onWatch && typeKey !== 'running' ? (
-        <View style={styles.runConsole}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T variant="label" color={colors.gold}>{WATCH_TEXT.console}</T>
-            <T variant="label" color={paused ? colors.textMuted : colors.gold}>{watchEnding ? 'SAVING' : paused ? 'PAUSED' : 'RECORDING'}</T>
-          </Row>
-          <T variant="label" color={colors.textMuted} style={styles.consoleKicker}>TIME</T>
-          <T variant="number" color={colors.text} style={styles.consoleClock}>{clock(elapsed)}</T>
-          <View style={styles.consoleRule} />
-          {watchMetrics ? (
-            <>
-            <Row align="stretch" gap={0} style={styles.consoleStats}>
-              <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>HEART RATE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{watchMetrics.heartRate > 0 ? `${Math.round(watchMetrics.heartRate)} bpm` : '—'}</T></View>
-              {watchMetrics.tracksDistance ? (
-                <>
-                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>DISTANCE</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{formatDistance(watchMetrics.distanceM / 1000, units.distance, 2)}</T></View>
-                  <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>{rides ? 'SPEED' : 'PACE'}</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{rate(watchMetrics.distanceM / 1000) ?? '—'}</T></View>
-                </>
-              ) : (
-                <View style={styles.consoleStat}><T variant="label" color={colors.textMuted}>CALORIES</T><T variant="heading" color={colors.text} style={styles.consoleValue}>{`${Math.round(watchMetrics.energyKcal)} kcal`}</T></View>
-              )}
-            </Row>
-            {/* The watch sends its route every few seconds; indoor sessions have none. */}
-            {watchMetrics.tracksDistance && watchLiveRoute ? <View style={styles.consoleRoute}><RouteOutline route={watchLiveRoute} height={156} label={tr('Live route')} background={colors.surfaceSunken} stroke={colors.gold} /></View> : null}
-            </>
-          ) : (
-            <View style={{ marginTop: space.lg }}>
-              <T variant="small" color={colors.textMuted}>{WATCH_TEXT.waiting}</T>
-              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>If the workout does not start, open Ascensis on your watch.</T>
-              {/* If this phone lost the session (app closed while the watch finished), let the athlete let go of it. */}
-              <Button label={tr(WATCH_TEXT.stopFollowing)} variant="ghost" small onPress={() => { endLiveActivity(); clear(); }} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
-            </View>
-          )}
-        </View>
-      ) : running && tracksPhoneGps(typeKey) ? (
-        <RunningLiveConsole elapsed={elapsed} startedAt={startedAt} paused={paused} watchEnding={watchEnding} liveRoute={onWatch ? watchLiveRoute : liveRoute} source={onWatch ? tr(WATCH_TEXT.watch) : null} distanceKm={onWatch && watchMetrics ? watchMetrics.distanceM / 1000 : gpsDistanceKm} pace={onWatch && watchMetrics ? rate(watchMetrics.distanceM / 1000) : livePace} rateLabel={rateLabel} heartRate={onWatch && watchMetrics ? watchMetrics.heartRate : 0} energyKcal={onWatch && watchMetrics ? watchMetrics.energyKcal : 0} units={units} />
-      ) : (
-        <Card accent={running ? colors.gold : colors.line} style={styles.timerCard}>
-          <View style={[styles.timerIcon, running ? { backgroundColor: colors.goldSoft } : null]}>
-            <Icon name={activityIcon(typeKey)} size={24} color={running ? colors.gold : colors.textMuted} />
-          </View>
-          <View style={styles.timerCopy}>
-            <T variant="number" color={running ? colors.text : colors.textMuted} style={styles.timer}>{clock(elapsed)}</T>
-            <T variant="small" color={colors.textMuted} accessibilityLiveRegion="polite">{running ? (paused ? t('a.start.paused') : t('a.start.inProgress')) : t('a.start.choose')}</T>
-          </View>
-          {running ? <T variant="label" color={paused ? colors.textMuted : colors.gold}>{paused ? 'PAUSED' : 'LIVE'}</T> : null}
-        </Card>
-      )}
-      {running && liveTarget ? <Reanimated.View entering={motion.enter}><TargetProgress target={liveTarget} elapsed={elapsed} distanceKm={onWatch ? (watchMetrics?.distanceM ?? 0) / 1000 : gpsDistanceKm} unit={units.distance} /></Reanimated.View> : null}
-      {running && stale ? (
-        <Notice tone="warning" title={t('a.start.staleTitle')}>
-          <View>
-            <T variant="small" color={colors.text}>{t('a.start.staleBody', { when: sessionDate(startedAt)?.split(' · ')[0] ?? '' })}</T>
-            <Button label={t('a.start.discard')} variant="ghost" small onPress={discard} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
-          </View>
-        </Notice>
-      ) : null}
-
-      {!running && watchResult ? (
+      }>
+      <View style={styles.hero}>
+        {/* Keyed by sport: the new photo fades in under the old one as it fades out. */}
+        <Reanimated.View key={`art-${typeKey}`} entering={motion.fade} exiting={motion.exit} style={styles.heroImage}>
+          <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.heroImage} resizeMode="cover" accessibilityIgnoresInvertColors />
+        </Reanimated.View>
+        <Reanimated.View key={`caption-${typeKey}`} entering={motion.enter} style={styles.heroCaption}>
+          <T variant="title" color={colors.text}>{tr(typeName)}</T>
+          <T variant="small" color={colors.textMuted}>
+            {lastSession ? (
+              <Dotted parts={[
+                tr('Last time'),
+                lastSession.metrics.distanceKm ? formatDistance(lastSession.metrics.distanceKm, units.distance, 1) : null,
+                lastSession.durationSec ? clock(lastSession.durationSec) : null,
+                new Date(lastSession.startedAt).toLocaleDateString(dateLocale(), { weekday: 'long' }),
+              ]} />
+            ) : tr('Your first {name} session', { name: tr(typeName).toLowerCase() })}
+          </T>
+        </Reanimated.View>
+      </View>
+      {watchResult ? (
         <View style={{ marginTop: space.lg }}>
           <Notice tone={watchResult.saved ? 'success' : 'warning'} title={tr(watchResult.saved ? WATCH_TEXT.saved : WATCH_TEXT.notSaved)}>
             <View>
@@ -618,8 +656,7 @@ export default function StartActivity() {
         </View>
       ) : null}
 
-      {!running ? (
-        <>
+
           <Section title={t('a.start.type')} style={{ marginTop: space.xl }}>
             <View style={styles.grid}>
               {types.map((type) => (
@@ -666,22 +703,7 @@ export default function StartActivity() {
           </Section>
           {runError ? <View style={{ marginTop: space.md }}><Notice tone="danger">{runError}</Notice></View> : null}
           {firstSession ? <T variant="tiny" color={colors.textMuted} center style={{ marginTop: space.lg }}>{t('a.start.beginNote')}</T> : null}
-        </>
-      ) : onWatch ? (
-        <T variant="lore" center style={{ marginTop: space.xl }}>Your watch is recording. Pause, resume or finish from here or on your wrist.</T>
-      ) : (
-        <>
-          {SET_TYPES.has(typeKey) ? (
-            <View style={{ marginTop: space.xl }}>
-              {sets.length === 0 ? <TemplateBar typeKey={typeKey} sets={sets} onApply={(next, template) => { setSets(next); setRestSec(template.restSec ?? 90); }} /> : null}
-              <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} compactPicker restSec={restSec} />
-              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('a.start.rest', { sec: restSec })}</T>
-            </View>
-          ) : (
-            <T variant="lore" center style={{ marginTop: space.xl }}>{t('a.start.lore')}</T>
-          )}
-        </>
-      )}
+        
       <Modal visible={sheetOpen} animationType="slide" presentationStyle="pageSheet" transparent={false} onRequestClose={() => setSheetOpen(false)}>
         <View style={styles.sheet}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -729,50 +751,30 @@ const styles = StyleSheet.create({
   // Lined up with the first line of the tiny text next to it.
   readyDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
   sheet: { flex: 1, backgroundColor: colors.bg, padding: space.lg, paddingTop: space.xl, gap: space.md },
-  targetCard: { marginTop: space.md, padding: space.lg, backgroundColor: colors.surface, borderRadius: 16, gap: space.sm },
-  targetTrack: { height: 6, borderRadius: 3, backgroundColor: colors.lumeSoft, overflow: 'hidden' },
-  targetFill: { height: 6, borderRadius: 3 },
   countdownBackdrop: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingBottom: space.xxxl },
   countdownTap: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
   countdownRing: { width: 220, height: 220, borderRadius: 110, borderWidth: 3, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   countdownNumber: { fontSize: 112, fontWeight: '300', color: colors.gold, fontVariant: ['tabular-nums'] },
-  timerAction: { position: 'absolute', right: 8, top: 4 },
-  timerCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.lg, paddingHorizontal: space.lg },
-  timerIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  timerCopy: { flex: 1, marginLeft: space.md },
-  timer: { fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   sliderWrap: { width: '100%', alignItems: 'center' },
-  sliderTrack: { width: 230, height: 70, borderRadius: 35, paddingLeft: 60, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.goldDeep, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  sliderLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
-  sliderThumb: { position: 'absolute', left: 5, width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  runningConsole: { gap: space.md },
-  runConsole: { padding: space.xl, backgroundColor: colors.bgDeep, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
-  consoleKicker: { marginTop: space.xxl, textAlign: 'center' },
-  consoleClock: { marginTop: space.xs, fontSize: 58, lineHeight: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  consoleRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.lineStrong, marginTop: space.xl },
-  consoleStats: { marginTop: space.lg },
-  consoleStat: { flex: 1, paddingHorizontal: space.md, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.lineStrong },
-  consoleValue: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
-  consoleRoute: { marginTop: space.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
-  recordingRow: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold },
-  recordingLabel: { letterSpacing: 1.4 },
-  recordingDate: { marginLeft: 'auto' },
-  goldDivider: { height: 1, backgroundColor: colors.gold, opacity: 0.7 },
-  timerHero: { alignItems: 'center', paddingVertical: space.lg },
-  runningClock: { marginTop: space.xs, marginBottom: space.xs, fontSize: 68, lineHeight: 76, fontWeight: '200', letterSpacing: -2.5, fontVariant: ['tabular-nums'] },
-  timerSupport: { marginTop: 2 },
+  sliderTrack: { width: '100%', height: 60, borderRadius: 30, paddingLeft: 56, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  sliderLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600', letterSpacing: 3 },
+  sliderThumb: { position: 'absolute', left: 6, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  linkDot: { width: 7, height: 7, borderRadius: 4 },
+  belowRing: { alignSelf: 'stretch', alignItems: 'center', gap: 4, marginTop: space.md, paddingHorizontal: space.lg },
+  roundsRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, paddingHorizontal: space.sm },
+  roundsCount: { fontSize: 40, lineHeight: 46, fontWeight: '300', color: colors.text, fontVariant: ['tabular-nums'] },
+  roundMinus: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  roundMinusText: { fontSize: 26, lineHeight: 30, color: colors.textMuted },
+  roundBig: { flex: 1, height: 64, borderRadius: 32, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  roundBigText: { fontSize: 18, fontWeight: '700', letterSpacing: 2, color: colors.textInverse },
+  roundSmall: { height: 40, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  roundSmallText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2, color: colors.textInverse },
   routeCard: { padding: space.lg, backgroundColor: colors.surfaceRaised, borderRadius: 16 },
   routeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
   routeCanvas: { height: 142, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface },
   routeWaiting: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  routeLabelStart: { position: 'absolute', left: space.sm, bottom: space.sm, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  routeLabelCurrent: { position: 'absolute', right: space.sm, top: space.sm, flexDirection: 'row', alignItems: 'center', gap: 5 },
   routeMarker: { width: 7, height: 7, borderRadius: 4 },
-  metricGrid: { flexDirection: 'row', gap: space.sm },
-  runningMetric: { flex: 1, minHeight: 72, padding: space.md, backgroundColor: colors.surface, borderRadius: 14 },
-  runningMetricValue: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
   zoneCard: { padding: space.lg, backgroundColor: colors.surface, borderRadius: 16 },
   zoneHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   zoneSegments: { flexDirection: 'row', gap: 5, marginTop: space.lg },

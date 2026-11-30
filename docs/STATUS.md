@@ -4,6 +4,20 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Live workout screens — 2026-11-30 (branch `codex-ascensis-wearos`)
+
+- The live session (`apps/mobile/src/components/live/LiveSession.tsx`) follows the "Ascensis live workout" designs. It has a sport header with the monochrome emblem and a RECORDING/PAUSED pill, and a clock ring with pause and stop that folds into a compact bar on scroll. Slide to finish sits at the bottom.
+- What the ring shows depends on the session:
+  - Strength: the rest draining, with −15s, +15s and Skip rest.
+  - Following a saved route: progress along it.
+  - With a target: target progress.
+  - Otherwise: the current minute.
+- Distance sports get a metric grid, a route trace and a heart-rate zone card. WOD and other round-based sessions get a +1 ROUND counter that pre-fills the log form.
+- Watch link line under the clock:
+  - "Connecting to your {watch}…" before the first metrics message.
+  - Green "Live from your {watch}" while it reports.
+  - Red "not responding" after 20 s of silence while not paused.
+- Checked in the web build at phone size (dark and light, English and Portuguese, Running, Strength, WOD, folding on scroll, pause from the bar). Not checked on a device or with a real watch. The phone side can ship as an EAS update.
 
 ## Friends see a session in full — 2026-11-29 (branch `friend-session-detail`)
 
