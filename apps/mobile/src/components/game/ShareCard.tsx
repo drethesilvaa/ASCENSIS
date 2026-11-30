@@ -27,6 +27,7 @@ export interface ShareCardData {
   stats: { label: string; value: string }[];
   photoId?: string | null;
   caption?: string | null;
+  /** Encoded polyline with its ends trimmed (friendVisibleRoute), never the full route. */
   route?: string | null;
   xp?: number | null;
   /** One line of pride, e.g. "New record · 5 km". */
@@ -75,7 +76,8 @@ export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['
     stats: publicStats(bjjStats ?? stats),
     photoId: a.photos?.[0]?.id ?? null,
     caption: a.photos?.[0]?.caption ?? null,
-    route: a.route ?? null,
+    // Ends trimmed, as friends see it, on every card style: a shared route never points at a front door.
+    route: friendVisibleRoute(a.route),
     xp: a.xp ?? null,
     highlight: record ? `${tr('New record')} · ${record.label}` : bjjHighlight,
     athlete,
@@ -511,8 +513,8 @@ export function stickerStyles(data: ShareCardData): StickerStyle[] {
 export function StatsSticker({ data, width }: { data: ShareCardData; width: number }) {
   const u = width / BASE;
   const shade = STICKER_SHADE(u);
-  // Ends trimmed, as friends see it: a posted route never points at a front door.
-  const route = friendVisibleRoute(data.route);
+  // Already trimmed by shareDataFromDetail; trimming again would cut more off.
+  const route = data.route;
   return (
     <View style={{ padding: 18 * u, alignSelf: 'center', alignItems: 'center', minWidth: 150 * u }}>
       {data.stats.map((s) => (

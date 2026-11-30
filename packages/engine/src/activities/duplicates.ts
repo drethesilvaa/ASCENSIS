@@ -1,5 +1,5 @@
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
-import type { ActivityInput, ActivityRecord } from '../types.js';
+import type { ActivityInput, ActivityMetrics, ActivityRecord } from '../types.js';
 import { toMs } from '../util/math.js';
 
 export interface DuplicateMatch {
@@ -57,4 +57,38 @@ export function findDuplicate(candidate: ActivityInput, existing: readonly Activ
     if (match && (!best || match.overlapShare > best.overlapShare)) best = match;
   }
   return best;
+}
+
+/** Measurements a second recording of the same session can add to the one that was kept. */
+const FILLABLE = ['distanceKm', 'avgHeartRate', 'maxHeartRate', 'elevationGainM', 'avgPowerW', 'splitsSecPerKm'] as const;
+export type FillableMetric = (typeof FILLABLE)[number];
+
+const missing = (v: unknown) => v === undefined || v === null || v === 0 || (Array.isArray(v) && v.length === 0);
+
+/**
+ * The same session often reaches Ascensis twice: a run recorded on the phone and
+ * again by a Garmin (through Garmin Connect, or Strava, into Health Connect /
+ * Apple Health), or the Garmin's copy and Strava's copy of it. Only the first
+ * one counts; the later one is kept as a duplicate. This takes what the
+ * duplicate measured and the kept one did not (heart rate, climb, power, splits,
+ * distance) and adds it to the kept one. Nothing the kept session already has
+ * is changed.
+ *
+ * Splits are only taken when they are plausible for running and fit in the kept
+ * session's duration (the bounds manual splits are held to).
+ */
+export function fillFromDuplicate(kept: ActivityMetrics, other: ActivityMetrics, keptDurationSec: number): { metrics: ActivityMetrics; filled: FillableMetric[] } {
+  const metrics: ActivityMetrics = { ...kept };
+  const filled: FillableMetric[] = [];
+  for (const key of FILLABLE) {
+    const value = other[key];
+    if (!missing(kept[key]) || missing(value)) continue;
+    if (key === 'splitsSecPerKm') {
+      const splits = value as number[];
+      if (splits.some((v) => !Number.isFinite(v) || v < 130 || v > 1800) || splits.reduce((a, b) => a + b, 0) > keptDurationSec * 1.05) continue;
+    } else if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue;
+    (metrics as Record<string, unknown>)[key] = value;
+    filled.push(key);
+  }
+  return { metrics, filled };
 }

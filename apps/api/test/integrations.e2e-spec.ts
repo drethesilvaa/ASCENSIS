@@ -102,6 +102,50 @@ describe('health platform sync', () => {
   });
 });
 
+describe('the same run from the phone, a Garmin and Strava', () => {
+  let t: TestApp;
+  let a: Athlete;
+  const ROUTE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+  const GARMIN = 'com.garmin.android.apps.connectmobile';
+  const sync = async (workouts: object[]) => (await t.api().post('/api/v1/integrations/health/sync').set(a.auth).send({ provider: 'health_connect', workouts, samples: [] }).expect(201)).body.summary;
+  const metricsOf = async (id: string) => (await t.prisma.activity.findUniqueOrThrow({ where: { id } })).metrics as Record<string, unknown>;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    await resetData(t.prisma);
+    a = await createAthlete(t, 'Garmin');
+  });
+  afterAll(() => t.close());
+
+  it('a run recorded on the phone takes the Garmin copy\'s heart rate, climb, splits and route, and keeps its own distance', async () => {
+    const startedAt = ago(1, 5);
+    const phoneId = (await log(t, a, { ...run(1, 5, 28), startedAt })).activity.id;
+    const summary = await sync([
+      { externalId: 'hc-garmin-1', typeKey: 'running', startedAt, durationSec: 28 * 60 + 20, metrics: { distanceKm: 5.08, avgHeartRate: 152, maxHeartRate: 178, elevationGainM: 64, splitsSecPerKm: [330, 335, 340, 332, 338] }, sourceApp: GARMIN, route: ROUTE },
+    ]);
+    expect(summary).toMatchObject({ duplicates: 1, enriched: 1, imported: 0 });
+    expect(await metricsOf(phoneId)).toMatchObject({ distanceKm: 5, avgHeartRate: 152, maxHeartRate: 178, elevationGainM: 64, splitsSecPerKm: [330, 335, 340, 332, 338] });
+    expect(await t.prisma.activityRoute.findUnique({ where: { activityId: phoneId } })).toMatchObject({ polyline: ROUTE });
+    // Still one run counted.
+    expect(await t.prisma.activity.count({ where: { userId: a.id, typeKey: 'running', status: { in: ['accepted', 'flagged'] }, deletedAt: null } })).toBe(1);
+
+    // Strava's copy of it arrives later: nothing left to add, nothing changed.
+    const again = await sync([{ externalId: 'hc-strava-1', typeKey: 'running', startedAt, durationSec: 28 * 60 + 18, metrics: { distanceKm: 5.1, avgHeartRate: 150, elevationGainM: 58 }, sourceApp: 'com.strava', route: ROUTE }]);
+    expect(again).toMatchObject({ duplicates: 1, enriched: 0 });
+    expect(await metricsOf(phoneId)).toMatchObject({ distanceKm: 5, avgHeartRate: 152, elevationGainM: 64 });
+  });
+
+  it('when Strava\'s copy arrives first, the Garmin\'s fills in what it lacks', async () => {
+    const startedAt = ago(3, 5);
+    await sync([{ externalId: 'hc-strava-2', typeKey: 'running', startedAt, durationSec: 40 * 60, metrics: { distanceKm: 8 }, sourceApp: 'com.strava' }]);
+    const strava = await t.prisma.activity.findFirstOrThrow({ where: { userId: a.id, externalId: 'hc-strava-2' } });
+    expect(strava.status).toBe('accepted');
+    const summary = await sync([{ externalId: 'hc-garmin-2', typeKey: 'running', startedAt, durationSec: 40 * 60, metrics: { distanceKm: 8.02, avgHeartRate: 160 }, sourceApp: GARMIN }]);
+    expect(summary).toMatchObject({ duplicates: 1, enriched: 1 });
+    expect(await metricsOf(strava.id)).toMatchObject({ distanceKm: 8, avgHeartRate: 160 });
+  });
+});
+
 describe('daily step totals from a wearable', () => {
   let t: TestApp;
   let a: Athlete;

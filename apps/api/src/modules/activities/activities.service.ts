@@ -3,6 +3,7 @@ import {
   deriveFromActivity,
   ENGINE_VERSION,
   explainActivityXp,
+  fillFromDuplicate,
   findDuplicate,
   getActivityType,
   getAssessmentType,
@@ -22,7 +23,7 @@ import {
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
-import type { Activity, Prisma } from '../../generated/prisma/client.js';
+import type { Activity, ActivitySet, Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import type { GameEvent, RecalcOutcome } from '../progression/types.js';
@@ -57,7 +58,12 @@ export interface IngestInput {
 
 export type IngestResult =
   | { outcome: 'stored'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[] }
-  | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string }
+  /**
+   * Another recording of a session already on file. `enriched` is set when it
+   * measured something the kept session lacked (heart rate, climb…) and that was
+   * added to it (health syncs only: `enrichDuplicates`).
+   */
+  | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string; enriched: { activity: Activity; recordKeys: string[] } | null }
   | { outcome: 'already_imported' }
   /** A wearable's daily total grew since the last sync; the stored activity now carries the new total. */
   | { outcome: 'updated'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[]; previousLocalDate: string }
@@ -89,7 +95,7 @@ export class ActivitiesService {
    * Validate and store one activity inside a transaction. Used by manual
    * logging and by health imports, so both follow exactly the same rules.
    */
-  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean; refreshDailyTotals?: boolean } = {}): Promise<IngestResult> {
+  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean; refreshDailyTotals?: boolean; enrichDuplicates?: boolean } = {}): Promise<IngestResult> {
     const type = getActivityType(input.typeKey);
     const offset = input.utcOffsetMinutes ?? profileOffset;
     const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics, indoor: input.indoor, assisted: input.assisted, sessionGroupId: input.sessionGroupId };
@@ -151,7 +157,11 @@ export class ActivitiesService {
         sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
       },
     });
-    if (duplicate) return { outcome: 'duplicate', activity, duplicateOfId: duplicate.existingId };
+    if (duplicate) {
+      const kept = nearby.find((a) => a.id === duplicate.existingId);
+      const enriched = kept && opts.enrichDuplicates ? await this.enrichFromDuplicate(tx, userId, athlete, kept, engineInput) : null;
+      return { outcome: 'duplicate', activity, duplicateOfId: duplicate.existingId, enriched };
+    }
 
     const recordKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'stored', activity, validation, recordKeys };
@@ -208,6 +218,32 @@ export class ActivitiesService {
     });
     const newKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'updated', activity, validation, recordKeys: [...oldKeys, ...newKeys], previousLocalDate: target.localDate };
+  }
+
+  /**
+   * Adds what a duplicate recording measured to the session that was kept, when
+   * the kept one lacks it: a run recorded on the phone gets the Garmin's heart
+   * rate and climb, a Strava copy gets the Garmin copy's. Values already on the
+   * kept session are never changed (see fillFromDuplicate). Its evidence and
+   * records are worked out again from the fuller session. Returns null when
+   * there was nothing to add or the result would not validate.
+   */
+  private async enrichFromDuplicate(tx: Tx, userId: string, athlete: AthleteProfile, kept: Activity & { sets: ActivitySet[] }, duplicate: ActivityInput): Promise<{ activity: Activity; recordKeys: string[] } | null> {
+    const base = toEngineActivity(kept);
+    const { metrics, filled } = fillFromDuplicate(base.metrics, duplicate.metrics, base.durationSec);
+    if (filled.length === 0) return null;
+    const merged: ActivityInput = { typeKey: base.typeKey, startedAt: base.startedAt, durationSec: base.durationSec, source: base.source, metrics, indoor: base.indoor, assisted: base.assisted, sessionGroupId: base.sessionGroupId };
+    const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate: kept.localDate, id: { not: kept.id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
+    const validation = validateActivity(merged, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
+    if (validation.status === 'rejected') return null;
+
+    const oldKeys = (await tx.recordEntry.findMany({ where: { activityId: kept.id }, select: { key: true } })).map((r) => r.key);
+    await tx.assessment.deleteMany({ where: { activityId: kept.id } });
+    await tx.recordEntry.deleteMany({ where: { activityId: kept.id } });
+    const { sets: _sets, ...stored } = metrics;
+    const activity = await tx.activity.update({ where: { id: kept.id }, data: { metrics: json({ ...((kept.metrics ?? {}) as object), ...stored }) } });
+    const newKeys = await this.writeDerived(tx, userId, activity, merged, athlete);
+    return { activity, recordKeys: [...oldKeys, ...newKeys] };
   }
 
   /** Evidence and record candidates derived from an activity. Returns the record keys touched. */

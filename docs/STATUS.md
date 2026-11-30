@@ -37,6 +37,28 @@ When it ends, the watch saves the workout to Health, tagged with its Ascensis ty
 
 Verified: the watch target and the full iOS app compile for the simulator. **Not verified:** anything at runtime. Mirroring, `startWatchApp`, live heart rate and the Health import need a real iPhone with a paired Apple Watch. Signing needs `ios.appleTeamId` (or EAS credentials) and a provisioning profile for `com.ascensis.reality.watchkitapp`. Wear OS: see the next section.
 
+## Same session from several sources — 2026-11-30 (branch `codex-ascensis-wearos`)
+
+A Garmin runner's sessions reach Ascensis through the health platform: Garmin Connect, and/or Strava (fed automatically by Garmin Connect), write the workout to Health Connect or Apple Health, and the app imports it from there. There is no direct Strava or Garmin connection yet; `integrations/external` is OAuth scaffolding only.
+
+- When one run arrives more than once (recorded on the phone and by the Garmin, or Garmin's copy and Strava's), only the first counts. That was already so; the later copy was kept as a duplicate and its measurements were lost.
+- Now a health-sync duplicate fills in what the kept session lacks: average and max heart rate, climb, power, per-km splits, distance if it had none, and the GPS route if it had none. Nothing the kept session already has is changed (the phone's distance stays). Evidence and records are worked out again. `fillFromDuplicate` (engine), `ActivitiesService.enrichFromDuplicate`, `HealthController.fillRoute`; the sync summary has a new `enriched` count, shown in Settings → Health data.
+- Health syncs only; CSV and edition imports still just skip duplicates.
+- Ascensis keeps no calorie figure for sessions, so a Garmin's calories are not imported.
+- Copies already stored as duplicates before this change are not revisited.
+- Live data from a Garmin during a phone-recorded run (heart rate over Bluetooth) is not supported.
+- Tests: `packages/engine/test/duplicate-fill.test.ts`, and the phone + Garmin + Strava cases in `apps/api/test/integrations.e2e-spec.ts`. Not checked with a real Garmin, Garmin Connect or Strava.
+
+## Route maps for friends and share cards — 2026-11-30 (branch `codex-ascensis-wearos`)
+
+- Friends feed: a friend's shared route is now a still map preview (Android uses lite mode, a static image) instead of the shape alone; tapping it opens a full-screen map to pan and zoom. Still only when they switched on Settings → Privacy → Share route maps, and still the trimmed route. Where the build has no native map (or no Android Maps key) it falls back to the shape. `RoutePreview` in `RouteMap.tsx`, used by `ActivityPost` in the feed; profile and guild cards keep the small shape thumbnail.
+- Share cards: the route's ends are trimmed on every card style (the poster style used to draw the full route). `shareDataFromDetail` trims once; the photo sticker no longer trims a second time.
+- Not checked in the app: neither has been looked at on a phone or simulator.
+
+## Wear OS app — ring redesign — 2026-11-30
+
+The sport ring on Wear OS and Apple Watch: no line behind the icons, the gold Ascensis emblem in a smaller centre (so the enlarged selection keeps clear of it), and the sports glide round on a spring with the gold passing from one to the next. Checked on the Wear OS emulator (turning) and the Apple Watch simulator (at rest; crown turning not watched).
+
 ## Wear OS app — 2026-11-29 (branch `codex-ascensis-wearos`)
 
 A Wear OS app (`apps/mobile/wear`, Kotlin and Compose for Wear OS) records the same 20 sports as the Apple Watch app, with Health Services (`ExerciseClient`): heart rate, calories, and for running, walking and cycling distance and an outdoor GPS route. A session can be started on either device:

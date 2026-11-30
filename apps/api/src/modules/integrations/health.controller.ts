@@ -116,6 +116,16 @@ export class HealthController {
     await tx.activityRoute.create({ data: { activityId: activity.id, userId, polyline: encoded, points: points.length } });
   }
 
+  /** A duplicate's route goes on the session that was kept, when that one has none (a run recorded indoors on the phone, a copy without GPS). */
+  private async fillRoute(tx: Tx, userId: string, keptId: string, encoded: string) {
+    const points = decodePolyline(encoded);
+    if (!points || points.length < 2 || points.length > ROUTE_MAX_POINTS) return false;
+    const kept = await tx.activity.findFirst({ where: { id: keptId, userId, deletedAt: null }, select: { id: true, route: { select: { activityId: true } } } });
+    if (!kept || kept.route) return false;
+    await tx.activityRoute.create({ data: { activityId: kept.id, userId, polyline: encoded, points: points.length } });
+    return true;
+  }
+
   private async linkRoute(tx: Tx, userId: string, source: z.infer<typeof provider>, externalId: string, savedRouteId: string) {
     const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true } });
     if (activity) await linkSavedRoute(tx, userId, activity.id, savedRouteId);
@@ -138,7 +148,7 @@ export class HealthController {
       const { value } = await this.progression.mutate(user.id, async (tx) => {
       const profile = await tx.profile.findUniqueOrThrow({ where: { userId: user.id } });
       const athlete = toAthleteProfile(profile);
-      const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0, updated: 0 };
+      const summary = { received: body.workouts.length + body.samples.length, imported: 0, duplicates: 0, enriched: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0, updated: 0 };
       const rejectedDetails: { externalId: string; issues: unknown }[] = [];
       const dates = new Set<string>();
       const recordKeys: string[] = [];
@@ -150,7 +160,7 @@ export class HealthController {
         const fixed = correctedImportType({ typeKey: raw.typeKey, sourceApp: raw.sourceApp, label: typeof raw.metrics.label === 'string' ? raw.metrics.label : null });
         const w = fixed ? { ...raw, typeKey: fixed, metrics: { ...raw.metrics, label: undefined } } : raw;
         const { route, savedRouteId, ...workout } = w;
-        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider }, { refreshDailyTotals: true });
+        const result = await this.activities.ingest(tx, user.id, athlete, profile.utcOffsetMinutes, { ...workout, source: body.provider }, { refreshDailyTotals: true, enrichDuplicates: true });
         // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
         if (route && result.outcome !== 'rejected') await this.storeRoute(tx, user.id, body.provider, w.externalId, route);
         if (savedRouteId && result.outcome !== 'rejected' && result.outcome !== 'duplicate') await this.linkRoute(tx, user.id, body.provider, w.externalId, savedRouteId);
@@ -160,7 +170,16 @@ export class HealthController {
         else if (result.outcome === 'rejected') {
           summary.rejected++;
           if (rejectedDetails.length < 20) rejectedDetails.push({ externalId: w.externalId, issues: result.validation.issues });
-        } else if (result.outcome === 'duplicate') summary.duplicates++;
+        } else if (result.outcome === 'duplicate') {
+          summary.duplicates++;
+          // The same session from another device or app: what it measured and the kept one lacks is added to the kept one.
+          const routeAdded = route ? await this.fillRoute(tx, user.id, result.duplicateOfId, route) : false;
+          if (result.enriched || routeAdded) summary.enriched++;
+          if (result.enriched) {
+            dates.add(result.enriched.activity.localDate);
+            recordKeys.push(...result.enriched.recordKeys);
+          }
+        }
         else if (result.outcome === 'updated') {
           summary.updated++;
           dates.add(result.activity.localDate).add(result.previousLocalDate);

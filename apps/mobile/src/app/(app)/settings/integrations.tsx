@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useHealthStatus } from '@/api/hooks';
 import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
@@ -108,12 +108,13 @@ export default function Integrations() {
             <T variant="small" style={{ marginTop: space.md }}>{availability.reason}</T>
           ) : (
             <>
-              <T variant="small" style={{ marginTop: space.md }}>Ascensis reads: {healthProvider.reads.join(', ').toLowerCase()}. It never writes to {healthProvider.name}.</T>
+              <T variant="small" style={{ marginTop: space.md }}>Ascensis reads: {healthProvider.reads.join(', ').toLowerCase()}. {Platform.OS === 'android' ? `It writes to ${healthProvider.name} only the workouts your Wear OS watch records with Ascensis.` : `It never writes to ${healthProvider.name}.`}</T>
               {error ? <View style={{ marginTop: space.md }}><Notice tone="danger">{error}</Notice></View> : null}
               {summary ? (
                 <View style={{ marginTop: space.md }}>
                   <Notice tone="success" title="Sync complete">
-                    {`${summary.imported + summary.samplesImported} new · ${summary.alreadyImported} already imported · ${summary.duplicates} matched something you logged by hand` +
+                    {`${summary.imported + summary.samplesImported} new · ${summary.alreadyImported} already imported · ${summary.duplicates} matched a session already on file` +
+                      (summary.enriched ? ` · ${summary.enriched} ${summary.enriched === 1 ? 'session' : 'sessions'} filled in with heart rate, climb or route` : '') +
                       (summary.updated ? ` · ${summary.updated} step ${summary.updated === 1 ? 'total' : 'totals'} updated` : '') +
                       (summary.flagged ? ` · ${summary.flagged} held for review` : '') +
                       (summary.rejected ? ` · ${summary.rejected} rejected as implausible` : '')}

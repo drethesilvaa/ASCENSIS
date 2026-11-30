@@ -1,10 +1,12 @@
 import { decodePolyline, type LatLng } from '@ascensis/engine';
 import Constants from 'expo-constants';
 import { type ComponentType, useMemo, useRef, useState } from 'react';
-import { Platform, TurboModuleRegistry, View } from 'react-native';
+import { Modal, Platform, Pressable, TurboModuleRegistry, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, isDark, radius } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { Icon, T } from '@/components/ui';
 
 type MapsLib = typeof import('react-native-maps');
 
@@ -76,6 +78,8 @@ export function RouteMap({ route, height = 220, interactive = true, label = 'Rou
         showsUserLocation={false}
         mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
         userInterfaceStyle={isDark ? 'dark' : 'light'}
+        // A still preview on Android is a static image: cheap enough for several in a scrolling feed.
+        liteMode={!interactive && Platform.OS === 'android'}
         pointerEvents={interactive ? 'auto' : 'none'}>
         <Polyline coordinates={points} strokeColor={colors.gold} strokeWidth={4} lineCap="round" lineJoin="round" />
         <Marker coordinate={points[0]} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>{dot(colors.success)}</Marker>
@@ -129,6 +133,50 @@ export function RouteOutline({ route, height = 140, width, label = 'Route outlin
           <Circle cx={path.end[0]} cy={path.end[1]} r={small ? 2.5 : 4.5} fill={colors.danger} />
         </Svg>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A friend's route in the feed: a still map preview (the shape alone where no
+ * native map is available) that opens a full-screen map to pan and zoom.
+ * `route` is what friends may see, ends already trimmed.
+ */
+export function RoutePreview({ route, height = 170, title }: { route: string | null | undefined; height?: number; title: string }) {
+  const [open, setOpen] = useState(false);
+  const points = useRoute(route);
+  if (!points) return null;
+  const label = `Route of ${title}`;
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open the map of ${title}`)} onPress={() => setOpen(true)}>
+        <RouteMap route={route} height={height} interactive={false} label={label} />
+      </Pressable>
+      {open ? (
+        <Modal animationType="slide" presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined} visible onRequestClose={() => setOpen(false)}>
+          <SafeAreaView edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 }}>
+              <T variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>{title}</T>
+              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close')} hitSlop={12} onPress={() => setOpen(false)}>
+                <Icon name="close" size={22} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
+              <FullMap route={route} label={label} />
+            </View>
+          </SafeAreaView>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+/** The interactive map filling the space it is given. */
+function FullMap({ route, label }: { route: string | null | undefined; label: string }) {
+  const [height, setHeight] = useState(0);
+  return (
+    <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      {height > 0 ? <RouteMap route={route} height={height} label={label} /> : null}
     </View>
   );
 }
