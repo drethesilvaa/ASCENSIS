@@ -7,7 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertNotBlocked, isBlockedBetween } from '../moderation/safety.js';
 import { EMPTY_REACTIONS, summariseReactions } from '../activities/reactions.js';
-import { cardSelect, cardsFor, friendIds, toCard } from './players.js';
+import { cardSelect, cardsFor, friendIds, toCard, withoutPhoto } from './players.js';
 import { photoCapable } from '../activities/photo-types.js';
 
 /** What a completed challenge was about, so the medal can carry a fitting emblem. */
@@ -128,7 +128,7 @@ export class FriendsController {
     const seen = new Set<string>();
     const rows = rankByName([...prefix, ...anywhere].filter((row) => !seen.has(row.userId) && seen.add(row.userId)), query.q).slice(0, 20);
     const friends = new Set(await friendIds(this.prisma, user.id));
-    return { players: rows.map((row) => { const card = toCard(row); return friends.has(card.userId) ? card : { ...card, photoUrl: null }; }) };
+    return { players: rows.map((row) => { const card = toCard(row); return friends.has(card.userId) ? card : withoutPhoto(card); }) };
   }
 
   /**
@@ -271,7 +271,8 @@ export class FriendsController {
       })
       : null;
     return {
-      player: toCard(row),
+      // The photo waits for an accepted friendship: sending or receiving a request does not reveal it.
+      player: connected ? toCard(row) : withoutPhoto(toCard(row)),
       isMe: userId === user.id,
       friendship: friendship && viewedStatus(friendship, user.id) ? { id: friendship.id, status: viewedStatus(friendship, user.id)!, outgoing: friendship.requesterId === user.id } : null,
       headToHead: { won: rivalries.filter((r) => r.winnerId === user.id).length, lost: rivalries.filter((r) => r.winnerId === userId).length, drawn: rivalries.filter((r) => r.winnerId === null).length },
@@ -471,7 +472,9 @@ export class FriendsController {
     const view = rows
       .map((r) => {
         const otherId = r.requesterId === user.id ? r.addresseeId : r.requesterId;
-        return { id: r.id, status: r.status, outgoing: r.requesterId === user.id, since: r.respondedAt ?? r.createdAt, player: cards.get(otherId) };
+        const card = cards.get(otherId);
+        // Pending requests, sent or received, show the portrait: the photo comes with acceptance.
+        return { id: r.id, status: r.status, outgoing: r.requesterId === user.id, since: r.respondedAt ?? r.createdAt, player: card && r.status !== 'accepted' ? withoutPhoto(card) : card };
       })
       .filter((r) => r.player);
     return { friends: view.filter((r) => r.status === 'accepted'), incoming: view.filter((r) => r.status === 'pending' && !r.outgoing), outgoing: view.filter((r) => r.status === 'pending' && r.outgoing) };

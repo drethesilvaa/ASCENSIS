@@ -117,3 +117,17 @@ export const SPORT_HEADER: Readonly<Record<string, SportHeaderFamily>> = {
 export function sportHeader(typeKey: string, theme: 'dark' | 'light'): ImageSourcePropType {
   return ART[SPORT_HEADER[typeKey] ?? 'other'][theme];
 }
+
+/** The rivalry screen's header: two athletes racing up a ridge, in gold and lavender like the two sides. */
+export const RIVALRY_HEADER: { dark: ImageSourcePropType; light: ImageSourcePropType } = {
+  dark: require('@/assets/art/sport-headers/rivalry-dark.webp'),
+  light: require('@/assets/art/sport-headers/rivalry-light.webp'),
+};
+
+/** Header art for challenge goals that are not a sport: sleep, water, meals and rest days. */
+export const GOAL_HEADER: Record<'sleep' | 'hydration' | 'nutrition' | 'rest', { dark: ImageSourcePropType; light: ImageSourcePropType }> = {
+  sleep: { dark: require('@/assets/art/sport-headers/goal_sleep-dark.webp'), light: require('@/assets/art/sport-headers/goal_sleep-light.webp') },
+  hydration: { dark: require('@/assets/art/sport-headers/goal_hydration-dark.webp'), light: require('@/assets/art/sport-headers/goal_hydration-light.webp') },
+  nutrition: { dark: require('@/assets/art/sport-headers/goal_nutrition-dark.webp'), light: require('@/assets/art/sport-headers/goal_nutrition-light.webp') },
+  rest: { dark: require('@/assets/art/sport-headers/goal_rest-dark.webp'), light: require('@/assets/art/sport-headers/goal_rest-light.webp') },
+};

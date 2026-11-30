@@ -99,6 +99,14 @@ export function toCard(row: CardRow): PlayerCard {
   };
 }
 
+/**
+ * The card without the profile photo. A photo is shown to accepted friends (and yourself) only:
+ * strangers, and people with a request still pending either way, see the character portrait.
+ */
+export function withoutPhoto(card: PlayerCard): PlayerCard {
+  return { ...card, photoUrl: null };
+}
+
 export async function cardsFor(tx: Tx, userIds: readonly string[]): Promise<Map<string, PlayerCard>> {
   if (userIds.length === 0) return new Map();
   const rows = await tx.character.findMany({ where: { userId: { in: [...userIds] } }, select: cardSelect });

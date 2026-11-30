@@ -643,7 +643,8 @@ export interface ChallengeBoard {
 }
 
 export interface ChallengeDetail {
-  challenge: Omit<ChallengeSummary, 'participants' | 'state' | 'myStatus' | 'myProgress'>;
+  /** `prize` is an organisation's own prize line (empty or missing elsewhere). */
+  challenge: Omit<ChallengeSummary, 'participants' | 'state' | 'myStatus' | 'myProgress'> & { prize?: string | null };
   /** Older API builds omit these. */
   state?: ChallengeSummary['state'];
   creator?: PlayerCard | null;

@@ -1,7 +1,7 @@
 import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { ActivityPhoto, PlayerCard, ReactionSummary } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { activityIcon, Card, Icon, Row, T } from '@/components/ui';
@@ -26,66 +26,71 @@ export interface PostItem {
 }
 
 /** Never shown to anyone else: these describe the athlete's body, not the session. */
-const PRIVATE_STATS = new Set(['Avg heart rate', 'Max heart rate', 'Effort']);
+export const PRIVATE_STATS = new Set(['Avg heart rate', 'Max heart rate', 'Effort']);
+
+/** "1h 20m · 25 sets · 10,604 kg": the shareable numbers on one line, a bare count taking its label. */
+export function statsLine(a: ActivityPhoto['activity'], max = 3): string {
+  return photoStats(a)
+    .filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds'))
+    .slice(0, max)
+    .map((s) => (/^[\d.,]+$/.test(s.value) ? `${s.value} ${trMaybe(s.label).toLowerCase()}` : s.value))
+    .join(' · ');
+}
 
 /**
- * A session card, Strava-style: what, when, the headline numbers, the photo
- * if there is one, and kudos. In the feed it carries the athlete's name on top
- * and shows the photo large; on a profile it keeps the photo as a thumbnail.
+ * A shared session as a feed row: who and when, the sport and its numbers on one line,
+ * the photo or route when there is one, and kudos. Tapping it opens the session's page.
+ * The same card shows in the friends feed, on a profile and in a guild.
  */
 export function ActivityPost({ item, player, canReact, onPress, largePhoto = false }: {
   item: PostItem;
   /** The athlete, shown as a header (the feed). Omit on their own profile. */
   player?: PlayerCard;
   canReact: boolean;
+  /** Replaces the default tap, which opens the shared session page (needs `player`). */
   onPress?: () => void;
   largePhoto?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const a = item.activity;
-  const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
-  const stats = photoStats(a).filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds')).slice(0, 3);
+  const title = a.stats?.label ? trMaybe(a.stats.label) : trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
+  const line = statsLine(a);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const photo = item.photo;
-  const when = player ? `${relativeTime(a.startedAt)}` : `${formatDate(a.startedAt)} at ${formatTime(a.startedAt)}`;
+  const when = player ? relativeTime(a.startedAt) : `${formatDate(a.startedAt)} · ${formatTime(a.startedAt)}`;
+  const meta = [when, recordedWith].filter(Boolean).join(' · ');
+  const open = onPress ?? (player ? () => router.push(`/sessions/${item.id}?userId=${player.userId}`) : undefined);
 
   return (
-    <Card style={{ marginBottom: space.sm }} onPress={onPress}>
+    <Card style={{ marginBottom: space.sm }} onPress={open} label={open ? trMaybe(`Open ${title}`) : undefined}>
       {player ? (
         <Row style={{ marginBottom: space.md }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ flex: 1 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open ${player.name}`)} onPress={() => router.push(`/players/${player.userId}`)} style={{ flex: 1 }} hitSlop={4}>
             <Row>
               <Avatar photoUrl={player.photoUrl} size={36} label={`${player.name}'s profile photo`} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong" numberOfLines={1}>{player.name}</T>
-                <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T>
+                <T variant="tiny" numberOfLines={1}>{meta}</T>
               </View>
             </Row>
           </Pressable>
           {/* Report this post or photo, or block its author. Hidden on your own posts. */}
           <ContentMenu target={{ userId: player.userId, name: player.name, activityId: item.id, photoId: photo?.photoId }} />
+          {open ? <Icon name="chevronRight" size={18} color={colors.textFaint} /> : null}
         </Row>
       ) : null}
       <Row align="flex-start">
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={activityIcon(a.typeKey)} size={20} color={colors.text} />
+        <View style={styles.sport}>
+          <Icon name={activityIcon(a.typeKey)} size={16} color={colors.gold} />
         </View>
         <View style={{ flex: 1 }}>
-          <T variant="heading" numberOfLines={1}>{title}</T>
-          {!player ? <T variant="tiny">{when}{recordedWith ? ` · ${recordedWith}` : ''}</T> : null}
-          {stats.length > 0 ? (
-            <Row style={{ marginTop: space.sm }} gap={space.lg}>
-              {stats.map((s) => (
-                <View key={s.label}>
-                  <T variant="label">{s.label}</T>
-                  <T variant="bodyStrong" style={{ marginTop: 2 }}>{s.value}</T>
-                </View>
-              ))}
-            </Row>
-          ) : null}
+          <T variant="bodyStrong" numberOfLines={1} style={styles.title}>{title}</T>
+          {!player ? <T variant="tiny" numberOfLines={1}>{meta}</T> : null}
+          {line ? <T variant="small" color={colors.textMuted} numberOfLines={1} style={{ marginTop: 2, fontVariant: ['tabular-nums'] }}>{line}</T> : null}
         </View>
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
         {!photo && !largePhoto && item.route ? <RouteOutline route={item.route} width={56} height={56} label={`Route of ${title}`} /> : null}
+        {!player && open ? <Icon name="chevronRight" size={18} color={colors.textFaint} /> : null}
       </Row>
       {a.bjj ? <BjjPostBlock bjj={a.bjj} /> : null}
       {largePhoto && item.route ? (
@@ -104,6 +109,11 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  sport: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.lumeSoft, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 16 },
+});
 
 /** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
 export function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
@@ -129,3 +139,4 @@ export function photoStats(a: ActivityPhoto['activity']): { label: string; value
   if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });
   return out;
 }
+

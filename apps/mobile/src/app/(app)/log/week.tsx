@@ -5,15 +5,18 @@ import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useActivities } from '@/api/hooks';
 import { useLogBatch, type BatchItem, type BatchResponse } from '@/api/training';
-import { activityIcon, Button, Card, Chip, DurationField, Icon, Notice, NumberField, Row, Screen, T } from '@/components/ui';
-import { formatDate, formatNumber } from '@/lib/format';
+import { EntryCard, EntryFooter, SheetGroup } from '@/components/session/EntryCard';
+import { sessionKicker, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
+import { activityIcon, Button, Chip, Notice, T } from '@/components/ui';
+import { formatClock, formatDate, formatNumber } from '@/lib/format';
 import { parseDistance, useUnits } from '@/lib/units';
-import { useT } from '@/lib/i18n';
+import { tr, useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 /** Sessions that fit a quick weekly sheet: timed training and sport. */
 const WEEK_TYPES = ACTIVITY_TYPES.filter((t) => t.category !== 'lifestyle' && t.requiresDuration);
 const DISTANCE_TYPES = new Set(WEEK_TYPES.filter((t) => t.fields.includes('distance') && t.key !== 'swimming').map((t) => t.key));
+const SLOTS = ['07:00', '12:00', '18:00'] as const;
 
 interface WeekRow {
   id: number;
@@ -57,7 +60,14 @@ export default function LogTheWeek() {
     setNextId(nextId + 1);
   };
 
-  const ready = rows.length > 0 && rows.every((r) => (r.durationSec ?? 0) > 0);
+  const dayLabel = (d: number) => (d === 0 ? t('a.common.today') : d === 1 ? t('a.common.yesterday') : formatDate(dateFor(d)));
+  const slotLabel = (slot: string) => (slot === '07:00' ? t('a.week.morning') : slot === '12:00' ? t('a.week.midday') : t('a.week.evening'));
+  const timed = rows.filter((r) => (r.durationSec ?? 0) > 0).length;
+  const total = rows.reduce((s, r) => s + (r.durationSec ?? 0), 0);
+  const distance = rows.reduce((s, r) => s + (r.distance && DISTANCE_TYPES.has(r.typeKey) ? r.distance : 0), 0);
+  const ready = rows.length > 0 && timed === rows.length;
+  const headerType = recentTypes[0] ?? 'running';
+
   const submit = () => {
     const items: BatchItem[] = rows.map((r) => {
       const [h, m] = r.time.split(':').map(Number);
@@ -71,52 +81,79 @@ export default function LogTheWeek() {
   };
 
   if (result) {
+    const xp = result.progress.xp.gained;
+    const recorded = t('a.week.recorded', { count: result.activities.length });
     return (
-      <Screen title={t('a.week.done')} back="close">
-        <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>
-          <Icon name="check" size={36} color={colors.gold} />
-          <T variant="heading" style={{ marginTop: space.sm }}>{t('a.week.recorded', { count: result.activities.length })}</T>
-          <T variant="number" color={result.progress.xp.gained > 0 ? colors.gold : colors.textMuted} style={{ marginTop: space.sm }}>+{formatNumber(result.progress.xp.gained)} XP</T>
-          {result.activities.some((a) => a.status === 'flagged') ? <T variant="small" style={{ marginTop: space.sm }}>{t('a.week.flagged')}</T> : null}
-        </Card>
-        <Button label={t('a.common.done')} onPress={() => router.dismissAll()} style={{ marginTop: space.xl }} />
-      </Screen>
+      <SessionPage
+        header={{ typeKey: headerType, title: t('a.week.done'), kicker: sessionKicker([recorded]), pill: { label: tr('SAVED'), tone: colors.success }, onLeading: () => router.dismissAll() }}
+        footer={<Button label={t('a.common.done')} onPress={() => router.dismissAll()} />}>
+        <SummaryRing label={tr('XP EARNED')} value={`+${formatNumber(xp)}`} sub={recorded} subTone={colors.success} tone={xp > 0 ? colors.success : colors.gold} />
+        {result.activities.some((a) => a.status === 'flagged') ? <Notice tone="warning">{t('a.week.flagged')}</Notice> : null}
+      </SessionPage>
     );
   }
 
+  const ringSub = ready
+    ? [rows.length === 1 ? tr('1 session') : tr('{count} sessions', { count: rows.length }), distance ? `${formatNumber(Math.round(distance * 10) / 10)} ${units.distance}` : null].filter(Boolean).join(' · ')
+    : tr('{timed} of {count} timed', { timed, count: rows.length });
+
   return (
-    <Screen title={t('a.week.title')} subtitle={t('a.week.subtitle')} back="close" glow={false} footer={<Button label={t('a.week.submit', { count: rows.length })} onPress={submit} loading={batch.isPending} disabled={!ready} />}>
+    <SessionPage
+      header={{
+        typeKey: headerType,
+        title: t('a.week.title'),
+        kicker: sessionKicker([tr('Last 7 days'), tr('Earns XP')]),
+        pill: ready ? { label: tr('READY'), tone: colors.success } : { label: tr('{count} TO TIME', { count: rows.length - timed }), tone: colors.gold },
+      }}
+      footer={
+        <EntryFooter missing={ready ? null : tr('Set a time for every session to log them.')}>
+          <Button label={rows.length === 1 ? tr('Log 1 session') : tr('Log {count} sessions', { count: rows.length })} icon="check" onPress={submit} loading={batch.isPending} disabled={!ready} />
+        </EntryFooter>
+      }>
       {batch.error ? (
         <Notice tone="danger" title={errorMessage(batch.error)}>
           {apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : t('a.week.fixEntry')}
         </Notice>
       ) : null}
-      {rows.map((r, index) => {
-        const type = getActivityType(r.typeKey);
-        return (
-          <Card key={r.id} accent={badIndex === index ? colors.danger : undefined} style={{ marginBottom: space.md }}>
-            <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
-              <Row gap={space.sm}><Icon name={activityIcon(r.typeKey)} color={colors.gold} /><T variant="heading">{type?.name ?? r.typeKey}</T></Row>
-              <Button label={t('a.common.remove')} variant="ghost" small onPress={() => setRows(rows.filter((x) => x.id !== r.id))} />
-            </Row>
-            <T variant="label" style={{ marginBottom: space.xs }}>{t('a.week.day')}</T>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.md }}>
-              {[0, 1, 2, 3, 4, 5, 6].map((d) => <Chip key={d} label={d === 0 ? t('a.common.today') : d === 1 ? t('a.common.yesterday') : formatDate(dateFor(d))} selected={r.daysAgo === d} onPress={() => update(r.id, { daysAgo: d })} />)}
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.md }}>
-              {recentTypes.map((k) => <Chip key={k} label={getActivityType(k)?.name ?? k} icon={activityIcon(k)} selected={r.typeKey === k} onPress={() => update(r.id, { typeKey: k })} />)}
-            </View>
-            <DurationField label={t('a.common.duration')} seconds={r.durationSec} onChange={(v) => update(r.id, { durationSec: v })} showSeconds={false} />
-            {DISTANCE_TYPES.has(r.typeKey) ? <NumberField label={t('a.common.distanceOptional')} unit={units.distance} value={r.distance} onChange={(v) => update(r.id, { distance: v })} /> : null}
-            <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>
-              {['07:00', '12:00', '18:00'].map((slot) => <Chip key={slot} label={slot === '07:00' ? t('a.week.morning') : slot === '12:00' ? t('a.week.midday') : t('a.week.evening')} selected={r.time === slot} onPress={() => update(r.id, { time: slot })} />)}
-            </Row>
-            {r.daysAgo < 6 ? <Button label={t('a.week.sameAgain')} icon="refresh" variant="ghost" small onPress={() => add(r)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
-          </Card>
-        );
-      })}
+
+      <SummaryRing size={200} label={tr('TOTAL TIME')} value={formatClock(total)} progress={rows.length ? timed / rows.length : 0} sub={ringSub} subTone={ready ? colors.success : colors.textMuted} tone={ready ? colors.success : colors.gold} />
+
+      <SessionSection label={tr('Sessions')}>
+        <View style={{ gap: space.md }}>
+          {rows.map((r, index) => (
+            <EntryCard
+              key={r.id}
+              typeKey={r.typeKey}
+              line={`${dayLabel(r.daysAgo)} · ${slotLabel(r.time)}`}
+              sheetTitle={tr('Session {n}', { n: index + 1 })}
+              sheet={
+                <>
+                  <SheetGroup label={tr('Sport')}>
+                    {[...new Set([r.typeKey, ...recentTypes])].map((k) => <Chip key={k} label={tr(getActivityType(k)?.name ?? k)} icon={activityIcon(k)} selected={r.typeKey === k} onPress={() => update(r.id, { typeKey: k })} />)}
+                  </SheetGroup>
+                  <SheetGroup label={t('a.week.day')}>
+                    {[0, 1, 2, 3, 4, 5, 6].map((d) => <Chip key={d} label={dayLabel(d)} selected={r.daysAgo === d} onPress={() => update(r.id, { daysAgo: d })} />)}
+                  </SheetGroup>
+                  <SheetGroup label={tr('Time of day')}>
+                    {SLOTS.map((slot) => <Chip key={slot} label={slotLabel(slot)} selected={r.time === slot} onPress={() => update(r.id, { time: slot })} />)}
+                  </SheetGroup>
+                </>
+              }
+              durationSec={r.durationSec}
+              onDuration={(v) => update(r.id, { durationSec: v })}
+              distance={r.distance}
+              distanceUnit={units.distance}
+              onDistance={DISTANCE_TYPES.has(r.typeKey) ? (v) => update(r.id, { distance: v }) : undefined}
+              onRemove={rows.length > 1 ? () => setRows(rows.filter((x) => x.id !== r.id)) : undefined}
+              removeLabel={tr('Remove session {n}', { n: index + 1 })}
+              error={badIndex === index}>
+              {r.daysAgo < 6 ? <Button label={t('a.week.sameAgain')} icon="copy" variant="ghost" small onPress={() => add(r)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
+            </EntryCard>
+          ))}
+        </View>
+      </SessionSection>
       <Button label={t('a.week.add')} icon="plus" variant="secondary" onPress={() => add()} />
-      <T variant="tiny" style={{ marginTop: space.md }}>{t('a.week.note', { unit: units.distance })}</T>
-    </Screen>
+      <T variant="tiny" color={colors.textMuted} center>{t('a.week.note', { unit: units.distance })}</T>
+    </SessionPage>
   );
 }

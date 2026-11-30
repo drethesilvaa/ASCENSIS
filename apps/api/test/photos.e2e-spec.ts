@@ -57,6 +57,26 @@ describe('profile photos', () => {
     expect((await search(bruno))?.photoUrl).toBe(mine);
   });
 
+  it('keeps the photo hidden while a friend request is pending, either way', async () => {
+    const asker = await createAthlete(t, 'Asker');
+    const mine = (await t.api().get('/api/v1/me').set(ana.auth).expect(200)).body.photoUrl;
+    expect(mine).toBeTruthy();
+    await t.api().post('/api/v1/friends/requests').set(asker.auth).send({ userId: ana.id }).expect(201);
+    // The one who sent the request: their outgoing list and Ana's profile show the portrait.
+    const outgoing = (await t.api().get('/api/v1/friends').set(asker.auth).expect(200)).body.outgoing;
+    expect(outgoing[0].player.userId).toBe(ana.id);
+    expect(outgoing[0].player.photoUrl).toBeNull();
+    expect((await t.api().get(`/api/v1/players/${ana.id}`).set(asker.auth).expect(200)).body.player.photoUrl).toBeNull();
+    // Ana still sees her own photo on her profile.
+    expect((await t.api().get(`/api/v1/players/${ana.id}`).set(ana.auth).expect(200)).body.player.photoUrl).toBe(mine);
+    // Once accepted, the photo shows.
+    const incoming = (await t.api().get('/api/v1/friends').set(ana.auth).expect(200)).body.incoming;
+    await t.api().post(`/api/v1/friends/requests/${incoming.find((r: { player: { userId: string } }) => r.player.userId === asker.id).id}/accept`).set(ana.auth).expect(200);
+    const friends = (await t.api().get('/api/v1/friends').set(asker.auth).expect(200)).body.friends;
+    expect(friends.find((r: { player: { userId: string } }) => r.player.userId === ana.id).player.photoUrl).toBe(mine);
+    expect((await t.api().get(`/api/v1/players/${ana.id}`).set(asker.auth).expect(200)).body.player.photoUrl).toBe(mine);
+  });
+
   it('replacing a photo retires the old URL; removing it clears it everywhere', async () => {
     const first = (await t.api().get('/api/v1/me').set(ana.auth).expect(200)).body.photoUrl;
     const second = (await upload(ana, { mimeType: 'image/jpeg', data: fakeJpeg().toString('base64') }).expect(200)).body.photoUrl;

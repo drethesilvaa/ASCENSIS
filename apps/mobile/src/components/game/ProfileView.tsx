@@ -1,7 +1,9 @@
 import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, type ScrollViewInstance, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { MetricGrid, sessionKicker, splitUnit } from '@/components/session/SessionKit';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { useSetFeaturedBadge } from '@/api/hooks';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary, RecentActivity } from '@/api/types';
@@ -11,8 +13,8 @@ import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
-import { colors, radius, space } from '@/theme';
-import { ActivityPost, photoStats } from './ActivityPost';
+import { colors, isDark, radius, space } from '@/theme';
+import { ActivityPost, photoStats, PRIVATE_STATS } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
@@ -22,7 +24,7 @@ import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
 import { ContentMenu } from './ReportContent';
-import { trMaybe } from '@/lib/i18n';
+import { tr, trMaybe } from '@/lib/i18n';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -379,7 +381,7 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
           key={item.id}
           item={item}
           canReact={!isMe}
-          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : undefined}
+          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : () => router.push(`/sessions/${item.id}`)}
         />
       ))}
     </>
@@ -403,19 +405,25 @@ function PhotoViewer({ photos, index, isMe, owner, onClose, onShare, children }:
   return (
     <Modal visible={index !== null} animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Row style={{ paddingTop: insets.top, paddingHorizontal: space.md, height: insets.top + 52 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close photo')} hitSlop={12} onPress={onClose} style={{ padding: space.xs }}>
-            <Icon name="close" size={24} />
+        <Row style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close photo')} hitSlop={6} onPress={onClose} style={viewerStyles.glass}>
+            <Icon name="close" size={18} color={colors.text} />
           </Pressable>
-          <T variant="small" center style={{ flex: 1 }}>{photos.length > 1 ? `${page + 1} / ${photos.length}` : ''}</T>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            {photos.length > 1 ? (
+              <View style={viewerStyles.counter} accessibilityLabel={tr('Photo {n} of {count}', { n: page + 1, count: photos.length })}>
+                <T style={viewerStyles.counterText}>{`${page + 1} / ${photos.length}`}</T>
+              </View>
+            ) : null}
+          </View>
           {isMe && current ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Share this session')} hitSlop={12} onPress={() => onShare(current)} style={{ padding: space.xs }}>
-              <Icon name="share" size={24} />
+            <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Share this session')} hitSlop={6} onPress={() => onShare(current)} style={viewerStyles.glass}>
+              <Icon name="share" size={18} color={colors.text} />
             </Pressable>
           ) : current ? (
             // Someone else's photo: report it or block them.
-            <ContentMenu target={{ ...owner, activityId: current.activityId, photoId: current.photoId }} onBlocked={onClose} />
-          ) : <View style={{ width: 32 }} />}
+            <View style={viewerStyles.glass}><ContentMenu target={{ ...owner, activityId: current.activityId, photoId: current.photoId }} onBlocked={onClose} /></View>
+          ) : <View style={{ width: 44 }} />}
         </Row>
         {index !== null ? (
           <ScrollView
@@ -443,47 +451,54 @@ function PhotoViewer({ photos, index, isMe, owner, onClose, onShare, children }:
 
 function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: ActivityPhoto; width: number; isMe: boolean; bottom: number; onShare: () => void; onClose: () => void }) {
   const a = photo.activity;
-  const stats = photoStats(a);
+  // Effort and heart rate describe the athlete's body: only they see them.
+  const stats = photoStats(a).filter((st) => isMe || !PRIVATE_STATS.has(st.label));
   const recordedWith = a.source && a.source !== 'manual'
     ? [sourceAppName(a.sourceApp) ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
     : null;
-  const title = a.stats?.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey;
-  const openActivity = photo.activityId ? () => { onClose(); router.push(`/activities/${photo.activityId}`); } : undefined;
+  const sport = trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
+  const title = a.stats?.label ? trMaybe(a.stats.label) : sport;
+  const open = photo.activityId ? () => { onClose(); router.push(isMe ? `/activities/${photo.activityId}` : `/sessions/${photo.activityId}`); } : undefined;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: bottom + space.xl }}>
-      <EventPhoto photoId={photo.photoId} width={width} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
-      <View style={{ padding: space.lg }}>
-        <Row>
-          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={activityIcon(a.typeKey)} size={20} color={colors.gold} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T variant="heading" numberOfLines={1}>{title}</T>
-            <T variant="tiny">{formatDate(a.startedAt)} at {formatTime(a.startedAt)}{recordedWith ? ` · ${recordedWith}` : ''}</T>
-          </View>
-        </Row>
-        {photo.caption ? <T variant="body" style={{ marginTop: space.md }}>{photo.caption}</T> : null}
-        {stats.length > 0 ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: space.lg, rowGap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface }}>
-            {stats.map((item) => (
-              <View key={item.label} style={{ width: '33.33%' }}>
-                <T variant="label">{item.label}</T>
-                <T variant="heading" style={{ marginTop: 2 }}>{item.value}</T>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {photo.activityId ? <View style={{ marginTop: space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={!isMe} /></View> : null}
-        {isMe ? (
-          <Row gap={space.sm} style={{ marginTop: space.lg }}>
-            {canShareImages ? <Button label="Share" icon="share" small onPress={onShare} style={{ flex: 1 }} /> : null}
-            {openActivity ? <Button label="View activity" icon="chevronRight" variant="secondary" small onPress={openActivity} style={{ flex: 1 }} /> : null}
-          </Row>
-        ) : null}
+      <View>
+        <EventPhoto photoId={photo.photoId} width={width} label={`Event photo from ${formatDate(a.startedAt, false)}`} square />
+        {/* Melts the photo's lower edge into the page, like the session headers. */}
+        <Svg pointerEvents="none" style={viewerStyles.fade} width="100%" height={72} preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="photoFade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
+              <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#photoFade)" />
+        </Svg>
+      </View>
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.xs }}>
+        <View style={{ paddingHorizontal: space.sm }}>
+          <T style={viewerStyles.kicker} numberOfLines={1}>{sessionKicker([title !== sport ? sport : null, formatDate(a.startedAt), formatTime(a.startedAt), recordedWith])}</T>
+          <T style={viewerStyles.title} accessibilityRole="header" numberOfLines={2}>{title}</T>
+          {photo.caption ? <T variant="body" style={{ marginTop: space.sm }}>{photo.caption}</T> : null}
+        </View>
+        {stats.length > 0 ? <View style={{ marginTop: space.lg }}><MetricGrid items={stats.map((st) => ({ label: trMaybe(st.label).toUpperCase(), ...splitUnit(st.value) }))} /></View> : null}
+        {photo.activityId ? <View style={{ marginTop: space.sm, paddingHorizontal: space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={!isMe} /></View> : null}
+        <View style={{ marginTop: space.xl, gap: space.sm }}>
+          {isMe && canShareImages ? <Button label={tr('Share')} icon="share" onPress={onShare} /> : null}
+          {open ? <Button label={isMe ? tr('View activity') : tr('View session')} icon="chevronRight" variant={isMe && canShareImages ? 'secondary' : 'primary'} onPress={open} /> : null}
+        </View>
       </View>
     </ScrollView>
   );
 }
+
+const viewerStyles = StyleSheet.create({
+  glass: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: isDark ? 'rgba(11,13,20,0.55)' : 'rgba(245,243,247,0.7)', alignItems: 'center', justifyContent: 'center' },
+  counter: { height: 26, borderRadius: 13, borderWidth: 1, borderColor: colors.lume, paddingHorizontal: 10, justifyContent: 'center' },
+  counterText: { fontSize: 10, fontWeight: '600', letterSpacing: 1.5, color: colors.lume, fontVariant: ['tabular-nums'] },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  kicker: { fontSize: 11, fontWeight: '600', letterSpacing: 1.8, color: colors.lume },
+  title: { marginTop: 2, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.6, color: colors.text },
+});
 
 function Journey({ player: p, summary }: { player: PlayerCard; summary: PublicJourneySummary }) {
   return (

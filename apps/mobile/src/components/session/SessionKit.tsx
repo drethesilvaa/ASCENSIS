@@ -1,7 +1,7 @@
 import { KM_PER_MI } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, type ImageSourcePropType, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, SvgXml } from 'react-native-svg';
@@ -40,8 +40,12 @@ export function SessionHeader({
   onLeading,
   right,
   topInset,
+  art,
+  background,
 }: {
   typeKey: string;
+  /** Art in place of the sport's photo (the rivalry screen has its own). */
+  art?: { dark: ImageSourcePropType; light: ImageSourcePropType };
   title: string;
   /** Upper-case line above the title: "OUTDOOR · GPS · SUN 29 NOV · 19:17". */
   kicker: string;
@@ -52,11 +56,13 @@ export function SessionHeader({
   /** Beside the pill (share). */
   right?: ReactNode;
   topInset: number;
+  /** In place of any art: the session's own photo, filling the header. */
+  background?: ReactNode;
 }) {
   const goBack = onLeading ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
     <View style={{ height: HEADER_HEIGHT + topInset, overflow: 'hidden' }}>
-      <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.headerArt} resizeMode="cover" accessibilityIgnoresInvertColors />
+      {background ? <View style={styles.headerArt}>{background}</View> : <Image source={art ? art[isDark ? 'dark' : 'light'] : sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.headerArt} resizeMode="cover" accessibilityIgnoresInvertColors />}
       {/* Darkens the top for the controls and melts the art into the page at the bottom. */}
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
@@ -93,7 +99,7 @@ export function SessionHeader({
       </View>
       <View style={styles.headerTitle}>
         <Text style={styles.kicker} numberOfLines={1}>{kicker}</Text>
-        <T style={styles.title} accessibilityRole="header" numberOfLines={1}>{title}</T>
+        <T style={styles.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</T>
       </View>
     </View>
   );
@@ -216,7 +222,7 @@ export function SummaryRing({ label, value, sub, subTone, tone = colors.gold, si
     const timer = setTimeout(() => setShare(target), 60);
     return () => clearTimeout(timer);
   }, [target]);
-  const time = <Text style={[styles.clock, size < 200 ? { fontSize: 44, lineHeight: 52 } : null]}>{value}</Text>;
+  const time = <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.clock, size < 200 ? { fontSize: 44, lineHeight: 52 } : null]}>{value}</Text>;
   return (
     <View style={{ alignItems: 'center', paddingTop: 4 }}>
       <View style={{ width: size, height: size }}>
