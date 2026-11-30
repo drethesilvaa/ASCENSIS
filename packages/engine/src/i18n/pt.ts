@@ -5503,4 +5503,5 @@ export const PT: Record<string, string> = {
   'top {set}': 'melhor {set}',
   '{reps} reps': '{reps} reps',
   'Set {n}': 'Série {n}',
+  'EXERCISES': 'EXERCÍCIOS',
 };

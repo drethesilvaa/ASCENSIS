@@ -13,9 +13,9 @@ const multiline = { multiline: true, style: { minHeight: 96, paddingTop: space.m
 const code = { ...multiline, autoCapitalize: 'none' as const, autoCorrect: false, style: { ...multiline.style, fontFamily: 'Menlo', fontSize: 13 } };
 
 export default function EditContent() {
-  const params = useLocalSearchParams<{ kind: string; key?: string }>();
+  const params = useLocalSearchParams<{ kind: string; contentKey?: string }>();
   const kind = typeof params.kind === 'string' ? params.kind : undefined;
-  const key = typeof params.key === 'string' ? params.key : undefined;
+  const key = typeof params.contentKey === 'string' ? params.contentKey : undefined;
   const spec = contentKind(kind);
   const list = useStaffContent((spec?.kind ?? 'quests') as ContentKind);
   if (!spec) return <Screen title="Unknown content" back><Notice tone="danger">This kind of content does not exist.</Notice></Screen>;

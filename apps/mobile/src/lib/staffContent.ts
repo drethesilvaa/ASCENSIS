@@ -22,7 +22,7 @@ export const CONTENT_KINDS: { kind: ContentKind; label: string; singular: string
     title: (r) => String(r.title ?? r.key),
     detail: (r) => `${r.category} · ${(r.reward as { xp?: number } | undefined)?.xp ?? 0} XP · ${r.key}`,
     fields: [
-      { name: 'category', label: 'Category', type: 'enum', options: ['daily', 'weekly', 'monthly', 'milestone', 'event', 'guild', 'community'] },
+      { name: 'category', label: 'Category', type: 'enum', options: ['daily', 'weekly', 'monthly', 'milestone', 'event', 'friends', 'guild', 'community'] },
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'description', label: 'Description', type: 'multiline' },
       { name: 'lore', label: 'Lore (optional)', type: 'multiline', optional: true },

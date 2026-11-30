@@ -84,4 +84,44 @@ describe('friends feed', () => {
     } while (cursor);
     expect(seen).toEqual(all.items.map((i: { id: string }) => i.id));
   });
+
+  it("shows a friend's WOD movements and lifts exercise by exercise, without per-set effort", async () => {
+    await log(t, ana, {
+      typeKey: 'wod',
+      startedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+      durationSec: 20 * 60,
+      metrics: {
+        label: 'Cindy', rounds: 12,
+        sets: [
+          { exerciseKey: 'pull_up', reps: 5, weightKg: 0, rpe: 9 },
+          { exerciseKey: 'air_squat', reps: 15, weightKg: 0 },
+          { exerciseKey: 'pull_up', reps: 5, weightKg: 0 },
+          { exerciseKey: 'back_squat', reps: 10, weightKg: 0, isWarmup: true },
+        ],
+      },
+    });
+    const wod = (await feed()).items.find((i: { activity: { typeKey: string } }) => i.activity.typeKey === 'wod');
+    expect(wod.activity.stats).toMatchObject({ label: 'Cindy', rounds: 12, sets: 3 });
+    expect(wod.activity.exercises).toEqual([
+      { exerciseKey: 'pull_up', sets: [{ reps: 5, weightKg: 0, holdSec: null }, { reps: 5, weightKg: 0, holdSec: null }] },
+      { exerciseKey: 'air_squat', sets: [{ reps: 15, weightKg: 0, holdSec: null }] },
+    ]);
+    expect(JSON.stringify(wod.activity.exercises)).not.toContain('rpe');
+  });
+
+  it("opens a friend's session without a photo in full, and only for friends who share it", async () => {
+    const wod = (await feed()).items.find((i: { activity: { typeKey: string } }) => i.activity.typeKey === 'wod');
+    const path = `/api/v1/players/${ana.id}/activities/${wod.id}`;
+    const detail = (await t.api().get(path).set(me.auth).expect(200)).body;
+    expect(detail).toMatchObject({ id: wod.id, player: { userId: ana.id }, photo: null, route: null });
+    expect(detail.activity.exercises.map((e: { exerciseKey: string }) => e.exerciseKey)).toEqual(['pull_up', 'air_squat']);
+    expect(detail.activity.stats.avgHeartRate).toBeNull();
+
+    // Not a friend, the wrong owner, or a friend who keeps activities private: all look missing.
+    await t.api().get(path).set(stranger.auth).expect(404);
+    await t.api().get(`/api/v1/players/${bruno.id}/activities/${wod.id}`).set(me.auth).expect(404);
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicRecentActivities: false }).expect(200);
+    await t.api().get(path).set(me.auth).expect(404);
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicRecentActivities: true }).expect(200);
+  });
 });

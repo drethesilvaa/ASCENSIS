@@ -240,10 +240,15 @@ export interface ActivityPhoto {
       sets: number | null;
       volumeKg: number | null;
     };
+    /** Working sets by exercise, in logged order: a WOD's movements or the lifts. */
+    exercises?: PublicExercise[];
     /** BJJ sessions: counts and belt colours, never a partner. */
     bjj?: PublicBjj | null;
   };
 }
+
+/** One exercise of a session as friends see it: no per-set effort. */
+export interface PublicExercise { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }
 
 export interface ActivityWriteResponse {
   activity: Activity;

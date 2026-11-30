@@ -611,7 +611,7 @@ export class GuildsController {
           },
           orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
           take: query.limit + 1,
-          select: { id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { select: { reps: true, weightKg: true, isWarmup: true } } },
+          select: { id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } } },
         })
         : Promise.resolve([]),
       this.prisma.guildLog.findMany({ where: { guildId: id, createdAt: { gte: since }, ...page }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1 }),

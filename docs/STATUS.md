@@ -19,6 +19,16 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
   - Red "not responding" after 20 s of silence while not paused.
 - Checked in the web build at phone size (dark and light, English and Portuguese, Running, Strength, WOD, folding on scroll, pause from the bar). Not checked on a device or with a real watch. The phone side can ship as an EAS update.
 
+## Friends see a session in full — 2026-11-29 (branch `friend-session-detail`)
+
+Friends used to get only counts for a shared session (sets, volume, rounds), never which exercises were done, so a WOD's movements were invisible, and a session without a photo could not be opened at all. Now:
+
+- The shared payload (`photoActivity`, used by the feed, profiles and guild feeds) carries `exercises`: working sets grouped by exercise in logged order, without per-set RPE. Feed cards show up to 3–4 (+N more).
+- `GET /players/:userId/activities/:activityId` returns one friend's session, photo or not, with the feed's rules: accepted friends only, only when they share recent activities, no notes or heart rate, routes only when shared and trimmed; anything else is a 404.
+- New screen `/sessions/[id]?userId=…`: opened by tapping a feed card (feed and Realm tab) or a session without a photo on a friend's profile. Sessions with a photo on a profile still open the photo viewer, which now lists the exercises too. Guild feed posts are not tappable (members may not be friends).
+
+JavaScript and API only: ships with an API deploy and an EAS Update, no new build. Checked: full API e2e (317), typecheck, lint. **Not checked:** the screens on a device.
+
 ## Run tracking update — 2026-11-27
 
 Ascensis now has the first live-running slice: native foreground/background GPS tracking via `expo-location`, pause-safe local samples, live distance and pace, route preview, elevation gain, GPS-derived splits, crash/relaunch recovery, and direct route storage on manually logged activities. The running hub now also exposes weighted average pace, rolling eight-week distance/session trends, and recent runs with direct links to their detail pages.

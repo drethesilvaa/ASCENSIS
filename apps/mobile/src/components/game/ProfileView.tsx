@@ -14,7 +14,7 @@ import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
 import { colors, isDark, radius, space } from '@/theme';
-import { ActivityPost, photoStats, PRIVATE_STATS } from './ActivityPost';
+import { ActivityPost, ExerciseList, photoStats, PRIVATE_STATS } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
@@ -140,7 +140,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           {tab === 'photos'
             ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={openPhoto} />
             : tab === 'activities'
-              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} onOpenPhoto={openPhoto} />
+              ? <RecentActivities items={summary.recentActivities ?? null} isMe={isMe} name={p.name} userId={p.userId} onOpenPhoto={openPhoto} />
               : <Journey player={p} summary={summary} />}
         </>
       ) : (
@@ -351,7 +351,7 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
  * The athlete's latest events, Strava-style: what, when, the headline numbers
  * and the photo if there is one. Your own rows open the full activity.
  */
-function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentActivity[] | null; isMe: boolean; name: string; onOpenPhoto: (photo: ActivityPhoto) => void }) {
+function RecentActivities({ items, isMe, name, userId, onOpenPhoto }: { items: RecentActivity[] | null; isMe: boolean; name: string; userId: string; onOpenPhoto: (photo: ActivityPhoto) => void }) {
   if (items === null) {
     if (isMe) return <ShareSection field="publicRecentActivities" icon="run" body="Your recent activities are hidden from friends." />;
     return (
@@ -381,7 +381,7 @@ function RecentActivities({ items, isMe, name, onOpenPhoto }: { items: RecentAct
           key={item.id}
           item={item}
           canReact={!isMe}
-          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : () => router.push(`/sessions/${item.id}`)}
+          onPress={isMe ? () => router.push(`/activities/${item.id}`) : item.photo ? () => onOpenPhoto({ ...item.photo!, activityId: item.id, reactions: item.reactions, activity: item.activity }) : () => router.push(`/sessions/${item.id}?userId=${userId}`)}
         />
       ))}
     </>
@@ -438,7 +438,7 @@ function PhotoViewer({ photos, index, isMe, owner, onClose, onShare, children }:
             {photos.map((photo, i) => (
               <View key={photo.id} style={{ width }}>
                 {/* Only the photos either side of the open one are fetched. */}
-                {Math.abs(i - page) <= 1 ? <PhotoPage photo={photo} width={width} isMe={isMe} bottom={insets.bottom} onShare={() => onShare(photo)} onClose={onClose} /> : null}
+                {Math.abs(i - page) <= 1 ? <PhotoPage photo={photo} width={width} isMe={isMe} ownerId={owner.userId} bottom={insets.bottom} onShare={() => onShare(photo)} onClose={onClose} /> : null}
               </View>
             ))}
           </ScrollView>
@@ -449,7 +449,7 @@ function PhotoViewer({ photos, index, isMe, owner, onClose, onShare, children }:
   );
 }
 
-function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: ActivityPhoto; width: number; isMe: boolean; bottom: number; onShare: () => void; onClose: () => void }) {
+function PhotoPage({ photo, width, isMe, ownerId, bottom, onShare, onClose }: { photo: ActivityPhoto; width: number; isMe: boolean; ownerId: string; bottom: number; onShare: () => void; onClose: () => void }) {
   const a = photo.activity;
   // Effort and heart rate describe the athlete's body: only they see them.
   const stats = photoStats(a).filter((st) => isMe || !PRIVATE_STATS.has(st.label));
@@ -458,7 +458,7 @@ function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: Ac
     : null;
   const sport = trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
   const title = a.stats?.label ? trMaybe(a.stats.label) : sport;
-  const open = photo.activityId ? () => { onClose(); router.push(isMe ? `/activities/${photo.activityId}` : `/sessions/${photo.activityId}`); } : undefined;
+  const open = photo.activityId ? () => { onClose(); router.push(isMe ? `/activities/${photo.activityId}` : `/sessions/${photo.activityId}?userId=${ownerId}`); } : undefined;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: bottom + space.xl }}>
       <View>
@@ -481,6 +481,12 @@ function PhotoPage({ photo, width, isMe, bottom, onShare, onClose }: { photo: Ac
           {photo.caption ? <T variant="body" style={{ marginTop: space.sm }}>{photo.caption}</T> : null}
         </View>
         {stats.length > 0 ? <View style={{ marginTop: space.lg }}><MetricGrid items={stats.map((st) => ({ label: trMaybe(st.label).toUpperCase(), ...splitUnit(st.value) }))} /></View> : null}
+        {a.exercises?.length ? (
+          <View style={{ marginTop: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface }}>
+            <T variant="label" style={{ marginBottom: space.sm }}>{tr('EXERCISES')}</T>
+            <ExerciseList exercises={a.exercises} />
+          </View>
+        ) : null}
         {photo.activityId ? <View style={{ marginTop: space.sm, paddingHorizontal: space.sm }}><KudosBar activityId={photo.activityId} reactions={photo.reactions} canReact={!isMe} /></View> : null}
         <View style={{ marginTop: space.xl, gap: space.sm }}>
           {isMe && canShareImages ? <Button label={tr('Share')} icon="share" onPress={onShare} /> : null}
