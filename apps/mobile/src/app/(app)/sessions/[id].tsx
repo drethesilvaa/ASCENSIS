@@ -7,16 +7,17 @@ import type { PublicExercise } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { BjjPostBlock } from '@/components/game/Bjj';
 import { EventPhoto } from '@/components/game/EventPhoto';
+import { postTitle } from '@/components/game/ActivityPost';
 import { KudosBar } from '@/components/game/Kudos';
 import { ContentMenu } from '@/components/game/ReportContent';
 import { RoutePreview } from '@/components/game/RouteMap';
 import { SaveRouteButton } from '@/components/game/SaveRouteButton';
 import { HEADER_HEIGHT, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
 import { EmptyState, Icon, Loading, Row, Screen, T } from '@/components/ui';
-import { formatClock, formatDate, formatTime, relativeTime, sourceLabel } from '@/lib/format';
+import { formatClock, formatDate, formatNumber, formatTime, relativeTime, sourceLabel } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
-import { formatDistance, formatWeight, useUnits, type WeightUnit } from '@/lib/units';
-import { colors, radius, space } from '@/theme';
+import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
+import { colors, space } from '@/theme';
 
 /** Sports done to cover ground, where an average pace or speed means something. */
 const PACED_TYPES = ['running', 'walking', 'cycling', 'swimming', 'rowing', 'wheelchair_racing', 'handcycling', 'para_swimming'];
@@ -46,7 +47,7 @@ export default function FriendSession() {
   const a = s.activity;
   const isMe = !!me.data && me.data.id === s.player.userId;
   const sport = trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
-  const title = a.stats?.label ? trMaybe(a.stats.label) : sport;
+  const title = postTitle(a);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const st = a.stats;
   // Pace or speed only means something for sports done to cover ground; a footballer's or a
@@ -105,8 +106,12 @@ export default function FriendSession() {
       ) : null}
 
       {exercises.length ? (
-        <SessionSection label={tr('The workout')}>
-          {exercises.map((e, i) => <ExerciseCard key={`${e.exerciseKey}-${i}`} index={i + 1} exercise={e} weightUnit={units.weight} />)}
+        <SessionSection
+          label={tr('The workout')}
+          right={<T variant="tiny" color={colors.textFaint} style={{ fontVariant: ['tabular-nums'] }}>{tr('{exercises} exercises · {sets} sets', { exercises: exercises.length, sets: exercises.reduce((n, e) => n + e.sets.length, 0) })}</T>}>
+          <SessionCard style={styles.ledger}>
+            {exercises.map((e, i) => <ExerciseRow key={`${e.exerciseKey}-${i}`} exercise={e} last={i === exercises.length - 1} weightUnit={units.weight} />)}
+          </SessionCard>
         </SessionSection>
       ) : null}
 
@@ -121,47 +126,53 @@ export default function FriendSession() {
 
 type PublicSet = PublicExercise['sets'][number];
 
-const setText = (set: PublicSet, weightUnit: WeightUnit) =>
-  set.holdSec ? `${set.holdSec}s` : set.weightKg ? `${set.reps} × ${formatWeight(set.weightKg, weightUnit)}` : tr('{reps} reps', { reps: set.reps });
+/** A weight in the athlete's unit, as a bare number ("100") or with its unit ("100 kg"). */
+const load = (kg: number, u: WeightUnit, withUnit = false) => (withUnit ? formatWeight(kg, u) : formatNumber(weightIn(kg, u)));
+
+/** One set as text: "70" (reps), "45s" (a hold), "12 × 60" (reps × load; the unit only on the best set). */
+const setText = (set: PublicSet, u: WeightUnit, best = false) =>
+  set.holdSec ? `${set.holdSec}s` : set.weightKg ? `${set.reps} × ${load(set.weightKg, u, best)}` : String(set.reps);
 
 /**
- * One exercise as friends see it: its name, the working sets as numbered chips, and a line
- * with the set count, the heaviest set (outlined in gold) and the exercise's volume.
+ * One exercise as a ledger row: the name and its total on one line (reps, volume, or hold
+ * time), the sets under it on one line. Identical sets fold into "3 × 15"; the heaviest set
+ * of a loaded exercise is in gold and carries the unit.
  */
-function ExerciseCard({ index, exercise, weightUnit }: { index: number; exercise: PublicExercise; weightUnit: WeightUnit }) {
+function ExerciseRow({ exercise, last, weightUnit: u }: { exercise: PublicExercise; last: boolean; weightUnit: WeightUnit }) {
   const sets = exercise.sets;
   const loaded = sets.filter((set) => set.weightKg > 0);
   const top = loaded.reduce<PublicSet | null>((best, set) => (!best || set.weightKg > best.weightKg || (set.weightKg === best.weightKg && set.reps > best.reps) ? set : best), null);
   const volume = loaded.reduce((sum, set) => sum + set.reps * set.weightKg, 0);
+  const holds = sets.reduce((sum, set) => sum + (set.holdSec ?? 0), 0);
   const reps = sets.reduce((sum, set) => sum + set.reps, 0);
-  const summary = [
-    tr(sets.length === 1 ? '{count} set' : '{count} sets', { count: sets.length }),
-    top ? tr('top {set}', { set: setText(top, weightUnit) }) : reps ? tr('{reps} reps', { reps }) : null,
-    volume ? formatWeight(volume, weightUnit, 0) : null,
-  ].filter(Boolean).join('  ·  ');
+  const total = volume
+    ? { value: formatNumber(Math.round(weightIn(volume, u))), unit: u }
+    : holds ? { value: formatNumber(holds), unit: 's' } : { value: formatNumber(reps), unit: tr('reps') };
+  const texts = sets.map((set) => setText(set, u));
+  const same = sets.length > 1 && texts.every((t) => t === texts[0]);
+  const name = trMaybe(getExercise(exercise.exerciseKey)?.name ?? exercise.exerciseKey);
   return (
-    <SessionCard style={{ marginBottom: space.sm }}>
-      <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
-        <View style={styles.index}><T variant="tiny" color={colors.gold}>{index}</T></View>
-        <View style={{ flex: 1 }}>
-          <T variant="bodyStrong">{trMaybe(getExercise(exercise.exerciseKey)?.name ?? exercise.exerciseKey)}</T>
-          <T variant="tiny" color={colors.textMuted}>{summary}</T>
-        </View>
+    <View style={[styles.row, !last && styles.rowLine]} accessible accessibilityLabel={`${name}: ${total.value} ${total.unit}. ${sets.map((set) => setText(set, u, set === top)).join(', ')}`}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{name}</T>
+        <T variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{total.value}<T variant="tiny" color={colors.textFaint}>{` ${total.unit}`}</T></T>
       </Row>
-      <View style={styles.sets}>
-        {sets.map((set, i) => (
-          <View key={i} style={[styles.set, set === top && { borderColor: colors.gold }]} accessible accessibilityLabel={`${tr('Set {n}', { n: i + 1 })}: ${setText(set, weightUnit)}`}>
-            <T variant="tiny" color={colors.textMuted}>{i + 1}</T>
-            <T variant="small" color={colors.text} style={{ fontVariant: ['tabular-nums'] }}>{setText(set, weightUnit)}</T>
-          </View>
-        ))}
-      </View>
-    </SessionCard>
+      <T variant="small" color={colors.textMuted} style={{ marginTop: 2, fontVariant: ['tabular-nums'] }}>
+        {same
+          ? (top ? tr('{count} sets · {set}', { count: sets.length, set: setText(top, u, true) }) : `${sets.length} × ${texts[0]}`)
+          : sets.map((set, i) => (
+            <T key={i} variant="small" color={set === top ? colors.gold : colors.textMuted} style={set === top ? { fontWeight: '600' } : undefined}>
+              {i > 0 ? <T variant="small" color={colors.lineStrong}>{'  ·  '}</T> : null}
+              {setText(set, u, set === top)}
+            </T>
+          ))}
+      </T>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  index: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
-  set: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingHorizontal: space.sm, paddingVertical: 6, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surfaceSunken },
+  ledger: { paddingVertical: space.xxs },
+  row: { paddingVertical: space.md },
+  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
 });

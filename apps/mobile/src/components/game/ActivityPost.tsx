@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { ActivityPhoto, PlayerCard, PublicExercise, ReactionSummary } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
-import { activityIcon, Card, Icon, Row, T } from '@/components/ui';
+import { Card, Icon, Row, T } from '@/components/ui';
 import { formatDate, formatDuration, formatNumber, formatPace, formatTime, relativeTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
@@ -13,8 +13,8 @@ import { RouteOutline, RoutePreview } from './RouteMap';
 import { SaveRouteButton } from './SaveRouteButton';
 import { BjjPostBlock } from './Bjj';
 import { ContentMenu } from './ReportContent';
-import { trMaybe } from '@/lib/i18n';
-import { formatWeight, useUnits, type UnitPrefs } from '@/lib/units';
+import { tr, trMaybe } from '@/lib/i18n';
+import { formatWeight, useUnits, type UnitPrefs, type WeightUnit } from '@/lib/units';
 
 /** One shared session, as a profile or the friends feed shows it. */
 export interface PostItem {
@@ -24,6 +24,15 @@ export interface PostItem {
   reactions?: ReactionSummary;
   /** Trimmed GPS route, when the athlete shares routes. */
   route?: string | null;
+}
+
+/**
+ * A shared session's title: its own label (a WOD's name), else the sport. A day of steps
+ * synced from a health app reads "Total steps"; where it came from shows beside the time.
+ */
+export function postTitle(a: ActivityPhoto['activity']): string {
+  if (a.typeKey === 'steps') return tr('Total steps');
+  return a.stats?.label ? trMaybe(a.stats.label) : trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
 }
 
 /** Never shown to anyone else: these describe the athlete's body, not the session. */
@@ -39,8 +48,9 @@ export function statsLine(a: ActivityPhoto['activity'], max = 3): string {
 }
 
 /**
- * A shared session as a feed row: who and when, the sport and its numbers on one line,
- * the photo or route when there is one, and kudos. Tapping it opens the session's page.
+ * A shared session as a feed row: who and when, the sport, up to three numbers in the
+ * session grid's style, the heaviest set in gold, the exercises by name, the photo or route
+ * when there is one, and kudos. Tapping it opens the session's page.
  * The same card shows in the friends feed, on a profile and in a guild.
  */
 export function ActivityPost({ item, player, canReact, onPress, largePhoto = false }: {
@@ -53,9 +63,12 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   largePhoto?: boolean;
 }) {
   const [width, setWidth] = useState(0);
+  const units = useUnits();
   const a = item.activity;
-  const title = a.stats?.label ? trMaybe(a.stats.label) : trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
-  const line = statsLine(a);
+  const title = postTitle(a);
+  const numbers = postNumbers(a);
+  const best = bestSet(a.exercises, units.weight);
+  const names = exerciseNames(a.exercises);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const photo = item.photo;
   const when = player ? relativeTime(a.startedAt) : `${formatDate(a.startedAt)} · ${formatTime(a.startedAt)}`;
@@ -81,19 +94,37 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
         </Row>
       ) : null}
       <Row align="flex-start">
-        <View style={styles.sport}>
-          <Icon name={activityIcon(a.typeKey)} size={16} color={colors.gold} />
-        </View>
         <View style={{ flex: 1 }}>
           <T variant="bodyStrong" numberOfLines={1} style={styles.title}>{title}</T>
           {!player ? <T variant="tiny" numberOfLines={1}>{meta}</T> : null}
-          {line ? <T variant="small" color={colors.textMuted} numberOfLines={1} style={{ marginTop: 2, fontVariant: ['tabular-nums'] }}>{line}</T> : null}
         </View>
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
         {!photo && !largePhoto && item.route ? <RouteOutline route={item.route} width={56} height={56} label={`Route of ${title}`} /> : null}
         {!player && open ? <Icon name="chevronRight" size={18} color={colors.textFaint} /> : null}
       </Row>
-      {a.exercises?.length ? <ExerciseList exercises={a.exercises} limit={largePhoto || player ? 4 : 3} style={{ marginTop: space.md }} /> : null}
+      {numbers.length ? (
+        <View style={styles.grid}>
+          {numbers.map((n, i) => (
+            <View key={n.label} style={[styles.cell, i > 0 && styles.cellLine]} accessible accessibilityLabel={`${trMaybe(n.label)}: ${n.value}${n.unit ? ` ${n.unit}` : ''}`}>
+              <T variant="label" color={colors.textMuted} numberOfLines={1}>{trMaybe(n.label).toUpperCase()}</T>
+              <T numberOfLines={1} adjustsFontSizeToFit style={styles.cellValue}>
+                {n.value}{n.unit ? <T variant="tiny" color={colors.textFaint}>{` ${n.unit}`}</T> : null}
+              </T>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {best ? (
+        <View style={styles.best} accessible accessibilityLabel={tr('Best set: {exercise}, {set}', { exercise: best.name, set: best.set })}>
+          <T variant="label" color={colors.gold}>{tr('BEST')}</T>
+          <T variant="bodyStrong" numberOfLines={1} style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{`${best.name} · ${best.set}`}</T>
+        </View>
+      ) : null}
+      {names ? (
+        <T variant="small" color={colors.textMuted} numberOfLines={2} style={{ marginTop: space.sm }}>
+          {names.text}{names.more ? <T variant="small" color={colors.textFaint}>{` +${names.more}`}</T> : null}
+        </T>
+      ) : null}
       {a.bjj ? <BjjPostBlock bjj={a.bjj} /> : null}
       {largePhoto && item.route ? (
         <View style={{ marginTop: space.md }}>
@@ -112,9 +143,61 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   );
 }
 
+const UNIT = /^(kg|lb|km|mi|m|ft|W|bpm|km\/h|mph|\/km|\/mi)$/;
+
+/**
+ * Up to three shareable numbers for the card's grid, in the order a runner or lifter scans
+ * them (distance, pace, time; or time, sets, volume), each split into value and unit.
+ */
+export function postNumbers(a: ActivityPhoto['activity']): { label: string; value: string; unit?: string }[] {
+  return photoStats(a)
+    .filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds'))
+    .slice(0, 3)
+    .map((s) => {
+      const at = s.value.lastIndexOf(' ');
+      const unit = at > 0 ? s.value.slice(at + 1) : '';
+      return UNIT.test(unit) ? { label: s.label, value: s.value.slice(0, at), unit } : { label: s.label, value: s.value };
+    });
+}
+
+/**
+ * The set worth a gold line in the feed. A benchmark lift (squat, bench, deadlift, press)
+ * wins when the session has one, so a heavy calf raise or leg press does not outshine it;
+ * otherwise the heaviest set. On a tie in weight, the exercise done first keeps it (the main
+ * lift usually opens a session), and within one exercise the set with more reps.
+ */
+export function bestSet(exercises: PublicExercise[] | undefined, u: WeightUnit): { name: string; set: string } | null {
+  const pick = (only: (key: string) => boolean) => {
+    let top: { key: string; reps: number; weightKg: number } | null = null;
+    for (const e of exercises ?? []) {
+      if (!only(e.exerciseKey)) continue;
+      for (const set of e.sets) {
+        if (set.weightKg <= 0) continue;
+        const heavier = !top || set.weightKg > top.weightKg;
+        const moreReps = !!top && top.key === e.exerciseKey && set.weightKg === top.weightKg && set.reps > top.reps;
+        if (heavier || moreReps) top = { key: e.exerciseKey, reps: set.reps, weightKg: set.weightKg };
+      }
+    }
+    return top;
+  };
+  const best = pick((key) => !!getExercise(key)?.benchmark) ?? pick(() => true);
+  return best ? { name: trMaybe(getExercise(best.key)?.name ?? best.key), set: `${best.reps} × ${formatWeight(best.weightKg, u)}` } : null;
+}
+
+/** The exercises as one line of names: the first six, and how many more. */
+function exerciseNames(exercises: PublicExercise[] | undefined): { text: string; more: number } | null {
+  if (!exercises?.length) return null;
+  const names = [...new Set(exercises.map((e) => trMaybe(getExercise(e.exerciseKey)?.name ?? e.exerciseKey)))];
+  return { text: names.slice(0, 6).join(', '), more: Math.max(0, names.length - 6) };
+}
+
 const styles = StyleSheet.create({
-  sport: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.lumeSoft, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 16 },
+  title: { fontSize: 17 },
+  grid: { flexDirection: 'row', marginTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  cell: { flex: 1, paddingVertical: space.sm + 2, paddingRight: space.sm },
+  cellLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line, paddingLeft: space.md },
+  cellValue: { fontSize: 21, fontWeight: '300', color: colors.text, marginTop: 4, fontVariant: ['tabular-nums'] },
+  best: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.md, backgroundColor: colors.goldSoft, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gold },
 });
 
 /** One set as text: "10 × 40 kg", "15 reps" or "45s". */

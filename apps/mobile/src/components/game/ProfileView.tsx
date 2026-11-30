@@ -14,7 +14,7 @@ import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
 import { colors, isDark, radius, space } from '@/theme';
-import { ActivityPost, ExerciseList, photoStats, PRIVATE_STATS } from './ActivityPost';
+import { ActivityPost, ExerciseList, photoStats, postTitle, PRIVATE_STATS } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
 import { SharingBanner, ShareSection } from './SharingHelper';
@@ -457,7 +457,7 @@ function PhotoPage({ photo, width, isMe, ownerId, bottom, onShare, onClose }: { 
     ? [sourceAppName(a.sourceApp) ?? sourceLabel[a.source], a.sourceDevice].filter(Boolean).join(' · ')
     : null;
   const sport = trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
-  const title = a.stats?.label ? trMaybe(a.stats.label) : sport;
+  const title = postTitle(a);
   const open = photo.activityId ? () => { onClose(); router.push(isMe ? `/activities/${photo.activityId}` : `/sessions/${photo.activityId}?userId=${ownerId}`); } : undefined;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: bottom + space.xl }}>
