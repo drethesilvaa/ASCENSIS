@@ -35,3 +35,6 @@ apps/mobile/google-service-account.json
 
 # Gradle cache of local native modules
 apps/mobile/modules/*/android/.gradle/
+
+# Gradle cache of the Wear OS app
+apps/mobile/wear/.gradle/

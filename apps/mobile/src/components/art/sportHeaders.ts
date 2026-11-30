@@ -1,0 +1,119 @@
+import type { ImageSourcePropType } from 'react-native';
+
+/**
+ * Header art for the live-workout screen: one photo per sport family, in a dark and a light
+ * version (WebP, 1100 px wide). Sports without an entry fall back to the `other` art.
+ */
+export type SportHeaderFamily =
+  | 'adaptive_court'
+  | 'adaptive_road'
+  | 'adaptive_strength'
+  | 'boccia'
+  | 'climb'
+  | 'conditioning'
+  | 'court'
+  | 'cycle'
+  | 'dance'
+  | 'field'
+  | 'grapple'
+  | 'handball'
+  | 'handcycling'
+  | 'hike'
+  | 'mind'
+  | 'other'
+  | 'para_swim'
+  | 'racket'
+  | 'row'
+  | 'rugby'
+  | 'run'
+  | 'sitting_volleyball'
+  | 'snow'
+  | 'strength'
+  | 'strike'
+  | 'surf'
+  | 'swim'
+  | 'tennis'
+  | 'volleyball'
+  | 'wheelchair_rugby'
+  | 'wrestling';
+
+const ART: Record<SportHeaderFamily, { dark: ImageSourcePropType; light: ImageSourcePropType }> = {
+  adaptive_court: { dark: require('@/assets/art/sport-headers/adaptive_court-dark.webp'), light: require('@/assets/art/sport-headers/adaptive_court-light.webp') },
+  adaptive_road: { dark: require('@/assets/art/sport-headers/adaptive_road-dark.webp'), light: require('@/assets/art/sport-headers/adaptive_road-light.webp') },
+  adaptive_strength: { dark: require('@/assets/art/sport-headers/adaptive_strength-dark.webp'), light: require('@/assets/art/sport-headers/adaptive_strength-light.webp') },
+  boccia: { dark: require('@/assets/art/sport-headers/boccia-dark.webp'), light: require('@/assets/art/sport-headers/boccia-light.webp') },
+  climb: { dark: require('@/assets/art/sport-headers/climb-dark.webp'), light: require('@/assets/art/sport-headers/climb-light.webp') },
+  conditioning: { dark: require('@/assets/art/sport-headers/conditioning-dark.webp'), light: require('@/assets/art/sport-headers/conditioning-light.webp') },
+  court: { dark: require('@/assets/art/sport-headers/court-dark.webp'), light: require('@/assets/art/sport-headers/court-light.webp') },
+  cycle: { dark: require('@/assets/art/sport-headers/cycle-dark.webp'), light: require('@/assets/art/sport-headers/cycle-light.webp') },
+  dance: { dark: require('@/assets/art/sport-headers/dance-dark.webp'), light: require('@/assets/art/sport-headers/dance-light.webp') },
+  field: { dark: require('@/assets/art/sport-headers/field-dark.webp'), light: require('@/assets/art/sport-headers/field-light.webp') },
+  grapple: { dark: require('@/assets/art/sport-headers/grapple-dark.webp'), light: require('@/assets/art/sport-headers/grapple-light.webp') },
+  handball: { dark: require('@/assets/art/sport-headers/handball-dark.webp'), light: require('@/assets/art/sport-headers/handball-light.webp') },
+  handcycling: { dark: require('@/assets/art/sport-headers/handcycling-dark.webp'), light: require('@/assets/art/sport-headers/handcycling-light.webp') },
+  hike: { dark: require('@/assets/art/sport-headers/hike-dark.webp'), light: require('@/assets/art/sport-headers/hike-light.webp') },
+  mind: { dark: require('@/assets/art/sport-headers/mind-dark.webp'), light: require('@/assets/art/sport-headers/mind-light.webp') },
+  other: { dark: require('@/assets/art/sport-headers/other-dark.webp'), light: require('@/assets/art/sport-headers/other-light.webp') },
+  para_swim: { dark: require('@/assets/art/sport-headers/para_swim-dark.webp'), light: require('@/assets/art/sport-headers/para_swim-light.webp') },
+  racket: { dark: require('@/assets/art/sport-headers/racket-dark.webp'), light: require('@/assets/art/sport-headers/racket-light.webp') },
+  row: { dark: require('@/assets/art/sport-headers/row-dark.webp'), light: require('@/assets/art/sport-headers/row-light.webp') },
+  rugby: { dark: require('@/assets/art/sport-headers/rugby-dark.webp'), light: require('@/assets/art/sport-headers/rugby-light.webp') },
+  run: { dark: require('@/assets/art/sport-headers/run-dark.webp'), light: require('@/assets/art/sport-headers/run-light.webp') },
+  sitting_volleyball: { dark: require('@/assets/art/sport-headers/sitting_volleyball-dark.webp'), light: require('@/assets/art/sport-headers/sitting_volleyball-light.webp') },
+  snow: { dark: require('@/assets/art/sport-headers/snow-dark.webp'), light: require('@/assets/art/sport-headers/snow-light.webp') },
+  strength: { dark: require('@/assets/art/sport-headers/strength-dark.webp'), light: require('@/assets/art/sport-headers/strength-light.webp') },
+  strike: { dark: require('@/assets/art/sport-headers/strike-dark.webp'), light: require('@/assets/art/sport-headers/strike-light.webp') },
+  surf: { dark: require('@/assets/art/sport-headers/surf-dark.webp'), light: require('@/assets/art/sport-headers/surf-light.webp') },
+  swim: { dark: require('@/assets/art/sport-headers/swim-dark.webp'), light: require('@/assets/art/sport-headers/swim-light.webp') },
+  tennis: { dark: require('@/assets/art/sport-headers/tennis-dark.webp'), light: require('@/assets/art/sport-headers/tennis-light.webp') },
+  volleyball: { dark: require('@/assets/art/sport-headers/volleyball-dark.webp'), light: require('@/assets/art/sport-headers/volleyball-light.webp') },
+  wheelchair_rugby: { dark: require('@/assets/art/sport-headers/wheelchair_rugby-dark.webp'), light: require('@/assets/art/sport-headers/wheelchair_rugby-light.webp') },
+  wrestling: { dark: require('@/assets/art/sport-headers/wrestling-dark.webp'), light: require('@/assets/art/sport-headers/wrestling-light.webp') },
+};
+
+/** Which header each live sport uses. */
+export const SPORT_HEADER: Readonly<Record<string, SportHeaderFamily>> = {
+  running: 'run',
+  walking: 'hike',
+  cycling: 'cycle',
+  swimming: 'swim',
+  para_swimming: 'para_swim',
+  rowing: 'row',
+  wheelchair_racing: 'adaptive_road',
+  handcycling: 'handcycling',
+  skiing: 'snow',
+  strength_training: 'strength',
+  bodyweight_training: 'strength',
+  core_training: 'strength',
+  seated_strength: 'adaptive_strength',
+  wod: 'conditioning',
+  hiit: 'conditioning',
+  bjj: 'grapple',
+  judo: 'grapple',
+  wrestling: 'wrestling',
+  karate: 'strike',
+  martial_arts: 'strike',
+  football: 'field',
+  rugby: 'rugby',
+  basketball: 'court',
+  volleyball: 'volleyball',
+  handball: 'handball',
+  tennis: 'tennis',
+  padel: 'racket',
+  wheelchair_basketball: 'adaptive_court',
+  wheelchair_rugby: 'wheelchair_rugby',
+  sitting_volleyball: 'sitting_volleyball',
+  boccia: 'boccia',
+  climbing: 'climb',
+  surfing: 'surf',
+  dance: 'dance',
+  yoga: 'mind',
+  mobility: 'mind',
+  stretching: 'mind',
+  recovery: 'mind',
+  other_sport: 'other',
+};
+
+export function sportHeader(typeKey: string, theme: 'dark' | 'light'): ImageSourcePropType {
+  return ART[SPORT_HEADER[typeKey] ?? 'other'][theme];
+}

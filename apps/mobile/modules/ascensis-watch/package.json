@@ -1,0 +1,10 @@
+{
+  "name": "ascensis-watch",
+  "version": "1.0.0",
+  "description": "Bridges live watch workouts to the Ascensis phone app: Apple Watch via HealthKit workout mirroring, Wear OS via the Wearable Data Layer and Health Connect.",
+  "license": "UNLICENSED",
+  "author": "Ascensis",
+  "homepage": "https://ascensis.app",
+  "private": true,
+  "main": "index.ts"
+}

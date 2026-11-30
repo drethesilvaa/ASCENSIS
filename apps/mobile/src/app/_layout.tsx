@@ -6,6 +6,9 @@ import '@/lib/i18n';
 import { restoreAnalyticsConsent, trackScreen, withMonitoring } from '@/services/monitoring';
 // Defines the background health sync task; must load on every launch, including background ones.
 import '@/services/health/backgroundSync';
+// Defines the live-run GPS task at module load so background samples can be delivered after a suspension.
+import '@/services/runTracking';
+import { startWatchBridge } from '@/services/watchBridge';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
@@ -99,6 +102,11 @@ function RootLayout() {
   useEffect(() => {
     if (user && !mustVerify) void startOfflineCache(user);
   }, [user, mustVerify]);
+
+  // Workouts recorded on Apple Watch or Wear OS show live here, whichever device started them.
+  useEffect(() => {
+    if (status === 'signedIn' && !mustVerify) return startWatchBridge();
+  }, [status, mustVerify]);
 
   // Anything logged offline is sent when the app comes back to the foreground.
   useEffect(() => {

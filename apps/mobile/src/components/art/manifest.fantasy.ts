@@ -1,22 +1,22 @@
 import type { ImageSourcePropType } from 'react-native';
 
 const ART: Record<string, ImageSourcePropType> = {
-  'hero/brannoch': require('@/assets/art/hero/portraits/brannoch.png'),
-  'hero/ysolde': require('@/assets/art/hero/portraits/ysolde.png'),
-  'hero/tavi': require('@/assets/art/hero/portraits/tavi.png'),
-  'hero/mirelle': require('@/assets/art/hero/portraits/mirelle.png'),
-  'hero/dagna': require('@/assets/art/hero/portraits/dagna.png'),
-  'hero/oryn': require('@/assets/art/hero/portraits/oryn.png'),
-  'heroAction/brannoch': require('@/assets/art/hero/actions/brannoch.png'),
-  'heroAction/ysolde': require('@/assets/art/hero/actions/ysolde.png'),
-  'heroAction/tavi': require('@/assets/art/hero/actions/tavi.png'),
-  'heroAction/mirelle': require('@/assets/art/hero/actions/mirelle.png'),
-  'heroAction/dagna': require('@/assets/art/hero/actions/dagna.png'),
-  'heroAction/oryn': require('@/assets/art/hero/actions/oryn.png'),
-  'heroAction/brannoch-curl': require('@/assets/art/hero/actions/brannoch-curl.png'),
-  'banner/quests': require('@/assets/art/banners/quests.png'),
-  'banner/realm': require('@/assets/art/banners/realm.png'),
-  'banner/character': require('@/assets/art/banners/character.png'),
+  'hero/brannoch': require('@/assets/art/hero/portraits/brannoch.webp'),
+  'hero/ysolde': require('@/assets/art/hero/portraits/ysolde.webp'),
+  'hero/tavi': require('@/assets/art/hero/portraits/tavi.webp'),
+  'hero/mirelle': require('@/assets/art/hero/portraits/mirelle.webp'),
+  'hero/dagna': require('@/assets/art/hero/portraits/dagna.webp'),
+  'hero/oryn': require('@/assets/art/hero/portraits/oryn.webp'),
+  'heroAction/brannoch': require('@/assets/art/hero/actions/brannoch.webp'),
+  'heroAction/ysolde': require('@/assets/art/hero/actions/ysolde.webp'),
+  'heroAction/tavi': require('@/assets/art/hero/actions/tavi.webp'),
+  'heroAction/mirelle': require('@/assets/art/hero/actions/mirelle.webp'),
+  'heroAction/dagna': require('@/assets/art/hero/actions/dagna.webp'),
+  'heroAction/oryn': require('@/assets/art/hero/actions/oryn.webp'),
+  'heroAction/brannoch-curl': require('@/assets/art/hero/actions/brannoch-curl.webp'),
+  'banner/quests': require('@/assets/art/banners/quests.webp'),
+  'banner/realm': require('@/assets/art/banners/realm.webp'),
+  'banner/character': require('@/assets/art/banners/character.webp'),
 };
 
 export type ArtSlot = 'portrait' | 'fullbody' | 'hero' | 'heroAction' | 'banner' | 'background' | 'quest';

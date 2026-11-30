@@ -1,14 +1,15 @@
 import type { HybridSummary, RunningSummary, StrengthSummary } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
 import { BodyMap } from '@/components/profile/charts';
 import { HubHighlight, HubMilestones, HubMonths, HubStatRow, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
-import { Async, Button, Card, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
-import { formatClock, formatDate, formatDuration, formatNumber } from '@/lib/format';
-import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
+import { Async, Button, Card, Dotted, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
+import { formatClock, formatDate, formatDuration, formatNumber, formatPace } from '@/lib/format';
+import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
+import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
@@ -164,8 +165,40 @@ function Running({ s }: { s: RunningSummary }) {
   if (s.runs === 0) {
     return <EmptyState icon="run" title="No runs yet" body="Log a run with its distance and your running starts to take shape here." action="Log a run" onAction={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} />;
   }
+  const thisWeek = s.weeks.at(-1)!;
+  const weeklyDistance = formatDistance(thisWeek.km, u.distance, 1);
   return (
     <>
+      <View style={styles.runningHero}>
+        <Row align="flex-start">
+          <View style={{ flex: 1 }}>
+            <T variant="label" color={colors.gold}>ASCENSIS / RUNNING</T>
+            <T variant="display" color={colors.text} style={styles.runningHeroTitle}>Find your line.</T>
+            <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>A clear record of the work between here and the next summit.</T>
+          </View>
+          <Icon name="run" size={28} color={colors.gold} />
+        </Row>
+
+        <View style={styles.runningHeroMetric}>
+          <T variant="label" color={colors.textMuted}>THIS WEEK</T>
+          <T variant="number" color={colors.text} style={styles.runningHeroNumber}>{weeklyDistance}</T>
+          <T variant="small" color={colors.textMuted}><Dotted parts={[thisWeek.runs === 1 ? '1 run' : `${thisWeek.runs} runs`, formatDuration(thisWeek.durationSec)]} /></T>
+        </View>
+
+        <Row gap={space.sm} style={{ marginTop: space.xl }}>
+          <Button label="Start a run" icon="run" onPress={() => router.push('/start')} style={[styles.runHeroButton, { flex: 1 }]} />
+          <Button label="Log a run" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} style={styles.runHeroSecondary} />
+        </Row>
+
+        <View style={styles.weekSignal} accessibilityLabel={tr('Running distance over the last eight weeks')}>
+          {s.weeks.map((week) => {
+            const peak = Math.max(1, ...s.weeks.map((item) => item.km));
+            return <View key={week.week} style={[styles.weekSignalBar, { height: Math.max(3, Math.round((week.km / peak) * 36)), backgroundColor: week.km ? colors.gold : colors.lineStrong }]} />;
+          })}
+        </View>
+        <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>Eight-week distance signal</T>
+      </View>
+
       <Card>
         <HubStatRow stats={[
           { value: formatDistance(s.km, u.distance, 0), label: 'run' },
@@ -177,6 +210,27 @@ function Running({ s }: { s: RunningSummary }) {
           { value: String(s.thisMonth.runs), label: 'runs this month' },
           { value: s.longest ? formatDistance(s.longest.km, u.distance, 1) : '–', label: 'longest' },
         ]} />
+      </Card>
+
+      {s.averagePaceSecPerKm !== null ? (
+        <Card style={{ marginTop: space.md }}>
+          <HubStatRow stats={[
+            { value: formatPace(1, s.averagePaceSecPerKm, u) ?? '–', label: 'average pace' },
+            { value: formatDistance(s.weeks.at(-1)?.km ?? 0, u.distance, 1), label: 'this week' },
+            { value: String(s.weeks.at(-1)?.runs ?? 0), label: 'runs this week' },
+          ]} />
+        </Card>
+      ) : null}
+
+      <Card onPress={() => router.push('/routes')} label={tr('Open your routes')} style={{ marginTop: space.md }}>
+        <Row>
+          <Icon name="flag" size={20} color={colors.gold} />
+          <View style={{ flex: 1, marginLeft: space.sm }}>
+            <T variant="bodyStrong">Your routes</T>
+            <T variant="tiny" color={colors.textMuted}>{Platform.OS === 'android' ? 'Run a saved route again and race your best time, on your phone or Wear OS watch.' : 'Run a saved route again and race your best time, on iPhone or Apple Watch.'}</T>
+          </View>
+          <Icon name="chevronRight" size={16} color={colors.textFaint} />
+        </Row>
       </Card>
 
       <Scores discipline="running" attributes={['endurance', 'speed', 'recovery']} />
@@ -197,6 +251,38 @@ function Running({ s }: { s: RunningSummary }) {
           </Card>
         </Section>
       ) : null}
+
+      <Section title="Last eight weeks">
+        <Card>
+          <LineChart
+            series={[{ values: s.weeks.map((w) => w.km || null), color: colors.lume }]}
+            height={110}
+            label={tr('Running distance over the last eight weeks')}
+          />
+          <Row gap={space.md} style={{ marginTop: space.sm }}>
+            <T variant="tiny">{`Distance: ${formatDistance(s.weeks.reduce((n, w) => n + w.km, 0), u.distance, 1)}`}</T>
+            <T variant="tiny">{`Sessions: ${s.weeks.reduce((n, w) => n + w.runs, 0)}`}</T>
+          </Row>
+        </Card>
+      </Section>
+
+      <Section title="Recent runs">
+        {s.recent.map((r) => (
+          <Card key={r.id} onPress={() => router.push(`/activities/${r.id}`)} label={tr('Open run {date}', { date: formatDate(r.startedAt, false) })} style={{ marginBottom: space.sm }}>
+            <Row>
+              <Icon name="run" size={20} color={colors.lume} />
+              <View style={{ flex: 1, marginLeft: space.sm }}>
+                <T variant="bodyStrong">{formatDate(r.startedAt)}</T>
+                <T variant="tiny"><Dotted parts={[formatDuration(r.durationSec), r.avgHeartRate ? `${Math.round(r.avgHeartRate)} bpm` : null, r.elevationGainM ? `+${formatElevation(r.elevationGainM, u.distance)}` : null]} /></T>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <T variant="bodyStrong">{r.distanceKm ? formatDistance(r.distanceKm, u.distance, 2) : 'Distance missing'}</T>
+                {r.distanceKm ? <T variant="tiny">{formatPace(r.distanceKm, r.durationSec, u) ?? ''}</T> : null}
+              </View>
+            </Row>
+          </Card>
+        ))}
+      </Section>
 
       <HubWaiting
         title="Missing a distance"
@@ -230,6 +316,54 @@ function Balance({ label, value, color }: { label: string; value: number | null;
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  runningHero: {
+    marginTop: space.sm,
+    padding: space.xl,
+    backgroundColor: colors.bgDeep,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
+  },
+  runningHeroTitle: {
+    marginTop: space.xs,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -1,
+  },
+  runningHeroMetric: {
+    marginTop: space.xxl,
+    paddingTop: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  runningHeroNumber: {
+    marginTop: space.xs,
+    fontSize: 50,
+    lineHeight: 56,
+    fontVariant: ['tabular-nums'],
+  },
+  runHeroButton: {
+    backgroundColor: colors.gold,
+  },
+  runHeroSecondary: {
+    backgroundColor: colors.surfaceRaised,
+  },
+  weekSignal: {
+    height: 42,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.xs,
+    marginTop: space.xxl,
+    paddingTop: space.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  weekSignalBar: {
+    flex: 1,
+    minHeight: 3,
+  },
+});
 
 function Hybrid({ s }: { s: HybridSummary }) {
   const u = useUnits();

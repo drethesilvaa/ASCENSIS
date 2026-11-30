@@ -12,6 +12,8 @@ export interface SyncSummary {
   samplesImported: number;
   /** Days whose step total grew since the last sync. */
   updated: number;
+  /** Sessions already on file that a second recording (a Garmin's, Strava's) filled in with heart rate, climb, splits or a route. */
+  enriched: number;
 }
 
 const FIRST_SYNC_DAYS = 30;
@@ -22,7 +24,8 @@ const BATCH = 300;
 /**
  * Read the device's health store and send what it holds to the server.
  * The server validates every record exactly as it would a manual entry,
- * skips anything already imported and anything that duplicates a manual log.
+ * skips anything already imported, and when a record is another copy of a session
+ * already on file (the phone's run and a Garmin's), adds what it measured to that session.
  */
 export async function syncHealth(lastSyncAt: string | null, fullHistory = false, from?: Date): Promise<SyncSummary> {
   if (!healthProvider.key) throw new Error('Health data is not available on this device.');
@@ -34,7 +37,7 @@ export async function syncHealth(lastSyncAt: string | null, fullHistory = false,
       : new Date(Date.now() - FIRST_SYNC_DAYS * 86_400_000);
   const { workouts, samples } = await healthProvider.read(since);
 
-  const total: SyncSummary = { received: 0, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0, updated: 0 };
+  const total: SyncSummary = { received: 0, imported: 0, duplicates: 0, flagged: 0, rejected: 0, alreadyImported: 0, samplesImported: 0, updated: 0, enriched: 0 };
   const batches = Math.max(1, Math.ceil(Math.max(workouts.length, samples.length) / BATCH));
   for (let i = 0; i < batches; i++) {
     const { summary } = await api<{ summary: SyncSummary }>('/integrations/health/sync', {

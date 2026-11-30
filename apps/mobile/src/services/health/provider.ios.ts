@@ -1,4 +1,4 @@
-import { ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { TurboModuleRegistry } from 'react-native';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
@@ -41,6 +41,19 @@ const toKm = (quantity: number, unit: string): number | null => {
   if (unit === 'ft') return quantity * 0.0003048;
   return null;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** HKElevationAscended comes through as a quantity ({ quantity, unit }) or a bare number of metres. */
+function elevationAscendedM(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value);
+  if (value && typeof value === 'object' && 'quantity' in value) {
+    const { quantity, unit } = value as { quantity: unknown; unit?: unknown };
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity < 0) return null;
+    return Math.round(unit === 'ft' ? quantity * 0.3048 : unit === 'cm' ? quantity / 100 : quantity);
+  }
+  return null;
+}
 
 const SLEEP_GAP_MS = 90 * 60_000;
 
@@ -95,7 +108,11 @@ export const healthProvider: HealthProvider = {
       try {
         const w = proxy.toJSON();
         const typeName = hk.WorkoutActivityType[w.workoutActivityType] ?? 'other';
-        const { typeKey, label } = typeKeyFor('healthKit', typeName);
+        // Workouts recorded by the Ascensis watch app say which Ascensis type they are.
+        const meta = w.metadata as Record<string, unknown> | undefined;
+        const tagged = meta?.AscensisTypeKey;
+        const followed = typeof meta?.AscensisRouteId === 'string' && UUID.test(meta.AscensisRouteId) ? meta.AscensisRouteId : undefined;
+        const { typeKey, label } = typeof tagged === 'string' && ACTIVITY_TYPES.some((t) => t.key === tagged) ? { typeKey: tagged, label: undefined } : typeKeyFor('healthKit', typeName);
         const metrics: HealthWorkout['metrics'] = {};
         const km = w.totalDistance ? toKm(w.totalDistance.quantity, w.totalDistance.unit) : null;
         if (km && km > 0) metrics.distanceKm = Math.round(km * 1000) / 1000;
@@ -114,6 +131,10 @@ export const healthProvider: HealthProvider = {
             const locations = routes.flatMap((r) => r.locations);
             route = routeFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy }))) ?? undefined;
             // Per-km splits from the timed points, whichever app recorded the run (Strava, Garmin, Workout…).
+            // Climb: what the recording app measured (barometer), else from the GPS altitudes.
+            const ascended = elevationAscendedM(meta?.HKElevationAscended);
+            const climb = ascended ?? elevationGainFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, altitude: l.altitude, accuracy: l.verticalAccuracy })));
+            if (climb != null && climb <= 20_000) metrics.elevationGainM = climb;
             if (SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
               const splits = splitsFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy, time: new Date(l.date).getTime() })), metrics.distanceKm, (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 1000);
               if (splits) metrics.splitsSecPerKm = splits;
@@ -133,6 +154,7 @@ export const healthProvider: HealthProvider = {
           sourceApp: w.sourceRevision?.source?.name,
           sourceDevice: w.device?.name ?? w.sourceRevision?.productType ?? undefined,
           route,
+          savedRouteId: followed,
         });
       } finally {
         proxy.dispose();

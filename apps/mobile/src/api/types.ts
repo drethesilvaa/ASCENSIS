@@ -202,6 +202,11 @@ export interface ActivityDetail extends Activity {
   photos: { id: string; caption: string | null; createdAt: string }[];
   /** GPS route (Google encoded polyline) of an imported outdoor session; only on your own sessions. */
   route?: string | null;
+  /** Saved route this session followed. */
+  savedRouteId?: string | null;
+  savedRoute?: { id: string; name: string } | null;
+  /** Saved route made from this session, if any. */
+  savedAs?: string | null;
 }
 
 export interface ActivityPhoto {

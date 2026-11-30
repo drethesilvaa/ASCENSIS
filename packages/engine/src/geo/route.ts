@@ -186,7 +186,15 @@ export function friendVisibleRoute(encoded: string | null | undefined): string |
 
 // ── per-kilometre splits ──
 
-export type TimedSample = RouteSample & { /** Epoch milliseconds. */ time: number };
+export type TimedSample = RouteSample & {
+  /** Epoch milliseconds. */
+  time: number;
+  /**
+   * Recording stretch between pauses. Two points in different segments are never
+   * joined, so ground covered while a live session was paused is not counted.
+   */
+  segment?: number;
+};
 
 /** Points less accurate than this are skipped for splits (GPS jumps would make a km look fast). */
 const SPLIT_MAX_ACCURACY_M = 50;
@@ -208,7 +216,7 @@ export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: num
     .filter((p) => Number.isFinite(p.time) && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.accuracy == null || p.accuracy <= SPLIT_MAX_ACCURACY_M))
     .sort((a, b) => a.time - b.time);
   if (pts.length < 2) return null;
-  const gpsM = routeLengthM(pts);
+  const gpsM = movingLengthM(pts);
   if (gpsM < 1000) return null;
   const ratio = totalKm && totalKm > 0 ? (totalKm * 1000) / gpsM : 1;
   const scale = ratio >= 0.85 && ratio <= 1.15 ? ratio : 1;
@@ -218,6 +226,7 @@ export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: num
   let movingS = 0;
   let lastMarkS = 0;
   for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1]!.segment ?? 0) !== (pts[i]!.segment ?? 0)) continue;
     const segM = haversineM(pts[i - 1]!, pts[i]!) * scale;
     const segS = (pts[i]!.time - pts[i - 1]!.time) / 1000;
     if (segS <= 0) continue;
@@ -235,4 +244,100 @@ export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: num
   // Never more than the session lasted (validation rejects a session whose splits overrun it).
   if (durationSec && splits.reduce((a, b) => a + b, 0) > durationSec) return null;
   return splits;
+}
+
+// ── live recording ──
+
+/** Fixes less accurate than this are left out of a live session's distance (same bar as routes). */
+export const LIVE_MAX_ACCURACY_M = 50;
+
+/** True when a GPS fix is good enough to count toward distance. */
+export function isUsableFix(s: RouteSample): boolean {
+  return Number.isFinite(s.latitude) && Number.isFinite(s.longitude) && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180
+    && !(s.latitude === 0 && s.longitude === 0) && (s.accuracy == null || s.accuracy < 0 || s.accuracy <= LIVE_MAX_ACCURACY_M);
+}
+
+/**
+ * Metres added by `next` to a live distance whose last usable fix was `last`.
+ * Zero across a pause (different segments) or when either fix is unusable.
+ */
+export function stepDistanceM(last: TimedSample | null | undefined, next: TimedSample): number {
+  if (!last || !isUsableFix(last) || !isUsableFix(next) || (last.segment ?? 0) !== (next.segment ?? 0)) return 0;
+  return haversineM(last, next);
+}
+
+/** Length of a track, skipping unusable fixes and never joining points across a pause. */
+export function movingLengthM(samples: readonly TimedSample[]): number {
+  let total = 0;
+  let last: TimedSample | null = null;
+  for (const s of samples) {
+    if (!isUsableFix(s)) continue;
+    total += stepDistanceM(last, s);
+    last = s;
+  }
+  return total;
+}
+
+/** Climb smaller than this is treated as GPS altitude noise. */
+const ELEVATION_THRESHOLD_M = 3;
+/** Fixes less accurate than this are too poor for altitude. */
+const ELEVATION_MAX_ACCURACY_M = 25;
+
+type AltitudeSample = RouteSample & { altitude?: number | null };
+
+/**
+ * Total climb of a track in metres, or null without altitude data.
+ *
+ * Uses a hysteresis band: height is only counted once it rises
+ * ELEVATION_THRESHOLD_M above the lowest point since the last counted climb, so
+ * a slow steady hill still adds up while GPS altitude jitter does not.
+ */
+export function elevationGainFromSamples(samples: readonly AltitudeSample[]): number | null {
+  let gain = 0;
+  let base: number | null = null;
+  let seen = false;
+  for (const s of samples) {
+    if (s.altitude == null || !Number.isFinite(s.altitude) || (s.accuracy ?? 0) > ELEVATION_MAX_ACCURACY_M) continue;
+    seen = true;
+    if (base === null || s.altitude < base) base = s.altitude;
+    else if (s.altitude - base >= ELEVATION_THRESHOLD_M) {
+      gain += s.altitude - base;
+      base = s.altitude;
+    }
+  }
+  return seen ? Math.round(gain) : null;
+}
+
+/**
+ * Halves a long track by dropping every other point, while keeping the first
+ * and last point and the first point of each segment, so its shape and pauses
+ * survive. Used to keep a very long live session within memory.
+ */
+export function thinSamples<T extends TimedSample>(samples: readonly T[]): T[] {
+  return samples.filter((s, i) => i === 0 || i === samples.length - 1 || i % 2 === 0 || (samples[i - 1]!.segment ?? 0) !== (s.segment ?? 0));
+}
+
+// ── routes sent with a manually logged session ──
+
+/** A route is refused when its length and the session's distance disagree by more than this factor. */
+export const ROUTE_DISTANCE_TOLERANCE = 1.5;
+
+/**
+ * Why a route sent by the app with a session cannot be stored, or null when it is fine:
+ * it must decode, fit the point limit, belong to a type that carries routes, and its
+ * length must roughly agree with the distance the athlete logged (GPS and a watch never
+ * agree exactly, and a route is simplified before upload, so the band is generous).
+ */
+export function submittedRouteProblem(encoded: string, typeKey: string, distanceKm: number | null | undefined): 'malformed' | 'type' | 'distance' | null {
+  if (!ROUTE_ACTIVITY_TYPES.includes(typeKey)) return 'type';
+  const points = decodePolyline(encoded);
+  if (!points || points.length < 2 || points.length > ROUTE_MAX_POINTS) return 'malformed';
+  if (distanceKm != null && distanceKm > 0) {
+    const routeKm = routeLengthM(points) / 1000;
+    const ratio = routeKm / distanceKm;
+    // Short sessions get an absolute slack too: 300 m of GPS drift is a lot of a 1 km run.
+    const slackKm = 0.3;
+    if (routeKm > distanceKm * ROUTE_DISTANCE_TOLERANCE + slackKm || (ratio < 1 / ROUTE_DISTANCE_TOLERANCE && distanceKm - routeKm > slackKm)) return 'distance';
+  }
+  return null;
 }

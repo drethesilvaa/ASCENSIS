@@ -19,6 +19,7 @@ import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState,
 import { formatClock, formatNumber } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
+import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
 import { colors, radius, space } from '@/theme';
 import { pickEventPhoto, type PickedPhoto } from '@/services/photo';
 import { canShareImages } from '@/services/shareImage';
@@ -84,6 +85,10 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
 
   const started = existing ? new Date(existing.startedAt) : null;
   const m0 = existing?.metrics ?? {};
+  const storedPendingRun = useLiveActivity((state) => state.pendingRun);
+  // Only the run that was just finished on the live screen pre-fills this form, never an older one.
+  const pendingRun = !existing && tracksPhoneGps(typeKey) && timerStartedAt && storedPendingRun?.sessionStartedAt === Date.parse(timerStartedAt) ? storedPendingRun : null;
+  const clearPendingRun = useLiveActivity((state) => state.clearPendingRun);
   const [when, setWhen] = useState<When>(existing ? 'custom' : isSleep ? 'today' : 'now');
   const [date, setDate] = useState(toDateInput(started ?? new Date()));
   const [time, setTime] = useState(started ? toTimeInput(started) : '');
@@ -94,14 +99,17 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const isSwim = typeKey === 'swimming';
   // The distance box holds the athlete's own unit (km/mi, or m/yd for swimming); it is converted to km on submit.
   const [distance, setDistance] = useState<number | null>(() =>
-    m0.distanceKm == null ? null : isSwim ? swimIn(m0.distanceKm * 1000, units.swim) : distanceIn(m0.distanceKm, units.distance),
+    {
+      const km = m0.distanceKm ?? pendingRun?.distanceKm ?? null;
+      return km == null ? null : isSwim ? swimIn(km * 1000, units.swim) : distanceIn(km, units.distance);
+    },
   );
   const distanceKm = distance === null ? null : isSwim ? parseSwim(distance, units.swim) / 1000 : parseDistance(distance, units.distance);
   const distanceUnitLabel = isSwim ? units.swim : units.distance;
   const distanceHint = !isSwim && ['running', 'walking', 'hiking', 'cycling'].includes(typeKey) ? hintForDistance(distance, units.distance, durationSec) : null;
   const [avgHeartRate, setAvgHeartRate] = useState<number | null>(m0.avgHeartRate ?? null);
   const [maxHeartRate, setMaxHeartRate] = useState<number | null>(m0.maxHeartRate ?? null);
-  const [elevationGainM, setElevation] = useState<number | null>(m0.elevationGainM ?? null);
+  const [elevationGainM, setElevation] = useState<number | null>(m0.elevationGainM ?? pendingRun?.elevationGainM ?? null);
   const [avgPowerW, setPower] = useState<number | null>(m0.avgPowerW ?? null);
   const [rounds, setRounds] = useState<number | null>(m0.rounds ?? null);
   const [rpe, setRpe] = useState<number | null>(m0.rpe ?? null);
@@ -142,7 +150,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     }
   };
   const mileSplits = units.distance === 'mi';
-  const [splits, setSplits] = useState(m0.splitsSecPerKm?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
+  const [splits, setSplits] = useState((m0.splitsSecPerKm ?? pendingRun?.splitsSecPerKm)?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
     if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }));
     if (coachWorkout?.kind === 'strength') return setsFromTemplate({ payload: coachWorkout.payload } as never);
@@ -252,6 +260,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
+    if (pendingRun?.route) body.route = pendingRun.route;
+    if (pendingRun?.savedRouteId) body.savedRouteId = pendingRun.savedRouteId;
     if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;
     if (coachWorkout && !existing) body.coachWorkoutId = coachWorkout.id;
     if (existing && !imported) Object.assign(body, { indoor, assisted });
@@ -259,6 +269,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     try {
       const saved = await mutation.mutateAsync(body);
       setResult(saved);
+      if (pendingRun) clearPendingRun();
       // Held sessions take a photo only once they are reviewed (the API refuses it before).
       if (photo && !existing) {
         if (saved.activity.status === 'accepted') void attachPhoto(saved.activity.id);
@@ -269,6 +280,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       if (error instanceof ApiError && error.isNetwork) {
         if (existing) await enqueue({ kind: 'edit', method: 'PATCH', path: `/activities/${existing.id}`, label: t('a.form.queuedEdit', { name: type.name }), body });
         else await addToOutbox(body);
+        if (pendingRun) clearPendingRun();
         setQueued(true);
       }
     }

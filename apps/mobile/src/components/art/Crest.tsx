@@ -7,16 +7,16 @@ import { colors } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
 
 const RANK_ARTWORK: Record<string, ImageSourcePropType> = {
-  dormant: require('@/assets/art/ranks/dormant.png'),
-  stirring: require('@/assets/art/ranks/stirring.png'),
-  wayfarer: require('@/assets/art/ranks/wayfarer.png'),
-  ridgewalker: require('@/assets/art/ranks/ridgewalker.png'),
-  cragsworn: require('@/assets/art/ranks/cragsworn.png'),
-  stormcrest: require('@/assets/art/ranks/stormcrest.png'),
-  highwarden: require('@/assets/art/ranks/highwarden.png'),
-  skyreach: require('@/assets/art/ranks/skyreach.png'),
-  zenithbound: require('@/assets/art/ranks/zenithbound.png'),
-  apex_ascendant: require('@/assets/art/ranks/apex-ascendant.png'),
+  dormant: require('@/assets/art/ranks/dormant.webp'),
+  stirring: require('@/assets/art/ranks/stirring.webp'),
+  wayfarer: require('@/assets/art/ranks/wayfarer.webp'),
+  ridgewalker: require('@/assets/art/ranks/ridgewalker.webp'),
+  cragsworn: require('@/assets/art/ranks/cragsworn.webp'),
+  stormcrest: require('@/assets/art/ranks/stormcrest.webp'),
+  highwarden: require('@/assets/art/ranks/highwarden.webp'),
+  skyreach: require('@/assets/art/ranks/skyreach.webp'),
+  zenithbound: require('@/assets/art/ranks/zenithbound.webp'),
+  apex_ascendant: require('@/assets/art/ranks/apex-ascendant.webp'),
 };
 
 /**

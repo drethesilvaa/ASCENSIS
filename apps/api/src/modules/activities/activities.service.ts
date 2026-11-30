@@ -3,6 +3,7 @@ import {
   deriveFromActivity,
   ENGINE_VERSION,
   explainActivityXp,
+  fillFromDuplicate,
   findDuplicate,
   getActivityType,
   getAssessmentType,
@@ -16,11 +17,13 @@ import {
   type AthleteProfile,
   type XpDayMeter,
   type XpExplanation,
+  decodePolyline,
+  submittedRouteProblem,
 } from '@ascensis/engine';
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
-import type { Activity, Prisma } from '../../generated/prisma/client.js';
+import type { Activity, ActivitySet, Prisma } from '../../generated/prisma/client.js';
 import { toAthleteProfile, toEngineActivity } from '../progression/mappers.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import type { GameEvent, RecalcOutcome } from '../progression/types.js';
@@ -30,6 +33,7 @@ import { recomputeRecords } from '../progression/xp-sync.js';
 import type { BatchActivitiesDto, CreateActivityDto, ListActivitiesDto, UpdateActivityDto } from './activities.schemas.js';
 import { withEffort } from './effort.js';
 import { storedBjj } from '../bjj/bjj-belt.js';
+import { linkSavedRoute } from '../routes/saved-routes.js';
 
 /** Imported as one running total per day, refreshed on every sync (see refreshDailyTotal). */
 const DAILY_TOTAL_TYPE = 'steps';
@@ -54,7 +58,12 @@ export interface IngestInput {
 
 export type IngestResult =
   | { outcome: 'stored'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[] }
-  | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string }
+  /**
+   * Another recording of a session already on file. `enriched` is set when it
+   * measured something the kept session lacked (heart rate, climb…) and that was
+   * added to it (health syncs only: `enrichDuplicates`).
+   */
+  | { outcome: 'duplicate'; activity: Activity; duplicateOfId: string; enriched: { activity: Activity; recordKeys: string[] } | null }
   | { outcome: 'already_imported' }
   /** A wearable's daily total grew since the last sync; the stored activity now carries the new total. */
   | { outcome: 'updated'; activity: Activity; validation: ActivityValidationResult; recordKeys: string[]; previousLocalDate: string }
@@ -86,7 +95,7 @@ export class ActivitiesService {
    * Validate and store one activity inside a transaction. Used by manual
    * logging and by health imports, so both follow exactly the same rules.
    */
-  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean; refreshDailyTotals?: boolean } = {}): Promise<IngestResult> {
+  async ingest(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput, opts: { force?: boolean; refreshDailyTotals?: boolean; enrichDuplicates?: boolean } = {}): Promise<IngestResult> {
     const type = getActivityType(input.typeKey);
     const offset = input.utcOffsetMinutes ?? profileOffset;
     const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics, indoor: input.indoor, assisted: input.assisted, sessionGroupId: input.sessionGroupId };
@@ -148,7 +157,11 @@ export class ActivitiesService {
         sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
       },
     });
-    if (duplicate) return { outcome: 'duplicate', activity, duplicateOfId: duplicate.existingId };
+    if (duplicate) {
+      const kept = nearby.find((a) => a.id === duplicate.existingId);
+      const enriched = kept && opts.enrichDuplicates ? await this.enrichFromDuplicate(tx, userId, athlete, kept, engineInput) : null;
+      return { outcome: 'duplicate', activity, duplicateOfId: duplicate.existingId, enriched };
+    }
 
     const recordKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'stored', activity, validation, recordKeys };
@@ -205,6 +218,32 @@ export class ActivitiesService {
     });
     const newKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'updated', activity, validation, recordKeys: [...oldKeys, ...newKeys], previousLocalDate: target.localDate };
+  }
+
+  /**
+   * Adds what a duplicate recording measured to the session that was kept, when
+   * the kept one lacks it: a run recorded on the phone gets the Garmin's heart
+   * rate and climb, a Strava copy gets the Garmin copy's. Values already on the
+   * kept session are never changed (see fillFromDuplicate). Its evidence and
+   * records are worked out again from the fuller session. Returns null when
+   * there was nothing to add or the result would not validate.
+   */
+  private async enrichFromDuplicate(tx: Tx, userId: string, athlete: AthleteProfile, kept: Activity & { sets: ActivitySet[] }, duplicate: ActivityInput): Promise<{ activity: Activity; recordKeys: string[] } | null> {
+    const base = toEngineActivity(kept);
+    const { metrics, filled } = fillFromDuplicate(base.metrics, duplicate.metrics, base.durationSec);
+    if (filled.length === 0) return null;
+    const merged: ActivityInput = { typeKey: base.typeKey, startedAt: base.startedAt, durationSec: base.durationSec, source: base.source, metrics, indoor: base.indoor, assisted: base.assisted, sessionGroupId: base.sessionGroupId };
+    const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate: kept.localDate, id: { not: kept.id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
+    const validation = validateActivity(merged, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
+    if (validation.status === 'rejected') return null;
+
+    const oldKeys = (await tx.recordEntry.findMany({ where: { activityId: kept.id }, select: { key: true } })).map((r) => r.key);
+    await tx.assessment.deleteMany({ where: { activityId: kept.id } });
+    await tx.recordEntry.deleteMany({ where: { activityId: kept.id } });
+    const { sets: _sets, ...stored } = metrics;
+    const activity = await tx.activity.update({ where: { id: kept.id }, data: { metrics: json({ ...((kept.metrics ?? {}) as object), ...stored }) } });
+    const newKeys = await this.writeDerived(tx, userId, activity, merged, athlete);
+    return { activity, recordKeys: [...oldKeys, ...newKeys] };
   }
 
   /** Evidence and record candidates derived from an activity. Returns the record keys touched. */
@@ -278,11 +317,23 @@ export class ActivitiesService {
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...dto, source: 'manual' }, { force: dto.force });
+      const { route, savedRouteId, ...activityDto } = dto;
+      if (route) {
+        const problem = submittedRouteProblem(route, dto.typeKey, dto.metrics?.distanceKm);
+        if (problem) {
+          const message = problem === 'distance' ? 'The GPS route does not match the distance of this session.' : problem === 'type' ? 'This activity type does not carry a GPS route.' : 'The GPS route is not valid.';
+          throw new BadRequestException({ message, code: 'route_invalid' });
+        }
+      }
+      const result = await this.ingest(tx, userId, athlete, profile.utcOffsetMinutes, { ...activityDto, source: 'manual' }, { force: dto.force });
       if (result.outcome === 'rejected') {
         throw new UnprocessableEntityException({ message: 'This activity could not be recorded.', issues: result.validation.issues, code: 'activity_rejected' });
       }
       if (result.outcome !== 'stored') throw new ConflictException('This activity already exists.');
+      if (route) {
+        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: decodePolyline(route)!.length } });
+      }
+      if (savedRouteId) await linkSavedRoute(tx, userId, result.activity.id, savedRouteId);
       const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);
       return {
         value: { activity: result.activity, validation: result.validation },
@@ -469,7 +520,7 @@ export class ActivitiesService {
   async get(userId: string, id: string) {
     const activity = await this.prisma.activity.findFirst({
       where: { id, userId, deletedAt: null },
-      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true, route: { select: { polyline: true } } },
+      include: { sets: { orderBy: { position: 'asc' } }, photos: { orderBy: { createdAt: 'desc' }, select: { id: true, caption: true, createdAt: true } }, assessments: { where: { deletedAt: null } }, records: true, route: { select: { polyline: true } }, savedRoute: { select: { id: true, name: true } }, savedAs: { where: { userId }, select: { id: true }, take: 1 } },
     });
     if (!activity) throw new NotFoundException('Activity not found.');
     const entries = (await this.prisma.xpEntry.findMany({ where: { userId, localDate: activity.localDate } })).filter(
@@ -479,6 +530,8 @@ export class ActivitiesService {
       ...activity,
       // The athlete's own view: the full route, ends included.
       route: activity.route?.polyline ?? null,
+      // Saved route made from this session, if any (so the app shows "Saved" instead of "Save route").
+      savedAs: activity.savedAs[0]?.id ?? null,
       sets: withEffort(activity.sets),
       assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
       xp: entries.reduce((s, e) => s + e.amount, 0),

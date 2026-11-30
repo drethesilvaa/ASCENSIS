@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodePolyline, encodePolyline, friendVisibleRoute, routeFromSamples, routeLengthM, simplifyRoute, splitsFromSamples, trimRouteEnds } from '../src/geo/route.js';
+import { decodePolyline, elevationGainFromSamples, encodePolyline, friendVisibleRoute, movingLengthM, routeFromSamples, routeLengthM, simplifyRoute, splitsFromSamples, stepDistanceM, submittedRouteProblem, thinSamples, trimRouteEnds } from '../src/geo/route.js';
 
 /** A straight ~2 km line heading north from Lisbon, one point every ~10 m. */
 const line = Array.from({ length: 200 }, (_, i) => ({ latitude: 38.7 + i * 0.00009, longitude: -9.14 }));
@@ -78,5 +78,61 @@ describe('splitsFromSamples', () => {
   it('is null under a kilometre or with impossible splits', () => {
     expect(splitsFromSamples(run([360]).slice(0, 50))).toBeNull();
     expect(splitsFromSamples(run([60, 60]))).toBeNull();
+  });
+});
+
+describe('live recording helpers', () => {
+  const timed = line.map((p, i) => ({ ...p, time: i * 3000, accuracy: 5 }));
+
+  it('skips inaccurate fixes when measuring distance', () => {
+    const jumpy = timed.map((p, i) => (i === 50 ? { ...p, longitude: -9.1, accuracy: 120 } : p));
+    expect(movingLengthM(jumpy)).toBeCloseTo(movingLengthM(timed), 0);
+  });
+
+  it('does not count ground covered while paused', () => {
+    // Paused for the middle 100 points, then resumed in a new segment.
+    const paused = [...timed.slice(0, 50), ...timed.slice(150).map((p) => ({ ...p, segment: 1 }))];
+    expect(movingLengthM(paused)).toBeCloseTo(routeLengthM(timed.slice(0, 50)) + routeLengthM(timed.slice(150)), 0);
+    expect(stepDistanceM(timed[49], { ...timed[150]!, segment: 1 })).toBe(0);
+  });
+
+  it('keeps splits to moving time across a pause', () => {
+    const resumed = timed.slice(100).map((p) => ({ ...p, longitude: p.longitude + 0.02, time: p.time + 600_000, segment: 1 }));
+    const splits = splitsFromSamples([...timed.slice(0, 100), ...resumed]);
+    expect(splits).not.toBeNull();
+    expect(splits!.every((s) => s < 400)).toBe(true);
+  });
+
+  it('counts a slow steady climb and ignores altitude jitter', () => {
+    const climb = Array.from({ length: 100 }, (_, i) => ({ ...line[i]!, altitude: 100 + i * 0.5, accuracy: 5 }));
+    expect(elevationGainFromSamples(climb)).toBe(48);
+    const flat = Array.from({ length: 100 }, (_, i) => ({ ...line[i]!, altitude: 100 + (i % 2 ? 2 : -0.5), accuracy: 5 }));
+    expect(elevationGainFromSamples(flat)).toBe(0);
+    expect(elevationGainFromSamples(line)).toBeNull();
+  });
+
+  it('thins a track but keeps its ends and pause boundaries', () => {
+    const track = [...timed.slice(0, 51), ...timed.slice(51, 101).map((p) => ({ ...p, segment: 1 }))];
+    const thin = thinSamples(track);
+    expect(thin.length).toBeLessThan(track.length * 0.6);
+    expect(thin[0]).toBe(track[0]);
+    expect(thin.at(-1)).toBe(track.at(-1));
+    expect(thin).toContain(track[51]);
+  });
+});
+
+describe('submittedRouteProblem', () => {
+  const encoded = encodePolyline(line); // ~2 km
+  it('accepts a route that matches the logged distance', () => {
+    expect(submittedRouteProblem(encoded, 'running', 2.1)).toBeNull();
+    expect(submittedRouteProblem(encoded, 'running', null)).toBeNull();
+  });
+  it('refuses a route far longer or shorter than the logged distance', () => {
+    expect(submittedRouteProblem(encoded, 'running', 0.8)).toBe('distance');
+    expect(submittedRouteProblem(encoded, 'running', 6)).toBe('distance');
+  });
+  it('refuses routes on types that have none, and malformed text', () => {
+    expect(submittedRouteProblem(encoded, 'strength_training', 2)).toBe('type');
+    expect(submittedRouteProblem('_p~iF~ps|U_', 'running', 2)).toBe('malformed');
   });
 });

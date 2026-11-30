@@ -257,6 +257,9 @@ export interface RunItem {
   localDate: string;
   durationSec: number;
   distanceKm: number | null;
+  /** Optional physiological/context metrics used only for the athlete's own trends. */
+  avgHeartRate?: number | null;
+  elevationGainM?: number | null;
 }
 
 interface RunMilestoneDef { key: string; label: string; kind: 'distance' | 'time' | 'volume'; km: number; sec?: number }
@@ -294,6 +297,12 @@ export interface RunningSummary {
   hours: number;
   thisMonth: { runs: number; km: number };
   months: { month: string; runs: number; km: number }[];
+  /** Eight rolling training weeks, oldest first. */
+  weeks: { week: string; runs: number; km: number; durationSec: number; paceSecPerKm: number | null }[];
+  /** Weighted average pace across runs that have a distance. */
+  averagePaceSecPerKm: number | null;
+  /** Recent runs, newest first; enough to make the hub a useful run history. */
+  recent: RunItem[];
   /** Best time for each standard distance covered, fastest first per distance. */
   bests: { key: string; label: string; sec: number; on: string }[];
   longest: { km: number; on: string } | null;
@@ -328,6 +337,15 @@ export function runningSummary(items: readonly RunItem[], today: string): Runnin
     const inMonth = runs.filter((r) => monthOf(r.localDate) === month);
     return { month, runs: inMonth.length, km: round1(inMonth.reduce((n, r) => n + (r.distanceKm ?? 0), 0)) };
   });
+  const weeks = lastWeeks(today, 8).map((week) => {
+    const inWeek = runs.filter((r) => weekOf(r.localDate) === week);
+    const weekKm = inWeek.reduce((n, r) => n + (r.distanceKm ?? 0), 0);
+    const durationSec = inWeek.reduce((n, r) => n + r.durationSec, 0);
+    return { week, runs: inWeek.length, km: round1(weekKm), durationSec, paceSecPerKm: weekKm > 0 ? Math.round(durationSec / weekKm) : null };
+  });
+  const measured = runs.filter((r) => (r.distanceKm ?? 0) > 0);
+  const measuredKm = measured.reduce((n, r) => n + (r.distanceKm ?? 0), 0);
+  const measuredSeconds = measured.reduce((n, r) => n + r.durationSec, 0);
   const thisMonth = runs.filter((r) => monthOf(r.localDate) === monthOf(today));
   const top = thisMonth.filter((r) => (r.distanceKm ?? 0) > 0).sort((a, b) => (b.distanceKm ?? 0) - (a.distanceKm ?? 0))[0];
   const progressOf = (m: RunMilestoneDef) => {
@@ -341,6 +359,9 @@ export function runningSummary(items: readonly RunItem[], today: string): Runnin
     km: round1(km),
     hours: round1(runs.reduce((n, r) => n + r.durationSec, 0) / 3600),
     thisMonth: { runs: thisMonth.length, km: round1(thisMonth.reduce((n, r) => n + (r.distanceKm ?? 0), 0)) },
+    weeks,
+    averagePaceSecPerKm: measuredKm > 0 ? Math.round(measuredSeconds / measuredKm) : null,
+    recent: [...runs].reverse().slice(0, 8),
     months,
     bests: RUN_DISTANCES.filter((d) => bests.has(d.recordKey)).map((d) => ({ key: d.recordKey, label: d.label, sec: Math.round(bests.get(d.recordKey)!.sec), on: bests.get(d.recordKey)!.on })),
     longest,
