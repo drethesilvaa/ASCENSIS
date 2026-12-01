@@ -5,6 +5,7 @@ import { RetentionService } from './retention.service.js';
 import { SchedulerService } from './scheduler.service.js';
 import { SocialModule } from '../social/social.module.js';
 import { OrgsModule } from '../orgs/orgs.module.js';
+import { IntegrationsModule } from '../integrations/integrations.module.js';
 
-@Module({ imports: [SocialModule, OrgsModule], controllers: [SchedulerController], providers: [SchedulerService, RemindersService, RetentionService] })
+@Module({ imports: [SocialModule, OrgsModule, IntegrationsModule], controllers: [SchedulerController], providers: [SchedulerService, RemindersService, RetentionService] })
 export class SchedulerModule {}

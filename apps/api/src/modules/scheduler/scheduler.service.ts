@@ -9,6 +9,7 @@ import { GuildSeasonService } from '../social/guild-season.service.js';
 import { StaffService } from '../staff/staff.service.js';
 import { ClubNudgesService } from '../orgs/club-nudges.service.js';
 import { RetentionService } from './retention.service.js';
+import { DetectedActivitiesService } from '../integrations/detected-activities.service.js';
 import { syncTimezoneOffsets } from './timezones.js';
 
 const INTERVAL_MS = 15 * 60 * 1000;
@@ -29,7 +30,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService, private readonly guilds: GuildSeasonService, private readonly notifications: NotificationsService, private readonly staff: StaffService, private readonly clubs: ClubNudgesService, private readonly retention: RetentionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly progression: ProgressionService, private readonly reminders: RemindersService, private readonly guilds: GuildSeasonService, private readonly notifications: NotificationsService, private readonly staff: StaffService, private readonly clubs: ClubNudgesService, private readonly retention: RetentionService, private readonly detected: DetectedActivitiesService) {}
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -67,7 +68,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     return { ids, athletes: characters.length };
   }
 
-  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number; guildWeeks?: number; duels?: number; heldPushes?: number; deadTokens?: number; staffWoken?: number; staffFlagged?: number; challengeNudges?: number; retentionDeleted?: number; timezonesMoved?: number }> {
+  async runOnce(trigger: 'interval' | 'manual'): Promise<{ trigger: string; athletes: number; refreshed: number; failed: number; reminders?: number; rivalries?: number; guildWeeks?: number; duels?: number; heldPushes?: number; deadTokens?: number; staffWoken?: number; staffFlagged?: number; challengeNudges?: number; retentionDeleted?: number; timezonesMoved?: number; detectedAutoConfirmed?: number }> {
     if (this.running) return { trigger, athletes: 0, refreshed: 0, failed: 0 };
     const owner = randomUUID();
     const now = new Date();
@@ -78,6 +79,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     try {
       // First, so a daylight-saving change moves "today" before quests are assigned for it.
       const timezonesMoved = await syncTimezoneOffsets(this.prisma, now).catch((error: Error) => { this.logger.error(`Timezone sync failed: ${error.message}`); return 0; });
+      // Workouts held for review that nobody answered: added as they came, before the refresh so today's XP includes them.
+      const detectedAutoConfirmed = await this.detected.autoConfirmDue(now).catch((error: Error) => { this.logger.error(`Detected activities failed: ${error.message}`); return 0; });
       const { ids, athletes } = await this.dueForRefresh(now);
       let refreshed = 0;
       let failed = 0;
@@ -99,7 +102,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       const staff = await this.staff.runOnce(now).catch((error: Error) => { this.logger.error(`Staff inbox failed: ${error.message}`); return {}; });
       // Once a UTC day: trim tables that only grow (tokens, history, logs). See RetentionService.
       const retained = await this.retention.runDaily(now).catch((error: Error) => { this.logger.error(`Retention failed: ${error.message}`); return null; });
-      return { trigger, athletes, refreshed, timezonesMoved, ...(retained === null ? {} : { retentionDeleted: retained }), failed, ...sent, ...season, ...nudges, heldPushes, deadTokens, ...staff };
+      return { trigger, athletes, refreshed, timezonesMoved, detectedAutoConfirmed, ...(retained === null ? {} : { retentionDeleted: retained }), failed, ...sent, ...season, ...nudges, heldPushes, deadTokens, ...staff };
     } finally {
       this.running = false;
       await this.prisma.schedulerLease.updateMany({ where: { id: 1, owner }, data: { owner: null, lockedUntil: null } });

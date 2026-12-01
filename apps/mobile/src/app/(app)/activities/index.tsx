@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { DetectedBanner } from '@/components/game/DetectedBanner';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useActivities } from '@/api/hooks';
@@ -15,6 +16,7 @@ export default function ActivityHistory() {
 
   return (
     <Screen title="Activity history" back refreshing={activities.isRefetching} onRefresh={() => void activities.refetch()}>
+      <DetectedBanner />
       <Segmented<Filter> value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'fitness', label: 'Training' }, { value: 'sport', label: 'Sports' }, { value: 'lifestyle', label: 'Lifestyle' }]} />
       <View style={{ marginTop: space.lg }}>
         <Async query={activities}>

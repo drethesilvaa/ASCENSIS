@@ -5509,4 +5509,10 @@ export const PT: Record<string, string> = {
   '{count} sets · {set}': '{count} séries · {set}',
   'Best set: {exercise}, {set}': 'Melhor série: {exercise}, {set}',
   'Total steps': 'Total de passos',
+  // New activities detected (review before posting)
+  '{count} TO REVIEW': '{count} POR REVER',
+  'DONE': 'FEITO',
+  'AVG HEART RATE': 'FREQ. CARDÍACA MÉDIA',
+  'Change the sport, title or note': 'Alterar o desporto, o título ou a nota',
+  'More sports': 'Mais desportos',
 };

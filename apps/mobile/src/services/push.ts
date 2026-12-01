@@ -161,3 +161,19 @@ export function usePushTapRouting(): void {
     return () => { cancelled = true; subscription?.remove(); };
   }, []);
 }
+
+/**
+ * A notification from this phone, not the server: the health sync found new
+ * watch sessions while the app was in the background ("New activity detected").
+ * Silent no-op where notifications are off or unsupported.
+ */
+export async function notifyLocally(title: string, body: string, data: Record<string, unknown>): Promise<void> {
+  if (Platform.OS === 'web' || IS_EXPO_GO) return;
+  try {
+    const Notifications = await loadNotifications();
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    await Notifications.scheduleNotificationAsync({ content: { title, body, data }, trigger: Platform.OS === 'android' ? { channelId: 'progress' } : null });
+  } catch {
+    // Best-effort: the app shows the same sessions the next time it opens.
+  }
+}

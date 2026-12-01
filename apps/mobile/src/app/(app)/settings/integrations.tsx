@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useApiMutation, useHealthStatus } from '@/api/hooks';
-import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { useApiMutation, useHealthStatus, useSetHealthReview } from '@/api/hooks';
+import { DetectedBanner } from '@/components/game/DetectedBanner';
+import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { useT } from '@/lib/i18n';
 import { relativeTime, sourceLabel } from '@/lib/format';
 import { healthProvider } from '@/services/health/provider';
 import { track } from '@/services/monitoring';
@@ -12,7 +14,9 @@ import type { HealthAvailability } from '@/services/health/types';
 import { colors, space } from '@/theme';
 
 export default function Integrations() {
+  const { t } = useT();
   const status = useHealthStatus();
+  const setReview = useSetHealthReview(healthProvider.key ?? 'apple_health');
   const [availability, setAvailability] = useState<HealthAvailability | null>(null);
   const [busy, setBusy] = useState<'connect' | 'sync' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +96,7 @@ export default function Integrations() {
 
   return (
     <Screen title="Health data" subtitle="Let your watch and health apps do the logging." back refreshing={status.isRefetching} onRefresh={() => void status.refetch()}>
+      <DetectedBanner />
       {availability === null ? <Loading label="Checking this device…" /> : (
         <Card accent={connected && availability.available ? colors.success : undefined}>
           <Row align="flex-start">
@@ -113,7 +118,9 @@ export default function Integrations() {
               {summary ? (
                 <View style={{ marginTop: space.md }}>
                   <Notice tone="success" title="Sync complete">
-                    {`${summary.imported + summary.samplesImported} new · ${summary.alreadyImported} already imported · ${summary.duplicates} matched a session already on file` +
+                    {`${summary.imported + summary.samplesImported} new · ` +
+                      (summary.detected ? `${summary.detected} waiting for your review · ` : '') +
+                      `${summary.alreadyImported} already imported · ${summary.duplicates} matched a session already on file` +
                       (summary.enriched ? ` · ${summary.enriched} ${summary.enriched === 1 ? 'session' : 'sessions'} filled in with heart rate, climb or route` : '') +
                       (summary.updated ? ` · ${summary.updated} step ${summary.updated === 1 ? 'total' : 'totals'} updated` : '') +
                       (summary.flagged ? ` · ${summary.flagged} held for review` : '') +
@@ -123,6 +130,17 @@ export default function Integrations() {
               ) : null}
               {connection?.lastSyncAt ? <T variant="tiny" style={{ marginTop: space.sm }}>Last synced {relativeTime(connection.lastSyncAt)}</T> : null}
               {connection?.lastError ? <Notice tone="danger" title="Last sync failed">{connection.lastError}</Notice> : null}
+              {connected ? (
+                <View style={{ marginTop: space.sm }}>
+                  <Toggle
+                    label={t('a.detected.setting')}
+                    description={t('a.detected.settingBody')}
+                    value={connection?.reviewImports ?? true}
+                    onChange={(value) => setReview.mutate(value)}
+                  />
+                  {setReview.error ? <Notice tone="danger">{errorMessage(setReview.error)}</Notice> : null}
+                </View>
+              ) : null}
               {connected && !routesAsked ? (
                 <View style={{ marginTop: space.md }}>
                   <Notice title="See maps of your runs">

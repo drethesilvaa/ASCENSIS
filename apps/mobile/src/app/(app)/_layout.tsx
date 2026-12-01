@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { useNotifications } from '@/api/hooks';
+import { DetectedActivitiesPrompt } from '@/components/game/DetectedActivitiesPrompt';
 import { PermissionsPrompt } from '@/components/game/PermissionsPrompt';
 import { Tutorial } from '@/components/game/Tutorial';
 import { setAppBadge, usePushTapRouting } from '@/services/push';
@@ -22,6 +23,8 @@ export default function AppLayout() {
         <Stack.Screen name="bjj/rolls/[id]" options={{ presentation: 'modal' }} />
       </Stack>
       <PermissionsPrompt />
+      {/* "New activity detected": watch sessions the health sync is holding for review. */}
+      <DetectedActivitiesPrompt />
       <Tutorial />
     </>
   );

@@ -786,9 +786,41 @@ export interface ImportJob {
 }
 
 export interface HealthStatus {
-  connections: { provider: string; status: string; scopes?: string[] | null; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null }[];
+  connections: { provider: string; status: string; scopes?: string[] | null; lastSyncAt: string | null; lastError: string | null; lastSummary: Record<string, number> | null; reviewImports?: boolean }[];
   recentSyncs: { id: string; provider: string; received: number; imported: number; duplicates: number; flagged: number; rejected: number; createdAt: string }[];
   importedCounts: { source: string; count: number }[];
+  /** Sessions the sync found and is holding for review (absent on older servers). */
+  detectedPending?: number;
+}
+
+/** A workout a watch wrote to Apple Health / Health Connect, waiting for the athlete to add or discard it. */
+export interface DetectedActivity {
+  id: string;
+  provider: string;
+  typeKey: string;
+  title: string | null;
+  startedAt: string;
+  durationSec: number;
+  utcOffsetMinutes: number | null;
+  /** The app that wrote it, e.g. "Huawei Health". */
+  sourceApp: string | null;
+  sourceDevice: string | null;
+  /** Other apps that recorded the same session (Strava's copy); they only fill in. */
+  alsoFrom: string[];
+  distanceKm: number | null;
+  avgHeartRate: number | null;
+  maxHeartRate: number | null;
+  elevationGainM: number | null;
+  /** Encoded polyline, when the recording has GPS. */
+  route: string | null;
+  detectedAt: string;
+  /** Added as it came at this time if the athlete does not decide. */
+  autoConfirmAt: string;
+}
+
+export interface DetectedActivities {
+  autoConfirmHours: number;
+  items: DetectedActivity[];
 }
 
 export interface Milestone {

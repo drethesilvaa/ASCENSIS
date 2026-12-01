@@ -30,6 +30,7 @@ import type {
   GuildSummary,
   MyGuild,
   HealthStatus,
+  DetectedActivities,
   ImportJob,
   Hero,
   Leaderboard,
@@ -166,6 +167,8 @@ export const useNotifications = () => get<{ items: NotificationItem[]; unread: n
 export const useOrganisationInvitations = () => get<OrganisationInvitation[]>(['organisation-invitations'], '/organisations/invitations');
 export const useNotificationPrefs = () => get<{ preferences: { category: string; inApp: boolean; push: boolean }[] }>(['notification-prefs'], '/notifications/preferences');
 export const useHealthStatus = () => get<HealthStatus>(['health'], '/integrations/health');
+/** Watch sessions the health sync is holding for review ("We found 2 new activities"). */
+export const useDetectedActivities = (enabled = true) => get<DetectedActivities>(['health', 'detected'], '/integrations/health/detected', undefined, { enabled });
 export const useImportJobs = () => get<ImportJob[]>(['imports'], '/imports');
 export const useReviewQueue = (enabled = true) => get<ReviewQueueItem[]>(['staff-reviews'], '/staff/reviews', undefined, { enabled });
 export const useReviewDecision = () => useApiMutation<{ id: string; status: 'approved' | 'rejected'; note?: string }, ReviewQueueItem>((input) => ({ path: `/staff/reviews/${input.id}/decision`, method: 'POST', body: { status: input.status, note: input.note } }));
@@ -200,6 +203,11 @@ export function useApiMutation<TInput = void, TOutput = unknown>(build: (input: 
   });
 }
 
+export const useConfirmDetected = () =>
+  useApiMutation<{ id: string; typeKey?: string; title?: string | null; notes?: string | null }, { activityId: string | null; progress: Progress }>(({ id, ...body }) => ({ path: `/integrations/health/detected/${id}/confirm`, method: 'POST', body }));
+export const useDiscardDetected = () => useApiMutation<string, { discarded: boolean }>((id) => ({ path: `/integrations/health/detected/${id}/discard`, method: 'POST' }));
+export const useConfirmAllDetected = () => useApiMutation<void, { confirmed: number; skipped: number; progress: Progress | null }>(() => ({ path: '/integrations/health/detected/confirm-all', method: 'POST' }));
+export const useSetHealthReview = (provider: string) => useApiMutation<boolean>((reviewImports) => ({ path: `/integrations/health/${provider}`, method: 'PATCH', body: { reviewImports } }));
 export const useLogActivity = () => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: '/activities', method: 'POST', body }));
 export const useUpdateActivity = (id: string) => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: `/activities/${id}`, method: 'PATCH', body }));
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));

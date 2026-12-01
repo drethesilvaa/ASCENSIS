@@ -4,6 +4,40 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## EAS updates are scoped by fingerprint — 2026-12-01
+
+`runtimeVersion` in `apps/mobile/app.json` is now `{ "policy": "fingerprint" }` (it was `appVersion`). Before, every 1.0.0 binary (iOS 11–24, the iOS build 20 in review, Android 18) shared runtime "1.0.0", so an EAS update from main would have reached them all. Main has native changes those binaries lack: Expo 58.0 → 58.1, `expo-location` imported without a fallback in `src/lib/gpsReadiness.ts`, the Apple Watch target and the `ascensis-watch` module. That update would likely have crashed them on launch. From the next build, an update reaches only binaries with the same native fingerprint (currently `db74604…` on both platforms). Binaries already shipped keep runtime "1.0.0", and no new update will target that runtime. **Consequence:** the detected-activities review flow, and anything else built since those binaries, ships to users in a new binary, not in an update to builds 20 or 18.
+
+## New activities detected (review before posting) — 2026-12-01 (branch `detected-activities-review`)
+
+Like Strava: a workout a watch writes to Apple Health / Health Connect (Huawei, Garmin, Samsung, Strava…) is no longer posted straight away. The sync holds it, the app shows "New activity detected", and the athlete checks the type, adds a title or a note, then adds it or discards it. Only then does it earn XP, records and a place in the feed.
+
+- **Server:** `DetectedActivity` table (migration `20261201120000_detected_activities`) and `HealthConnection.reviewImports` (default on). `DetectedActivitiesService` holds, lists, confirms, discards and auto-confirms. `HealthImportService` is the per-workout import, moved out of `HealthController` so the sync and "Add activity" share it. Routes:
+  - `GET /integrations/health/detected`
+  - `POST …/detected/:id/confirm` with `{ typeKey?, title?, notes? }`
+  - `POST …/detected/:id/discard`
+  - `POST …/detected/confirm-all`
+  - `PATCH /integrations/health/:provider` with `{ reviewImports }`
+- **What is held:** only new sessions on routine syncs. These go through as before:
+  - a record already imported;
+  - one the rules reject;
+  - another recording of a session already on file (it still fills that session in);
+  - daily steps, sleep, water, meals and habits;
+  - Ascensis watch workouts (`recordedInAscensis`);
+  - anything older than 14 days;
+  - first syncs and "Sync last 30 days" (the app sends `review: true` only on routine syncs, so older app builds keep the old behaviour).
+- **Two copies of one session** that arrive while it is held (a Huawei workout and Strava's copy of it) become one card ("Also recorded by Strava"). The copy is imported after the confirmed one, so it only fills in heart rate, route and so on. A type the athlete picks applies to both.
+- **Unanswered cards** are added as they came after 48 hours by the scheduler (`autoConfirmDue`), so a session is never lost because the app was not opened. A card the rules now reject is then discarded rather than retried forever. Discarded is final: the record is never imported again.
+- **Phone:**
+  - `DetectedActivitiesPrompt` sheet (Review / Add all / Later; "Later" holds for the app session);
+  - review screen `/activities/detected`, built like Log the week and the multi-sport log: sport header with a "N TO REVIEW" pill, total-time ring, one entry card per session (what the watch measured on the metric grid, read-only), the sport line opening a sheet with recent sports first plus "More sports", title and note, Add / Discard on each card, and "Add all" pinned at the bottom;
+  - "N activities waiting for you" banner on the home screen, the activity history and Settings → Health data, where the setting toggle also lives;
+  - a local notification when the background sync finds new sessions.
+  - Strings are in English and pt-PT.
+- **Checked:** API typecheck and lint; new e2e suite `detected-activities.e2e-spec.ts` (10 tests) plus the existing health sync and scheduler suites; mobile typecheck, lint and unit tests; the review screen in the web build at phone size against a local API with held Huawei + Strava workouts.
+- **Not checked:** on a device (the sheet and banner are off on web, which has no health platform), the local notification, and real Huawei/Garmin data. Needs a store build for the native pieces; the API must be deployed with the migration before the app update ships.
+- Why Huawei users saw no workouts at all is separate: Huawei Health does not reliably write workouts to Health Connect (it is region-dependent and undocumented). On iPhone it writes them when Workouts is allowed in Health → Apps → Huawei Health. Connecting Huawei Health to Strava is the workaround.
+
 ## Live workout screens — 2026-11-30 (branch `codex-ascensis-wearos`)
 
 - The live session (`apps/mobile/src/components/live/LiveSession.tsx`) follows the "Ascensis live workout" designs. It has a sport header with the monochrome emblem and a RECORDING/PAUSED pill, and a clock ring with pause and stop that folds into a compact bar on scroll. Slide to finish sits at the bottom.

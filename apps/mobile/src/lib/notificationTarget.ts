@@ -25,6 +25,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'coach-plan': return typeof d.id === 'string' ? { pathname: '/coach-plans/[id]', params: { id: d.id } } : '/coaching';
     case 'coach-workout-result': return typeof d.id === 'string' ? { pathname: '/coaching/sent/[id]', params: { id: d.id } } : '/coaching';
     case 'reviews': return '/reviews';
+    case 'detected-activities': return '/activities/detected';
     case 'staff-reviews': return '/staff/reviews';
     case 'staff-verification': return '/staff/verification';
     case 'staff-reports': return '/staff/reports';

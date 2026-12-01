@@ -190,6 +190,7 @@ export const healthProvider: HealthProvider = {
           route,
           // A Wear OS session that followed a saved route counts as an attempt at it.
           savedRouteId: followedRoute(r.metadata?.clientRecordId),
+          recordedInAscensis: tagged ? true : undefined,
         });
       }
     }

@@ -15,6 +15,7 @@ import { BeltReminderCard } from '@/components/game/BeltReminderCard';
 import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
+import { DetectedBanner } from '@/components/game/DetectedBanner';
 import { Appear, Async, Button, Card, CountUp, EmptyState, Icon, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
 import type { ReactNode } from 'react';
 import type { Overview, Quest } from '@/api/types';
@@ -127,6 +128,7 @@ export default function Dashboard() {
             <>
               {/* Things that need attention, at most a couple, never a wall */}
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
+              <DetectedBanner />
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <CoachWorkoutCard />
               <WellbeingCard />

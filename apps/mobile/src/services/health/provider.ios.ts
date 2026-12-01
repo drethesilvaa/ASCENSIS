@@ -155,6 +155,7 @@ export const healthProvider: HealthProvider = {
           sourceDevice: w.device?.name ?? w.sourceRevision?.productType ?? undefined,
           route,
           savedRouteId: followed,
+          recordedInAscensis: typeof tagged === 'string' ? true : undefined,
         });
       } finally {
         proxy.dispose();

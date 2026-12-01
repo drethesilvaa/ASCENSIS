@@ -88,6 +88,7 @@ model User {
   pushTokens            PushToken[]
   reminderLogs          ReminderLog[]
   healthConnections     HealthConnection[]
+  detectedActivities    DetectedActivity[]
   syncBatches           SyncBatch[]
   reassessmentRequests  ReassessmentRequest[]
   // Track A (wave 0)
@@ -1814,12 +1815,53 @@ model HealthConnection {
   lastSyncAt  DateTime?
   lastSummary Json?
   lastError   String?
+  /// Hold new workouts found by the sync for the athlete to review (edit, confirm or discard) before they count.
+  reviewImports Boolean   @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, provider])
+}
+
+enum DetectedActivityStatus {
+  pending
+  confirmed
+  discarded
+}
+
+/// A workout the health sync found (a Huawei, Garmin or Samsung watch session
+/// written to Apple Health / Health Connect) and is holding for the athlete to
+/// review before it counts: confirmed (with an edited type, title or note) it
+/// becomes an Activity; discarded it is never imported again. Unanswered ones
+/// are confirmed as they came after a while (see detected-activities.ts).
+model DetectedActivity {
+  id          String                 @id @default(uuid()) @db.Uuid
+  userId      String                 @db.Uuid
+  provider    ActivitySource
+  externalId  String
+  typeKey     String
+  startedAt   DateTime
+  durationSec Int
+  sourceApp   String?
+  /// The workout as the device sent it (metrics, route, saved route); imported as it is on confirm, with the athlete's edits on top.
+  payload     Json
+  /// Set on another recording of the same session (Strava's copy of a Huawei workout): decided with its primary and imported after it, so it only fills in.
+  primaryId   String?                @db.Uuid
+  status      DetectedActivityStatus @default(pending)
+  /// The session it became, once confirmed.
+  activityId  String?                @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime               @default(now())
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primary DetectedActivity?  @relation("DetectedCopies", fields: [primaryId], references: [id], onDelete: Cascade)
+  copies  DetectedActivity[] @relation("DetectedCopies")
+
+  @@unique([userId, provider, externalId])
+  @@index([userId, status, startedAt])
+  @@index([status, createdAt])
 }
 
 model SyncBatch {

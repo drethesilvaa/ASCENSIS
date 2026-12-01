@@ -16,6 +16,8 @@ export interface HealthWorkout {
   route?: string;
   /** Saved route the athlete followed (workouts recorded by the Ascensis watch app). */
   savedRouteId?: string;
+  /** Recorded by the Ascensis watch app: the athlete started it in Ascensis, so it is never held for review. */
+  recordedInAscensis?: boolean;
 }
 
 export interface HealthSample {

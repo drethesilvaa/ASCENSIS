@@ -81,7 +81,7 @@ export interface ActivityWriteResponse {
   xpDay: XpDayMeter;
 }
 
-const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
+export const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
 
 @Injectable()
 export class ActivitiesService {
@@ -167,6 +167,29 @@ export class ActivitiesService {
 
     const recordKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);
     return { outcome: 'stored', activity, validation, recordKeys };
+  }
+
+  /**
+   * What `ingest` would make of an import, without storing anything: whether it
+   * is already on file, would be rejected, or is another recording of a session
+   * already on file. The health sync uses it to decide which workouts to hold
+   * for the athlete's review (only new sessions that would count).
+   */
+  async screen(tx: Tx, userId: string, athlete: AthleteProfile, profileOffset: number, input: IngestInput): Promise<'already_imported' | 'rejected' | 'duplicate' | 'new'> {
+    if (input.externalId && (await tx.activity.findFirst({ where: { userId, source: input.source, externalId: input.externalId }, select: { id: true } }))) return 'already_imported';
+    const start = new Date(input.startedAt);
+    if (!Number.isFinite(start.getTime()) || !getActivityType(input.typeKey)) return 'rejected';
+    const localDate = localDateFor(start, input.utcOffsetMinutes ?? profileOffset);
+    const nearby = (
+      await tx.activity.findMany({
+        where: { userId, deletedAt: null, status: { in: ['accepted', 'flagged'] }, startedAt: { gte: new Date(start.getTime() - 36 * 3600_000), lte: new Date(start.getTime() + 36 * 3600_000) } },
+        include: { sets: true },
+      })
+    ).map(toEngineActivity);
+    const engineInput: ActivityInput = { typeKey: input.typeKey, startedAt: input.startedAt, durationSec: input.durationSec, source: input.source, metrics: input.metrics, indoor: input.indoor, assisted: input.assisted };
+    const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay: nearby.filter((a) => a.localDate === localDate) });
+    if (validation.status === 'rejected') return 'rejected';
+    return findDuplicate(engineInput, nearby) ? 'duplicate' : 'new';
   }
 
   /**

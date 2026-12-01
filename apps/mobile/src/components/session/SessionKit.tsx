@@ -208,6 +208,18 @@ export function Arc({ size, stroke, share, tone }: { size: number; stroke: numbe
 }
 
 /**
+ * The ring value's font size: the usual 54 (44 in a small ring), smaller when the text would
+ * not fit the space inside the ring. Digits in the light face are about 0.56 em wide, colons
+ * and dots about 0.3.
+ */
+export function ringFontSize(value: string, size: number): number {
+  const base = size < 200 ? 44 : 54;
+  const ems = [...value].reduce((sum, c) => sum + (/[:.,\s]/.test(c) ? 0.3 : 0.56), 0);
+  const room = size * 0.68 - 8;
+  return ems > 0 ? Math.max(28, Math.min(base, Math.floor(room / ems))) : base;
+}
+
+/**
  * The live clock's ring at rest: the time a session took inside a closed ring (filling in once
  * on arrival), with a line under it for what it earned.
  */
@@ -222,7 +234,9 @@ export function SummaryRing({ label, value, sub, subTone, tone = colors.gold, si
     const timer = setTimeout(() => setShare(target), 60);
     return () => clearTimeout(timer);
   }, [target]);
-  const time = <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.clock, size < 200 ? { fontSize: 44, lineHeight: 52 } : null]}>{value}</Text>;
+  // Sized to fit inside the ring, so "1:42:00" is never cut to "1:42…" (adjustsFontSizeToFit does nothing on web).
+  const fontSize = ringFontSize(value, size);
+  const time = <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.clock, { fontSize, lineHeight: Math.round(fontSize * 1.15) }]}>{value}</Text>;
   return (
     <View style={{ alignItems: 'center', paddingTop: 4 }}>
       <View style={{ width: size, height: size }}>
