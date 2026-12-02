@@ -1,4 +1,5 @@
-import { starterTestFor } from '@ascensis/engine';
+import { NO_EQUIPMENT, starterTestFor, testLogistics } from '@ascensis/engine';
+import { useOverview } from '@/api/hooks';
 import { useEffect } from 'react';
 import { useTrainingPreferences } from '@/api/training';
 import { track } from '@/services/monitoring';
@@ -20,6 +21,34 @@ export function useStarterTest(attributeKey: string | null | undefined): string 
   const prefs = useTrainingPreferences();
   if (!attributeKey) return null;
   return starterTestFor(attributeKey, { adaptive: prefs.data?.adaptiveAthlete ?? false, notApplicable: prefs.data?.notApplicableAttributes ?? [] });
+}
+
+export interface NextUnlock {
+  attributeKey: string;
+  attributeName: string;
+  typeKey: string;
+  minutes: number;
+  /** Core attributes not measured yet, this one included. */
+  untested: number;
+}
+
+/**
+ * The best next test for this athlete: the first unmeasured core attribute
+ * whose starter test needs no equipment, else the first with any starter test.
+ * Null when every applicable core attribute has a value.
+ */
+export function useNextUnlock(): NextUnlock | null {
+  const overview = useOverview().data;
+  const prefs = useTrainingPreferences().data;
+  if (!overview) return null;
+  const options = { adaptive: prefs?.adaptiveAthlete ?? false, notApplicable: prefs?.notApplicableAttributes ?? [] };
+  const candidates = overview.attributes
+    .filter((a) => a.layer === 'core' && a.current === null)
+    .map((a) => ({ a, typeKey: starterTestFor(a.key, options) }))
+    .filter((c): c is { a: (typeof c)['a']; typeKey: string } => !!c.typeKey);
+  const pick = candidates.find((c) => NO_EQUIPMENT.has(testLogistics(c.typeKey)?.equipment ?? 'gym')) ?? candidates[0];
+  if (!pick) return null;
+  return { attributeKey: pick.a.key, attributeName: pick.a.name, typeKey: pick.typeKey, minutes: testLogistics(pick.typeKey)?.minutes ?? 2, untested: candidates.length };
 }
 
 // ───────────────────────── Prompt events ─────────────────────────

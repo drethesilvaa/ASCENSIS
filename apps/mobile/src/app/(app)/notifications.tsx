@@ -13,6 +13,8 @@ import { relativeTime } from '@/lib/format';
 import { notificationTarget } from '@/lib/notificationTarget';
 import { useT, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { POTENTIAL_CONFIG } from '@ascensis/engine';
+import { testHref, trackPromptTap, useNextUnlock, usePromptSeen } from '@/lib/assessmentLinks';
 
 const ICON: Record<string, IconName> = { quest: 'scroll', reminder: 'bell', challenge: 'flag', social: 'heart', cheer: 'heart', guild: 'banner', organisation: 'banner', rivalry: 'swords', achievement: 'trophy', milestone: 'crest', staff: 'warning' };
 
@@ -31,7 +33,12 @@ function RightNow() {
   const waiting = tags.data?.items.length ?? 0;
   const rekindle = o?.rediscovery[0];
   const prompt = o?.reassessments.find((r) => r.priority <= 2);
-  if (!rekindle && !prompt && waiting === 0) return null;
+  // Until enough is measured for a potential band, the inbox keeps one way into the next test.
+  const next = useNextUnlock();
+  const assessed = o?.attributes.filter((a) => a.layer === 'core' && a.current !== null).length ?? 0;
+  const unlock = o && next && assessed < POTENTIAL_CONFIG.minAssessedForBand ? next : null;
+  usePromptSeen('notification', unlock?.attributeKey, !!unlock);
+  if (!rekindle && !prompt && !unlock && waiting === 0) return null;
   return (
     <View style={{ marginBottom: space.lg }}>
       {waiting > 0 ? (
@@ -49,6 +56,16 @@ function RightNow() {
       {rekindle ? (
         <Card accent={colors.warning} style={{ marginBottom: space.md }}>
           <Row><Icon name="ember" color={colors.warning} /><View style={{ flex: 1 }}><T variant="heading" color={colors.warning}>{t('a.dash.rekindling')}</T><T variant="small">{t('a.dash.rekindlingBody', { pct: Math.round((rekindle.xpMultiplier - 1) * 100), until: rekindle.endsAt ?? '' })}</T></View></Row>
+        </Card>
+      ) : null}
+      {unlock ? (
+        <Card
+          accent={colors.lume}
+          label={t('a.unlock.profileTitle')}
+          onPress={() => { trackPromptTap('notification', 'test', unlock.attributeKey); router.push(testHref(unlock.typeKey, 'notification')); }}
+          style={{ marginBottom: prompt ? space.md : 0 }}
+        >
+          <Row><Icon name="lock" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading">{t('a.unlock.profileTitle')}</T><T variant="small">{t('a.unlock.profileBody', { count: unlock.untested, min: unlock.minutes })}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
         </Card>
       ) : null}
       {prompt ? (

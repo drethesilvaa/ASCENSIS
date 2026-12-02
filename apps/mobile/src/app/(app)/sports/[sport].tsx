@@ -1,6 +1,6 @@
-import type { HybridSummary, RunningSummary, StrengthSummary } from '@ascensis/engine';
+import { testLogistics, type HybridSummary, type RunningSummary, type StrengthSummary } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
@@ -9,9 +9,9 @@ import { HubHighlight, HubMilestones, HubMonths, HubStatRow, HubWaiting, monthLa
 import { Async, Button, Card, Dotted, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import { formatClock, formatDate, formatDuration, formatNumber, formatPace } from '@/lib/format';
 import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
-import { tr } from '@/lib/i18n';
+import { tr, useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
-import { catalogueHref, PromptSeen, trackPromptTap } from '@/lib/assessmentLinks';
+import { testHref, trackPromptTap, usePromptSeen, useStarterTest } from '@/lib/assessmentLinks';
 
 const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
 
@@ -67,7 +67,7 @@ function Scores({ discipline, attributes }: { discipline: string; attributes: st
       {attrs.map((a) => (
         <Row key={a.key} style={{ marginTop: space.sm }}>
           <T variant="body" style={{ flex: 1 }}>{a.name}</T>
-          <T variant={a.current === null ? 'small' : 'bodyStrong'}>{a.current === null ? 'Not tested' : String(Math.round(a.current))}</T>
+          {a.current === null ? <UnlockValue attributeKey={a.key} name={a.name} /> : <T variant="bodyStrong">{String(Math.round(a.current))}</T>}
         </Row>
       ))}
       <T variant="tiny" style={{ marginTop: space.sm }}>Scores come from tested and logged results. They move as you improve.</T>
@@ -306,12 +306,39 @@ function Running({ s }: { s: RunningSummary }) {
 
 // ───────────────────────── Hybrid ─────────────────────────
 
-function Balance({ label, value, color }: { label: string; value: number | null; color: string }) {
+/**
+ * In place of "Not tested": "Unlock", opening the one starter test for the
+ * attribute (R1 in docs/ASSESSMENT_ENGAGEMENT_AUDIT.md). Attributes with no
+ * test to take keep the plain label.
+ */
+function UnlockValue({ attributeKey, name }: { attributeKey: string; name: string }) {
+  const { t } = useT();
+  const test = useStarterTest(attributeKey);
+  usePromptSeen('sport_hub', attributeKey, !!test);
+  if (!test) return <T variant="small">Not tested</T>;
+  const min = testLogistics(test)?.minutes ?? 2;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('a.unlock.a11y', { name, min })}
+      hitSlop={10}
+      onPress={() => { trackPromptTap('sport_hub', 'test', attributeKey); router.push(testHref(test, 'sport_hub')); }}
+      style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}>
+      <Row gap={4}>
+        <Icon name="lock" size={13} color={colors.gold} />
+        <T variant="small" color={colors.gold}>{t('a.unlock.label')}</T>
+        <T variant="tiny" color={colors.textMuted}>{t('a.unlock.hint', { min })}</T>
+      </Row>
+    </Pressable>
+  );
+}
+
+function Balance({ label, attributeKey, value, color }: { label: string; attributeKey: string; value: number | null; color: string }) {
   return (
     <View style={{ marginTop: space.md }}>
       <Row>
         <T variant="body" style={{ flex: 1 }}>{label}</T>
-        <T variant="bodyStrong">{value === null ? 'Not tested' : String(value)}</T>
+        {value === null ? <UnlockValue attributeKey={attributeKey} name={label} /> : <T variant="bodyStrong">{String(value)}</T>}
       </Row>
       <View style={{ marginTop: space.xs }}><ProgressBar value={value ?? 0} max={100} color={color} height={8} /></View>
     </View>
@@ -375,19 +402,13 @@ function Hybrid({ s }: { s: HybridSummary }) {
     <>
       <Card>
         <T variant="label">Strength and endurance</T>
-        <Balance label="Strength" value={b.strength} color={colors.gold} />
-        <Balance label="Endurance" value={b.endurance} color={colors.lume} />
+        <Balance label="Strength" attributeKey="strength" value={b.strength} color={colors.gold} />
+        <Balance label="Endurance" attributeKey="endurance" value={b.endurance} color={colors.lume} />
         <T variant="small" style={{ marginTop: space.md }}>
           {b.strength === null || b.endurance === null
             ? 'Test both to see which side is behind.'
             : b.behind ? `Your ${b.behind} is behind. That is the side with the most to gain.` : 'Balanced: neither side trails by 10 or more.'}
         </T>
-        {b.strength === null || b.endurance === null ? (
-          <>
-            <PromptSeen surface="sport_hub" attribute={b.strength === null ? 'strength' : 'endurance'} />
-            <Button label="Open assessments" icon="ruler" small variant="secondary" onPress={() => { trackPromptTap('sport_hub', 'catalogue', b.strength === null ? 'strength' : 'endurance'); router.push(catalogueHref('sport_hub', 'new')); }} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
-          </>
-        ) : null}
       </Card>
 
       {s.crowdedOut ? (

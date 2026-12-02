@@ -45,6 +45,6 @@ export function testHref(typeKey: string, from: TestSurface): Href {
 }
 
 /** The catalogue, optionally opened on a filter. */
-export function catalogueHref(from: TestSurface, filter?: 'due' | 'new'): Href {
+export function catalogueHref(from: TestSurface, filter?: 'due' | 'new' | 'noeq'): Href {
   return { pathname: '/assessments', params: filter ? { from, filter } : { from } };
 }

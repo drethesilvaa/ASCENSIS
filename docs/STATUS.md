@@ -4,6 +4,18 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Assessment quick wins (Phase 2) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 2 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R1, R3, R4, R10, R11 from the [audit](ASSESSMENT_ENGAGEMENT_AUDIT.md).
+
+- **API:** `GET /assessments/catalog` also returns per type `lastXpAt` and `standardizedOnRecord`, and `xpPaidToday` (athlete's local day). e2e: `test/assessment-catalog.e2e-spec.ts`. Needs an API deploy; until then the app falls back to the latest result's date.
+- **R3, reward before and after:** `components/game/TestReward.tsx`. The test screen shows "What you get" (XP or when XP comes back, each attribute it unlocks or updates, the rank-gate count, steps to potential). After recording, it shows each attribute before → after, a rank-up, then power.
+- **R1, Unlock:** untested attributes show a gold lock and "Unlock" that opens the starter test directly, on the Profile rings (own profile only), the attributes panel, the sport hub score rows and balance card, the Profile potential prompt and the Power screen's uncharted potential. `useNextUnlock()` picks the first unmeasured core attribute, preferring a no-equipment test.
+- **R4, rank gate:** when standardized tests are the only thing left for the next rank, Home's rank row and hero say "N tests away from {rank}" and the row opens a test. Rank requirements on Power are tappable (tests → a starter test, core attributes → catalogue "Not taken"), with a note on which rank needs tests.
+- **R10:** inbox "Unlock your profile" card while fewer than 3 core attributes are measured. Catalogue: each test listed once with "Also {attribute}", a "No equipment" filter, minutes per row, "Start here" on the suggested test.
+- **R11:** the audit was wrong that those strings were untranslated (the UI primitives translate via `packages/engine/src/i18n/pt.ts`); audit and plan corrected. Fixed the real bug: the potential hint's pt plural ("avaliaçãos"), now `a.potential.one/many`.
+- **Verified:** engine 332 tests, mobile 62, API e2e (catalog + track-a) 37, typecheck, lint (2 old warnings). Web at 375 px against the local API (en): Home, Profile rings, Power, inbox, catalogue with `filter=noeq`, deep squat and push-up test screens. **Not verified:** pt on screen, dark/light toggle, a fresh account (inbox card, rank gate) and the after-record card, on device.
+
 ## Assessment funnel tracking and test suggestions — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
 
 Phases 0–1 of [plan/assessment-engagement.md](plan/assessment-engagement.md), from the [assessment engagement audit](ASSESSMENT_ENGAGEMENT_AUDIT.md). No visible UI change yet.

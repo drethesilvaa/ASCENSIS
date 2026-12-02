@@ -1,4 +1,4 @@
-import { getActivityType, sourceAppName } from '@ascensis/engine';
+import { getActivityType, sourceAppName, testLogistics } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -10,6 +10,7 @@ import { mainSport } from './HomeHero';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { MetricGrid, sessionKicker, splitUnit } from '@/components/session/SessionKit';
 import { useScreenInsets } from '@/lib/screenInsets';
+import { testHref, trackPromptTap, usePromptSeen, useStarterTest } from '@/lib/assessmentLinks';
 import { useSetFeaturedBadge } from '@/api/hooks';
 import type { ActivityPhoto, PlayerCard, PublicJourneySummary, RecentActivity } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
@@ -29,7 +30,7 @@ import { AttributeRing, Stat } from './index';
 import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
 import { ContentMenu } from './ReportContent';
-import { tr, trMaybe } from '@/lib/i18n';
+import { tr, trMaybe, useT } from '@/lib/i18n';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -141,7 +142,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
         <Card style={{ marginTop: space.md, paddingVertical: space.lg, paddingHorizontal: 0 }} label={isMe ? 'Your attributes' : `${p.name}'s attributes`}>
           {/* Every attribute, strongest first; swipe sideways for the rest. */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>
-            {summary.topAttributes.map((a) => <AttributeRing key={a.key} attribute={a} onPress={isMe ? () => router.push(`/attributes/${a.key}`) : undefined} />)}
+            {summary.topAttributes.map((a) => (isMe ? <MyAttributeRing key={a.key} attribute={a} /> : <AttributeRing key={a.key} attribute={a} />))}
           </ScrollView>
         </Card>
       ) : null}
@@ -627,5 +628,26 @@ function Journey({ player: p, summary }: { player: PlayerCard; summary: PublicJo
         </Section>
       ) : null}
     </>
+  );
+}
+
+/**
+ * One of your own attribute rings. Measured: opens the attribute. Not yet
+ * measured: shows "Unlock" and opens the one starter test for it (R1 in
+ * docs/ASSESSMENT_ENGAGEMENT_AUDIT.md).
+ */
+function MyAttributeRing({ attribute: a }: { attribute: NonNullable<PublicJourneySummary['topAttributes']>[number] }) {
+  const { t } = useT();
+  const test = useStarterTest(a.current === null ? a.key : null);
+  const minutes = test ? (testLogistics(test)?.minutes ?? 2) : 2;
+  usePromptSeen('profile_ring', a.key, !!test);
+  if (!test) return <AttributeRing attribute={a} onPress={() => router.push(`/attributes/${a.key}`)} />;
+  return (
+    <AttributeRing
+      attribute={a}
+      unlock={t('a.unlock.label')}
+      unlockA11y={t('a.unlock.a11y', { name: a.name, min: minutes })}
+      onPress={() => { trackPromptTap('profile_ring', 'test', a.key); router.push(testHref(test, 'profile_ring')); }}
+    />
   );
 }

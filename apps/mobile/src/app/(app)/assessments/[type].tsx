@@ -5,11 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useAssessmentCatalog, useMe } from '@/api/hooks';
-import type { Assessment, Progress } from '@/api/types';
+import { useApiMutation, useAssessmentCatalog, useMe, useOverview } from '@/api/hooks';
+import type { Assessment, Overview, Progress } from '@/api/types';
+import { TestChanges, WhatYouGet } from '@/components/game/TestReward';
 import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { surfaceOf } from '@/lib/assessmentLinks';
-import { formatAssessmentValue, formatDate, formatNumber, retestIn } from '@/lib/format';
+import { formatAssessmentValue, formatDate, retestIn } from '@/lib/format';
 import { track } from '@/services/monitoring';
 import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
 import { colors, space } from '@/theme';
@@ -37,6 +38,9 @@ export default function RecordAssessment() {
   const [value, setValue] = useState<number | null>(null);
   const [source, setSource] = useState<'standardized_test' | 'self_reported'>('standardized_test');
   const [result, setResult] = useState<Result | null>(null);
+  // Attributes as they were when Record was pressed, for the "Mobility ? → 46" headline.
+  const [before, setBefore] = useState<Overview['attributes'] | null>(null);
+  const overview = useOverview();
   const [protocolOpen, setProtocolOpen] = useState<boolean | null>(null);
   const record = useApiMutation<Record<string, unknown>, Result>((body) => ({ path: '/assessments', method: 'POST', body }));
   const funnel = useTestFunnel(def?.key ?? typeKey, from, catalog.data ? !catalog.data.types.find((x) => x.key === def?.key)?.latest : null, value !== null, !!result);
@@ -72,12 +76,10 @@ export default function RecordAssessment() {
         {result.assessment.status === 'flagged' ? (
           <>
             <Notice tone="warning" title={t('a.asm.heldTitle')}>{t('a.asm.heldBody')}</Notice>
-            <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { assessmentId: result.assessment.id, label: `${def.name} · ${formatDate(result.assessment.measuredAt, false)}` } })} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
+            <Button label={t('a.asm.askReview')} icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { assessmentId: result.assessment.id, label: `${def.name} · ${formatDate(result.assessment.measuredAt, false)}` } })} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
           </>
         ) : null}
-        {result.progress.power.after !== result.progress.power.before ? (
-          <Notice tone="success">Overall power {formatNumber(result.progress.power.before)} → {formatNumber(result.progress.power.after)}</Notice>
-        ) : null}
+        <TestChanges typeKey={def.key} before={before} progress={result.progress} />
         <T variant="small" center style={{ marginVertical: space.md }}>{t('a.asm.repeat')}</T>
         <Button label={t('a.common.done')} onPress={() => router.back()} />
       </Screen>
@@ -85,7 +87,7 @@ export default function RecordAssessment() {
   }
 
   return (
-    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', from, firstTime: funnel.firstTime }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
+    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => { setBefore(overview.data?.attributes ?? null); record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', from, firstTime: funnel.firstTime }, { onSuccess: setResult }); }} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
       {/* Where you stand on this test, first: last result and when it is worth repeating. */}
       <Card>
         <Row gap={space.sm}>
@@ -109,6 +111,8 @@ export default function RecordAssessment() {
           <T variant="small" style={{ marginTop: space.sm }}>{def.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}</T>
         )}
       </Card>
+
+      {derivedOnly ? null : <WhatYouGet typeKey={def.key} />}
 
       {derivedOnly ? (
         <View style={{ marginTop: space.lg }}>
@@ -141,6 +145,7 @@ export default function RecordAssessment() {
           {def.standardized ? (
             <>
               <T variant="label" style={{ marginBottom: space.xs }}>{t('a.asm.how')}</T>
+              <T variant="tiny" style={{ marginBottom: space.sm }}>{t('a.asm.capBefore', { cap: def.selfReportCap ?? 70 })}</T>
               <Segmented value={source} onChange={setSource} options={[{ value: 'standardized_test', label: t('a.asm.protocol') }, { value: 'self_reported', label: t('a.asm.estimate') }]} />
               <T variant="tiny" style={{ marginTop: space.xs }}>{source === 'standardized_test' ? t('a.asm.protocolNote') : t('a.asm.estimateNote', { cap: def.selfReportCap ?? 70 })}</T>
             </>
@@ -166,7 +171,7 @@ export default function RecordAssessment() {
         {showProtocol ? (
           <>
             <T variant="body" style={{ marginTop: space.md }}>{def.protocol}</T>
-            <T variant="tiny" style={{ marginTop: space.sm }}>Retest no sooner than every {def.retestDays} days.</T>
+            <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.retestEvery', { days: def.retestDays })}</T>
           </>
         ) : null}
       </Card>

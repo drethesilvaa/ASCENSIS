@@ -109,9 +109,14 @@ export function AttributeBar({ attribute, onPress, color = colors.gold }: { attr
   );
 }
 
-/** Compact dashboard attribute: the score is carried by a circular progress ring. */
-export function AttributeRing({ attribute, onPress, color = colors.gold }: { attribute: Pick<AttributeResult, 'key' | 'name' | 'layer' | 'current'>; onPress?: () => void; color?: string }) {
+/**
+ * Compact dashboard attribute: the score is carried by a circular progress ring.
+ * An unmeasured attribute shows `unlock` (e.g. "Unlock") in place of "?" when
+ * given, with `unlockA11y` as its spoken label.
+ */
+export function AttributeRing({ attribute, onPress, color = colors.gold, unlock, unlockA11y }: { attribute: Pick<AttributeResult, 'key' | 'name' | 'layer' | 'current'>; onPress?: () => void; color?: string; unlock?: string; unlockA11y?: string }) {
   const assessed = attribute.current !== null;
+  const unlocking = !assessed && !!unlock;
   const iconName: IconName = attribute.layer === 'specialization' ? 'sparkle' : attributeIcon(attribute.key);
   const size = 78;
   const stroke = 4;
@@ -126,27 +131,40 @@ export function AttributeRing({ attribute, onPress, color = colors.gold }: { att
           <Circle cx={size / 2} cy={size / 2} r={radiusValue} stroke={assessed ? color : colors.lineStrong} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - progress)} fill="none" rotation={-90} origin={`${size / 2}, ${size / 2}`} />
         </Svg>
         <View style={{ position: 'absolute', alignItems: 'center' }}>
-          <Icon name={iconName} size={20} color={assessed ? color : colors.textFaint} />
-          <T variant="tiny" color={assessed ? colors.text : colors.textFaint}>{assessed ? Math.round(attribute.current!) : '?'}</T>
+          <Icon name={unlocking ? 'lock' : iconName} size={unlocking ? 18 : 20} color={assessed ? color : unlocking ? colors.gold : colors.textFaint} />
+          <T variant="tiny" color={assessed ? colors.text : unlocking ? colors.gold : colors.textFaint}>{assessed ? Math.round(attribute.current!) : unlocking ? unlock : '?'}</T>
         </View>
       </View>
       <T variant="tiny" center numberOfLines={1} style={{ marginTop: space.xs, width: 82 }}>{attribute.name}</T>
     </View>
   );
   if (!onPress) return body;
-  return <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`)} onPress={onPress} style={({ pressed }) => [pressed ? { opacity: 0.7 } : null]}>{body}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={unlocking && unlockA11y ? unlockA11y : trMaybe(`${attribute.name}: ${assessed ? Math.round(attribute.current!) : 'not assessed'}`)} onPress={onPress} style={({ pressed }) => [pressed ? { opacity: 0.7 } : null]}>{body}</Pressable>;
 }
 
-export function RequirementList({ requirements }: { requirements: RequirementCheck[] }) {
+/**
+ * A rank's requirements. `onPress` maps a requirement key to what tapping an
+ * unmet one does (a test for the test-count gate, say); others stay plain rows.
+ */
+export function RequirementList({ requirements, onPress }: { requirements: RequirementCheck[]; onPress?: Partial<Record<string, () => void>> }) {
   return (
     <View style={{ gap: space.sm }}>
-      {requirements.map((r) => (
-        <Row key={r.key} gap={space.sm}>
-          <Icon name={r.met ? 'check' : 'lock'} size={16} color={r.met ? colors.success : colors.textFaint} />
-          <T variant="small" color={r.met ? colors.text : colors.textMuted} style={{ flex: 1 }}>{r.label}</T>
-          <T variant="small" color={r.met ? colors.success : colors.textMuted}>{typeof r.current === 'number' ? formatNumber(r.current) : r.current} / {typeof r.required === 'number' ? formatNumber(r.required) : r.required}</T>
-        </Row>
-      ))}
+      {requirements.map((r) => {
+        const press = !r.met ? onPress?.[r.key] : undefined;
+        const row = (
+          <Row gap={space.sm}>
+            <Icon name={r.met ? 'check' : 'lock'} size={16} color={r.met ? colors.success : press ? colors.gold : colors.textFaint} />
+            <T variant="small" color={r.met ? colors.text : press ? colors.gold : colors.textMuted} style={{ flex: 1 }}>{r.label}</T>
+            <T variant="small" color={r.met ? colors.success : colors.textMuted}>{typeof r.current === 'number' ? formatNumber(r.current) : r.current} / {typeof r.required === 'number' ? formatNumber(r.required) : r.required}</T>
+            {press ? <Icon name="chevronRight" size={14} color={colors.gold} /> : null}
+          </Row>
+        );
+        return press ? (
+          <Pressable key={r.key} accessibilityRole="button" accessibilityLabel={trMaybe(r.label)} onPress={press} hitSlop={6}>{row}</Pressable>
+        ) : (
+          <View key={r.key}>{row}</View>
+        );
+      })}
     </View>
   );
 }

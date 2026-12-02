@@ -95,7 +95,16 @@ export const usePlayerProgress = (id: string | undefined, enabled = true) => get
 export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
 export const useInvite = () => get<{ url: string; name: string; message: string }>(['invite'], '/me/invite');
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
-export const useAssessmentCatalog = () => get<{ types: (AssessmentTypeDef & { latest: Assessment | null })[] }>(['assessment-catalog'], '/assessments/catalog');
+/**
+ * The test catalogue with the athlete's latest result per type. `lastXpAt`,
+ * `standardizedOnRecord` and `xpPaidToday` arrive from API builds after
+ * 2026-12-02; older servers omit them, so they are optional.
+ */
+export interface AssessmentCatalog {
+  types: (AssessmentTypeDef & { latest: Assessment | null; lastXpAt?: string | null; standardizedOnRecord?: boolean })[];
+  xpPaidToday?: number;
+}
+export const useAssessmentCatalog = () => get<AssessmentCatalog>(['assessment-catalog'], '/assessments/catalog');
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');
 export interface MilestoneWriteResponse { milestone: Milestone; issues: { code: string; severity: 'flag' | 'note'; message: string }[]; progress?: Progress }
 export const useCreateMilestone = () => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: '/milestones', method: 'POST', body }));

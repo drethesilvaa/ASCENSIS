@@ -17,8 +17,8 @@ import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
 import { BeltGameLine } from '@/components/game/BjjGameCard';
 import { hubsFor, SPORT_META } from '@/components/game/SportHub';
 import { colors, space } from '@/theme';
-import { dateLocale } from '@/lib/i18n';
-import { catalogueHref, PromptSeen, trackPromptTap } from '@/lib/assessmentLinks';
+import { dateLocale, useT } from '@/lib/i18n';
+import { catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen } from '@/lib/assessmentLinks';
 
 const monthKey = (date: string) => date.slice(0, 7);
 const previousMonth = (date: string) => {
@@ -109,11 +109,7 @@ export default function ProfileTab() {
                     <Stat label={w.potential} value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
                   </View>
                   {o.potential.band === 'uncharted' && toPotential > 0 ? (
-                    <Row gap={space.sm} style={{ marginTop: space.md }}>
-                      <T variant="small" style={{ flex: 1 }}>{w.potentialHint(toPotential)}</T>
-                      <PromptSeen surface="profile_potential" />
-                      <Button label="Assess" small variant="secondary" onPress={() => { trackPromptTap('profile_potential', 'catalogue'); router.push(catalogueHref('profile_potential', 'new')); }} />
-                    </Row>
+                    <PotentialPrompt left={toPotential} />
                   ) : null}
                 </Card>
                 <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ marginTop: space.md }} />
@@ -259,3 +255,32 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row' },
   action: { flex: 1, minHeight: 44, paddingHorizontal: space.sm },
 });
+
+/**
+ * "Assess N more attributes to see your potential", with a button straight
+ * into the next starter test (the catalogue when none fits).
+ */
+function PotentialPrompt({ left }: { left: number }) {
+  const { t } = useT();
+  const next = useNextUnlock();
+  usePromptSeen('profile_potential', next?.attributeKey);
+  return (
+    <Row gap={space.sm} style={{ marginTop: space.md }}>
+      <T variant="small" style={{ flex: 1 }}>{left === 1 ? t('a.potential.one') : t('a.potential.many', { count: left })}</T>
+      <Button
+        label={next ? t('a.unlock.label') : 'Assess'}
+        small
+        variant="secondary"
+        onPress={() => {
+          if (next) {
+            trackPromptTap('profile_potential', 'test', next.attributeKey);
+            router.push(testHref(next.typeKey, 'profile_potential'));
+          } else {
+            trackPromptTap('profile_potential', 'catalogue');
+            router.push(catalogueHref('profile_potential', 'new'));
+          }
+        }}
+      />
+    </Row>
+  );
+}

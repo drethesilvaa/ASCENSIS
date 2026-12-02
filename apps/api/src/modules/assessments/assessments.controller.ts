@@ -167,12 +167,41 @@ export class AssessmentsController {
     return { items: rows.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey, derived: !!a.activityId })) };
   }
 
-  /** The assessment catalogue with the athlete's latest result for each type. */
+  /**
+   * The assessment catalogue with the athlete's latest result for each type.
+   * Also what the app needs to say what the next result is worth before it is
+   * taken: when XP was last paid per type, how many payments today, and which
+   * types already count toward the rank's standardized-test requirement.
+   */
   @Get('assessments/catalog')
   async catalog(@CurrentUser() user: AuthUser) {
-    const latest = await this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { measuredAt: 'desc' }, distinct: ['typeKey'] });
+    const [latest, standardized, paid, profile] = await Promise.all([
+      this.prisma.assessment.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { measuredAt: 'desc' }, distinct: ['typeKey'] }),
+      this.prisma.assessment.findMany({
+        where: { userId: user.id, deletedAt: null, source: { in: ['standardized_test', 'verified_competition'] }, status: { not: 'rejected' } },
+        distinct: ['typeKey'],
+        select: { typeKey: true },
+      }),
+      this.prisma.xpEntry.findMany({ where: { userId: user.id, sourceType: 'assessment' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, localDate: true, detail: true } }),
+      this.prisma.profile.findUnique({ where: { userId: user.id }, select: { utcOffsetMinutes: true } }),
+    ]);
     const byType = new Map(latest.map((a) => [a.typeKey, a]));
-    return { types: ASSESSMENT_TYPES.filter((t) => !isLadderAssessment(t.key)).map((t) => ({ ...t, latest: byType.get(t.key) ?? null })) };
+    const onRecord = new Set(standardized.map((a) => a.typeKey));
+    const lastPaid = new Map<string, Date>();
+    for (const p of paid) {
+      const typeKey = (p.detail as { typeKey?: unknown } | null)?.typeKey;
+      if (typeof typeKey === 'string' && !lastPaid.has(typeKey)) lastPaid.set(typeKey, p.createdAt);
+    }
+    const today = localDateFor(new Date(), profile?.utcOffsetMinutes ?? 0);
+    return {
+      types: ASSESSMENT_TYPES.filter((t) => !isLadderAssessment(t.key)).map((t) => ({
+        ...t,
+        latest: byType.get(t.key) ?? null,
+        lastXpAt: lastPaid.get(t.key)?.toISOString() ?? null,
+        standardizedOnRecord: onRecord.has(t.key),
+      })),
+      xpPaidToday: paid.filter((p) => p.localDate === today).length,
+    };
   }
 
   /** Remove a recorded result. Results derived from an activity are removed by deleting that activity. */

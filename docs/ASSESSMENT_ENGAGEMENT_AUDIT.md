@@ -29,7 +29,7 @@ Screenshots (Expo web build at 375 × 812, local API, a fresh test athlete with 
 | 3 | **Profile tab → attribute ring** (`components/game/AttributesPanel.tsx`) | Always. Untested attributes show "?" (screenshot 03). | Attribute detail → test list → test | 4 |
 | 4 | **Profile → Rank and power → "Assess"** (`(tabs)/character.tsx:105`) | Only while potential is "uncharted" (fewer than 3 core attributes with *any* evidence). Copy: "Do 1 more assessment to see your potential." It sits below the progress chart, calendar, reviews and trophies, about 5 screens down (screenshot 04). | Catalogue | 2 taps + long scroll, then pick a test (3) |
 | 5 | **Profile → Your journey → "Assessments"** (`character.tsx:177`) | Always, as the 4th row of 8, at the bottom of the tab. | Catalogue | 3 + scroll |
-| 6 | **Sport hub "Your scores"** (`sports/[sport].tsx:45-73`) | "Not tested" next to an attribute (screenshot 07: Recovery). The row is not tappable; the whole card opens `/power`. Hard-coded English. | `/power` (no test) | — |
+| 6 | **Sport hub "Your scores"** (`sports/[sport].tsx:45-73`) | "Not tested" next to an attribute (screenshot 07: Recovery). The row is not tappable; the whole card opens `/power`. | `/power` (no test) | — |
 | 7 | **Hybrid hub "Open assessments"** (`sports/[sport].tsx:384`) | Only when Strength or Endurance balance is null. | Catalogue | 3+ |
 | 8 | **Goals tab quests** (`lib/objectives.ts:68`) | "Measure the climb" (weekly, level ≥ 2), "The Trial of Measures" (monthly, level ≥ 4), "First Measure" (milestone). The weekly one is a *general* weekly: after up to 2 discipline weeklies, `seededPick` fills the remaining slots of 4 (`QUEST_SLOTS.weekly`) from 5 general weeklies (`apps/api/src/modules/progression/quest-sync.ts:111-121`). So an athlete with two sports sees it about two weeks in five, and never before level 2. The "Test" button opens the catalogue. | Catalogue | 3 |
 | 9 | **Notifications screen → "Right now"** (`notifications.tsx:33`) | Shows reassessment prompts with `priority ≤ 2` only. **`never_assessed` is priority 3**, so an athlete who has never tested never sees it. Stale / conflicting / returning prompts appear only if the athlete opens the inbox. | Attribute detail | 3–4 |
@@ -49,7 +49,7 @@ Screenshots (Expo web build at 375 × 812, local API, a fresh test athlete with 
 - **Honesty friction.** "I followed the protocol / An estimate" and "Be honest: the ledger is only useful if it is true" are good for data quality. But on a first visit they read as a warning, and the 70 cap on estimates is explained only after the athlete picks it.
 - **Bodyweight gate.** Load tests block on missing bodyweight. Onboarding collects it, so this mostly hits athletes who skipped it.
 - **Unclear value.** "Standardized test · not taken yet" is the only status. The form never shows XP, which attribute it fills, potential, or the rank gate. The result screen shows overall power before → after, but not the attribute that just went from "?" to a number.
-- **Copy and i18n gaps** on this path: "Ask for a review", "Overall power … → …", "Retest no sooner than every {n} days" (`assessments/[type].tsx`), the "Not tested" rows and the "Open assessments" button on the sport hubs, the Profile "Assessments" journey row, and `potentialHint` are hard-coded English. Portuguese athletes see a mixed screen on exactly the moments meant to convince them.
+- **Copy and i18n** on this path. *Corrected 2026-12-02:* an earlier version of this audit said "Ask for a review", "Overall power … → …", "Retest no sooner than every {n} days", "Not tested", "Open assessments" and the Profile journey rows were untranslated. They are not: `<T>`, `Button` and the other UI primitives translate exact English text through the shared dictionary `packages/engine/src/i18n/pt.ts`, and all of these are in it. The one real defect was `potentialHint`: its pt template appended "s" to "avaliação", giving "avaliaçãos".
 
 ---
 
@@ -96,7 +96,7 @@ Ranked by impact ÷ effort. "Effort" assumes the current architecture: mobile-on
 | R8 | Surface derived "provisional" results as "confirm with a test" | Med | M | attribute detail, activity detail, sport hubs |
 | R9 | Share card and friend comparison for test results | Med | M | `ShareCard.tsx`, feed, leaderboards |
 | R10 | Fix the never-assessed prompt and catalogue clutter | Low–Med | S | `notifications.tsx`, catalogue |
-| R11 | Translate the remaining hard-coded strings on this path | Low (PT: Med) | S | listed in §1.3 |
+| R11 | Fix the plural in `potentialHint` (pt "avaliaçãos"); new copy goes through `t()` | Low | XS | §1.3 (corrected) |
 
 ### R1 — "Unlock your score" on every untested attribute *(high impact, small)*
 
@@ -227,9 +227,9 @@ Keep the honesty rule: a confirmed time is still the athlete's claim, so it keep
 - Catalogue: show each test once (under its primary attribute) with secondary attribute chips; add a "No equipment" filter chip and a time estimate per test; collapse attributes the athlete already has fresh results for.
 - `[type].tsx`: explain the self-report cap before the choice ("An estimate counts up to 70"), not after it.
 
-### R11 — Translate the stragglers *(low; medium for PT users)*
+### R11 — Strings *(low; corrected 2026-12-02)*
 
-`assessments/[type].tsx` ("Ask for a review", "Overall power …", "Retest no sooner than every {n} days"), `sports/[sport].tsx` ("Your scores", "Not tested", "Open assessments", "Test both to see which side is behind."), `(tabs)/character.tsx` (the "Assessments" / "My attributes" journey rows, "Assess"), `lib/profileWords.ts` `potentialHint`, `power.tsx` uncharted copy, `components/game/Tutorial.tsx`. Remember that Ascensis is feminine in pt-PT ("na Ascensis").
+The strings first listed here are already translated through `packages/engine/src/i18n/pt.ts`, which `<T>` and `Button` look up by exact English text. What remains: `lib/profileWords.ts` `potentialHint` built a pt plural by appending "s" ("avaliaçãos"); replace it with separate one/many keys. New copy for R1, R3 and R4 goes into `locales/track-a.ts` through `t()`. Remember that Ascensis is feminine in pt-PT ("na Ascensis").
 
 ---
 

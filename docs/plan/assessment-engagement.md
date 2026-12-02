@@ -45,6 +45,13 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
   - The timer, baseline, share and reminder events are added with the features that fire them.
 - **Not done:** the production "before" query (André runs it). Events only send from release builds with analytics consent, so nothing was seen in PostHog.
 
+## Built so far (Phase 2)
+
+- API catalogue fields `lastXpAt`, `standardizedOnRecord`, `xpPaidToday`, with e2e tests.
+- `TestReward.tsx` (`WhatYouGet`, `TestChanges`), `useNextUnlock`, "Unlock" on rings, attribute panel, sport hubs, profile potential and Power; Home rank gate; tappable `RequirementList`; inbox unlock card; catalogue dedupe, no-equipment filter, minutes, "Start here".
+- Changed from the plan: R11 turned out to be one pt plural bug, not a batch of untranslated strings (see audit §1.3, corrected).
+- Not done: the `AssessmentInput` extraction mentioned for Phase 3 is still with Phase 3.
+
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 
 Lands first; everything below uses it. No UI change, so it can merge early.
@@ -94,7 +101,7 @@ Ship before the UI changes, so there is a "before" week to compare against.
   - Then the rank-up line when `progress.events` has `rank_up`.
   - Then power.
 - Move the self-report cap explanation above the Protocol/Estimate switch (R10).
-- Translate the hard-coded strings on this screen (R11).
+- New copy on this screen goes through `t()` (R11).
 
 ### 2.2 R1: "Unlock" on every untested attribute
 - `components/game/AttributesPanel.tsx`: a ring with `current === null` gets a lock glyph and the "Unlock" label, and opens `testHref(starterTestFor(key), 'profile_ring')`. It fires `prompt_seen` / `prompt_tapped`. Tested rings keep opening `/attributes/[key]`.
@@ -116,7 +123,8 @@ Ship before the UI changes, so there is a "before" week to compare against.
   - Read the `filter` param.
 
 ### 2.5 R11: strings
-- Move every string listed in audit §3 R11 into `locales/track-a.ts` (en, then pt; Reality overrides where the wording is edition-specific). `test/i18n-catalog.test.ts` enforces matching key sets.
+- *Corrected:* the strings the audit first listed are already translated through `packages/engine/src/i18n/pt.ts` (`<T>` and `Button` look up exact English text). The real fix is `potentialHint`'s pt plural ("avaliaçãos"): replaced by `a.potential.one` / `a.potential.many`.
+- New Phase 2 copy lives in `locales/track-a.ts` (en, then pt). `test/i18n-catalog.test.ts` enforces matching key sets.
 - pt-PT: "a/na Ascensis". Check the rank names against `aRealityPt`.
 
 **Check Phase 2:** typecheck, lint, unit tests; web build at 375 px, dark and light, en and pt, as a fresh athlete and as one with 3 runs. Screens: Home, Profile, running hub, hybrid hub, power, the catalogue with the filter param, the push-up test before and after recording.
