@@ -1,5 +1,5 @@
-import { canHavePhoto, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
-import { tr, useT } from '@/lib/i18n';
+import { canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
+import { tr, trMaybe, useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import { RouteSharingNote } from '@/components/game/RouteSharingNote';
 import { BjjSessionDetail } from '@/components/game/BjjSession';
 import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/components/game/ShareCard';
 import { rankName } from '@/lib/names';
+import { confirmHref, trackPromptTap, usePromptSeen } from '@/lib/assessmentLinks';
 import { canShareImages } from '@/services/shareImage';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
@@ -251,6 +252,8 @@ export default function ActivityDetail() {
         </SessionSection>
       ) : null}
 
+      <ConfirmAsTest activity={a} />
+
       {a.records.some((r) => r.isRecord) ? (
         <SessionSection label={t('a.act.records').toUpperCase()}>
           <SessionCard>{a.records.filter((r) => r.isRecord).map((r) => <Row key={r.id} style={{ paddingVertical: space.xs }}><Icon name="bolt" size={18} color={colors.gold} /><T variant="body" style={{ flex: 1 }}>{r.label}</T><T variant="bodyStrong">{formatAssessmentValue(r.value, r.unit, units)}</T></Row>)}</SessionCard>
@@ -323,5 +326,34 @@ function Together({ activity: a }: { activity: ActivityData }) {
         </Card>
       ) : null}
     </Section>
+  );
+}
+
+/**
+ * R8: "That run counts as a 5 km in 27:39. Was it all-out? Record it as a
+ * test." Shown on the athlete's own accepted session when it produced a
+ * training value that has a standardized test of its own.
+ */
+function ConfirmAsTest({ activity }: { activity: ActivityData }) {
+  const { t } = useT();
+  const units = useUnits();
+  const pick = activity.status === 'accepted' ? confirmableResult(activity.assessments.map((e) => ({ typeKey: e.typeKey, rawValue: e.rawValue, source: e.source }))) : null;
+  usePromptSeen('activity_nudge', null, !!pick);
+  if (!pick) return null;
+  const unit = activity.assessments.find((e) => e.typeKey === pick.typeKey)?.unit ?? 'sec';
+  const value = formatAssessmentValue(pick.rawValue, unit, units);
+  const key = pick.kind === 'effort' ? 'a.confirm.effort' : activity.typeKey === 'swimming' ? 'a.confirm.swim' : 'a.confirm.run';
+  const open = () => {
+    trackPromptTap('activity_nudge', 'test');
+    router.push(confirmHref(pick.typeKey, 'activity_nudge', { value: pick.rawValue, at: activity.startedAt, activityId: activity.id }));
+  };
+  return (
+    <Card accent={colors.gold} style={{ marginTop: space.md }}>
+      <Row gap={space.sm} align="flex-start">
+        <Icon name="ruler" color={colors.gold} />
+        <T variant="small" color={colors.text} style={{ flex: 1 }}>{t(key, { label: trMaybe(pick.label), value })}</T>
+      </Row>
+      <Button label={t('a.confirm.button')} small variant="secondary" onPress={open} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+    </Card>
   );
 }

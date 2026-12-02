@@ -9,7 +9,7 @@ import { Async, Card, Chip, Icon, Pill, Row, Screen, Section, Segmented, T } fro
 import { formatAssessmentValue, relativeTime, retestIn } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, radius, space } from '@/theme';
-import { BASELINE_UNTIL, baselineHref, surfaceOf, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
+import { BASELINE_UNTIL, baselineHref, isProvisional, surfaceOf, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 
 type Tab = 'physical' | 'discipline';
 type Filter = 'all' | 'due' | 'new' | 'noeq';
@@ -133,7 +133,7 @@ export default function Assessments() {
                           <T variant="bodyStrong" numberOfLines={2}>{test.name}</T>
                           <T variant="tiny" numberOfLines={1}>
                             {test.latest
-                              ? `${formatAssessmentValue(test.latest.rawValue, test.latest.unit, units)} · ${relativeTime(test.latest.measuredAt)}`
+                              ? `${formatAssessmentValue(test.latest.rawValue, test.latest.unit, units)} · ${isProvisional(test.latest) ? t('a.confirm.provisional') : relativeTime(test.latest.measuredAt)}`
                               : test.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}
                             {minutes ? ` · ${t('a.asm.minutes', { min: minutes })}` : ''}
                           </T>

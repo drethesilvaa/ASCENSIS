@@ -14,7 +14,7 @@ import type { TestSurface } from './testLinks';
  * docs/ASSESSMENT_ENGAGEMENT_AUDIT.md §4 is measured.
  */
 
-export { baselineHref, catalogueHref, surfaceOf, testHref, type TestSurface } from './testLinks';
+export { baselineHref, catalogueHref, confirmHref, isProvisional, surfaceOf, testHref, type TestSurface } from './testLinks';
 
 /** The test an "Unlock" for this attribute should open, for this athlete (adaptive, not applicable). */
 export function useStarterTest(attributeKey: string | null | undefined): string | null {

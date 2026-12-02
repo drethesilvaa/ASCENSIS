@@ -107,6 +107,9 @@ export interface AssessmentCatalog {
   baselineXpOpen?: boolean;
 }
 export const useAssessmentCatalog = () => get<AssessmentCatalog>(['assessment-catalog'], '/assessments/catalog');
+/** Friends who share test results and have taken this test, each with their latest score (R9). */
+export const useTestFriends = (typeKey: string | undefined, enabled = true) =>
+  get<{ count: number; friends: { player: PlayerCard; score: number; measuredAt: string }[] }>(['test-friends', typeKey], `/assessments/${typeKey}/friends`, undefined, { enabled: !!typeKey && enabled });
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');
 export interface MilestoneWriteResponse { milestone: Milestone; issues: { code: string; severity: 'flag' | 'note'; message: string }[]; progress?: Progress }
 export const useCreateMilestone = () => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: '/milestones', method: 'POST', body }));
@@ -148,7 +151,7 @@ export const usePlayerActivity = (userId: string | undefined, activityId: string
 export const useFeed = (limit = 20) =>
   useInfiniteQuery<FeedPage, Error>({
     queryKey: ['feed', limit],
-    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, include: 'daily', ...(pageParam ? { cursor: pageParam as string } : {}) } }),
+    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, include: 'daily,tests', ...(pageParam ? { cursor: pageParam as string } : {}) } }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });

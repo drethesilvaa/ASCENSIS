@@ -166,6 +166,8 @@ type AnalyticsEvent =
   | 'baseline_completed'
   // The app opened from a retest reminder push (R7)
   | 'retest_reminder_opened'
+  // A test result shared as an image (R9)
+  | 'assessment_shared'
   | 'milestone_added'
   | 'review_requested'
   | 'progression_paused'

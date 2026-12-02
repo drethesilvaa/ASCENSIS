@@ -70,6 +70,8 @@ export interface Profile {
   publicActivitySummary: boolean;
   publicRecognition: boolean;
   publicRecords: boolean;
+  /** Absent on API builds before 2026-12-02. */
+  publicTestResults?: boolean;
   publicActivityPhotos: boolean;
   /** Friends see GPS route maps, with the first and last 200 m cut off. Off by default. */
   publicActivityRoutes: boolean;
@@ -403,7 +405,15 @@ export interface DailyFeedItem {
   me: boolean;
   daily: { gameKey: string; name: string; date: string; playedAt: string; durationSeconds: number; score: number | null; wrong: number | null; hints: number; ranked: boolean };
 }
-export type FeedItem = ActivityFeedItem | DailyFeedItem;
+/** A friend's standardized test score in the feed (R9): only from friends who share test results; never the raw value. */
+export interface TestFeedItem {
+  kind: 'test';
+  id: string;
+  player: PlayerCard;
+  me: boolean;
+  test: { typeKey: string; name: string; score: number; attribute: { key: string; name: string } | null; measuredAt: string; verified: boolean };
+}
+export type FeedItem = ActivityFeedItem | DailyFeedItem | TestFeedItem;
 export interface FeedPage { items: FeedItem[]; nextCursor: string | null; friends: number }
 
 /** Friends' kudos on a session: one emoji each. */

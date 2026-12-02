@@ -4,6 +4,21 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Confirm with a test, share and compare (Phase 5) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 5 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R8 (derived results as "confirm with a test") and R9 (share and compare), without the test duel.
+
+- **Engine:** `confirmableResult`; pt words for the share card and privacy toggle.
+- **API (needs a deploy, with migration `20261202150000_public_test_results`):** `Profile.publicTestResults` (off by default), feed `include=daily,tests`, `GET /assessments/:typeKey/friends`. e2e: `test/test-sharing.e2e-spec.ts` (sharing off by default, scores never raw values, strangers/self-reported/flagged/muted left out, 404 for unknown tests, old builds unchanged).
+- **App (ship after the API deploy: an older API ignores the privacy switch, so it would flip back to off):**
+  - R8: the activity-detail nudge, the prefilled test screen with its required switch, and "From training · provisional" on the catalogue, test screen and attribute detail.
+  - R9: the privacy switch, the feed card, the friends line, and the result and baseline share cards (`assessment_shared`).
+- **Verified:** engine 342 tests, mobile 76, API unit 63 and e2e (47 files, 352 tests), typecheck, lint (2 old warnings). On web at 375 px against the local API: the run's nudge and its copy, the prefilled 5 km test (27:39, dated Tue 1 Dec, Record disabled until the switch is on), the catalogue and attribute labels, and the privacy switch rendering. **Not verified:**
+  - On screen, because the local API runs from `main`: the feed card, the friends line, and saving the privacy switch.
+  - The share images (no image sharing on web).
+  - Recording a confirmed result end to end.
+  - pt on screen.
+
 ## Test quest and retest reminders (Phase 4) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
 
 Phase 4 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R6 (a reliable weekly test quest) and R7 (retest reminders).

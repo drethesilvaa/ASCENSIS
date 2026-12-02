@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ADAPTIVE_ASSESSMENTS,
   dueRetests,
+  confirmableResult,
   testQuestDue,
   assessmentDailyCap,
   baselineExemptionOpen,
@@ -232,5 +233,21 @@ describe('due retests and the test quest', () => {
       { typeKey: 'resting_hr', localDate: '2026-01-01', source: 'wearable_import' },
     ];
     expect(dueRetests(taken, today)).toEqual([]);
+  });
+});
+
+describe('confirming a training result', () => {
+  it('offers the race distance from a run, never an estimated 1RM', () => {
+    expect(confirmableResult([
+      { typeKey: 'longest_run', rawValue: 6, source: 'workout_record' },
+      { typeKey: 'run_5k', rawValue: 1659, source: 'workout_record' },
+    ])).toEqual({ typeKey: 'run_5k', rawValue: 1659, label: '5 km', kind: 'distance' });
+    expect(confirmableResult([{ typeKey: 'e1rm_squat', rawValue: 120, source: 'workout_record' }])).toBeNull();
+  });
+
+  it('offers a bodyweight max as a max effort, and skips results that already count as tests', () => {
+    expect(confirmableResult([{ typeKey: 'max_pushups', rawValue: 32, source: 'manual_activity' }])).toMatchObject({ typeKey: 'max_pushups', label: 'Max push-ups', kind: 'effort' });
+    expect(confirmableResult([{ typeKey: 'max_pushups', rawValue: 32, source: 'standardized_test' }])).toBeNull();
+    expect(confirmableResult([])).toBeNull();
   });
 });

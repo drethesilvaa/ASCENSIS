@@ -1543,6 +1543,14 @@ export const PT: Record<string, string> = {
   'It\'s been {0} days.': 'Já passaram {0} dias.',
   '{0} Retest to see if you\'ve moved and earn +{1} XP.': '{0} Repete o teste para veres se evoluíste e ganha +{1} XP.',
   '{0} Retest to see if you\'ve moved.': '{0} Repete o teste para veres se evoluíste.',
+  // apps/mobile ShareCard: a test result card (R9)
+  'Score': 'Pontuação',
+  'Age-graded': 'Ajustada à idade',
+  'Share test results': 'Partilhar resultados de testes',
+  'Take it': 'Fazer o teste',
+  'My baseline': 'O meu ponto de partida',
+  '{0} tests': '{0} testes',
+  'Accepted friends see your standardized test scores in their feed and on the test screen. Measured values, estimates and held results stay private.': 'Os amigos aceites veem as pontuações dos teus testes padronizados no feed e no ecrã do teste. Os valores medidos, as estimativas e os resultados retidos ficam privados.',
   // api/src/modules/reminders/reminders.service.ts
   'Reminders': 'Lembretes',
   'Your rival': 'O teu rival',

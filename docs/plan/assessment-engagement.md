@@ -71,6 +71,24 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
 - Changed from the plan:
   - Only the "due" reason: stale attributes almost always have an overdue test, and `conflicting_evidence` / `returning_discipline` were left out to keep it to one simple sentence. `reason` is always `due` for now.
 
+## Built so far (Phase 5)
+
+- R8:
+  - Engine `confirmableResult` picks the session value worth confirming (race distance first, then swims, FTP, bodyweight maxes).
+  - The activity detail shows "That run counts as a 5 km in 27:39. Was it all-out? Record it as a test."
+  - The test screen opens prefilled (`prefill`, `at`, `activityId`), dated to the session, with a required "all-out on a flat course" / "max effort" switch. The note "Confirmed from a logged session on {date}" goes to staff.
+  - "From training · provisional" appears on the catalogue row and the test screen. The attribute detail adds "Confirm with a test".
+- R9:
+  - Profile `publicTestResults`: Settings → Privacy → "Share test results", off by default; migration `20261202150000_public_test_results`.
+  - Feed: `include=daily,tests` adds `kind: 'test'` items (standardized or verified-competition results, accepted or verified, never the raw value). Older builds sending `include=daily` see nothing new.
+  - `GET /assessments/:typeKey/friends`: count and latest score of sharing friends. Muted or blocked friends and strangers are left out; unknown or non-standardized tests return 404.
+  - The test screen line "{n} friends have taken this test" expands to their scores.
+  - Share card `kind: 'assessment'` (score, result, attribute, age-graded line) on the result screen and the baseline summary, tracked as `assessment_shared`.
+- Changed from the plan:
+  - Estimated 1RMs are not offered for confirmation: a typed-in lift is never standardized, so confirming it would not change its weight.
+  - There is no attribute leaderboard to open, so the friends line expands their scores in place.
+  - The "test duel" is not built: challenges count progress toward a target and rivalries compare fixed metrics, so "higher score wins" needs engine rules. It is scoped as its own task.
+
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 
 Lands first; everything below uses it. No UI change, so it can merge early.

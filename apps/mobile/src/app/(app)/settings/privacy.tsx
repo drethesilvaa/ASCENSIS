@@ -64,6 +64,12 @@ export default function PrivacySettings() {
                   onChange={(v) => saveProfile.mutate({ publicRecords: v })}
                 />
                 <Toggle
+                  label="Share test results"
+                  description="Accepted friends see your standardized test scores in their feed and on the test screen. Measured values, estimates and held results stay private."
+                  value={m.profile.publicTestResults ?? false}
+                  onChange={(v) => saveProfile.mutate({ publicTestResults: v })}
+                />
+                <Toggle
                   label="Share recent activities"
                   description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes and heart rate stay private; routes only if you share them below."
                   value={m.profile.publicRecentActivities}

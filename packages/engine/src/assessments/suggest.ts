@@ -4,6 +4,7 @@ import { CORE_ATTRIBUTES, type AttributeDef } from '../config/attributes.js';
 import { isLadderAssessment, SPECIALIZATION_ATTRIBUTES } from '../config/disciplines.js';
 import { XP_RULES } from '../config/xp.js';
 import { addDays } from '../util/math.js';
+import { RUN_DISTANCES } from '../activities/derive.js';
 import { POTENTIAL_CONFIG } from '../potential/estimate.js';
 import type { RankEvaluation } from '../types.js';
 
@@ -215,4 +216,45 @@ export function dueRetests(taken: readonly TakenTest[], today: string): DueRetes
 export function testQuestDue(taken: readonly TakenTest[], today: string): boolean {
   const hasStandardized = taken.some((t) => !t.source || STANDARDIZED_SOURCES.has(t.source));
   return !hasStandardized || dueRetests(taken, today).length > 0;
+}
+
+
+// ───────────────────────── Confirm a training result (R8) ─────────────────────────
+
+/** A result derived from a logged session, as the activity detail lists it. */
+export interface DerivedResult {
+  typeKey: string;
+  rawValue: number;
+  source?: string;
+}
+
+export interface ConfirmableResult {
+  typeKey: string;
+  rawValue: number;
+  /** Short name for the sentence: "5 km", "400 m", or the test's name. */
+  label: string;
+  /** Distance tests ask "all-out on a flat course"; the others "a max effort". */
+  kind: 'distance' | 'effort';
+}
+
+const SWIM_LABELS: Record<string, string> = { swim_400m: '400 m', swim_100m: '100 m' };
+/** Which derived result to offer first: the race distance, then the swim, then the rest. */
+const CONFIRM_ORDER = [...RUN_DISTANCES.map((d) => d.type).reverse(), 'swim_400m', 'swim_100m', 'ftp_wkg', 'max_pullups', 'max_pushups', 'dead_hang', 'plank_hold'];
+
+/**
+ * The one result from a logged session worth recording as a test: a training
+ * value that has a standardized test of its own (a 5 km time from a run, max
+ * push-ups from a set). Estimated 1RMs are left out: a typed-in lift is never
+ * standardized, so confirming one would not change its weight.
+ */
+export function confirmableResult(results: readonly DerivedResult[]): ConfirmableResult | null {
+  const candidates = results
+    .filter((r) => getAssessmentType(r.typeKey)?.standardized && r.source !== 'standardized_test' && r.source !== 'verified_competition')
+    .filter((r) => CONFIRM_ORDER.includes(r.typeKey))
+    .sort((a, b) => CONFIRM_ORDER.indexOf(a.typeKey) - CONFIRM_ORDER.indexOf(b.typeKey));
+  const pick = candidates[0];
+  if (!pick) return null;
+  const run = RUN_DISTANCES.find((d) => d.type === pick.typeKey);
+  const label = run?.label ?? SWIM_LABELS[pick.typeKey] ?? getAssessmentType(pick.typeKey)!.name;
+  return { typeKey: pick.typeKey, rawValue: pick.rawValue, label, kind: run || SWIM_LABELS[pick.typeKey] ? 'distance' : 'effort' };
 }

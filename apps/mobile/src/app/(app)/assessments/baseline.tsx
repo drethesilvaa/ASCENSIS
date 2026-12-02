@@ -3,13 +3,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useAssessmentCatalog, useMe, useOverview } from '@/api/hooks';
+import { useApiMutation, useAssessmentCatalog, useMe, useOverview, usePlayer } from '@/api/hooks';
 import { useTrainingPreferences } from '@/api/training';
 import type { Overview } from '@/api/types';
 import { AttributeRing } from '@/components/game';
 import { AssessmentInput, useResultUnits, type ResultSource } from '@/components/game/AssessmentInput';
 import { hasTestTimer, TestTimer } from '@/components/game/TestTimer';
 import { Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { ShareActivitySheet, shareDataFromBaseline, type ShareCardData } from '@/components/game/ShareCard';
+import { rankName } from '@/lib/names';
+import { canShareImages } from '@/services/shareImage';
 import { surfaceOf } from '@/lib/assessmentLinks';
 import {
   canResume, currentStep, isComplete, laterStep, recordStep, reopenOpenSteps, skipStep, startProgress, totals, type BaselineProgress, type StepResult,
@@ -254,10 +257,19 @@ function Summary({ progress, overview, onMore, onDone }: {
   const assessedBefore = Object.values(progress.before ?? {}).filter((v) => v !== null).length;
   const potentialRevealed = assessedBefore < POTENTIAL_CONFIG.minAssessedForBand && overview?.potential.band !== 'uncharted';
   const open = progress.skipped.length + progress.later.length;
+  const me = useMe().data;
+  const player = usePlayer(me?.id).data?.player;
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  const share = () => setSharing(shareDataFromBaseline(
+    Object.entries(progress.results).map(([key, r]) => ({ name: getAssessmentType(key)?.name ?? key, score: r.score })),
+    xp, progress.startedAt, player ? { name: player.name, rank: `${rankName(player.rankKey, player.rankName)} · Lv ${player.level}` } : null,
+  ));
 
   return (
     <Screen title={t('a.base.doneTitle')} back="close" footer={
       <View style={{ gap: space.sm }}>
+        <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
+        {canShareImages && done > 0 ? <Button label={t('a.share.result')} icon="share" variant="secondary" onPress={share} /> : null}
         <Button label={t('a.base.seeProfile')} onPress={() => onDone(true)} />
         <Button label={t('a.common.done')} variant="ghost" onPress={() => onDone(false)} />
       </View>

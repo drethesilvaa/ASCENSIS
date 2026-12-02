@@ -21,6 +21,8 @@ import { beltColour, MEDAL_COLOURS, MEDAL_NAMES } from './Bjj';
 
 /** What goes on a share card. Built from your own session only. */
 export interface ShareCardData {
+  /** `assessment`: a test result (R9); `typeKey` is then the test's key. */
+  kind?: 'activity' | 'assessment';
   typeKey: string;
   title: string;
   startedAt: string;
@@ -44,6 +46,49 @@ export interface ShareCardData {
 /** Never on a card: they describe the athlete's body, not the session. */
 const PRIVATE_STATS = new Set(['Avg heart rate', 'Max heart rate', 'Effort']);
 const publicStats = (stats: { label: string; value: string }[]) => stats.filter((s) => !PRIVATE_STATS.has(s.label)).slice(0, 3);
+
+/** `activity_shared`, or `assessment_shared` for a test result. */
+function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean }) {
+  if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
+  else track('activity_shared', { ...props, type: data.typeKey });
+}
+
+/**
+ * A test result's card (R9): the score leads, then the measured value; the
+ * attribute it feeds and any age-graded score go on the highlight line. The
+ * athlete's rank sits in the footer as on every card.
+ */
+export function shareDataFromAssessment(r: {
+  typeKey: string; name: string; score: number; value: string; measuredAt: string; xp?: number | null;
+  attribute?: string | null; ageGraded?: { gradedScore: number; bracket: { label: string } } | null;
+}, athlete?: ShareCardData['athlete']): ShareCardData {
+  const graded = r.ageGraded ? `${tr('Age-graded')} ${Math.round(r.ageGraded.gradedScore)} · ${r.ageGraded.bracket.label}` : null;
+  return {
+    kind: 'assessment',
+    typeKey: r.typeKey,
+    title: r.name,
+    startedAt: r.measuredAt,
+    stats: [{ label: 'Score', value: String(Math.round(r.score)) }, { label: 'Result', value: r.value }],
+    xp: r.xp ?? null,
+    highlight: [r.attribute ? trMaybe(r.attribute) : null, graded].filter(Boolean).join(' · ') || null,
+    athlete: athlete ?? null,
+  };
+}
+
+/** The baseline summary's card: its best three scores, the best leading. */
+export function shareDataFromBaseline(results: { name: string; score: number }[], xp: number, at: string, athlete?: ShareCardData['athlete']): ShareCardData {
+  const best = [...results].sort((a, b) => b.score - a.score).slice(0, 3);
+  return {
+    kind: 'assessment',
+    typeKey: 'baseline',
+    title: 'My baseline',
+    startedAt: at,
+    stats: best.map((r) => ({ label: r.name, value: String(Math.round(r.score)) })),
+    xp,
+    highlight: tr(`${results.length} tests`),
+    athlete: athlete ?? null,
+  };
+}
 
 /** The card from the activity screen, where the full session is known. */
 export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['athlete']): ShareCardData {
@@ -677,7 +722,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       await copyViewAsSticker(stickerRef, stickerSize);
       setCopied(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      track('activity_shared', { format: 'sticker', photo: false, type: data.typeKey });
+      sharedEvent(data, { format: 'sticker', photo: false });
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -692,12 +737,12 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       if (sticker) {
         if (!stickerSize) return;
         const result = await shareViewAsSticker(stickerRef, stickerSize);
-        if (result === 'shared') track('activity_shared', { format: 'sticker', photo: false, type: data.typeKey });
+        if (result === 'shared') sharedEvent(data, { format: 'sticker', photo: false });
         return;
       }
       const message = invite.data ? `${tr('Join me in Ascensis')} ${invite.data.url}` : tr('Join me in Ascensis');
       const result = await shareViewAsImage(captureRef, format, message);
-      if (result === 'shared') track('activity_shared', { format, photo: !!photoUri, type: data.typeKey });
+      if (result === 'shared') sharedEvent(data, { format, photo: !!photoUri });
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
