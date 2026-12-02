@@ -3,9 +3,9 @@ import { View } from 'react-native';
 import { useBjjSummary, type BjjSummary } from '@/api/bjj';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { BjjBand, beltColour, MEDAL_COLOURS, SubmissionMap } from '@/components/game/Bjj';
-import { HubHighlight, HubMilestones, HubMonths, HubStat, HubWaiting } from '@/components/game/SportHub';
+import { HubEmpty, HubHighlight, HubMilestones, HubMonths, HubPanel, HubStat, HubTabs, HubWaiting } from '@/components/game/SportHub';
 import { Async, Card, EmptyState, Row, Screen, Section, T } from '@/components/ui';
-import { formatDate, formatDuration } from '@/lib/format';
+import { formatDate, formatDuration, formatFixed, formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
 
 function Ranked({ items, tint }: { items: { key: string; name: string; count: number }[]; tint: string }) {
@@ -34,14 +34,14 @@ function Game({ s }: { s: BjjSummary }) {
       <BjjBand gi={s.gi >= s.nogi ? 'gi' : 'nogi'} belt={s.belt} height={52} />
       <Card style={{ marginTop: space.md }}>
         <Row>
-          <HubStat value={`${s.matHours} h`} label="on the mat" />
+          <HubStat value={`${formatNumber(s.matHours)} h`} label="on the mat" />
           <HubStat value={String(s.sessions)} label="sessions" />
           <HubStat value={String(s.rolls)} label="rolls" />
         </Row>
         <Row style={{ marginTop: space.lg }}>
           <HubStat value={String(s.subs)} label="subs" />
           <HubStat value={String(s.taps)} label="taps" />
-          <HubStat value={s.subsPerRoll != null ? s.subsPerRoll.toFixed(2) : '–'} label="subs per roll" />
+          <HubStat value={s.subsPerRoll != null ? formatFixed(s.subsPerRoll, 2) : '–'} label="subs per roll" />
         </Row>
         {s.gi + s.nogi > 0 ? (
           <View style={{ marginTop: space.lg }}>
@@ -65,68 +65,78 @@ function Game({ s }: { s: BjjSummary }) {
         onOpen={(id) => router.push({ pathname: '/bjj/rolls/[id]', params: { id } })}
       />
 
-      {s.subOfTheMonth ? <HubHighlight label="Sub of the month" title={s.subOfTheMonth.name} detail={s.subOfTheMonth.count === 1 ? 'Finished once this month' : `Finished ${s.subOfTheMonth.count} times this month`} /> : null}
+      <HubTabs tabs={[{ value: 'progress', label: 'Progress' }, { value: 'finishes', label: 'Finishes' }, { value: 'partners', label: 'Partners' }] as const}>
+        {(tab) => tab === 'progress' ? (
+          <HubPanel>
+            {s.subOfTheMonth ? <HubHighlight label="Sub of the month" title={s.subOfTheMonth.name} detail={s.subOfTheMonth.count === 1 ? 'Finished once this month' : `Finished ${s.subOfTheMonth.count} times this month`} /> : null}
 
-      <Section title="Body map">
-        <Card><SubmissionMap areas={s.areas} /></Card>
-      </Section>
+            <Section title="Last six months">
+              <Card>
+                <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.sessions, sub: m.subsPerRoll != null ? formatFixed(m.subsPerRoll, 1) : '–' }))} caption="Bars show sessions. The number under each month is subs per roll." />
+              </Card>
+            </Section>
 
-      {s.favourites.length || s.caughtBy.length ? (
-        <Section title="Finishes">
-          <Card>
-            {s.favourites.length ? <><T variant="label" style={{ marginBottom: space.xs }}>Your best</T><Ranked items={s.favourites} tint={colors.gold} /></> : null}
-            {s.caughtBy.length ? <><T variant="label" style={{ marginTop: space.md, marginBottom: space.xs }}>What catches you</T><Ranked items={s.caughtBy} tint={colors.danger} /></> : null}
-          </Card>
-        </Section>
-      ) : null}
+            <HubMilestones
+              title="Mat hours"
+              items={s.milestones.map((m) => ({ key: `mat_${m.hours}`, label: `${m.hours} h on the mat`, reached: m.reached, reachedOn: m.reachedOn, progress: m.reached ? 1 : Math.min(1, s.matHours / m.hours) }))}
+            />
 
-      <Section title="Last six months">
-        <Card>
-          <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.sessions, sub: m.subsPerRoll != null ? m.subsPerRoll.toFixed(1) : '–' }))} caption="Bars show sessions. The number under each month is subs per roll." />
-        </Card>
-      </Section>
+            {comps.events > 0 ? (
+              <Section title="Competitions">
+                <Card>
+                  <Row>
+                    {(['gold', 'silver', 'bronze'] as const).map((m) => (
+                      <View key={m} style={{ flex: 1, alignItems: 'center' }}>
+                        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: MEDAL_COLOURS[m] }} />
+                        <T variant="title" style={{ marginTop: space.xs }}>{comps[m]}</T>
+                      </View>
+                    ))}
+                  </Row>
+                  <T variant="small" center style={{ marginTop: space.md }}>{comps.events === 1 ? '1 event' : `${comps.events} events`} · {comps.won}–{comps.lost} in matches</T>
+                </Card>
+              </Section>
+            ) : null}
+          </HubPanel>
+        ) : tab === 'finishes' ? (
+          <HubPanel>
+            <Section title="Body map">
+              <Card><SubmissionMap areas={s.areas} /></Card>
+            </Section>
 
-      <HubMilestones
-        title="Mat hours"
-        items={s.milestones.map((m) => ({ key: `mat_${m.hours}`, label: `${m.hours} h on the mat`, reached: m.reached, reachedOn: m.reachedOn, progress: m.reached ? 1 : Math.min(1, s.matHours / m.hours) }))}
-      />
-
-      {comps.events > 0 ? (
-        <Section title="Competitions">
-          <Card>
-            <Row>
-              {(['gold', 'silver', 'bronze'] as const).map((m) => (
-                <View key={m} style={{ flex: 1, alignItems: 'center' }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: MEDAL_COLOURS[m] }} />
-                  <T variant="title" style={{ marginTop: space.xs }}>{comps[m]}</T>
-                </View>
-              ))}
-            </Row>
-            <T variant="small" center style={{ marginTop: space.md }}>{comps.events === 1 ? '1 event' : `${comps.events} events`} · {comps.won}–{comps.lost} in matches</T>
-          </Card>
-        </Section>
-      ) : null}
-
-      {s.partners.length ? (
-        <Section title="Training partners">
-          <Card>
-            {s.partners.map((p) => (
-              <Row key={p.userId ?? p.name} style={{ paddingVertical: space.xs }}>
-                {p.player ? (
-                  <View style={{ width: 30, height: 30, borderRadius: 15, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-                    <ProfilePhoto photoUrl={p.player.photoUrl} width={30} height={30} label={p.name} />
-                  </View>
-                ) : (
-                  <View style={{ width: 30, height: 30, borderRadius: 6, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: beltColour(p.belt) ?? colors.surfaceSunken }} />
-                )}
-                <T variant="body" style={{ flex: 1 }} numberOfLines={1} onPress={p.userId ? () => router.push(`/players/${p.userId}`) : undefined}>{p.player?.name ?? p.name}</T>
-                <T variant="small">{p.rolls} · <T variant="small" color={colors.success}>{p.subs}</T>–<T variant="small" color={colors.danger}>{p.taps}</T></T>
-              </Row>
-            ))}
-            <T variant="tiny" style={{ marginTop: space.sm }}>Rolls, then your subs and taps. Only you see this.</T>
-          </Card>
-        </Section>
-      ) : null}
+            {s.favourites.length || s.caughtBy.length ? (
+              <Section title="Finishes">
+                <Card>
+                  {s.favourites.length ? <><T variant="label" style={{ marginBottom: space.xs }}>Your best</T><Ranked items={s.favourites} tint={colors.gold} /></> : null}
+                  {s.caughtBy.length ? <><T variant="label" style={{ marginTop: space.md, marginBottom: space.xs }}>What catches you</T><Ranked items={s.caughtBy} tint={colors.danger} /></> : null}
+                </Card>
+              </Section>
+            ) : null}
+          </HubPanel>
+        ) : (
+          <HubPanel>
+            {s.partners.length ? (
+              <Section title="Training partners">
+                <Card>
+                  {s.partners.map((p) => (
+                    <Row key={p.userId ?? p.name} style={{ paddingVertical: space.xs }}>
+                      {p.player ? (
+                        <View style={{ width: 30, height: 30, borderRadius: 15, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+                          <ProfilePhoto photoUrl={p.player.photoUrl} width={30} height={30} label={p.name} />
+                        </View>
+                      ) : (
+                        <View style={{ width: 30, height: 30, borderRadius: 6, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: beltColour(p.belt) ?? colors.surfaceSunken }} />
+                      )}
+                      <T variant="body" style={{ flex: 1 }} numberOfLines={1} onPress={p.userId ? () => router.push(`/players/${p.userId}`) : undefined}>{p.player?.name ?? p.name}</T>
+                      <T variant="small">{p.rolls} · <T variant="small" color={colors.success}>{p.subs}</T>–<T variant="small" color={colors.danger}>{p.taps}</T></T>
+                    </Row>
+                  ))}
+                  <T variant="tiny" style={{ marginTop: space.sm }}>Rolls, then your subs and taps. Only you see this.</T>
+                </Card>
+              </Section>
+            ) : <HubEmpty text="Add partners to your rolls and they show here, with your subs and taps." />}
+          </HubPanel>
+        )}
+      </HubTabs>
     </>
   );
 }

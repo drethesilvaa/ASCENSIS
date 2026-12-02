@@ -4,6 +4,17 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## After a log: the reward comes first — 2026-12-02
+
+The screen after logging an entry (`log/[type].tsx` result) was audited in the web build at 375 px in Portuguese and reworked.
+- **New `LogReward` panel** (`components/game/LogReward.tsx`), above the share card for training and inside the card for other entries: big +XP with its reason (or, for 0 XP, why); the level bar played from before to after ("Faltam 7 XP para o nível 5", "Nível 5 alcançado"); today's training-XP meter and what the next session pays (50% / none); a line when this session was paid at a share ("Sessão 2 de hoje: paga a 50%"); power with its direction (▲ green, ▼ muted with a note that power follows current form and rank keeps the peak), tappable to Power or "Why my numbers changed". Non-training entries show the old combined day line instead of the training meter. The separate "XP desta entrada" notice is gone (it repeated the XP); "Along the way" (PRs, quests) moved above the share card.
+- **Done and Log another are pinned** in the footer; the recap card is tall and Done used to fall below the fold. Share in the recap is now secondary, so there is one primary button.
+- **Web layout bug fixed:** Reanimated 4.7 on web pins any element with a *custom* entering animation to `position: absolute` when it ends, so the next element slid under it (Done sat on top of the XP notice). `motion.enter` now uses the stock `FadeInDown` on web; native keeps the eased, 8 px version. This affected every `Notice` on web.
+- **Locale:** share-card distance and speed in the app's language ("10,20 km", was "10.20"); "Lv 4" → "Nível 4"; the hero number no longer splits on Portuguese thousands spacing ("12 345" steps was read as number 12 + unit "345"); added the missing pt string for "beyond two sessions in a day" (it rendered half-translated).
+- **Celebrations:** reaching a rank no longer shows a second modal for its `rank_<rank>` achievement (store dedupe; the achievement is still awarded).
+- **Checked:** mobile typecheck, lint, unit tests; engine unit tests; web build at 375 px in Portuguese for a first run (+XP), a second run (50%), a third run (0 XP with reason), and a sleep entry with level-up and rank-up (power ▲).
+- **Not checked:** on a device; the power-down (▼) row was seen only before the change (3530 → 3361 after a run) and not re-triggered; English UI; light theme. The day meter for a sleep logged for last night shows that night's day, still labelled "Hoje" (unchanged copy).
+
 ## Profile in tabs — 2026-12-02 (branch `claude/profile-audit-banner-022b45`)
 
 Your own profile was one scroll of about 3,300 px (4.4 phone screens) even for a new account, with the same things shown twice (attributes, athlete profile, trophies, power) and a "Journey" tab next to a "Your journey" section. Now:
@@ -35,6 +46,17 @@ Adding an exercise or a set left the keyboard on the field you were in. Now the 
 - **Profile audit fixes:** a gap of about 160 px under the photo grid (shared `Async` used `flex: 1`, so two of them in one scroll view split the page evenly; now `flexGrow`), Edit profile / Invite a friend buttons raised to a 44 pt target, list titles wrap to two lines instead of truncating ("Porque mudaram os meus números"), and missing pt-PT for "dezembro so far", "2026 in review", "2 de 8 physical attributes avaliados" and "1 conquistados".
 - **Checked:** engine, mobile and API typecheck, lint and unit tests; API e2e (new banner test in `profile.e2e-spec.ts`, plus the full suite); profile, picker, Edit profile and Home in the web build at 375 px in English and Portuguese against a local API on a fresh database, including choosing, switching and resetting the banner and Home updating without a reload.
 - **Not checked:** on a device (iOS/Android), light theme, and the `Async` change on screens other than Home and Profile. Needs the API deployed with the migration before the app update ships (an older API ignores `bannerKey`, and the app then falls back to the main sport).
+
+## Sport hubs: no wrapping, less scrolling — 2026-12-02
+
+The sport pages on the profile (`/sports/running`, `/sports/strength`, `/sports/hybrid`, `/bjj`) at phone width, mostly in Portuguese:
+
+- **Wrapping fixed:** stat numbers set the unit small beside the number on one line ("10,2 km", "5:13 /km" no longer break under the number). Hero and hybrid buttons sit side by side when they fit and stack full width when they do not ("Começar uma corrida" was three lines). Long milestone badges wrap inside the card instead of running off it. The hero now has rounded corners and a gap before the next card.
+- **Numbers in the app's language:** `formatDistance` now uses the locale (was "10.2 km" next to "8,5 h" in Portuguese, app-wide); new `formatFixed` for bodyweight ratio and subs per roll; "1,000" on Your scores; "1 run" not "1 runs" on hybrid.
+- **Running hub is about half as long:** the slogan block is gone (the hero is now this week, the two buttons and the eight-week bars with their totals); the second "Last eight weeks" line chart, which repeated the bars, is removed; this week's distance and runs are no longer repeated in a second stat card (one card: all-time, this month, average pace, longest); recent runs are one card with dividers.
+- **Tabs, like /power:** each hub keeps its summary and any "missing details" nudge on top, then a three-way `Segmented` switch (`HubTabs` + `HubPanel` in `SportHub.tsx`). Running: Runs (5 latest + Show all, Your routes) · Progress (scores, run of the month, six months) · Records (best times, milestones). Strength: Progress · Lifts (lift charts, body map) · Milestones. Hybrid: Progress · Milestones · Races. BJJ: Progress (sub of the month, six months, mat hours, competitions) · Finishes (body map, finishes) · Partners. Empty tabs say what to log. The tab resets to the first on each visit.
+- pt-PT: `'Your lifts'` is now "Levantamentos" so the header fits one line; new key `'Show all ({count})'`.
+- **Checked:** mobile typecheck, lint, unit tests; the four hubs in the web build at 375 px in English and Portuguese against a local API and a seeded athlete (no element wider than the screen). **Not checked:** on a device. JavaScript only, but under the fingerprint runtime (below) it reaches users with the next store build, not builds already shipped.
 
 ## EAS updates are scoped by fingerprint — 2026-12-01
 

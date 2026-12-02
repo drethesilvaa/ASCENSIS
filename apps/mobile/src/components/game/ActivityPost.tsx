@@ -13,7 +13,7 @@ import { RouteOutline, RoutePreview } from './RouteMap';
 import { SaveRouteButton } from './SaveRouteButton';
 import { BjjPostBlock } from './Bjj';
 import { ContentMenu } from './ReportContent';
-import { tr, trMaybe } from '@/lib/i18n';
+import { dateLocale, tr, trMaybe } from '@/lib/i18n';
 import { formatWeight, useUnits, type UnitPrefs, type WeightUnit } from '@/lib/units';
 
 /** One shared session, as a profile or the friends feed shows it. */
@@ -235,15 +235,18 @@ export function ExerciseList({ exercises, limit, style }: { exercises: PublicExe
 }
 
 /** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
+/** A fixed number of decimals in the app's language: 10.20 in English, 10,20 in Portuguese. */
+const decimals = (n: number, digits: number) => n.toLocaleString(dateLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
 export function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
   const st = a.stats;
   if (!st) return [];
   const out: { label: string; value: string }[] = [];
   const duration = a.durationSec ?? 0;
-  if (st.distanceKm) out.push({ label: 'Distance', value: `${(Math.round(st.distanceKm * 100) / 100).toFixed(2)} km` });
+  if (st.distanceKm) out.push({ label: 'Distance', value: `${decimals(st.distanceKm, 2)} km` });
   if (st.distanceKm && duration) {
     out.push(a.typeKey === 'cycling'
-      ? { label: 'Avg speed', value: `${(st.distanceKm / (duration / 3600)).toFixed(1)} km/h` }
+      ? { label: 'Avg speed', value: `${decimals(st.distanceKm / (duration / 3600), 1)} km/h` }
       : { label: 'Pace', value: formatPace(st.distanceKm, duration)! });
   }
   if (duration) out.push({ label: 'Time', value: formatDuration(duration) });

@@ -1134,6 +1134,7 @@ export const PT: Record<string, string> = {
   'Some training days this week show very light meals. Eating enough is part of getting stronger. Ascensis never rewards eating less. If food or body image feels hard right now, talking to someone can help.': 'Alguns dias de treino desta semana mostram refeições muito leves. Comer o suficiente faz parte de ficar mais forte. O Ascensis nunca recompensa comer menos. Se a comida ou a imagem corporal estiverem difíceis neste momento, falar com alguém pode ajudar.',
   // engine/src/xp/compute.ts
   'Logged more than 7 days after it happened: kept in history, no XP': 'Registado mais de 7 dias depois de acontecer: fica no histórico, sem XP',
+  '{0}: beyond two sessions in a day: recorded, no XP': '{0}: além de duas sessões no mesmo dia: registada, sem XP',
   '(daily XP cap reached)': '(limite diário de XP atingido)',
   '(rediscovery bonus)': '(bónus de redescoberta)',
   'A full night inside your {0} band': 'Uma noite completa dentro do teu intervalo de {0}',
@@ -4511,7 +4512,7 @@ export const PT: Record<string, string> = {
   'Edit rolls': 'Editar rolas',
   'Your game': 'O teu jogo',
   // mobile/src/components/game/SportHub.tsx, SportHomeCard.tsx, app/(app)/sports/[sport].tsx; engine/src/sports/hubs.ts
-  'Your lifts': 'Os teus levantamentos',
+  'Your lifts': 'Levantamentos',
   'Your running': 'A tua corrida',
   'Engine and strength': 'Motor e força',
   'Hybrid fitness': 'Treino híbrido',
@@ -5544,4 +5545,13 @@ export const PT: Record<string, string> = {
   '{0} unlocked': '{0} desbloqueados',
   'Show all {count} photos': 'Ver as {count} fotos',
   '{0} of {1} physical attributes assessed': '{0} de {1} atributos físicos avaliados',
+  // Sport hubs
+  'Show all ({count})': 'Ver todas ({count})',
+  'Runs': 'Corridas',
+  'Lifts': 'Levantamentos',
+  'Races': 'Provas',
+  'Partners': 'Parceiros',
+  'Log sets with a weight and your lifts show here.': 'Regista séries com peso e os teus levantamentos aparecem aqui.',
+  'Log a run of 1 km or more with its distance and your best times show here.': 'Regista uma corrida de 1 km ou mais com a distância e os teus melhores tempos aparecem aqui.',
+  'Add partners to your rolls and they show here, with your subs and taps.': 'Adiciona parceiros às tuas rolas e aparecem aqui, com as tuas finalizações e batidas.',
 };

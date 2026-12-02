@@ -21,7 +21,9 @@ export const useCelebrations = create<CelebrationState>((set) => ({
   queue: [],
   enqueue: (events) =>
     set((s) => {
-      const major = events.filter((e) => MAJOR.has(e.type));
+      // Reaching a rank also unlocks its achievement (`rank_<rank>`): one moment, not two modals in a row.
+      const ranks = new Set([...s.queue, ...events].filter((e) => e.type === 'rank_up').map((e) => `rank_${String(e.payload.to)}`));
+      const major = events.filter((e) => MAJOR.has(e.type) && !(e.type === 'achievement_unlocked' && ranks.has(String(e.payload.key))));
       if (major.length === 0) return s;
       // Most significant first: an evolution outranks a level-up, which outranks an achievement.
       const order = ['evolved', 'belt_promoted', 'rank_up', 'level_up', 'evolution_available', 'class_chosen', 'class_unlocked', 'rediscovery_started', 'achievement_unlocked', 'personal_record', 'rank_revised', 'achievement_removed'];

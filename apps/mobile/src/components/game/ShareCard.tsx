@@ -162,7 +162,8 @@ function heroOf(data: ShareCardData): Hero {
     const clock = (mins: number) => (m >= 60 ? `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : String(mins));
     return { value: clock(m), unit: m >= 60 ? 'h' : 'min', label: 'Time', rest, count: (t) => clock(Math.round(m * t)) };
   }
-  const match = /^([\d.,:]+)\s*(.*)$/.exec(pick.value);
+  // Digits may be grouped with a (narrow) no-break space in Portuguese: "12 345 steps" is one number.
+  const match = /^(\d[\d.,:]*(?:[\s\u00a0\u202f]\d{3})*)\s*(.*)$/.exec(pick.value);
   return match
     ? { value: match[1]!, unit: match[2] ?? '', label: pick.label, rest, count: (t) => countedTo(match[1]!, t) }
     : { value: pick.value, unit: '', label: pick.label, rest };
