@@ -3,6 +3,7 @@ import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useActivity, useMe, usePlayer } from '@/api/hooks';
 import { Button } from '@/components/ui';
+import { tr } from '@/lib/i18n';
 import { rankName } from '@/lib/names';
 import { canShareImages } from '@/services/shareImage';
 import { radius, space } from '@/theme';
@@ -31,7 +32,7 @@ export function SessionRecap({ activityId, photoDone, shareable }: { activityId:
 
   const p = player.data?.player;
   const athleteName = p?.name;
-  const athleteRank = p ? `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` : null;
+  const athleteRank = p ? `${rankName(p.rankKey, p.rankName)} · ${tr('Level {0}', { 0: p.level })}` : null;
   // Wait for the athlete too, so the name does not pop in after the card has played.
   const waiting = !activity.data || (!!me.data?.id && player.isLoading);
   const data = useMemo(
@@ -51,7 +52,7 @@ export function SessionRecap({ activityId, photoDone, shareable }: { activityId:
         </View>
       )}
       {shareable && canShareImages ? (
-        <Button label="Share" icon="share" disabled={!data} onPress={() => data && setSharing(data)} style={{ marginTop: space.md }} />
+        <Button label="Share" icon="share" variant="secondary" disabled={!data} onPress={() => data && setSharing(data)} style={{ marginTop: space.md }} />
       ) : null}
       <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
     </View>

@@ -9,6 +9,7 @@ import { useActivity, useLogActivity, useMe, useUpdateActivity, useUploadActivit
 import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
+import { LogReward } from '@/components/game/LogReward';
 import { SessionRecap } from '@/components/game/SessionRecap';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
@@ -17,7 +18,7 @@ import { useMyCoachWorkout, type CoachWorkout } from '@/api/coachWorkouts';
 import { WorkoutView } from '@/components/coach/WorkoutView';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { MetricGrid, RouteTraceCard, sessionKicker, sessionMetrics, SessionPage, SessionSection, SplitsCard, SummaryRing, ValueSheet } from '@/components/session/SessionKit';
-import { formatClock, formatNumber, sourceLabel } from '@/lib/format';
+import { formatClock, sourceLabel } from '@/lib/format';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
 import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
@@ -312,41 +313,61 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     const noted = result.progress.events.filter((e) => ['quest_completed', 'personal_record', 'collective_quest_completed', 'challenge_completed', 'quest_reward_revoked'].includes(e.type));
     // A new training session gets its recap: the share card, played in. Held sessions wait for review first.
     const recap = !existing && type.isTraining && result.activity.status === 'accepted';
-    const powerChanged = result.progress.power.after !== result.progress.power.before;
+    const along = noted.length > 0 ? (
+      <Section title={t('a.form.along')} style={{ marginBottom: space.md }}>
+        {noted.map((e, i) => (
+          <Row key={i} style={{ paddingVertical: space.xs }}>
+            <Icon name={e.type === 'personal_record' ? 'bolt' : e.type === 'quest_reward_revoked' ? 'info' : 'scroll'} size={18} color={colors.gold} />
+            <T variant="body" style={{ flex: 1 }}>
+              {e.type === 'personal_record' ? t('a.form.pr', { label: String(e.payload.label) }) : e.type === 'quest_reward_revoked' ? t('a.form.questReopened', { title: String(e.payload.title) }) : t('a.form.questDone', { title: String(e.payload.title) })}
+            </T>
+          </Row>
+        ))}
+      </Section>
+    ) : null;
+    const done = () => {
+      router.dismissAll();
+      // A new session that earned XP and was not held is a good moment to ask for a rating (rarely; see services/review).
+      if (!existing && gained > 0 && result.validation.status !== 'flagged') void noteGoodMoment().then(() => askForReviewAfter('session_logged'));
+    };
     return (
       // Its own key: a fresh screen starts at the top, not where the form was scrolled to.
-      <Screen key="result" title={existing ? t('a.form.saved') : t('a.form.logged')} back="close">
+      // Done stays pinned: the recap card is tall, and the way out should never be below the fold.
+      <Screen
+        key="result"
+        title={existing ? t('a.form.saved') : t('a.form.logged')}
+        back="close"
+        footer={(
+          <Row gap={space.sm}>
+            {!existing ? <Button label={t('a.form.logAnother')} variant="secondary" onPress={() => router.replace('/log')} style={{ flex: 1 }} /> : null}
+            <Button label={t('a.common.done')} onPress={done} style={{ flex: 1 }} />
+          </Row>
+        )}
+      >
         {result.coachWorkoutDone ? <View style={{ marginBottom: space.md }}><Notice title="Sent to your coach">Your coach can now see how this workout went.</Notice></View> : null}
+        {/* Held first: it changes what the numbers below mean. */}
+        {result.validation.status === 'flagged' ? (
+          <View style={{ marginBottom: space.md }}><Notice tone="warning" title={t('a.form.heldTitle')}>{t('a.form.heldBody')}</Notice></View>
+        ) : null}
         {recap ? (
           <>
+            {/* The payoff first (XP, level, power, what was unlocked), then the card to keep or share. */}
+            <LogReward progress={result.progress} explanation={result.xpExplanation} day={result.xpDay} training />
+            {along}
             <SessionRecap activityId={result.activity.id} photoDone={photoState === 'done'} shareable={photoState !== 'sending'} />
-            {powerChanged ? <T variant="small" center style={{ marginBottom: space.md }}>{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T> : null}
           </>
         ) : (
-        <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>
-          <Icon name={activityIcon(typeKey)} size={36} color={colors.gold} />
-          <T variant="heading" style={{ marginTop: space.sm }}>{type.name}</T>
-          <T variant="number" color={gained > 0 ? colors.gold : colors.textMuted} style={{ marginTop: space.sm }}>{gained > 0 ? '+' : ''}{formatNumber(gained)} XP</T>
-          {powerChanged ? (
-            <T variant="small">{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T>
-          ) : null}
-        </Card>
+          <>
+            <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl, marginBottom: space.md }}>
+              <Icon name={activityIcon(typeKey)} size={36} color={colors.gold} />
+              <T variant="heading" style={{ marginTop: space.sm }}>{type.name}</T>
+              <LogReward progress={result.progress} explanation={result.validation.status === 'flagged' ? undefined : result.xpExplanation} day={result.xpDay} training={type.isTraining} framed={false} />
+            </Card>
+            {along}
+          </>
         )}
-        {result.validation.status === 'flagged' ? (
-          <Notice tone="warning" title={t('a.form.heldTitle')}>{t('a.form.heldBody')}</Notice>
-        ) : null}
-        {result.xpExplanation ? (
-          <Notice title={result.xpExplanation.amount > 0 ? t('a.form.xpTitle') : t('a.form.noXpTitle')}>
-            <View>
-              <T variant="small" color={colors.text}>{result.xpExplanation.amount > 0 ? `+${result.xpExplanation.amount} XP · ` : ''}{result.xpExplanation.reason}</T>
-              {result.xpDay ? (
-                <T variant="tiny" style={{ marginTop: space.xs }}>
-                  {t('a.form.xpDay', { a: result.xpDay.activity.earned, acap: result.xpDay.activity.cap, l: result.xpDay.lifestyle.earned, lcap: result.xpDay.lifestyle.cap })}
-                </T>
-              ) : null}
-            </View>
-          </Notice>
-        ) : gained === 0 && type.xpPerMinute > 0 && !existing ? (
+        {/* The reason for the XP (or for none) is in the reward panel; this covers an older API that sends none. */}
+        {!result.xpExplanation && gained === 0 && type.xpPerMinute > 0 && !existing ? (
           <Notice title={t('a.form.noXpTitle')}>{t('a.form.noXpBody')}</Notice>
         ) : null}
         {photo && photoState !== 'idle' ? (
@@ -361,33 +382,14 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
             </Row>
           </Card>
         ) : null}
-        {warnings.map((w) => <Notice key={w.code} tone="warning">{w.message}</Notice>)}
+        {warnings.map((w) => <View key={w.code} style={{ marginTop: space.sm }}><Notice tone="warning">{w.message}</Notice></View>)}
         {!existing && tagIds.length > 0 ? (
-          <Notice tone="success" title={tagIds.length === 1 ? 'Friend tagged' : `${tagIds.length} friends tagged`}>
-            They can add this session to their own log and edit it there.
-          </Notice>
+          <View style={{ marginTop: space.sm }}>
+            <Notice tone="success" title={tagIds.length === 1 ? 'Friend tagged' : `${tagIds.length} friends tagged`}>
+              They can add this session to their own log and edit it there.
+            </Notice>
+          </View>
         ) : null}
-        {noted.length > 0 ? (
-          <Section title={t('a.form.along')} style={{ marginTop: space.md }}>
-            {noted.map((e, i) => (
-              <Row key={i} style={{ paddingVertical: space.xs }}>
-                <Icon name={e.type === 'personal_record' ? 'bolt' : e.type === 'quest_reward_revoked' ? 'info' : 'scroll'} size={18} color={colors.gold} />
-                <T variant="body" style={{ flex: 1 }}>
-                  {e.type === 'personal_record' ? t('a.form.pr', { label: String(e.payload.label) }) : e.type === 'quest_reward_revoked' ? t('a.form.questReopened', { title: String(e.payload.title) }) : t('a.form.questDone', { title: String(e.payload.title) })}
-                </T>
-              </Row>
-            ))}
-          </Section>
-        ) : null}
-        <Button
-          label={t('a.common.done')}
-          onPress={() => {
-            router.dismissAll();
-            // A new session that earned XP and was not held is a good moment to ask for a rating (rarely; see services/review).
-            if (!existing && gained > 0 && result.validation.status !== 'flagged') void noteGoodMoment().then(() => askForReviewAfter('session_logged'));
-          }}
-          style={{ marginTop: space.xl }}
-        />
         {/* Training shares from its recap above. A meal is only worth sharing with its photo. */}
         {!existing && !recap && canShareImages && result.activity.status === 'accepted' && photoState === 'done' ? (
           <Button
@@ -398,7 +400,6 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
             style={{ marginTop: space.sm }}
           />
         ) : null}
-        {!existing ? <Button label={t('a.form.logAnother')} variant="ghost" onPress={() => router.replace('/log')} style={{ marginTop: space.sm }} /> : null}
       </Screen>
     );
   }

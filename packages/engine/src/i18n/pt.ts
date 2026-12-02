@@ -1134,6 +1134,7 @@ export const PT: Record<string, string> = {
   'Some training days this week show very light meals. Eating enough is part of getting stronger. Ascensis never rewards eating less. If food or body image feels hard right now, talking to someone can help.': 'Alguns dias de treino desta semana mostram refeições muito leves. Comer o suficiente faz parte de ficar mais forte. O Ascensis nunca recompensa comer menos. Se a comida ou a imagem corporal estiverem difíceis neste momento, falar com alguém pode ajudar.',
   // engine/src/xp/compute.ts
   'Logged more than 7 days after it happened: kept in history, no XP': 'Registado mais de 7 dias depois de acontecer: fica no histórico, sem XP',
+  '{0}: beyond two sessions in a day: recorded, no XP': '{0}: além de duas sessões no mesmo dia: registada, sem XP',
   '(daily XP cap reached)': '(limite diário de XP atingido)',
   '(rediscovery bonus)': '(bónus de redescoberta)',
   'A full night inside your {0} band': 'Uma noite completa dentro do teu intervalo de {0}',

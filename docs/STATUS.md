@@ -4,6 +4,17 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## After a log: the reward comes first — 2026-12-02
+
+The screen after logging an entry (`log/[type].tsx` result) was audited in the web build at 375 px in Portuguese and reworked.
+- **New `LogReward` panel** (`components/game/LogReward.tsx`), above the share card for training and inside the card for other entries: big +XP with its reason (or, for 0 XP, why); the level bar played from before to after ("Faltam 7 XP para o nível 5", "Nível 5 alcançado"); today's training-XP meter and what the next session pays (50% / none); a line when this session was paid at a share ("Sessão 2 de hoje: paga a 50%"); power with its direction (▲ green, ▼ muted with a note that power follows current form and rank keeps the peak), tappable to Power or "Why my numbers changed". Non-training entries show the old combined day line instead of the training meter. The separate "XP desta entrada" notice is gone (it repeated the XP); "Along the way" (PRs, quests) moved above the share card.
+- **Done and Log another are pinned** in the footer; the recap card is tall and Done used to fall below the fold. Share in the recap is now secondary, so there is one primary button.
+- **Web layout bug fixed:** Reanimated 4.7 on web pins any element with a *custom* entering animation to `position: absolute` when it ends, so the next element slid under it (Done sat on top of the XP notice). `motion.enter` now uses the stock `FadeInDown` on web; native keeps the eased, 8 px version. This affected every `Notice` on web.
+- **Locale:** share-card distance and speed in the app's language ("10,20 km", was "10.20"); "Lv 4" → "Nível 4"; the hero number no longer splits on Portuguese thousands spacing ("12 345" steps was read as number 12 + unit "345"); added the missing pt string for "beyond two sessions in a day" (it rendered half-translated).
+- **Celebrations:** reaching a rank no longer shows a second modal for its `rank_<rank>` achievement (store dedupe; the achievement is still awarded).
+- **Checked:** mobile typecheck, lint, unit tests; engine unit tests; web build at 375 px in Portuguese for a first run (+XP), a second run (50%), a third run (0 XP with reason), and a sleep entry with level-up and rank-up (power ▲).
+- **Not checked:** on a device; the power-down (▼) row was seen only before the change (3530 → 3361 after a run) and not re-triggered; English UI; light theme. The day meter for a sleep logged for last night shows that night's day, still labelled "Hoje" (unchanged copy).
+
 ## New set takes the keyboard — 2026-12-02 (branch `claude/live-focus-new-exercise-c93522`)
 
 Adding an exercise or a set left the keyboard on the field you were in. Now the new set's first field (reps, or seconds for a hold) takes focus. The fix is in the shared `SetsEditor` (`apps/mobile/src/components/game/SetsEditor.tsx`), so it covers the live session for Strength, WOD, Bodyweight, Core and Seated strength, the log form (`log/[type].tsx`) and the coach workout editor. All three ways to add are covered: Add set, picking from the exercise sheet, and creating a custom exercise. For "Wall balls 3x20", focus goes to the first of the new sets.

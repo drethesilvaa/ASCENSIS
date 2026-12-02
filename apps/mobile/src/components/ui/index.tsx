@@ -56,7 +56,9 @@ const tap = () => {
  * stays slides into the gap instead of jumping.
  */
 export const motion = {
-  enter: FadeInDown.duration(260).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 8 }] }),
+  // On web, Reanimated (4.7) pins an element with a *custom* entering animation to `position: absolute`
+  // once it ends, so the content below slides under it. The stock preset is left in the layout flow.
+  enter: Platform.OS === 'web' ? FadeInDown.duration(260) : FadeInDown.duration(260).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 8 }] }),
   fade: FadeIn.duration(240),
   exit: FadeOut.duration(180),
   layout: LinearTransition.duration(240).easing(Easing.out(Easing.cubic)),
@@ -867,9 +869,9 @@ export function Toggle({ label, description, value, onChange }: { label: string;
 // ───────────────────────── Progress ─────────────────────────
 
 /** Animated bar. `marker` draws a tick (used for an attribute's peak). */
-export function ProgressBar({ value, max = 100, color = colors.gold, height = 4, marker, track = colors.line }: { value: number; max?: number; color?: string; height?: number; marker?: number | null; track?: string }) {
+export function ProgressBar({ value, max = 100, color = colors.gold, height = 4, marker, track = colors.line, from = 0 }: { value: number; max?: number; color?: string; height?: number; marker?: number | null; track?: string; /** Where the fill starts before it animates to `value` (same scale). */ from?: number }) {
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const progress = useSharedValue(0);
+  const progress = useSharedValue(max > 0 ? Math.max(0, Math.min(1, from / max)) : 0);
   useEffect(() => {
     progress.value = withTiming(ratio, { duration: 600, easing: Easing.out(Easing.cubic) });
   }, [ratio, progress]);
