@@ -10,6 +10,7 @@ import { LineChart } from '@/components/ui/Chart';
 import { formatAssessmentValue, formatDate, sourceLabel } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, confidenceColor, confidenceLabel, freshnessLabel, space } from '@/theme';
+import { testHref } from '@/lib/assessmentLinks';
 
 function ValueBlock({ label, value, hint, color = colors.text }: { label: string; value: string; hint?: string; color?: string }) {
   return (
@@ -134,7 +135,7 @@ export default function AttributeDetail() {
                 <Section title={t('a.attr.ways')}>
                   <Card style={{ paddingVertical: space.xs }}>
                     {assessmentTypes.filter((test) => !isLadderAssessment(test.key)).map((test) => (
-                      <ListItem key={test.key} icon={test.standardized ? 'ruler' : 'edit'} title={test.name} detail={test.standardized ? t('a.attr.standardized') : test.inputKind === 'rating' ? t('a.attr.rating') : t('a.attr.derived')} onPress={() => router.push(`/assessments/${test.key}`)} />
+                      <ListItem key={test.key} icon={test.standardized ? 'ruler' : 'edit'} title={test.name} detail={test.standardized ? t('a.attr.standardized') : test.inputKind === 'rating' ? t('a.attr.rating') : t('a.attr.derived')} onPress={() => router.push(testHref(test.key, 'attribute'))} />
                     ))}
                     {assessmentTypes.some((test) => isLadderAssessment(test.key)) ? <ListItem icon="crest" title={t('a.attr.belt')} detail={t('a.attr.beltDetail')} onPress={() => router.push('/milestones')} /> : null}
                   </Card>

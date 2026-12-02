@@ -18,6 +18,7 @@ import { BeltGameLine } from '@/components/game/BjjGameCard';
 import { hubsFor, SPORT_META } from '@/components/game/SportHub';
 import { colors, space } from '@/theme';
 import { dateLocale } from '@/lib/i18n';
+import { catalogueHref, PromptSeen, trackPromptTap } from '@/lib/assessmentLinks';
 
 const monthKey = (date: string) => date.slice(0, 7);
 const previousMonth = (date: string) => {
@@ -110,7 +111,8 @@ export default function ProfileTab() {
                   {o.potential.band === 'uncharted' && toPotential > 0 ? (
                     <Row gap={space.sm} style={{ marginTop: space.md }}>
                       <T variant="small" style={{ flex: 1 }}>{w.potentialHint(toPotential)}</T>
-                      <Button label="Assess" small variant="secondary" onPress={() => router.push('/assessments')} />
+                      <PromptSeen surface="profile_potential" />
+                      <Button label="Assess" small variant="secondary" onPress={() => { trackPromptTap('profile_potential', 'catalogue'); router.push(catalogueHref('profile_potential', 'new')); }} />
                     </Row>
                   ) : null}
                 </Card>
@@ -178,7 +180,7 @@ export default function ProfileTab() {
                   <ListItem icon="bolt" title="My attributes" detail={`${assessed} of ${o.attributes.filter((a) => a.layer === 'core').length} physical attributes assessed`} onPress={() => router.push('/attributes')} />
                   <ListItem icon="sword" title={w.classLabel} detail={cls ? `${cls.name}: ${cls.tagline}` : unlockedClasses.length ? `${unlockedClasses.length} unlocked. Choose one.` : w.noClass} onPress={() => router.push('/classes')} />
                   <ListItem icon="flame" title={copy.evolutionTitle} detail={`${race?.name} · ${race?.aspect}`} onPress={() => router.push('/evolution')} />
-                  <ListItem icon="ruler" title="Assessments" detail="Standardized tests that establish your attributes." onPress={() => router.push('/assessments')} />
+                  <ListItem icon="ruler" title="Assessments" detail="Standardized tests that establish your attributes." onPress={() => router.push(catalogueHref('profile_journey'))} />
                   <ListItem icon="crest" title="Milestones" detail="Belts, competitions and certifications." onPress={() => router.push('/milestones')} />
                   <ListItem icon="bolt" title="Personal records" onPress={() => router.push('/records')} />
                   <ListItem icon="flame" title="Progress history" detail="Where your XP came from, and your highlights." onPress={() => router.push('/progress-log')} />

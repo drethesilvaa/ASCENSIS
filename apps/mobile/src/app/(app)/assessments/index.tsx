@@ -1,6 +1,6 @@
 import { ADAPTIVE_ASSESSMENTS, CORE_ATTRIBUTES, DISCIPLINES } from '@ascensis/engine';
 import { trMaybe, useT } from '@/lib/i18n';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useAssessmentCatalog, useMe } from '@/api/hooks';
@@ -9,6 +9,7 @@ import { Async, Card, Chip, Icon, Pill, Row, Screen, Section, Segmented, T } fro
 import { formatAssessmentValue, relativeTime, retestIn } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, radius, space } from '@/theme';
+import { surfaceOf, testHref } from '@/lib/assessmentLinks';
 
 type Tab = 'physical' | 'discipline';
 type Filter = 'all' | 'due' | 'new';
@@ -20,7 +21,10 @@ export default function Assessments() {
   const catalog = useAssessmentCatalog();
   const me = useMe();
   const [tab, setTab] = useState<Tab>('physical');
-  const [filter, setFilter] = useState<Filter>('all');
+  const params = useLocalSearchParams<{ from?: string; filter?: string }>();
+  // Tests opened from here keep the surface that brought the athlete to the catalogue.
+  const from = surfaceOf(params.from);
+  const [filter, setFilter] = useState<Filter>(params.filter === 'due' || params.filter === 'new' ? params.filter : 'all');
   const [query, setQuery] = useState('');
   const enrolled = new Set(me.data?.disciplines.map((d) => d.disciplineKey));
   const prefs = useTrainingPreferences();
@@ -86,7 +90,7 @@ export default function Assessments() {
                         key={test.key}
                         accessibilityRole="button"
                         accessibilityLabel={trMaybe(test.name)}
-                        onPress={() => router.push(`/assessments/${test.key}`)}
+                        onPress={() => router.push(testHref(test.key, from === 'unknown' ? 'catalogue' : from))}
                         style={({ pressed }) => [styles.row, i > 0 ? styles.divider : null, pressed ? { opacity: 0.6 } : null]}>
                         <View style={{ flex: 1 }}>
                           <T variant="bodyStrong" numberOfLines={2}>{test.name}</T>

@@ -8,6 +8,7 @@ import { RankBadge as RankArtwork } from '@/components/art/Crest';
 import Animated from 'react-native-reanimated';
 import { activityIcon, attributeIcon, Button, Card, containerRole, Icon, motion, Pill, ProgressBar, Row, T, useJustBecame, type IconName } from '@/components/ui';
 import { formatDistance, formatSwim, useUnits, type UnitPrefs } from '@/lib/units';
+import { trackPromptTap } from '@/lib/assessmentLinks';
 import { describeObjective, objectiveAction } from '@/lib/objectives';
 import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, formatPace, formatTime, sourceLabel } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
@@ -215,7 +216,7 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
       ) : null}
       {action || onSwap ? (
         <Row gap={space.sm} style={{ marginTop: space.md }}>
-          {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={() => router.push(action.href as never)} style={{ flex: 1 }} /> : null}
+          {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={() => { if (quest.objective?.kind === 'assessment_completed') trackPromptTap('quest', 'catalogue'); router.push(action.href as never); }} style={{ flex: 1 }} /> : null}
           {onSwap ? <Button label="Swap" icon="refresh" variant="ghost" small onPress={onSwap} loading={swapping} /> : null}
         </Row>
       ) : null}

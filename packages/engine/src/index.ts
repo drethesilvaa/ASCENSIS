@@ -14,6 +14,7 @@ export * from './util/units.js';
 
 export * from './config/confidence.js';
 export * from './config/assessments.js';
+export * from './config/assessment-guide.js';
 export * from './config/attributes.js';
 export * from './config/disciplines.js';
 export * from './config/activities.js';
@@ -38,6 +39,7 @@ export * from './activities/sourceApps.js';
 export * from './activities/countdown.js';
 export * from './assessments/score.js';
 export * from './assessments/age.js';
+export * from './assessments/suggest.js';
 export * from './belts/journey.js';
 export * from './bjj/bjj.js';
 export * from './sports/hubs.js';

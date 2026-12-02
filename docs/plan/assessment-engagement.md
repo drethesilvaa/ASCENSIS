@@ -1,6 +1,6 @@
 # Assessment engagement: implementation plan
 
-Status: **plan only** (2026-12-02). Nothing built yet.
+Status: **Phases 0 and 1 built** (2026-12-02, this branch, not pushed or deployed). Phases 2–5 not started.
 Source: [ASSESSMENT_ENGAGEMENT_AUDIT.md](../ASSESSMENT_ENGAGEMENT_AUDIT.md). Recommendation numbers (R1–R11) and event names come from there.
 Why: athletes reach Intermediate and above only with tests, but no daily screen asks for one, the test screen hides its reward, and nothing measures where athletes drop off.
 
@@ -18,7 +18,7 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
 | Question | Default |
 |---|---|
 | Which test does "Unlock" open per attribute | A fixed `STARTER_TEST` map: no equipment, standardized. Strength → `max_pushups`, Endurance → `max_pushups`, Speed → `sprint_20m`, Agility → `shuttle_5_10_5`, Mobility → `deep_squat_hold`, Explosiveness → `broad_jump`, Coordination → `single_leg_balance`, Recovery → `resting_hr`. Adaptive athletes get the seated equivalents. Specialization attributes fall back to the first `suggestedAssessments` entry |
-| Baseline battery | `max_pushups`, `plank_hold`, `deep_squat_hold`, `broad_jump`, `single_leg_balance`, `resting_hr` (prefilled from Health if a reading from the last 7 days exists). Adaptive: `seated_med_ball_throw`, `seated_balance_reach`, `push_6min` or `arm_crank_6min`, `plank_hold`, `resting_hr` |
+| Baseline battery | `single_leg_balance`, `deep_squat_hold`, `broad_jump`, `plank_hold`, `max_pushups`, `resting_hr` (in that order; resting HR prefilled from Health if a reading from the last 7 days exists). Adaptive: `seated_balance_reach`, `back_scratch`, `seated_med_ball_throw`, `dead_hang`, `push_6min`, `resting_hr` |
 | XP cap on baseline day (3 per day) | **Exempt the first baseline**: the server pays XP for up to 6 tests the first time an athlete completes 3+ baseline tests in one day. Each test is still paid once per 28 days. Rule lives in the engine (`XP_RULES.assessment.baselineMaxPerDay: 6`), applied once per athlete |
 | Can the baseline be paused | Yes. Progress is kept on the device (results already posted stay posted). "Resume baseline" until done or dismissed |
 | Onboarding | No new mandatory step. Change the intro copy and add a Home card for days 0–14 |
@@ -27,6 +27,23 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
 | Retest reminder frequency | At most one `retest_due` push per athlete per 7 days, evening slot, lowest priority, `progress` notification category |
 | Feed item for a test result | Off by default. Uses the existing "share recent activities" privacy setting plus its own toggle |
 | Share card | A new `assessment` style in `ShareCard.tsx`, with no health values beyond the result the athlete chose to share |
+
+## Built so far (Phases 0–1)
+
+- **Engine:**
+  - `config/assessment-guide.ts`: `TEST_LOGISTICS` (equipment + minutes for all 82 types), `NO_EQUIPMENT`, `STARTER_TEST`, `STARTER_TEST_ADAPTIVE`, `BASELINE_BATTERY`, `BASELINE_BATTERY_ADAPTIVE`.
+  - `assessments/suggest.ts`: `attributesForAssessment`, `starterTestFor`, `baselineBattery`, `rankTestGap`, `testRewardPreview`.
+  - Tests in `test/assessment-suggest.test.ts`.
+- **Mobile:**
+  - `lib/testLinks.ts` (pure: `testHref`, `catalogueHref`, `surfaceOf`).
+  - `lib/assessmentLinks.ts` (`useStarterTest`, `usePromptSeen`, `PromptSeen`, `trackPromptTap`).
+  - New events `assessment_prompt_seen`, `assessment_prompt_tapped`, `assessment_opened`, `assessment_abandoned`; `assessment_recorded` now carries `from` and `firstTime`.
+  - Every existing link into assessments passes `from`. The catalogue reads `from` (passed on to the test it opens) and `filter`.
+- **Moved to later phases:**
+  - `XP_RULES.assessment.baselineMaxPerDay` and its version bump go to Phase 3, with the server code that uses it. Adding an unused rule would bump `XP_RULES_VERSION` for nothing.
+  - `baselineHref` waits for the baseline route (Phase 3).
+  - The timer, baseline, share and reminder events are added with the features that fire them.
+- **Not done:** the production "before" query (André runs it). Events only send from release builds with analytics consent, so nothing was seen in PostHog.
 
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 

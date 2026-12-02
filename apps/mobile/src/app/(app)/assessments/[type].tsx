@@ -2,13 +2,15 @@ import { getAssessmentType, XP_RULES } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import type { AgeGraded } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation, useAssessmentCatalog, useMe } from '@/api/hooks';
 import type { Assessment, Progress } from '@/api/types';
 import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { surfaceOf } from '@/lib/assessmentLinks';
 import { formatAssessmentValue, formatDate, formatNumber, retestIn } from '@/lib/format';
+import { track } from '@/services/monitoring';
 import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
 import { colors, space } from '@/theme';
 
@@ -27,7 +29,8 @@ const UNIT_LABEL: Record<string, string> = { m: 'metres', km: 'km', cm: 'cm', kg
 export default function RecordAssessment() {
   const { t } = useT();
   const units = useUnits();
-  const { type: typeKey } = useLocalSearchParams<{ type: string }>();
+  const { type: typeKey, from: fromParam } = useLocalSearchParams<{ type: string; from?: string }>();
+  const from = surfaceOf(fromParam);
   const def = getAssessmentType(typeKey);
   const catalog = useAssessmentCatalog();
   const me = useMe();
@@ -36,6 +39,7 @@ export default function RecordAssessment() {
   const [result, setResult] = useState<Result | null>(null);
   const [protocolOpen, setProtocolOpen] = useState<boolean | null>(null);
   const record = useApiMutation<Record<string, unknown>, Result>((body) => ({ path: '/assessments', method: 'POST', body }));
+  const funnel = useTestFunnel(def?.key ?? typeKey, from, catalog.data ? !catalog.data.types.find((x) => x.key === def?.key)?.latest : null, value !== null, !!result);
 
   if (!def) return <Screen title={t('a.asm.assessment')} back><EmptyState icon="warning" title={t('a.asm.unknown')} /></Screen>;
   const latest = catalog.data?.types.find((t) => t.key === def.key)?.latest ?? null;
@@ -81,7 +85,7 @@ export default function RecordAssessment() {
   }
 
   return (
-    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported' }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
+    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', from, firstTime: funnel.firstTime }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
       {/* Where you stand on this test, first: last result and when it is worth repeating. */}
       <Card>
         <Row gap={space.sm}>
@@ -168,4 +172,32 @@ export default function RecordAssessment() {
       </Card>
     </Screen>
   );
+}
+
+/**
+ * The test screen's part of the assessment funnel: `assessment_opened` once the
+ * catalogue says whether this is a first attempt, and `assessment_abandoned`
+ * when the screen closes without a recorded result. The `from` and
+ * `firstTime` it returns go into the record request, where monitoring turns
+ * them into `assessment_recorded` properties (the API ignores them).
+ */
+function useTestFunnel(typeKey: string, from: string, firstTime: boolean | null, hasValue: boolean, recorded: boolean) {
+  const opened = useRef(false);
+  const state = useRef({ typeKey, from, hasValue, recorded });
+  useEffect(() => {
+    state.current = { typeKey, from, hasValue, recorded };
+  }, [typeKey, from, hasValue, recorded]);
+
+  useEffect(() => {
+    if (opened.current || firstTime === null) return;
+    opened.current = true;
+    track('assessment_opened', { typeKey, from, firstTime });
+  }, [typeKey, from, firstTime]);
+
+  useEffect(() => () => {
+    const s = state.current;
+    if (opened.current && !s.recorded) track('assessment_abandoned', { typeKey: s.typeKey, from: s.from, hadValue: s.hasValue });
+  }, []);
+
+  return { firstTime: firstTime ?? undefined };
 }

@@ -11,6 +11,7 @@ import { formatClock, formatDate, formatDuration, formatNumber, formatPace } fro
 import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
 import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { catalogueHref, PromptSeen, trackPromptTap } from '@/lib/assessmentLinks';
 
 const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
 
@@ -381,7 +382,12 @@ function Hybrid({ s }: { s: HybridSummary }) {
             ? 'Test both to see which side is behind.'
             : b.behind ? `Your ${b.behind} is behind. That is the side with the most to gain.` : 'Balanced: neither side trails by 10 or more.'}
         </T>
-        {b.strength === null || b.endurance === null ? <Button label="Open assessments" icon="ruler" small variant="secondary" onPress={() => router.push('/assessments')} style={{ marginTop: space.md, alignSelf: 'flex-start' }} /> : null}
+        {b.strength === null || b.endurance === null ? (
+          <>
+            <PromptSeen surface="sport_hub" attribute={b.strength === null ? 'strength' : 'endurance'} />
+            <Button label="Open assessments" icon="ruler" small variant="secondary" onPress={() => { trackPromptTap('sport_hub', 'catalogue', b.strength === null ? 'strength' : 'endurance'); router.push(catalogueHref('sport_hub', 'new')); }} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+          </>
+        ) : null}
       </Card>
 
       {s.crowdedOut ? (

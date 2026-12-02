@@ -4,6 +4,21 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Assessment funnel tracking and test suggestions — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phases 0–1 of [plan/assessment-engagement.md](plan/assessment-engagement.md), from the [assessment engagement audit](ASSESSMENT_ENGAGEMENT_AUDIT.md). No visible UI change yet.
+
+- **Engine:**
+  - `config/assessment-guide.ts`: equipment and minutes for every test, a starter test per core attribute (seated variants for adaptive athletes), and the 10-minute baseline battery.
+  - `assessments/suggest.ts`: `starterTestFor`, `baselineBattery`, `rankTestGap`, `testRewardPreview` (XP or cooldown, attributes filled, rank-gate count, steps to potential).
+- **Phone analytics:** new events `assessment_prompt_seen`, `assessment_prompt_tapped`, `assessment_opened`, `assessment_abandoned`; `assessment_recorded` gains `from` and `firstTime`. Every link into assessments carries a `from` surface (`lib/testLinks.ts`, `lib/assessmentLinks.ts`). The catalogue accepts `?filter=new|due`.
+- **Checked:**
+  - engine tests (332), typecheck and lint;
+  - mobile typecheck, lint and unit tests (55);
+  - the local API accepting the extra record fields;
+  - the catalogue filter and the test screen in the web build.
+- **Not checked:** events in PostHog. They send only from release builds with consent.
+- **Ships as:** an EAS update. No API change.
 ## New set takes the keyboard — 2026-12-02 (branch `claude/live-focus-new-exercise-c93522`)
 
 Adding an exercise or a set left the keyboard on the field you were in. Now the new set's first field (reps, or seconds for a hold) takes focus. The fix is in the shared `SetsEditor` (`apps/mobile/src/components/game/SetsEditor.tsx`), so it covers the live session for Strength, WOD, Bodyweight, Core and Seated strength, the log form (`log/[type].tsx`) and the coach workout editor. All three ways to add are covered: Add set, picking from the exercise sheet, and creating a custom exercise. For "Wall balls 3x20", focus goes to the first of the new sets.

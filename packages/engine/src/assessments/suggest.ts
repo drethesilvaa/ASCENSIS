@@ -1,0 +1,145 @@
+import { BASELINE_BATTERY, BASELINE_BATTERY_ADAPTIVE, STARTER_TEST, STARTER_TEST_ADAPTIVE } from '../config/assessment-guide.js';
+import { assessmentTypesForIndicator, getAssessmentType } from '../config/assessments.js';
+import { CORE_ATTRIBUTES, type AttributeDef } from '../config/attributes.js';
+import { isLadderAssessment, SPECIALIZATION_ATTRIBUTES } from '../config/disciplines.js';
+import { XP_RULES } from '../config/xp.js';
+import { POTENTIAL_CONFIG } from '../potential/estimate.js';
+import type { RankEvaluation } from '../types.js';
+
+/**
+ * Suggesting tests and saying what they are worth, before the athlete takes one.
+ *
+ * Pure functions over data the app already has (the overview, the catalogue),
+ * so the phone and the server describe a test the same way. Nothing here
+ * scores, pays or changes anything.
+ */
+
+const DAY_MS = 86_400_000;
+
+const ALL_ATTRIBUTES: readonly AttributeDef[] = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];
+
+/** Core and specialization attributes a test informs, in catalogue order. */
+export function attributesForAssessment(typeKey: string): AttributeDef[] {
+  const def = getAssessmentType(typeKey);
+  if (!def) return [];
+  const keys = new Set(def.indicators.map((i) => i.key));
+  return ALL_ATTRIBUTES.filter((a) => a.indicators.some((i) => keys.has(i.key)));
+}
+
+/** A test the athlete can actually take from the form: not a belt ladder, not measured only from training. */
+function takeable(typeKey: string): boolean {
+  const def = getAssessmentType(typeKey);
+  if (!def || isLadderAssessment(def.key)) return false;
+  return def.standardized || def.inputKind === 'rating' || def.inputKind === 'load';
+}
+
+export interface StarterOptions {
+  adaptive?: boolean;
+  /** Attributes the athlete marked not applicable: no test is suggested for them. */
+  notApplicable?: readonly string[];
+}
+
+/**
+ * The one test to open for an attribute: the fixed starter for core
+ * attributes (seated for adaptive athletes), otherwise the first standardized
+ * test that measures it, then the first rating. Null when there is none, or
+ * the attribute is not applicable.
+ */
+export function starterTestFor(attributeKey: string, options: StarterOptions = {}): string | null {
+  if (options.notApplicable?.includes(attributeKey)) return null;
+  const fixed = (options.adaptive ? STARTER_TEST_ADAPTIVE[attributeKey] : undefined) ?? STARTER_TEST[attributeKey];
+  if (fixed) return fixed;
+  const attribute = ALL_ATTRIBUTES.find((a) => a.key === attributeKey);
+  if (!attribute) return null;
+  const types = [...new Map(attribute.indicators.flatMap((i) => assessmentTypesForIndicator(i.key)).map((t) => [t.key, t])).values()].filter((t) => takeable(t.key));
+  return (types.find((t) => t.standardized) ?? types[0])?.key ?? null;
+}
+
+/** The baseline tests for this athlete, without any for attributes they marked not applicable. */
+export function baselineBattery(options: StarterOptions = {}): string[] {
+  const battery = options.adaptive ? BASELINE_BATTERY_ADAPTIVE : BASELINE_BATTERY;
+  const skip = new Set(options.notApplicable ?? []);
+  return battery.filter((key) => {
+    const core = attributesForAssessment(key).filter((a) => a.layer === 'core');
+    return core.length === 0 || core.some((a) => !skip.has(a.key));
+  });
+}
+
+export interface RankTestGap {
+  rankKey: string;
+  name: string;
+  /** Distinct standardized tests on record, and how many the next rank needs. */
+  have: number;
+  need: number;
+  /** True when tests are the only thing between the athlete and the next rank. */
+  onlyBlocker: boolean;
+}
+
+/** The next rank's test requirement, when it is not met yet. */
+export function rankTestGap(next: RankEvaluation['next'] | null | undefined): RankTestGap | null {
+  const req = next?.requirements.find((r) => r.key === 'standardized_assessments');
+  if (!next || !req || req.met) return null;
+  return {
+    rankKey: next.rankKey,
+    name: next.name,
+    have: Number(req.current),
+    need: Number(req.required),
+    onlyBlocker: next.requirements.every((r) => r.met || r.key === 'standardized_assessments'),
+  };
+}
+
+export interface RewardPreviewInput {
+  typeKey: string;
+  /** ISO instant. */
+  now: string;
+  /** When XP was last paid for this test type (ISO), if ever. */
+  lastPaidAt?: string | null;
+  /** Assessment XP payments already made today. */
+  paidToday?: number;
+  /** The athlete's current attributes (from the overview). */
+  attributes: readonly { key: string; name: string; layer: string; current: number | null }[];
+  /** The next rank, from the overview. */
+  nextRank?: RankEvaluation['next'] | null;
+  /** This type is already on record as a standardized result, so it does not add to the rank count. */
+  alreadyStandardized?: boolean;
+}
+
+export interface RewardPreview {
+  /** XP the next result would earn (0 when on cooldown or over today's cap). */
+  xp: number;
+  /** Days until XP is paid again for this type; null when it is paid now or the cap is only today's. */
+  xpInDays: number | null;
+  /** Attributes it fills in (`current` null) or updates. */
+  attributes: { key: string; name: string; current: number | null }[];
+  /** The next rank's test requirement, and whether this test would count toward it. */
+  rankGate: (RankTestGap & { counts: boolean }) | null;
+  /** Core attributes still to assess before potential is shown, after this test (0 when shown). */
+  potentialLeft: number;
+}
+
+/** What taking a test is worth, worked out before the athlete takes it. */
+export function testRewardPreview(input: RewardPreviewInput): RewardPreview {
+  const def = getAssessmentType(input.typeKey);
+  const R = XP_RULES.assessment;
+  let xp = 0;
+  let xpInDays: number | null = null;
+  const elapsedDays = input.lastPaidAt ? (Date.parse(input.now) - Date.parse(input.lastPaidAt)) / DAY_MS : Infinity;
+  if (elapsedDays < R.cooldownDays) xpInDays = Math.max(1, Math.ceil(R.cooldownDays - elapsedDays));
+  else if ((input.paidToday ?? 0) < R.maxPerDay) xp = R.xp;
+
+  const informed = attributesForAssessment(input.typeKey);
+  const byKey = new Map(input.attributes.map((a) => [a.key, a]));
+  const attributes = informed
+    .filter((a) => byKey.has(a.key))
+    .map((a) => ({ key: a.key, name: byKey.get(a.key)!.name, current: byKey.get(a.key)!.current }));
+
+  const gap = rankTestGap(input.nextRank);
+  const rankGate = gap ? { ...gap, counts: !!def?.standardized && !input.alreadyStandardized } : null;
+
+  const core = input.attributes.filter((a) => a.layer === 'core');
+  const assessed = new Set(core.filter((a) => a.current !== null).map((a) => a.key));
+  for (const a of informed) if (a.layer === 'core' && byKey.has(a.key)) assessed.add(a.key);
+  const potentialLeft = Math.max(0, POTENTIAL_CONFIG.minAssessedForBand - assessed.size);
+
+  return { xp, xpInDays, attributes, rankGate, potentialLeft };
+}

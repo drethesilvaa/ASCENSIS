@@ -11,6 +11,7 @@ import { Async, Button, Card, Divider, EmptyState, ListItem, Notice, Pill, Progr
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 import { isReality } from '@/edition';
 import { tr, trMaybe } from '@/lib/i18n';
+import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
 
 /**
  * One benchmark: how you compare (shape and level), where the gaps are and
@@ -97,7 +98,7 @@ function Summary({ hero, minAssessed }: { hero: Hero; minAssessed: number }) {
         {missing > 0 ? (
           <>
             <T variant="small" style={{ marginTop: space.md }}>{`Assess ${missing} more attributes to see your shape match.`}</T>
-            <Button label="Assess attributes" icon="ruler" small variant="secondary" onPress={() => router.push('/assessments')} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
+            <Button label="Assess attributes" icon="ruler" small variant="secondary" onPress={() => { trackPromptTap('heroes', 'catalogue'); router.push(catalogueHref('heroes', 'new')); }} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
           </>
         ) : null}
       </View>
@@ -193,7 +194,7 @@ function FocusSection({ hero }: { hero: Hero }) {
           <ListItem icon="star" color={colors.gold} title={best.name} detail={`Your closest attribute: ${Math.round(best.share * 100)}% of their level.`} onPress={() => router.push(`/attributes/${best.key}`)} />
         )}
         {unassessed.length ? (
-          <ListItem icon="ruler" title="Fill in the gaps" detail={`${unassessed.length} attributes not assessed yet. More tests make this comparison sharper.`} onPress={() => router.push('/assessments')} />
+          <ListItem icon="ruler" title="Fill in the gaps" detail={`${unassessed.length} attributes not assessed yet. More tests make this comparison sharper.`} onPress={() => { trackPromptTap('heroes', 'catalogue'); router.push(catalogueHref('heroes', 'new')); }} />
         ) : null}
       </Card>
     </Section>

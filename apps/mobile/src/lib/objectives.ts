@@ -66,7 +66,7 @@ export function objectiveAction(objective: QuestObjective | undefined): { label:
     case 'step_days':
       return { label: 'Log', href: '/log/steps' };
     case 'assessment_completed':
-      return { label: 'Test', href: '/assessments' };
+      return { label: 'Test', href: '/assessments?from=quest' };
     case 'personal_record':
       return { label: 'Log', href: '/log' };
     case 'rest_days':
