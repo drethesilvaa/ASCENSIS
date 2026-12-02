@@ -203,6 +203,11 @@ export interface ScreenProps {
   contentStyle?: StyleProp<ViewStyle>;
   /** Lets the screen scroll itself, e.g. back to the top after an action. */
   scrollRef?: React.RefObject<ScrollViewInstance | null>;
+  /**
+   * A bar (usually tabs) that sits after `before` and stays pinned under the status bar once
+   * scrolled past, so the athlete always sees where they are. `children` follow it.
+   */
+  pinned?: { before: ReactNode; bar: ReactNode; /** When it changes while the bar is pinned, scroll back to just under the bar (a new tab starts at its top). */ resetKey?: string };
 }
 
 const LIVE_BANNER_HEIGHT = 48;
@@ -267,7 +272,7 @@ function useResetScrollOnTabReturn(ref: React.RefObject<ScrollViewInstance | nul
   }, [navigation, ref]);
 }
 
-export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle, scrollRef: outerRef }: ScreenProps) {
+export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle, scrollRef: outerRef, pinned }: ScreenProps) {
   const insets = useScreenInsets();
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
@@ -294,6 +299,25 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
       </View>
     ) : null;
 
+  // The pinned bar: where it sits in the content, and whether it has scrolled under the top edge.
+  const [barY, setBarY] = useState<number | null>(null);
+  const [stuck, setStuck] = useState(false);
+  const pinTop = insets.top + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0);
+  const onScroll = pinned && barY !== null
+    ? (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+      const next = e.nativeEvent.contentOffset.y > barY - pinTop;
+      if (next !== stuck) setStuck(next);
+    }
+    : undefined;
+
+  const resetKey = pinned?.resetKey;
+  useEffect(() => {
+    if (!stuck || barY === null) return;
+    scrollRef.current?.scrollTo({ y: barY - pinTop, animated: false });
+    // Only a new key moves the page; scrolling or measuring again must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
+
   const padding = { paddingTop: insets.top + space.sm + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0), paddingBottom: (footer ? space.lg : insets.bottom + space.xl) + bottomInset + tabBarOverlap };
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -305,8 +329,16 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
           contentContainerStyle={[styles.content, padding, contentStyle]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={pinned ? 16 : undefined}
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}>
           {header}
+          {pinned ? (
+            <>
+              {pinned.before}
+              <View onLayout={(e) => setBarY(e.nativeEvent.layout.y)} style={stuck ? { opacity: 0 } : null}>{pinned.bar}</View>
+            </>
+          ) : null}
           {children}
         </ScrollView>
       ) : (
@@ -315,6 +347,12 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
           {children}
         </View>
       )}
+      {pinned && stuck && scroll ? (
+        // Below the status bar and any live-session banner, which stay visible.
+        <View style={[styles.pinned, { top: pinTop }]}>
+          <View style={styles.pinnedInner}>{pinned.bar}</View>
+        </View>
+      ) : null}
       {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
@@ -977,6 +1015,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: HIT, marginBottom: space.md },
   headerButton: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
+  pinned: { position: 'absolute', left: 0, right: 0, paddingTop: space.xs, paddingBottom: space.sm, backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  pinnedInner: { paddingHorizontal: space.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg + 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },

@@ -5538,5 +5538,10 @@ export const PT: Record<string, string> = {
   // Profile reviews: a month name or a year comes first ("dezembro até agora").
   '{0} in review': '{0} em resumo',
   '{0} so far': '{0} até agora',
+  // Profile tabs
+  'Timeline': 'Cronologia',
+  'In review': 'Em resumo',
+  '{0} unlocked': '{0} desbloqueados',
+  'Show all {count} photos': 'Ver as {count} fotos',
   '{0} of {1} physical attributes assessed': '{0} de {1} atributos físicos avaliados',
 };

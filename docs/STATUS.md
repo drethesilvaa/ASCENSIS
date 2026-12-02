@@ -4,6 +4,16 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Profile in tabs — 2026-12-02 (branch `claude/profile-audit-banner-022b45`)
+
+Your own profile was one scroll of about 3,300 px (4.4 phone screens) even for a new account, with the same things shown twice (attributes, athlete profile, trophies, power) and a "Journey" tab next to a "Your journey" section. Now:
+
+- **Header** (who you are, as friends see you): banner, photo, name, badges, Edit profile / Invite. The Photos, Friends and Power counts are shortcuts (Activity tab, friends list, Stats tab).
+- **Three tabs pinned under the status bar once scrolled past** (`Screen` gained a `pinned` option): **Activity** (trophies, then photos / activities / timeline; the photo grid shows 9, then "Show all"), **Progress** (12-week chart, calendar, one "In review" card with month / last month / year chips, closest trophies, body map) and **Stats** (rank and power, athlete profile, attribute rings, practice hours, belts, my sports, and the journey tools as a 2×4 grid of tiles instead of an 8-row list). Tapping a tab from the pinned bar starts that tab at its top. The tab you last opened is kept while the app runs.
+- Other players' profiles keep their layout; their "Journey" tab is renamed "Timeline" and their photo grid is capped at 9 too.
+- **Measured at 375 px:** Activity 934 px, Progress 1,447 px, Stats 1,686 px (was 3,286 px in one page).
+- **Checked:** mobile typecheck, lint and tests; the three tabs, the pinned bar and tab switching from it in the web build at 375 px, English and Portuguese. **Not checked:** on a device (the pinned bar uses scroll events and an overlay, which can behave differently on iOS/Android), with many photos, and a friend's profile on screen. JavaScript only: ships as an EAS update.
+
 ## Profile banner and profile audit — 2026-12-02 (branch `claude/profile-audit-banner-022b45`)
 
 - **Banner choice:** athletes pick the photo that heads their profile and Home from the sport photos the app already ships (the 31 sport-header families; no uploads). Saved on the server as `Character.bannerKey` (migration `20261202120000_profile_banner`, nullable, additive), set with `PATCH /character { bannerKey }` (null = follow the main sport), validated against `PROFILE_BANNERS` in the engine, and returned on the progression overview and on player cards, so friends see it too. One resolver (`useMyBanner` in `components/art/banners.ts`) feeds both Home and the profile, so they never disagree; with nothing chosen it is the main sport's photo, as before. "Start {sport}" on Home still follows the main sport, not the banner.
