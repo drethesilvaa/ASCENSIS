@@ -4,6 +4,19 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## The 10-minute baseline (Phase 3) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 3 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R2 (baseline flow) and R5 (first week).
+
+- **Engine:** `XP_RULES.assessment.baselineMaxPerDay: 6`, `XP_RULES_VERSION` → `xp-v2`. `baselineExemptionOpen`, `assessmentDailyCap`, `TEST_WINDOW_SEC` / `testWindowSeconds` (burpees 5 min, 6-minute push and arm crank).
+- **API (needs a deploy):** `POST /assessments` accepts `inBaseline`. On the athlete's first baseline day, baseline results use the 6-a-day cap and their XP entries carry `baseline: true`; from the next day the normal 3-a-day cap applies. The catalogue returns `baselineXpOpen`. e2e: `test/assessment-baseline.e2e-spec.ts`.
+- **Baseline flow** `app/(app)/assessments/baseline.tsx`: intro (tests, attributes, minutes, XP), one test per screen (progress pill, protocol always open, timer, result, Skip / Save), summary (attributes ? → value, potential reveal, XP, what is left with "Do the rest"). Resting heart rate is prefilled from a health-app reading from the last 7 days (as an estimate), or "Measure tomorrow morning" sets a 7:30 local reminder that opens the baseline. Events `baseline_started`, `baseline_step`, `baseline_completed`; `assessment_recorded` gains `inBaseline`.
+- **Resume:** `lib/baselineProgress.ts` (pure, tested) + `stores/baseline.ts`, saved per account (secure storage; localStorage on web).
+- **Shared pieces:** `components/game/AssessmentInput.tsx` (result entry, now used by the test screen too), `TestTimer.tsx` (3·2·1 then stopwatch for holds and short timed tests, or a countdown for fixed-window tests; on the test screen too), `StartCountdown.tsx` (moved out of `start.tsx`).
+- **Entry points:** catalogue header card and Home `BaselineCard` (days 0–14 after setup or while a baseline is open, fewer than 3 core attributes with standardized results, hidden on a day with a logged session; "Not now" = 3 days, twice = for good); one line under the first session recap (once); the Home rank gate and Power's test requirement open the baseline before it is done. Day One intro copy names the baseline (en + pt).
+- **Verified:** engine 336 tests, mobile 71, API e2e (baseline, catalog, track-a) 40, typecheck, lint (2 old warnings). Web at 375 px against the local API: intro, stopwatch with 3·2·1, save, skip, resume after reload, "Measure tomorrow morning", summary, "Do the rest", the burpees 5:00 timer. **Not verified:** the timer and haptics on a phone (web timers throttle), the reminder notification, the Health prefill, the Home card and post-session line on a fresh account, pt on screen. The local API ran from `main`, so the XP exemption was only checked by the e2e tests.
+- **Open question:** it is called the "10-minute baseline", but the six tests' minutes add up to 14 (setup included). The intro no longer shows a total.
+
 ## Assessment quick wins (Phase 2) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
 
 Phase 2 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R1, R3, R4, R10, R11 from the [audit](ASSESSMENT_ENGAGEMENT_AUDIT.md).

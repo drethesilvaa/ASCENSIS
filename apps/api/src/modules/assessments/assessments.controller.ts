@@ -9,7 +9,9 @@ import {
   matHoursSince,
   youthTransitionDue,
   ASSESSMENT_TYPES,
+  assessmentDailyCap,
   assessmentXpDue,
+  baselineExemptionOpen,
   ENGINE_VERSION,
   getActivityType,
   getAssessmentType,
@@ -44,6 +46,8 @@ const createSchema = z.object({
   measuredAt: instant.optional(),
   bodyweightKg: z.number().min(30).max(300).optional(),
   note: z.string().trim().max(500).optional(),
+  /** Recorded from the 10-minute baseline flow: the first baseline day may pay up to `baselineMaxPerDay`. */
+  inBaseline: z.boolean().optional(),
 });
 
 const competitionResult = z.object({
@@ -129,7 +133,7 @@ export class AssessmentsController {
           engineVersion: ENGINE_VERSION,
         },
       });
-      const xp = await this.awardXp(tx, user.id, assessment.id, def.key, def.name, localDateFor(now, profile.utcOffsetMinutes), now, scored.status === 'flagged');
+      const xp = await this.awardXp(tx, user.id, assessment.id, def.key, def.name, localDateFor(now, profile.utcOffsetMinutes), now, scored.status === 'flagged', body.inBaseline ?? false);
       return { value: { assessment, scored, xp, profile }, trigger: { type: 'assessment_recorded', ref: assessment.id } };
     });
     return {
@@ -144,17 +148,29 @@ export class AssessmentsController {
     };
   }
 
-  /** XP for taking a test: once per type per cooldown, capped per day, never for a flagged result. */
-  private async awardXp(tx: Tx, userId: string, assessmentId: string, typeKey: string, typeName: string, today: string, now: Date, flagged: boolean): Promise<number> {
+  /**
+   * XP for taking a test: once per type per cooldown, capped per day, never for
+   * a flagged result. On the athlete's first baseline day, baseline results use
+   * the higher baseline cap and are marked `baseline: true`, which closes the
+   * exemption from the next day on.
+   */
+  private async awardXp(tx: Tx, userId: string, assessmentId: string, typeKey: string, typeName: string, today: string, now: Date, flagged: boolean, inBaseline: boolean): Promise<number> {
     if (flagged) return 0;
     const lastPaid = await tx.xpEntry.findFirst({ where: { userId, sourceType: 'assessment', detail: { path: ['typeKey'], equals: typeKey } }, orderBy: { createdAt: 'desc' } });
     if (!assessmentXpDue(lastPaid?.createdAt.toISOString(), now.toISOString())) return 0;
+    const exemption = inBaseline && baselineExemptionOpen(await this.firstBaselineDay(tx, userId), today);
     const paidToday = await tx.xpEntry.count({ where: { userId, sourceType: 'assessment', localDate: today } });
-    if (paidToday >= XP_RULES.assessment.maxPerDay) return 0;
+    if (paidToday >= assessmentDailyCap(inBaseline, exemption)) return 0;
     await tx.xpEntry.create({
-      data: { userId, amount: XP_RULES.assessment.xp, sourceType: 'assessment', sourceId: assessmentId, localDate: today, reason: `Assessment: ${typeName}`, detail: { typeKey }, rulesVersion: XP_RULES_VERSION },
+      data: { userId, amount: XP_RULES.assessment.xp, sourceType: 'assessment', sourceId: assessmentId, localDate: today, reason: `Assessment: ${typeName}`, detail: exemption ? { typeKey, baseline: true } : { typeKey }, rulesVersion: XP_RULES_VERSION },
     });
     return XP_RULES.assessment.xp;
+  }
+
+  /** The local date of the first XP payment made under the baseline exemption, if any. */
+  private async firstBaselineDay(tx: Tx | PrismaService, userId: string): Promise<string | null> {
+    const first = await tx.xpEntry.findFirst({ where: { userId, sourceType: 'assessment', detail: { path: ['baseline'], equals: true } }, orderBy: { createdAt: 'asc' }, select: { localDate: true } });
+    return first?.localDate ?? null;
   }
 
   @Get('assessments')
@@ -193,6 +209,7 @@ export class AssessmentsController {
       if (typeof typeKey === 'string' && !lastPaid.has(typeKey)) lastPaid.set(typeKey, p.createdAt);
     }
     const today = localDateFor(new Date(), profile?.utcOffsetMinutes ?? 0);
+    const firstBaseline = paid.filter((p) => (p.detail as { baseline?: unknown } | null)?.baseline === true).at(-1)?.localDate ?? null;
     return {
       types: ASSESSMENT_TYPES.filter((t) => !isLadderAssessment(t.key)).map((t) => ({
         ...t,
@@ -201,6 +218,8 @@ export class AssessmentsController {
         standardizedOnRecord: onRecord.has(t.key),
       })),
       xpPaidToday: paid.filter((p) => p.localDate === today).length,
+      /** Whether results sent with `inBaseline` today may use the baseline cap. */
+      baselineXpOpen: baselineExemptionOpen(firstBaseline, today),
     };
   }
 

@@ -143,3 +143,17 @@ export function testRewardPreview(input: RewardPreviewInput): RewardPreview {
 
   return { xp, xpInDays, attributes, rankGate, potentialLeft };
 }
+
+/**
+ * The 10-minute baseline's XP exemption: open on the athlete's first baseline
+ * day (no baseline payment yet, or the first one was today), closed after.
+ * `firstBaselineDay` is the local date of the first XP entry paid under it.
+ */
+export function baselineExemptionOpen(firstBaselineDay: string | null | undefined, today: string): boolean {
+  return !firstBaselineDay || firstBaselineDay === today;
+}
+
+/** How many assessment XP payments a day allows for this result. */
+export function assessmentDailyCap(inBaseline: boolean, exemptionOpen: boolean): number {
+  return inBaseline && exemptionOpen ? XP_RULES.assessment.baselineMaxPerDay : XP_RULES.assessment.maxPerDay;
+}

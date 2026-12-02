@@ -10,6 +10,7 @@ import type { ActivityWriteResponse } from '@/api/types';
 import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
 import { SessionRecap } from '@/components/game/SessionRecap';
+import { BaselineNudge } from '@/components/game/BaselineCard';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
@@ -321,6 +322,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
           <>
             <SessionRecap activityId={result.activity.id} photoDone={photoState === 'done'} shareable={photoState !== 'sending'} />
             {powerChanged ? <T variant="small" center style={{ marginBottom: space.md }}>{t('a.form.power', { before: formatNumber(result.progress.power.before), after: formatNumber(result.progress.power.after) })}</T> : null}
+            <BaselineNudge />
           </>
         ) : (
         <Card accent={colors.gold} style={{ alignItems: 'center', paddingVertical: space.xl }}>

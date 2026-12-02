@@ -52,6 +52,16 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
 - Changed from the plan: R11 turned out to be one pt plural bug, not a batch of untranslated strings (see audit §1.3, corrected).
 - Not done: the `AssessmentInput` extraction mentioned for Phase 3 is still with Phase 3.
 
+## Built so far (Phase 3)
+
+- Engine rule and API exemption as planned, with `baselineXpOpen` in the catalogue so the intro states the XP honestly.
+- Baseline route, `AssessmentInput`, `TestTimer`, `StartCountdown`, `stores/baseline` + `lib/baselineProgress`, `BaselineCard` / `BaselineNudge`, catalogue header, intro copy, `baselineHref`.
+- Changed from the plan:
+  - The post-session line shows once per account and device in the first 14 days (not by counting sessions).
+  - A health-app resting heart rate is prefilled as an estimate, since a watch reading is not the counted-pulse protocol.
+  - The summary shows rings with "? → value" rather than an animated fill (the layout animation broke on web).
+  - Share stays with Phase 5.
+
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 
 Lands first; everything below uses it. No UI change, so it can merge early.

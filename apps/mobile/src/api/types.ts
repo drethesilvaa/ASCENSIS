@@ -57,6 +57,8 @@ export interface Profile {
   bodyweightKg: number | null;
   utcOffsetMinutes: number;
   timezone: string;
+  /** When first-run setup was finished. */
+  onboardedAt?: string | null;
   /** The app language the server writes push notifications and emails in. */
   language?: string;
   units: 'metric' | 'imperial';

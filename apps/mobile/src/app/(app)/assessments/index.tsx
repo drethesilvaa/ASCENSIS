@@ -1,4 +1,4 @@
-import { ADAPTIVE_ASSESSMENTS, CORE_ATTRIBUTES, DISCIPLINES, NO_EQUIPMENT, testLogistics } from '@ascensis/engine';
+import { ADAPTIVE_ASSESSMENTS, baselineBattery, CORE_ATTRIBUTES, DISCIPLINES, NO_EQUIPMENT, testLogistics } from '@ascensis/engine';
 import { trMaybe, useT } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -9,7 +9,7 @@ import { Async, Card, Chip, Icon, Pill, Row, Screen, Section, Segmented, T } fro
 import { formatAssessmentValue, relativeTime, retestIn } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, radius, space } from '@/theme';
-import { surfaceOf, testHref, useNextUnlock } from '@/lib/assessmentLinks';
+import { BASELINE_UNTIL, baselineHref, surfaceOf, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 
 type Tab = 'physical' | 'discipline';
 type Filter = 'all' | 'due' | 'new' | 'noeq';
@@ -29,6 +29,10 @@ export default function Assessments() {
   const [filter, setFilter] = useState<Filter>(params.filter === 'due' || params.filter === 'new' || params.filter === 'noeq' ? params.filter : 'all');
   // The one test to suggest first: the next unmeasured attribute's starter test.
   const startHere = useNextUnlock()?.typeKey;
+  // Until three core attributes have standardized results, the baseline is pinned on top.
+  const standardized = useStandardizedCore();
+  const offerBaseline = standardized !== null && standardized < BASELINE_UNTIL;
+  usePromptSeen('catalogue', null, offerBaseline);
   const [query, setQuery] = useState('');
   const enrolled = new Set(me.data?.disciplines.map((d) => d.disciplineKey));
   const prefs = useTrainingPreferences();
@@ -54,6 +58,24 @@ export default function Assessments() {
           style={styles.searchInput}
         />
       </View>
+
+      {offerBaseline && tab === 'physical' ? (
+        <Card
+          accent={colors.gold}
+          label={t('a.base.catTitle')}
+          onPress={() => { trackPromptTap('catalogue', 'baseline'); router.push(baselineHref('catalogue')); }}
+          style={{ marginTop: space.md }}
+        >
+          <Row gap={space.sm}>
+            <Icon name="ruler" color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">{t('a.base.catTitle')}</T>
+              <T variant="small">{t('a.base.catBody', { count: baselineBattery({ adaptive, notApplicable: [...notApplicable] }).length })}</T>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.textFaint} />
+          </Row>
+        </Card>
+      ) : null}
 
       <Async query={catalog}>
         {({ types }) => {

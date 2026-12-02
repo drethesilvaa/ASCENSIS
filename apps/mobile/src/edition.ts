@@ -127,7 +127,7 @@ const REALITY: Copy = {
   introParagraphs: [
     'Ascensis turns your real training into an athlete profile you can measure and improve.',
     'Everything starts empty. We do not score what you say you can do. We score what you log and what you test.',
-    'Log a workout, a run or last night’s sleep, and your profile starts to move.',
+    'Log a workout or take the 10-minute baseline test, and your profile starts to move.',
   ],
   introAction: 'Set up my profile',
   createSubtitle: 'Everyone starts as an everyday athlete. What you become is up to your training.',

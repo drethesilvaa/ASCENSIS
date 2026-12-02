@@ -26,11 +26,12 @@ export type TestSurface =
   | 'heroes'
   | 'classes'
   | 'tutorial'
+  | 'baseline'
   | 'unknown';
 
 const SURFACES: ReadonlySet<string> = new Set<TestSurface>([
   'home_card', 'home_rank', 'profile_ring', 'profile_potential', 'profile_journey', 'attribute', 'sport_hub', 'power',
-  'quest', 'notification', 'onboarding', 'activity_nudge', 'push', 'catalogue', 'leaderboard', 'heroes', 'classes', 'tutorial', 'unknown',
+  'quest', 'notification', 'onboarding', 'activity_nudge', 'push', 'catalogue', 'leaderboard', 'heroes', 'classes', 'tutorial', 'baseline', 'unknown',
 ]);
 
 /** A route param back to a known surface; anything else (a deep link, an old build) is "unknown". */
@@ -47,4 +48,9 @@ export function testHref(typeKey: string, from: TestSurface): Href {
 /** The catalogue, optionally opened on a filter. */
 export function catalogueHref(from: TestSurface, filter?: 'due' | 'new' | 'noeq'): Href {
   return { pathname: '/assessments', params: filter ? { from, filter } : { from } };
+}
+
+/** The 10-minute baseline flow, opened from this surface. */
+export function baselineHref(from: TestSurface): Href {
+  return { pathname: '/assessments/baseline', params: { from } };
 }

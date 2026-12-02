@@ -160,6 +160,10 @@ type AnalyticsEvent =
   | 'assessment_prompt_tapped'
   | 'assessment_opened'
   | 'assessment_abandoned'
+  // The 10-minute baseline flow (app/(app)/assessments/baseline.tsx)
+  | 'baseline_started'
+  | 'baseline_step'
+  | 'baseline_completed'
   | 'milestone_added'
   | 'review_requested'
   | 'progression_paused'
@@ -241,7 +245,7 @@ const WRITES: { method: string; path: RegExp; event: AnalyticsEvent; props?: (bo
   { method: 'PATCH', path: /^\/activities\/[^/]+$/, event: 'activity_edited' },
   { method: 'POST', path: /^\/activities\/[^/]+\/photos$/, event: 'event_photo_added' },
   { method: 'POST', path: /^\/activities\/templates$/, event: 'template_created' },
-  { method: 'POST', path: /^\/assessments$/, event: 'assessment_recorded', props: (b) => props({ typeKey: pick(b, 'typeKey'), source: pick(b, 'source'), from: pick(b, 'from'), firstTime: flag(b, 'firstTime') }) },
+  { method: 'POST', path: /^\/assessments$/, event: 'assessment_recorded', props: (b) => props({ typeKey: pick(b, 'typeKey'), source: pick(b, 'source'), from: pick(b, 'from'), firstTime: flag(b, 'firstTime'), inBaseline: flag(b, 'inBaseline') }) },
   { method: 'POST', path: /^\/milestones$/, event: 'milestone_added', props: (b) => props({ kind: pick(b, 'kind'), discipline: pick(b, 'disciplineKey') }) },
   { method: 'POST', path: /^\/me\/reviews$/, event: 'review_requested' },
   { method: 'POST', path: /^\/progression\/pause$/, event: 'progression_paused' },

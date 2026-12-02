@@ -177,3 +177,23 @@ export async function notifyLocally(title: string, body: string, data: Record<st
     // Best-effort: the app shows the same sessions the next time it opens.
   }
 }
+
+/**
+ * A reminder from this phone at a set time ("measure your resting heart rate
+ * tomorrow morning"). Resolves false where it cannot be scheduled: web, Expo
+ * Go, or notifications not allowed.
+ */
+export async function remindLocallyAt(date: Date, title: string, body: string, data: Record<string, unknown>): Promise<boolean> {
+  if (Platform.OS === 'web' || IS_EXPO_GO) return false;
+  try {
+    const Notifications = await loadNotifications();
+    if (!(await Notifications.getPermissionsAsync()).granted) return false;
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'progress' } : {}) },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

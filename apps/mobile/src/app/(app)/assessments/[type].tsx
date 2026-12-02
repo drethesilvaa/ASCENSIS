@@ -1,4 +1,4 @@
-import { getAssessmentType, XP_RULES } from '@ascensis/engine';
+import { ASSESSMENT_TYPES, getAssessmentType, XP_RULES } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import type { AgeGraded } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -8,11 +8,13 @@ import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation, useAssessmentCatalog, useMe, useOverview } from '@/api/hooks';
 import type { Assessment, Overview, Progress } from '@/api/types';
 import { TestChanges, WhatYouGet } from '@/components/game/TestReward';
-import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Button, Card, EmptyState, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { AssessmentInput, useResultUnits } from '@/components/game/AssessmentInput';
+import { hasTestTimer, TestTimer } from '@/components/game/TestTimer';
 import { surfaceOf } from '@/lib/assessmentLinks';
 import { formatAssessmentValue, formatDate, retestIn } from '@/lib/format';
 import { track } from '@/services/monitoring';
-import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
+import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 interface Result {
@@ -25,7 +27,8 @@ interface Result {
   progress: Progress;
 }
 
-const UNIT_LABEL: Record<string, string> = { m: 'metres', km: 'km', cm: 'cm', kg: 'kg', reps: 'reps', bpm: 'bpm', ms: 'ms', w_per_kg: 'W/kg', pct: '%', ratio: '' };
+
+const FALLBACK_DEF = ASSESSMENT_TYPES[0]!;
 
 export default function RecordAssessment() {
   const { t } = useT();
@@ -33,6 +36,8 @@ export default function RecordAssessment() {
   const { type: typeKey, from: fromParam } = useLocalSearchParams<{ type: string; from?: string }>();
   const from = surfaceOf(fromParam);
   const def = getAssessmentType(typeKey);
+  // Hooks before the early return: a placeholder def keeps the call order stable.
+  const { toStored } = useResultUnits(def ?? FALLBACK_DEF);
   const catalog = useAssessmentCatalog();
   const me = useMe();
   const [value, setValue] = useState<number | null>(null);
@@ -52,10 +57,6 @@ export default function RecordAssessment() {
   const needsBodyweight = def.normalize === 'per_bodyweight' && me.data && !me.data.profile.bodyweightKg;
   const derivedOnly = !def.standardized && def.inputKind !== 'rating' && def.inputKind !== 'load';
   const apiError = record.error instanceof ApiError ? record.error : null;
-  // kg and km results are entered in the athlete's own unit and stored metric.
-  const entryUnit = def.unit === 'kg' ? units.weight : def.unit === 'km' ? units.distance : null;
-  const toStored = (v: number | null) => (v === null ? null : def.unit === 'kg' ? parseWeight(v, units.weight) : def.unit === 'km' ? parseDistance(v, units.distance) : v);
-  const shownBound = (v: number) => (def.unit === 'kg' ? weightIn(v, units.weight, 0) : def.unit === 'km' ? distanceIn(v, units.distance, 1) : v);
 
   if (result) {
     return (
@@ -131,31 +132,8 @@ export default function RecordAssessment() {
           ) : null}
           {record.error ? <Notice tone="danger" title={errorMessage(record.error)}>{apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : t('a.asm.nothingRecorded')}</Notice> : null}
 
-          {def.inputKind === 'duration' ? (
-            <DurationField label={t('a.asm.time')} seconds={value} onChange={setValue} showHours={def.bounds.max >= 3600} maxSeconds={def.bounds.max} fraction={def.better === 'lower' && def.bounds.min < 60} />
-          ) : def.inputKind === 'rating' ? (
-            <View style={{ marginBottom: space.lg }}>
-              <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <Chip key={v} label={String(v)} selected={value === v} onPress={() => setValue(v)} />)}</Row>
-              <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.ratingScale')}</T>
-            </View>
-          ) : (
-            <NumberField label={def.inputKind === 'load' ? t('a.asm.oneRm') : t('a.asm.result')} unit={entryUnit ?? UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} allowNegative={def.bounds.min < 0} hint={t('a.asm.between', { min: shownBound(def.bounds.min), max: shownBound(def.bounds.max) })} />
-          )}
-
-          {def.standardized ? (
-            <>
-              <T variant="label" style={{ marginBottom: space.xs }}>{t('a.asm.how')}</T>
-              <T variant="tiny" style={{ marginBottom: space.sm }}>{t('a.asm.capBefore', { cap: def.selfReportCap ?? 70 })}</T>
-              <Segmented value={source} onChange={setSource} options={[{ value: 'standardized_test', label: t('a.asm.protocol') }, { value: 'self_reported', label: t('a.asm.estimate') }]} />
-              <T variant="tiny" style={{ marginTop: space.xs }}>{source === 'standardized_test' ? t('a.asm.protocolNote') : t('a.asm.estimateNote', { cap: def.selfReportCap ?? 70 })}</T>
-            </>
-          ) : (
-            <Notice>
-              {def.inputKind === 'load'
-                ? t('a.asm.loadNote', { cap: def.selfReportCap ?? 70 })
-                : t('a.asm.ratingNote', { cap: def.selfReportCap ?? 65 })}
-            </Notice>
-          )}
+          {hasTestTimer(def.key) ? <TestTimer typeKey={def.key} onTime={setValue} /> : null}
+          <AssessmentInput def={def} value={value} onChange={setValue} source={source} onSource={setSource} />
         </Section>
       )}
 

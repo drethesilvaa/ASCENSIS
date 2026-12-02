@@ -4114,7 +4114,7 @@ export const PT: Record<string, string> = {
   'Get started': 'Começar',
   'Welcome': 'Bem-vindo',
   'Everything starts empty. We do not score what you say you can do. We score what you log and what you test.': 'Tudo começa vazio. Não pontuamos o que dizes que consegues fazer. Pontuamos o que registas e o que testas.',
-  'Log a workout, a run or last night’s sleep, and your profile starts to move.': 'Regista um treino, uma corrida ou o sono da noite passada e o teu perfil começa a mexer-se.',
+  'Log a workout or take the 10-minute baseline test, and your profile starts to move.': 'Regista um treino ou faz a avaliação base de 10 minutos, e o teu perfil começa a mexer-se.',
   'Set up my profile': 'Configurar o meu perfil',
   'Everyone starts as an everyday athlete. What you become is up to your training.': 'Todos começam como atletas do dia a dia. O que te tornas depende do teu treino.',
   'Start training': 'Começar a treinar',

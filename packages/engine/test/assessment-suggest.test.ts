@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADAPTIVE_ASSESSMENTS,
+  assessmentDailyCap,
+  baselineExemptionOpen,
+  testWindowSeconds,
   ASSESSMENT_TYPES,
   attributesForAssessment,
   BASELINE_BATTERY,
@@ -163,5 +166,33 @@ describe('testRewardPreview', () => {
     expect(testRewardPreview({ ...base, nextRank }).rankGate).toMatchObject({ counts: true, have: 0, need: 1 });
     expect(testRewardPreview({ ...base, nextRank, alreadyStandardized: true }).rankGate?.counts).toBe(false);
     expect(testRewardPreview({ ...base, typeKey: 'e1rm_squat', nextRank }).rankGate?.counts).toBe(false);
+  });
+});
+
+describe('baseline XP exemption', () => {
+  it('is open until a baseline day has passed', () => {
+    expect(baselineExemptionOpen(null, '2026-12-02')).toBe(true);
+    expect(baselineExemptionOpen('2026-12-02', '2026-12-02')).toBe(true);
+    expect(baselineExemptionOpen('2026-12-01', '2026-12-02')).toBe(false);
+  });
+
+  it('raises the daily cap only for baseline results while open', () => {
+    expect(assessmentDailyCap(true, true)).toBe(XP_RULES.assessment.baselineMaxPerDay);
+    expect(assessmentDailyCap(true, false)).toBe(XP_RULES.assessment.maxPerDay);
+    expect(assessmentDailyCap(false, true)).toBe(XP_RULES.assessment.maxPerDay);
+  });
+
+  it('lets the whole battery pay', () => {
+    expect(XP_RULES.assessment.baselineMaxPerDay).toBeGreaterThanOrEqual(BASELINE_BATTERY.length);
+  });
+});
+
+describe('test windows', () => {
+  it('times the fixed-window tests and their units are counts or distances', () => {
+    expect(testWindowSeconds('burpees_5min')).toBe(300);
+    expect(testWindowSeconds('max_pushups')).toBeNull();
+    for (const key of ['burpees_5min', 'push_6min', 'arm_crank_6min']) {
+      expect(getAssessmentType(key)?.inputKind).not.toBe('duration');
+    }
   });
 });

@@ -103,6 +103,8 @@ export const useAchievements = () => get<{ unlocked: number; total: number; item
 export interface AssessmentCatalog {
   types: (AssessmentTypeDef & { latest: Assessment | null; lastXpAt?: string | null; standardizedOnRecord?: boolean })[];
   xpPaidToday?: number;
+  /** Whether baseline results today may still use the baseline XP cap. */
+  baselineXpOpen?: boolean;
 }
 export const useAssessmentCatalog = () => get<AssessmentCatalog>(['assessment-catalog'], '/assessments/catalog');
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');

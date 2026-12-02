@@ -10,7 +10,7 @@ import { Async, Button, Card, Divider, Icon, Notice, Pill, ProgressBar, Row, Scr
 import { LineChart } from '@/components/ui/Chart';
 import { formatDate, formatNumber } from '@/lib/format';
 import { trMaybe, useT } from '@/lib/i18n';
-import { catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen } from '@/lib/assessmentLinks';
+import { BASELINE_UNTIL, baselineHref, catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 import { rankEpithet, rankName } from '@/lib/names';
 
@@ -104,8 +104,12 @@ export default function Power() {
       router.push(catalogueHref('power'));
     }
   };
+  const standardized = useStandardizedCore();
   const reqPress = {
-    standardized_assessments: openTest,
+    // Before the baseline, the test-count requirement opens it; after, the next single test.
+    standardized_assessments: standardized !== null && standardized < BASELINE_UNTIL
+      ? () => { trackPromptTap('power', 'baseline'); router.push(baselineHref('power')); }
+      : openTest,
     core_attributes: () => { trackPromptTap('power', 'catalogue'); router.push(catalogueHref('power', 'new')); },
   };
   return (

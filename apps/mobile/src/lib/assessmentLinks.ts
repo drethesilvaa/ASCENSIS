@@ -1,5 +1,5 @@
-import { NO_EQUIPMENT, starterTestFor, testLogistics } from '@ascensis/engine';
-import { useOverview } from '@/api/hooks';
+import { attributesForAssessment, NO_EQUIPMENT, POTENTIAL_CONFIG, starterTestFor, testLogistics } from '@ascensis/engine';
+import { useAssessmentCatalog, useOverview } from '@/api/hooks';
 import { useEffect } from 'react';
 import { useTrainingPreferences } from '@/api/training';
 import { track } from '@/services/monitoring';
@@ -14,7 +14,7 @@ import type { TestSurface } from './testLinks';
  * docs/ASSESSMENT_ENGAGEMENT_AUDIT.md §4 is measured.
  */
 
-export { catalogueHref, surfaceOf, testHref, type TestSurface } from './testLinks';
+export { baselineHref, catalogueHref, surfaceOf, testHref, type TestSurface } from './testLinks';
 
 /** The test an "Unlock" for this attribute should open, for this athlete (adaptive, not applicable). */
 export function useStarterTest(attributeKey: string | null | undefined): string | null {
@@ -51,6 +51,25 @@ export function useNextUnlock(): NextUnlock | null {
   return { attributeKey: pick.a.key, attributeName: pick.a.name, typeKey: pick.typeKey, minutes: testLogistics(pick.typeKey)?.minutes ?? 2, untested: candidates.length };
 }
 
+/**
+ * Core attributes with a standardized result on record, or null until known.
+ * Older API builds do not say which results are standardized: measured core
+ * attributes stand in.
+ */
+export function useStandardizedCore(): number | null {
+  const catalog = useAssessmentCatalog().data;
+  const overview = useOverview().data;
+  if (!catalog) return null;
+  if (catalog.types.some((x) => x.standardizedOnRecord !== undefined)) {
+    const keys = new Set(catalog.types.filter((x) => x.standardizedOnRecord).flatMap((x) => attributesForAssessment(x.key).filter((a) => a.layer === 'core').map((a) => a.key)));
+    return keys.size;
+  }
+  return overview ? overview.attributes.filter((a) => a.layer === 'core' && a.current !== null).length : null;
+}
+
+/** The baseline is worth offering until this many core attributes have standardized evidence. */
+export const BASELINE_UNTIL = POTENTIAL_CONFIG.minAssessedForBand;
+
 // ───────────────────────── Prompt events ─────────────────────────
 
 /** Prompts already reported this app session, so a re-render or a revisit does not count twice. */
@@ -77,8 +96,8 @@ export function PromptSeen({ surface, attribute }: { surface: TestSurface; attri
   return null;
 }
 
-/** Report a tap on a prompt. `target`: a single test, or the catalogue. */
-export function trackPromptTap(surface: TestSurface, target: 'test' | 'catalogue', attribute?: string | null) {
+/** Report a tap on a prompt. `target`: a single test, the catalogue, or the baseline flow. */
+export function trackPromptTap(surface: TestSurface, target: 'test' | 'catalogue' | 'baseline', attribute?: string | null) {
   track('assessment_prompt_tapped', attribute ? { surface, target, attribute } : { surface, target });
 }
 

@@ -162,3 +162,18 @@ export const BASELINE_BATTERY: readonly string[] = ['single_leg_balance', 'deep_
 
 /** Seated baseline for adaptive athletes. */
 export const BASELINE_BATTERY_ADAPTIVE: readonly string[] = ['seated_balance_reach', 'back_scratch', 'seated_med_ball_throw', 'dead_hang', 'push_6min', 'resting_hr'];
+
+/**
+ * Tests done inside a fixed window ("as many as you can in 5 minutes"): the
+ * timer counts this many seconds down, then the result is the count or distance.
+ */
+export const TEST_WINDOW_SEC: Readonly<Record<string, number>> = {
+  burpees_5min: 300,
+  push_6min: 360,
+  arm_crank_6min: 360,
+};
+
+/** The fixed window for a test, or null when it has none. */
+export function testWindowSeconds(typeKey: string): number | null {
+  return TEST_WINDOW_SEC[typeKey] ?? null;
+}
