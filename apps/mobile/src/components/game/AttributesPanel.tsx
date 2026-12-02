@@ -4,7 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { AttributeResult } from '@ascensis/engine';
 import type { Overview } from '@/api/types';
 import { Card, EmptyState, Icon, ProgressBar, Row, Segmented, T, attributeIcon, type IconName } from '@/components/ui';
-import { trMaybe } from '@/lib/i18n';
+import { starterTestFor, testLogistics } from '@ascensis/engine';
+import { useTrainingPreferences } from '@/api/training';
+import { testHref, trackPromptTap, usePromptSeen } from '@/lib/assessmentLinks';
+import { trMaybe, useT } from '@/lib/i18n';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
 type Layer = 'core' | 'specialization' | 'lifestyle' | 'mind';
@@ -63,24 +66,41 @@ function AttributeRow({ attribute: a, color, first }: { attribute: AttributeResu
 
 /** Attributes with no measurement yet: one short line each, so they don't push measured ones off screen. */
 function Unassessed({ items }: { items: AttributeResult[] }) {
+  const { t } = useT();
+  const prefs = useTrainingPreferences().data;
+  // Each row opens the one starter test for that attribute (R1); attributes without one open their page.
+  const testFor = (a: AttributeResult) => starterTestFor(a.key, { adaptive: prefs?.adaptiveAthlete ?? false, notApplicable: prefs?.notApplicableAttributes ?? [] });
+  usePromptSeen('attribute', null, items.some((a) => !!testFor(a)));
   if (items.length === 0) return null;
   return (
     <View style={{ marginTop: space.lg }}>
       <T variant="label" color={colors.textMuted} style={{ marginBottom: space.sm }}>{`Not assessed (${items.length})`}</T>
       <Card style={{ paddingVertical: space.xs }}>
-        {items.map((a, i) => (
-          <Pressable
-            key={a.key}
-            accessibilityRole="button"
-            accessibilityLabel={trMaybe(`${a.name}: not assessed`)}
-            onPress={() => open(a)}
-            style={({ pressed }) => [styles.slim, i === 0 ? null : styles.divider, pressed ? { opacity: 0.6 } : null]}>
-            <Icon name={a.layer === 'specialization' ? 'sparkle' : attributeIcon(a.key)} size={16} color={colors.textFaint} />
-            <T variant="body" color={colors.textMuted} style={{ flex: 1 }} numberOfLines={1}>{a.name}</T>
-            <T variant="small" color={colors.gold}>Assess</T>
-            <Icon name="chevronRight" size={14} color={colors.gold} />
-          </Pressable>
-        ))}
+        {items.map((a, i) => {
+          const test = testFor(a);
+          const minutes = test ? (testLogistics(test)?.minutes ?? 2) : 0;
+          return (
+            <Pressable
+              key={a.key}
+              accessibilityRole="button"
+              accessibilityLabel={test ? t('a.unlock.a11y', { name: a.name, min: minutes }) : trMaybe(`${a.name}: not assessed`)}
+              onPress={() => {
+                if (!test) return open(a);
+                trackPromptTap('attribute', 'test', a.key);
+                router.push(testHref(test, 'attribute'));
+              }}
+              style={({ pressed }) => [styles.slim, i === 0 ? null : styles.divider, pressed ? { opacity: 0.6 } : null]}>
+              <Icon name={a.layer === 'specialization' ? 'sparkle' : attributeIcon(a.key)} size={16} color={colors.textFaint} />
+              <View style={{ flex: 1 }}>
+                <T variant="body" color={colors.textMuted} numberOfLines={1}>{a.name}</T>
+                {test ? <T variant="tiny" numberOfLines={1}>{t('a.unlock.hint', { min: minutes })}</T> : null}
+              </View>
+              {test ? <Icon name="lock" size={14} color={colors.gold} /> : null}
+              <T variant="small" color={colors.gold}>{test ? t('a.unlock.label') : 'Assess'}</T>
+              <Icon name="chevronRight" size={14} color={colors.gold} />
+            </Pressable>
+          );
+        })}
       </Card>
     </View>
   );

@@ -12,6 +12,7 @@ import { bracketName } from '@/lib/names';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -188,13 +189,13 @@ function Standing({ b, scope }: { b: Leaderboard; scope: Scope }) {
   const me = b.me;
   if (!me.position) {
     const weekly = b.metric.key === 'weekly_xp';
-    const action: { label: string; href: Href } = weekly || b.metric.key === 'legacy_mastery' ? { label: 'Log a workout', href: '/log' } : { label: 'Record a result', href: '/assessments' };
+    const action: { label: string; href: Href } = weekly || b.metric.key === 'legacy_mastery' ? { label: 'Log a workout', href: '/log' } : { label: 'Record a result', href: catalogueHref('leaderboard') };
     return (
       <Card style={{ marginTop: space.lg }}>
         <T variant="label">Your standing</T>
         <T variant="heading" style={{ marginTop: space.xxs }}>Not on this board yet</T>
         <T variant="small" style={{ marginTop: space.xs }}>{me.note ?? (weekly ? 'Earn XP this week to appear.' : 'Log some training to appear here.')}</T>
-        <Button small variant="secondary" label={action.label} onPress={() => router.push(action.href)} style={{ alignSelf: 'flex-start', marginTop: space.md }} />
+        <Button small variant="secondary" label={action.label} onPress={() => { if (!weekly && b.metric.key !== 'legacy_mastery') trackPromptTap('leaderboard', 'catalogue'); router.push(action.href); }} style={{ alignSelf: 'flex-start', marginTop: space.md }} />
       </Card>
     );
   }

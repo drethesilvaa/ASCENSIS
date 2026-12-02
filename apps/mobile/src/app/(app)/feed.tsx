@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useFeed } from '@/api/hooks';
 import { ActivityPost } from '@/components/game/ActivityPost';
 import { DailyPost } from '@/components/game/DailyPost';
+import { TestPost } from '@/components/game/TestPost';
 import { Button, EmptyState, ErrorState, Loading, Screen, T } from '@/components/ui';
 import { space } from '@/theme';
 
@@ -19,7 +20,7 @@ export default function Feed() {
         <FeedEmpty friends={friends} />
       ) : (
         <>
-          {items.map((item) => (item.kind === 'daily' ? <DailyPost key={item.id} item={item} /> : <ActivityPost key={item.id} item={item} player={item.player} canReact largePhoto onPress={() => router.push(`/sessions/${item.id}?userId=${item.player.userId}`)} />))}
+          {items.map((item) => (item.kind === 'daily' ? <DailyPost key={item.id} item={item} /> : item.kind === 'test' ? <TestPost key={item.id} item={item} /> : <ActivityPost key={item.id} item={item} player={item.player} canReact largePhoto onPress={() => router.push(`/sessions/${item.id}?userId=${item.player.userId}`)} />))}
           {feed.hasNextPage ? (
             <Button label="Load more" variant="secondary" loading={feed.isFetchingNextPage} onPress={() => void feed.fetchNextPage()} style={{ marginTop: space.sm }} />
           ) : (

@@ -5,7 +5,8 @@ import { addDays } from '@ascensis/engine';
  *
  * Pure: the service gathers the facts, this decides. Every reminder points at
  * something the athlete can gain today (XP waiting, a goal nearly done, a
- * puzzle streak to extend, a fresh week). None is about a day they missed,
+ * puzzle streak to extend, a fresh week, a test ready to retest for XP).
+ * None is about a day they missed,
  * and none asks anyone to train: rest days stay free. The one exception is a
  * workout the athlete's own coach planned for today, which they asked for.
  *
@@ -13,7 +14,7 @@ import { addDays } from '@ascensis/engine';
  * recap), and one in the evening, chosen by priority.
  */
 
-export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting';
+export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting' | 'retest_due';
 export type ReminderSlot = 'morning' | 'evening';
 
 /** Local hours (inclusive start, exclusive end) when each slot may send. */
@@ -33,10 +34,14 @@ export const SLOT_OF: Record<ReminderKind, ReminderSlot> = {
   almost_there: 'evening',
   puzzle_streak: 'evening',
   claim_waiting: 'evening',
+  retest_due: 'evening',
 };
 
-/** Evening priority: rewards about to be lost first, plain "XP waiting" last. */
-const EVENING_ORDER: ReminderKind[] = ['claim_expiring', 'almost_there', 'puzzle_streak', 'claim_waiting'];
+/** Evening priority: rewards about to be lost first, plain "XP waiting" next, a retest last. */
+const EVENING_ORDER: ReminderKind[] = ['claim_expiring', 'almost_there', 'puzzle_streak', 'claim_waiting', 'retest_due'];
+
+/** A retest reminder goes out at most once in this many days (R7). */
+export const RETEST_EVERY_DAYS = 7;
 
 /** A quest goal counts as "almost there" from this share of its target. */
 export const ALMOST_THERE_SHARE = 0.5;
@@ -69,6 +74,10 @@ export interface ReminderFacts {
   lastPeriod?: { period: string; sessions: number; activeDays: number };
   /** Workouts from the athlete's coach due today and not done yet. */
   coachToday?: { id: string; name: string; coach: string; count: number };
+  /** The most overdue test the athlete has taken before, ready to retest (R7). `xp` is 0 when the XP cooldown has not passed. */
+  retest?: { typeKey: string; name: string; days: number; xp: number };
+  /** Local date of the last retest reminder, if any. */
+  retestLastSent?: string | null;
   /** Kinds already sent today (from the reminder log). */
   sentToday: ReadonlySet<string>;
 }
@@ -191,6 +200,17 @@ export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder |
         data: { screen: 'quests' },
       });
     }
+  }
+
+  if (inWindow(f.hour, 'evening') && !slotUsed(f.sentToday, 'evening') && f.retest && !(f.retestLastSent && addDays(f.retestLastSent, RETEST_EVERY_DAYS) > f.today)) {
+    const { typeKey, name, days, xp } = f.retest;
+    const since = days >= 14 ? `It's been ${Math.floor(days / 7)} weeks.` : `It's been ${days} days.`;
+    candidates.set('retest_due', {
+      kind: 'retest_due',
+      title: `${name} test ready`,
+      body: xp > 0 ? `${since} Retest to see if you've moved and earn +${xp} XP.` : `${since} Retest to see if you've moved.`,
+      data: { screen: 'test', typeKey },
+    });
   }
 
   for (const kind of ['coach_workout', 'monthly_report', 'weekly_recap', ...EVENING_ORDER] as ReminderKind[]) {

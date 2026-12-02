@@ -11,6 +11,8 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'games': return '/games';
     case 'report': return typeof d.period === 'string' ? { pathname: '/report', params: { period: d.period } } : '/report';
     case 'power': return '/power';
+    case 'baseline': return { pathname: '/assessments/baseline', params: { from: 'push' } };
+    case 'test': return typeof d.typeKey === 'string' ? { pathname: '/assessments/[type]', params: { type: d.typeKey, from: 'push' } } : { pathname: '/assessments', params: { from: 'push' } };
     case 'evolution': return '/evolution';
     case 'classes': return '/classes';
     case 'achievements': return '/achievements';

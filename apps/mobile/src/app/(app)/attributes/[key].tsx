@@ -10,6 +10,7 @@ import { LineChart } from '@/components/ui/Chart';
 import { formatAssessmentValue, formatDate, sourceLabel } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, confidenceColor, confidenceLabel, freshnessLabel, space } from '@/theme';
+import { confirmHref, isProvisional, testHref } from '@/lib/assessmentLinks';
 
 function ValueBlock({ label, value, hint, color = colors.text }: { label: string; value: string; hint?: string; color?: string }) {
   return (
@@ -134,7 +135,7 @@ export default function AttributeDetail() {
                 <Section title={t('a.attr.ways')}>
                   <Card style={{ paddingVertical: space.xs }}>
                     {assessmentTypes.filter((test) => !isLadderAssessment(test.key)).map((test) => (
-                      <ListItem key={test.key} icon={test.standardized ? 'ruler' : 'edit'} title={test.name} detail={test.standardized ? t('a.attr.standardized') : test.inputKind === 'rating' ? t('a.attr.rating') : t('a.attr.derived')} onPress={() => router.push(`/assessments/${test.key}`)} />
+                      <ListItem key={test.key} icon={test.standardized ? 'ruler' : 'edit'} title={test.name} detail={test.standardized ? t('a.attr.standardized') : test.inputKind === 'rating' ? t('a.attr.rating') : t('a.attr.derived')} onPress={() => router.push(testHref(test.key, 'attribute'))} />
                     ))}
                     {assessmentTypes.some((test) => isLadderAssessment(test.key)) ? <ListItem icon="crest" title={t('a.attr.belt')} detail={t('a.attr.beltDetail')} onPress={() => router.push('/milestones')} /> : null}
                   </Card>
@@ -161,6 +162,7 @@ export default function AttributeDetail() {
                       </Pressable>
                     ))}
                     <T variant="tiny" style={{ marginTop: space.xs }}>{`${t('a.attr.tick')} Tap a result to ask for a review or delete it.`}</T>
+                    <ConfirmProvisional evidence={evidence} />
                   </Card>
                 </Section>
               ) : !lifestyle ? (
@@ -180,5 +182,21 @@ export default function AttributeDetail() {
         }}
       </Async>
     </Screen>
+  );
+}
+
+/** R8: the current value rests on a training result that has a test of its own. */
+function ConfirmProvisional({ evidence }: { evidence: Assessment[] }) {
+  const { t } = useT();
+  const e = evidence.find((x) => x.usedForCurrent && isProvisional(x));
+  if (!e) return null;
+  return (
+    <View style={{ marginTop: space.md }}>
+      <Row gap={space.sm}>
+        <Icon name="ruler" size={16} color={colors.gold} />
+        <T variant="small" style={{ flex: 1 }}>{e.typeName} · {t('a.confirm.provisional')}</T>
+      </Row>
+      <Button label={t('a.confirm.withTest')} small variant="secondary" onPress={() => router.push(confirmHref(e.typeKey, 'attribute', { value: e.rawValue, at: e.measuredAt, activityId: e.activityId! }))} style={{ marginTop: space.sm, alignSelf: 'flex-start' }} />
+    </View>
   );
 }

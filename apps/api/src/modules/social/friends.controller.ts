@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { attributesForAssessment, getAssessmentType, type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -77,9 +77,15 @@ const feedQuery = z.object({
   /** `<startedAt ISO>_<activity id>` of the last item already shown. */
   cursor: z.string().max(80).regex(/^[0-9T:.\-Z]+_[0-9a-f-]{36}$/).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-  /** `daily`: also list daily puzzle results. Opt-in, so app builds that cannot show them never receive them. */
-  include: z.enum(['daily']).optional(),
+  /**
+   * Extra item kinds, comma-separated: `daily` (daily puzzle results), `tests` (friends' standardized
+   * test scores, R9). Opt-in, so app builds that cannot show them never receive them.
+   */
+  include: z.string().max(40).regex(/^(daily|tests)(,(daily|tests))?$/).optional(),
 });
+
+/** Sources a friend's test result must have to appear in the feed: a protocol was followed. */
+export const SHARED_TEST_SOURCES = ['standardized_test', 'verified_competition'] as const;
 const FEED_DAYS = 30;
 const searchQuery = z.object({ q: z.string().trim().min(2).max(24) });
 
@@ -155,16 +161,19 @@ export class FriendsController {
   async feed(@CurrentUser() user: AuthUser, @Query(new ZodPipe(feedQuery)) query: z.infer<typeof feedQuery>) {
     const friends = await friendIds(this.prisma, user.id);
     if (friends.length === 0) return { items: [], nextCursor: null, friends: 0 };
-    const withDaily = query.include === 'daily';
+    const includes = new Set(query.include?.split(',') ?? []);
+    const withDaily = includes.has('daily');
+    const withTests = includes.has('tests');
     const [profiles, mutes, blocks] = await Promise.all([
-      this.prisma.profile.findMany({ where: { userId: { in: friends }, publicRecentActivities: true }, select: { userId: true, publicActivityPhotos: true, publicActivityRoutes: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: friends }, OR: [{ publicRecentActivities: true }, ...(withTests ? [{ publicTestResults: true }] : [])] }, select: { userId: true, publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true, publicTestResults: true } }),
       this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
       this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: friends } }, { blockedId: user.id, blockerId: { in: friends } }] }, select: { blockerId: true, blockedId: true } }),
     ]);
     const hidden = new Set([...mutes.map((m) => m.mutedId), ...blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId))]);
-    const sharing = profiles.filter((p) => !hidden.has(p.userId));
+    const sharing = profiles.filter((p) => !hidden.has(p.userId) && p.publicRecentActivities);
+    const testSharers = withTests ? profiles.filter((p) => !hidden.has(p.userId) && p.publicTestResults).map((p) => p.userId) : [];
     // With dailies the athlete's own results appear too, so the feed is never empty for want of sharing friends.
-    if (sharing.length === 0 && !withDaily) return { items: [], nextCursor: null, friends: friends.length };
+    if (sharing.length === 0 && testSharers.length === 0 && !withDaily) return { items: [], nextCursor: null, friends: friends.length };
     const photosShared = new Set(sharing.filter((p) => p.publicActivityPhotos).map((p) => p.userId));
     const routesShared = new Set(sharing.filter((p) => p.publicActivityRoutes).map((p) => p.userId));
 
@@ -202,10 +211,29 @@ export class FriendsController {
         select: { id: true, userId: true, gameKey: true, dailyDate: true, durationSeconds: true, score: true, wrong: true, hints: true, verified: true, playedAt: true },
       })
       : [];
-    type Entry = { at: Date; id: string; userId: string } & ({ kind: 'activity'; row: (typeof rows)[number] } | { kind: 'daily'; row: (typeof dailyRows)[number] });
+    // Standardized test scores from friends who share them (R9): never flagged or rejected, never the raw value.
+    const testRows = testSharers.length
+      ? await this.prisma.assessment.findMany({
+        where: {
+          userId: { in: testSharers },
+          deletedAt: null,
+          activityId: null,
+          milestoneId: null,
+          source: { in: [...SHARED_TEST_SOURCES] },
+          status: { in: ['accepted', 'verified'] },
+          measuredAt: { gte: new Date(Date.now() - FEED_DAYS * 86_400_000) },
+          ...(after && !Number.isNaN(after.getTime()) ? { OR: [{ measuredAt: { lt: after } }, { measuredAt: after, id: { lt: cursorId! } }] } : {}),
+        },
+        orderBy: [{ measuredAt: 'desc' }, { id: 'desc' }],
+        take: query.limit + 1,
+        select: { id: true, userId: true, typeKey: true, score: true, measuredAt: true, status: true },
+      })
+      : [];
+    type Entry = { at: Date; id: string; userId: string } & ({ kind: 'activity'; row: (typeof rows)[number] } | { kind: 'daily'; row: (typeof dailyRows)[number] } | { kind: 'test'; row: (typeof testRows)[number] });
     const merged: Entry[] = [
       ...rows.map((row) => ({ kind: 'activity' as const, at: row.startedAt, id: row.id, userId: row.userId, row })),
       ...dailyRows.map((row) => ({ kind: 'daily' as const, at: row.playedAt!, id: row.id, userId: row.userId, row })),
+      ...testRows.map((row) => ({ kind: 'test' as const, at: row.measuredAt, id: row.id, userId: row.userId, row })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
     const entries = merged.slice(0, query.limit);
     const page = entries.flatMap((e) => (e.kind === 'activity' ? [e.row] : []));
@@ -219,6 +247,24 @@ export class FriendsController {
     return {
       friends: friends.length,
       items: entries.filter((e) => cards.has(e.userId)).map((e) => {
+        if (e.kind === 'test') {
+          const r = e.row;
+          const attribute = attributesForAssessment(r.typeKey)[0];
+          return {
+            kind: 'test' as const,
+            id: r.id,
+            player: cards.get(r.userId)!,
+            me: false,
+            test: {
+              typeKey: r.typeKey,
+              name: getAssessmentType(r.typeKey)?.name ?? r.typeKey,
+              score: Math.round(r.score),
+              attribute: attribute ? { key: attribute.key, name: attribute.name } : null,
+              measuredAt: r.measuredAt,
+              verified: r.status === 'verified',
+            },
+          };
+        }
         if (e.kind === 'daily') {
           const r = e.row;
           return {
@@ -243,7 +289,7 @@ export class FriendsController {
         const row = e.row;
         const photo = photosShared.has(row.userId) ? row.photos[0] : undefined;
         return {
-          ...(withDaily ? { kind: 'activity' as const } : {}),
+          ...(withDaily || withTests ? { kind: 'activity' as const } : {}),
           id: row.id,
           player: cards.get(row.userId)!,
           activity: photoActivity(row, { details: true, heartRate: false }),
@@ -254,6 +300,40 @@ export class FriendsController {
       }),
       nextCursor: merged.length > query.limit && last ? `${last.at.toISOString()}_${last.id}` : null,
     };
+  }
+
+  /**
+   * "3 friends have taken this test" (R9): accepted friends who share test results and have a
+   * standardized result for this test, each with their latest score (never the raw value).
+   * Muted and blocked athletes never appear.
+   */
+  @Get('assessments/:typeKey/friends')
+  async testFriends(@CurrentUser() user: AuthUser, @Param('typeKey') typeKey: string) {
+    const def = getAssessmentType(typeKey);
+    if (!def || !def.standardized) throw new NotFoundException('Unknown test.');
+    const friends = await friendIds(this.prisma, user.id);
+    if (friends.length === 0) return { count: 0, friends: [] };
+    const [profiles, mutes, blocks] = await Promise.all([
+      this.prisma.profile.findMany({ where: { userId: { in: friends }, publicTestResults: true }, select: { userId: true } }),
+      this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
+      this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: friends } }, { blockedId: user.id, blockerId: { in: friends } }] }, select: { blockerId: true, blockedId: true } }),
+    ]);
+    const hidden = new Set([...mutes.map((m) => m.mutedId), ...blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId))]);
+    const sharers = profiles.map((p) => p.userId).filter((id) => !hidden.has(id));
+    if (sharers.length === 0) return { count: 0, friends: [] };
+    const rows = await this.prisma.assessment.findMany({
+      where: { userId: { in: sharers }, typeKey: def.key, deletedAt: null, activityId: null, milestoneId: null, source: { in: [...SHARED_TEST_SOURCES] }, status: { in: ['accepted', 'verified'] } },
+      orderBy: { measuredAt: 'desc' },
+      select: { userId: true, score: true, measuredAt: true },
+    });
+    const latest = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) if (!latest.has(r.userId)) latest.set(r.userId, r);
+    const cards = await cardsFor(this.prisma, [...latest.keys()]);
+    const list = [...latest.values()]
+      .filter((r) => cards.has(r.userId))
+      .map((r) => ({ player: cards.get(r.userId)!, score: Math.round(r.score), measuredAt: r.measuredAt }))
+      .sort((a, b) => b.score - a.score);
+    return { count: list.length, friends: list };
   }
 
   @Get('players/:userId')

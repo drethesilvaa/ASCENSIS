@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { classWords as w } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
+import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
 
 const CORE_KEYS = new Set(CORE_ATTRIBUTES.map((a) => a.key));
 
@@ -195,7 +196,7 @@ function NextUp({ row, nameOf }: { row: Entry; nameOf: (k: string) => string }) 
         icon="ruler"
         variant="secondary"
         small
-        onPress={() => (testKey ? router.push({ pathname: '/attributes/[key]', params: { key: testKey } }) : router.push('/assessments'))}
+        onPress={() => (testKey ? router.push({ pathname: '/attributes/[key]', params: { key: testKey } }) : (trackPromptTap('classes', 'catalogue'), router.push(catalogueHref('classes'))))}
         style={{ marginTop: space.md, alignSelf: 'flex-start' }}
       />
     </Card>

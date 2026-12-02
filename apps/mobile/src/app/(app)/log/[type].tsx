@@ -11,6 +11,7 @@ import { useLastActivity, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
 import { LogReward } from '@/components/game/LogReward';
 import { SessionRecap } from '@/components/game/SessionRecap';
+import { BaselineNudge } from '@/components/game/BaselineCard';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
@@ -355,6 +356,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
             <LogReward progress={result.progress} explanation={result.xpExplanation} day={result.xpDay} training />
             {along}
             <SessionRecap activityId={result.activity.id} photoDone={photoState === 'done'} shareable={photoState !== 'sending'} />
+            <BaselineNudge />
           </>
         ) : (
           <>

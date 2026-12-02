@@ -14,4 +14,4 @@ export const ENGINE_VERSION = '1.4.0';
 export const POWER_FORMULA_VERSION = 'power-v1';
 
 /** Version of the XP rule set. */
-export const XP_RULES_VERSION = 'xp-v1';
+export const XP_RULES_VERSION = 'xp-v2';

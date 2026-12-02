@@ -57,6 +57,32 @@ describe('daily reminders', () => {
     expect(await reminders(optedOut.id)).toHaveLength(0);
   });
 
+  it('suggests a due retest once a week, and never to athletes who turned reminders off', async () => {
+    const [due, optedOut] = [await createAthlete(t, 'Retest'), await createAthlete(t, 'NoRetest')];
+    for (const a of [due, optedOut]) {
+      await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'max_pushups', rawValue: 30 }).expect(201);
+      // The result is 30 days old, and so is its XP; nothing else is waiting this evening.
+      const old = new Date(Date.now() - 30 * 86_400_000);
+      await t.prisma.assessment.updateMany({ where: { userId: a.id }, data: { localDate: old.toISOString().slice(0, 10), measuredAt: old } });
+      await t.prisma.xpEntry.updateMany({ where: { userId: a.id, sourceType: 'assessment' }, data: { createdAt: old } });
+      await t.prisma.userQuest.updateMany({ where: { userId: a.id }, data: { status: 'expired' } });
+      await t.prisma.pushToken.create({ data: { userId: a.id, token: `ExponentPushToken[retest-${a.id}]`, platform: 'ios' } });
+    }
+    await t.api().put('/api/v1/notifications/preferences').set(optedOut.auth).send({ preferences: [{ category: 'reminder', inApp: false, push: false }] }).expect(200);
+
+    const service = t.app.get(RemindersService);
+    const evening = await localTime(t, due.id, 19);
+    await service.runOnce(evening);
+    await service.runOnce(new Date(evening.getTime() + 86_400_000));
+    await service.runOnce(await localTime(t, optedOut.id, 19));
+
+    const sent = await reminders(due.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ title: 'Max push-ups test ready', data: { screen: 'test', typeKey: 'max_pushups', reminder: 'retest_due' } });
+    expect(sent[0]!.body).toContain('+40 XP');
+    expect(await reminders(optedOut.id)).toHaveLength(0);
+  });
+
   it('lists reminders among the notification preferences, on by default', async () => {
     const a = await createAthlete(t, 'Prefs');
     const { preferences } = (await t.api().get('/api/v1/notifications/preferences').set(a.auth).expect(200)).body;

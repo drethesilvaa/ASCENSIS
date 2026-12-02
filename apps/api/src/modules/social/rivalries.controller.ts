@@ -1,10 +1,10 @@
-import { addDays, DISCIPLINES, editionCopy, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS } from '@ascensis/engine';
+import { addDays, DISCIPLINES, editionCopy, getAssessmentType, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS, TEST_DUEL } from '@ascensis/engine';
 import { Feature } from '../../common/features.js';
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { todayFor } from '../../common/dates.js';
-import { PrismaService } from '../../common/prisma.service.js';
+import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { Prisma, type Rivalry } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -18,7 +18,7 @@ export const RIVALRY_RULES = { maxActivePerUser: 3 } as const;
 /** Hours after the last UTC day before a rivalry is settled: the last day has then ended everywhere. */
 const SETTLE_GRACE_MS = 14 * 3600 * 1000;
 
-const metricKeys = RIVALRY_METRICS.map((m) => m.key) as [string, ...string[]];
+const metricKeys: [string, ...string[]] = [TEST_DUEL.metric, ...RIVALRY_METRICS.map((m) => m.key)];
 const disciplineKeys = DISCIPLINES.map((d) => d.key) as [string, ...string[]];
 
 const createSchema = z
@@ -26,10 +26,30 @@ const createSchema = z
     opponentId: z.uuid(),
     metric: z.enum(metricKeys),
     disciplineKey: z.enum(disciplineKeys).optional(),
-    durationDays: z.number().int().min(RIVALRY_LIMITS.minDays).max(RIVALRY_LIMITS.maxDays),
+    /** Test duel: the standardized test both athletes take. */
+    testKey: z.string().max(60).optional(),
+    /** A test duel always runs for `TEST_DUEL.days`; any value sent is ignored. */
+    durationDays: z.number().int().min(RIVALRY_LIMITS.minDays).max(RIVALRY_LIMITS.maxDays).optional(),
     message: z.string().trim().max(200).optional(),
   })
-  .refine((v) => v.metric !== 'discipline_minutes' || !!v.disciplineKey, { message: 'Choose the discipline to compete in.', path: ['disciplineKey'] });
+  .refine((v) => v.metric !== 'discipline_minutes' || !!v.disciplineKey, { message: 'Choose the discipline to compete in.', path: ['disciplineKey'] })
+  .refine((v) => v.metric !== TEST_DUEL.metric || !!getAssessmentType(v.testKey ?? '')?.standardized, { message: 'Choose a standardized test to duel on.', path: ['testKey'] })
+  .refine((v) => v.metric === TEST_DUEL.metric || v.durationDays !== undefined, { message: 'Choose how many days the rivalry runs.', path: ['durationDays'] });
+
+/** Name, description and unit of a rivalry's measure; a test duel names its test. */
+function measureOf(r: Pick<Rivalry, 'metric' | 'testKey'>) {
+  if (r.metric === TEST_DUEL.metric) {
+    const test = getAssessmentType(r.testKey ?? '');
+    return { name: TEST_DUEL.name, description: TEST_DUEL.description, unit: TEST_DUEL.unit, testName: test?.name ?? r.testKey ?? null };
+  }
+  const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
+  return { name: metric?.name ?? r.metric, description: metric?.description, unit: metric?.unit, testName: null };
+}
+
+/** Test duels are between accepted friends only. */
+async function areFriends(tx: Tx, a: string, b: string): Promise<boolean> {
+  return !!(await tx.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: a, addresseeId: b }, { requesterId: b, addresseeId: a }] }, select: { id: true } }));
+}
 
 function narrative(a: string, b: string, metric: string, days: number, seed: string): string {
   const copy = editionCopy();
@@ -125,18 +145,32 @@ export class RivalriesController {
     ]);
     if (!me) throw new ConflictException('Create your character first.');
     if (!opponent) throw new NotFoundException('Character not found.');
+    const duel = body.metric === TEST_DUEL.metric;
+    if (duel && !(await areFriends(this.prisma, user.id, body.opponentId))) throw new ForbiddenException('You can only duel your friends.');
 
+    // One open rivalry and one open test duel per pair: a duel is a week-long side bet, not a rivalry slot fight.
     const between = await this.prisma.rivalry.findFirst({
-      where: { status: { in: ['pending', 'active'] }, OR: [{ challengerId: user.id, opponentId: body.opponentId }, { challengerId: body.opponentId, opponentId: user.id }] },
+      where: {
+        status: { in: ['pending', 'active'] },
+        metric: duel ? TEST_DUEL.metric : { not: TEST_DUEL.metric },
+        OR: [{ challengerId: user.id, opponentId: body.opponentId }, { challengerId: body.opponentId, opponentId: user.id }],
+      },
     });
-    if (between) throw new ConflictException('You already have an open rivalry with this athlete.');
+    if (between) throw new ConflictException(duel ? 'You already have an open test duel with this friend.' : 'You already have an open rivalry with this athlete.');
     await this.assertCapacity(user.id, 'self');
 
+    const durationDays = duel ? TEST_DUEL.days : body.durationDays!;
     const rivalry = await this.prisma.rivalry.create({
-      data: { challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null, durationDays: body.durationDays, message: body.message },
+      data: {
+        challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null,
+        testKey: duel ? body.testKey! : null, durationDays, message: body.message,
+      },
     });
+    const measure = measureOf(rivalry);
     const pending = await this.notifications.create([
-      { userId: body.opponentId, category: 'rivalry', title: 'A rival steps forward', body: `${me.name} challenges you to ${body.durationDays} days of ${RIVALRY_METRICS.find((m) => m.key === body.metric)!.name}.`, data: { screen: 'rivalry', rivalryId: rivalry.id }, actorId: user.id },
+      duel
+        ? { userId: body.opponentId, category: 'rivalry', title: 'A test duel', body: `${me.name} challenges you to a duel on ${measure.testName}: best score in ${durationDays} days wins.`, data: { screen: 'rivalry', rivalryId: rivalry.id }, actorId: user.id }
+        : { userId: body.opponentId, category: 'rivalry', title: 'A rival steps forward', body: `${me.name} challenges you to ${durationDays} days of ${measure.name}.`, data: { screen: 'rivalry', rivalryId: rivalry.id }, actorId: user.id },
     ]);
     void this.notifications.push(pending);
     return this.view(rivalry, user.id);
@@ -147,6 +181,8 @@ export class RivalriesController {
   async accept(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const rivalry = await this.prisma.rivalry.findFirst({ where: { id, opponentId: user.id, status: 'pending' } });
     if (!rivalry) throw new NotFoundException('Challenge not found.');
+    // A friendship ended since the duel was sent: it cannot start.
+    if (rivalry.metric === TEST_DUEL.metric && !(await areFriends(this.prisma, user.id, rivalry.challengerId))) throw new ForbiddenException('You can only duel your friends.');
     await this.assertCapacity(user.id, 'self');
     await this.assertCapacity(rivalry.challengerId, 'other');
 
@@ -158,12 +194,12 @@ export class RivalriesController {
     }
     // Starts tomorrow (UTC) so both athletes get the same number of full days.
     const startsOn = addDays(new Date().toISOString().slice(0, 10), 1);
-    const metric = RIVALRY_METRICS.find((m) => m.key === rivalry.metric)!;
+    const measure = measureOf(rivalry);
     const updated = await this.prisma.rivalry.update({
       where: { id },
       data: {
         status: 'active', startsOn, endsOn: addDays(startsOn, rivalry.durationDays - 1), baseline,
-        narrative: narrative(cards.get(rivalry.challengerId)?.name ?? 'One climber', cards.get(rivalry.opponentId)?.name ?? 'another', metric.name, rivalry.durationDays, id),
+        narrative: narrative(cards.get(rivalry.challengerId)?.name ?? 'One climber', cards.get(rivalry.opponentId)?.name ?? 'another', measure.testName ?? measure.name, rivalry.durationDays, id),
       },
     });
     const pending = await this.notifications.create([
@@ -231,7 +267,7 @@ export class RivalriesController {
     }
     const myScore = iChallenged ? challengerScore : opponentScore;
     const rivalScore = iChallenged ? opponentScore : challengerScore;
-    const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
+    const measure = measureOf(r);
     const today = new Date().toISOString().slice(0, 10);
     const daysLeft = r.status === 'active' && r.endsOn ? Math.max(0, Math.round((Date.parse(r.endsOn) - Date.parse(today)) / 86_400_000) + 1) : null;
     // The last day is over (in UTC) but has not ended everywhere yet: the result is being settled.
@@ -241,10 +277,13 @@ export class RivalriesController {
       id: r.id,
       status: r.status,
       metric: r.metric,
-      metricName: metric?.name ?? r.metric,
-      metricDescription: metric?.description,
-      unit: metric?.unit,
+      metricName: measure.name,
+      metricDescription: measure.description,
+      unit: measure.unit,
       disciplineKey: r.disciplineKey,
+      /** Test duel: the test both take, by key and name. Scores only, never measured values. */
+      testKey: r.testKey,
+      testName: measure.testName,
       rivalId,
       disciplineName: r.disciplineKey ? getDiscipline(r.disciplineKey)?.name : null,
       durationDays: r.durationDays,

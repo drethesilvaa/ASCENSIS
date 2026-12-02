@@ -13,6 +13,7 @@ import { adjustRest, SetsEditor, type RestState } from '@/components/game/SetsEd
 import { LiveSession, type LiveStatus } from '@/components/live/LiveSession';
 import { MetricGrid, RouteTraceCard, SplitsCard, splitUnit, ZoneCard, type RingProgress } from '@/components/session/SessionKit';
 import { TemplateBar } from '@/components/game/TemplateBar';
+import { StartCountdown } from '@/components/game/StartCountdown';
 import { RouteOutline } from '@/components/game/RouteMap';
 import { activeSeconds, SPEED_TYPES, STALE_SESSION_MS, tracksPhoneGps, useLiveActivity, type LiveTarget } from '@/stores/liveActivity';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
@@ -704,26 +705,6 @@ export default function StartActivity() {
   );
 }
 
-/** Full-screen 3 · 2 · 1 over the start screen: a gold ring fills as it counts. Tap to go now. */
-function StartCountdown({ value, name, onSkip, onCancel }: { value: number | null; name: string; onSkip: () => void; onCancel: () => void }) {
-  const shown = value !== null && value > 0;
-  return (
-    <Modal visible={shown} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
-      {/* Cancel sits beside the tap-to-start area, not inside it: two separate controls for screen readers. */}
-      <View style={styles.countdownBackdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr('Start now')} onPress={onSkip} style={styles.countdownTap}>
-          <T variant="label" color={colors.gold}>{tr('{name} starts in', { name: tr(name) }).toUpperCase()}</T>
-          <View style={styles.countdownRing}>
-            <Text style={styles.countdownNumber} accessibilityLiveRegion="assertive">{value ?? ''}</Text>
-          </View>
-          <T variant="small" color={colors.textMuted}>{tr('Tap to start now')}</T>
-        </Pressable>
-        <Button label={tr('Cancel')} variant="ghost" small onPress={onCancel} />
-      </View>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   hero: { height: 196, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.surface },
   heroImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
@@ -731,10 +712,6 @@ const styles = StyleSheet.create({
   // Lined up with the first line of the tiny text next to it.
   readyDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
   sheet: { flex: 1, backgroundColor: colors.bg, padding: space.lg, paddingTop: space.xl, gap: space.md },
-  countdownBackdrop: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingBottom: space.xxxl },
-  countdownTap: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
-  countdownRing: { width: 220, height: 220, borderRadius: 110, borderWidth: 3, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  countdownNumber: { fontSize: 112, fontWeight: '300', color: colors.gold, fontVariant: ['tabular-nums'] },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   sliderWrap: { width: '100%', alignItems: 'center' },
   sliderTrack: { width: '100%', height: 60, borderRadius: 30, paddingLeft: 56, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },

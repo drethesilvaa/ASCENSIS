@@ -11,6 +11,7 @@ import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from
 import { colors, space } from '@/theme';
 import { copy, isReality } from '@/edition';
 import { trMaybe } from '@/lib/i18n';
+import { catalogueHref, PromptSeen, trackPromptTap } from '@/lib/assessmentLinks';
 
 /** Benchmarks: your closest match first, then a club-level stepping stone and the elite archetypes. */
 export default function Heroes() {
@@ -38,7 +39,8 @@ export default function Heroes() {
                       <T variant="small" style={{ marginTop: space.xs }}>{`You have assessed ${assessed} of ${total} attributes. Assess ${Math.max(1, minAssessed - assessed)} more to see which benchmark you are built like.`}</T>
                     </View>
                   </Row>
-                  <Button label="Assess attributes" icon="ruler" small variant="secondary" onPress={() => router.push('/assessments')} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+                  <PromptSeen surface="heroes" />
+                  <Button label="Assess attributes" icon="ruler" small variant="secondary" onPress={() => { trackPromptTap('heroes', 'catalogue'); router.push(catalogueHref('heroes', 'new')); }} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
                 </Card>
               )}
 

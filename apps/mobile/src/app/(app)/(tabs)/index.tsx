@@ -1,4 +1,5 @@
-import { getClass, getRace, getRank } from '@ascensis/engine';
+import { getClass, getRace, getRank, rankTestGap } from '@ascensis/engine';
+import { BASELINE_UNTIL, baselineHref, catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 import { useT, trMaybe, getLocale } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -13,6 +14,7 @@ import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { BeltReminderCard } from '@/components/game/BeltReminderCard';
+import { BaselineCard } from '@/components/game/BaselineCard';
 import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
@@ -104,7 +106,7 @@ export default function Dashboard() {
                   <Row style={{ justifyContent: 'space-between', marginTop: space.md }}>
                     <View style={{ flex: 1 }}>
                       <T variant="heading" color={rank?.color}>{rank?.name}</T>
-                      {o.rank.next ? <T variant="tiny">{t('a.dash.next', { name: getRank(o.rank.next.rankKey)?.name ?? o.rank.next.name, pct: Math.round(o.rank.next.progress * 100) })}</T> : <T variant="tiny">{t('a.dash.summit')}</T>}
+                      {gateText(o, t) ? <T variant="tiny" color={colors.gold}>{gateText(o, t)}</T> : o.rank.next ? <T variant="tiny">{t('a.dash.next', { name: getRank(o.rank.next.rankKey)?.name ?? o.rank.next.name, pct: Math.round(o.rank.next.progress * 100) })}</T> : <T variant="tiny">{t('a.dash.summit')}</T>}
                     </View>
                     <Pill label={confidenceLabel[o.power.confidenceLevel] ?? t('a.dash.notAssessed')} color={confidenceColor[o.power.confidenceLevel]} />
                   </Row>
@@ -132,6 +134,7 @@ export default function Dashboard() {
               <View style={{ marginTop: space.md }}><OfflineBanner /></View>
               <DetectedBanner />
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
+              <BaselineCard />
               <CoachWorkoutCard />
               <WellbeingCard />
               <BeltReminderCard />
@@ -358,6 +361,24 @@ function RankList({ o }: { o: Overview }) {
   const race = getRace(o.character.raceKey);
   const next = o.rank.next;
   const ready = o.evolutions.find((e) => e.eligible);
+  // When tests are all that stand between the athlete and the next rank, the row says so and opens one.
+  const gate = gateText(o, t);
+  const unlock = useNextUnlock();
+  const standardized = useStandardizedCore();
+  usePromptSeen('home_rank', unlock?.attributeKey, !!gate);
+  const openGate = () => {
+    // Several tests short and no baseline yet: the baseline covers them in one go.
+    if (standardized !== null && standardized < BASELINE_UNTIL) {
+      trackPromptTap('home_rank', 'baseline');
+      router.push(baselineHref('home_rank'));
+    } else if (unlock) {
+      trackPromptTap('home_rank', 'test', unlock.attributeKey);
+      router.push(testHref(unlock.typeKey, 'home_rank'));
+    } else {
+      trackPromptTap('home_rank', 'catalogue');
+      router.push(catalogueHref('home_rank'));
+    }
+  };
   return (
     <Card style={{ marginTop: space.md, paddingVertical: space.xs }}>
       <RankRow
@@ -365,9 +386,10 @@ function RankList({ o }: { o: Overview }) {
         title={rank?.name ?? ''}
         titleColor={rank?.color}
         bar={next ? { value: next.progress, max: 1, color: rank?.color } : undefined}
-        detail={next ? t('a.dash.next', { name: getRank(next.rankKey)?.name ?? next.name, pct: Math.round(next.progress * 100) }) : t('a.dash.summit')}
-        label={t('a.dash.powerRank')}
-        onPress={() => router.push('/power')}
+        detail={gate ?? (next ? t('a.dash.next', { name: getRank(next.rankKey)?.name ?? next.name, pct: Math.round(next.progress * 100) }) : t('a.dash.summit'))}
+        detailColor={gate ? colors.gold : undefined}
+        label={gate ? `${t('a.dash.powerRank')}. ${gate}. ${t('a.rankgate.take')}` : t('a.dash.powerRank')}
+        onPress={gate ? openGate : () => router.push('/power')}
       />
       <RankRow
         leading={<RowIcon name="bolt" color={colors.gold} />}
@@ -396,6 +418,15 @@ function RankList({ o }: { o: Overview }) {
       />
     </Card>
   );
+}
+
+/** "2 tests away from Intermediate", when standardized tests are the only requirement left; else null. */
+function gateText(o: Overview, t: ReturnType<typeof useT>['t']): string | null {
+  const gap = rankTestGap(o.rank.next);
+  if (!gap?.onlyBlocker) return null;
+  const left = Math.max(1, gap.need - gap.have);
+  const rank = getRank(gap.rankKey)?.name ?? gap.name;
+  return left === 1 ? t('a.rankgate.one', { rank }) : t('a.rankgate.many', { count: left, rank });
 }
 
 /** A line icon in the same round frame as the rank badge beside it. */

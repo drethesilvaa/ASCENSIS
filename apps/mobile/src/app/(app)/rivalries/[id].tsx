@@ -10,12 +10,19 @@ import { RIVALRY_HEADER } from '@/components/art/sportHeaders';
 import { formatRivalryScore, RaceChart, RIVAL_COLORS, TugBar } from '@/components/game/Rivalry';
 import { MetricGrid, sessionKicker, SessionCard, SessionPage, SessionSection, type HeaderPill, type MetricItem } from '@/components/session/SessionKit';
 import { Async, Button, Icon, Notice, Row, T, Text } from '@/components/ui';
+import { testHref } from '@/lib/assessmentLinks';
 import { formatDate, formatTime } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
-/** Open the challenge form with the same rival, measure and length. */
+const isDuel = (r: Pick<Detail, 'metric'>) => r.metric === 'test';
+
+/** Open the challenge form with the same rival, measure and length; a test duel reopens the duel on the same test. */
 export function rematch(r: Detail) {
+  if (isDuel(r) && r.testKey) {
+    router.push({ pathname: '/rivalries/duel', params: { typeKey: r.testKey, opponentId: r.rivalId } });
+    return;
+  }
   router.push({ pathname: '/rivalries/new', params: { opponentId: r.rivalId, metric: r.metric, days: String(r.durationDays), ...(r.disciplineKey ? { disciplineKey: r.disciplineKey } : {}) } });
 }
 
@@ -64,16 +71,22 @@ export default function RivalryDetail() {
     { text: tr('Withdraw'), style: 'destructive', onPress: () => respond.mutate('cancel', { onSuccess: () => router.back() }) },
   ]);
   const share = (d: Detail) => {
-    const line = d.outcome === 'won'
+    const line = isDuel(d)
+      ? d.outcome === 'won'
+        ? tr('I beat {name} in a {test} duel on Ascensis: {me} to {rival}.', { name: rivalName, test: trMaybe(d.testName ?? ''), me: scoreOf(d, d.myScore), rival: scoreOf(d, d.rivalScore) })
+        : d.outcome === 'draw'
+          ? tr('{name} and I tied a {test} duel on Ascensis.', { name: rivalName, test: trMaybe(d.testName ?? '') })
+          : tr('{name} beat me in a {test} duel on Ascensis. Rematch is on.', { name: rivalName, test: trMaybe(d.testName ?? '') })
+      : d.outcome === 'won'
       ? `I finished ahead of ${rivalName} in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis: ${scoreOf(d, d.myScore)} to ${scoreOf(d, d.rivalScore)}.`
       : d.outcome === 'draw'
         ? `${rivalName} and I finished level in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis.`
         : `${rivalName} edged me in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis. Rematch is on.`;
-    void Share.share({ message: tr(line) });
+    void Share.share({ message: isDuel(d) ? line : tr(line) });
   };
 
   const kicker = r
-    ? sessionKicker([tr('Rivalry'), trMaybe(r.metricName), r.disciplineName ? trMaybe(r.disciplineName) : null, r.startsOn && r.endsOn ? `${formatDate(r.startsOn, false)} – ${formatDate(r.endsOn, false)}` : tr('{count} days', { count: r.durationDays })])
+    ? sessionKicker([isDuel(r) ? tr('Test duel') : tr('Rivalry'), isDuel(r) ? trMaybe(r.testName ?? null) : trMaybe(r.metricName), r.disciplineName ? trMaybe(r.disciplineName) : null, r.startsOn && r.endsOn ? `${formatDate(r.startsOn, false)} – ${formatDate(r.endsOn, false)}` : tr('{count} days', { count: r.durationDays })])
     : tr('RIVALRY');
 
   // The thumb's action for each state.
@@ -91,7 +104,11 @@ export default function RivalryDetail() {
       );
     } else if (r.status === 'active' && !r.notStarted && !r.settling) {
       const sent = r.cheeredToday || cheer.isSuccess;
-      action = <Button label={sent ? tr('Word sent today') : tr('Salute {name}', { name: rivalShort })} icon={sent ? 'check' : 'sparkle'} variant="secondary" disabled={sent} loading={cheer.isPending} onPress={() => cheer.mutate()} />;
+      const salute = <Button label={sent ? tr('Word sent today') : tr('Salute {name}', { name: rivalShort })} icon={sent ? 'check' : 'sparkle'} variant="secondary" disabled={sent} loading={cheer.isPending} onPress={() => cheer.mutate()} style={isDuel(r) ? { flex: 1 } : undefined} />;
+      // A duel is won by taking the test: that is the thumb's first action.
+      action = isDuel(r) && r.testKey
+        ? <Row>{salute}<Button label={tr('Take the test')} icon="ruler" onPress={() => router.push(testHref(r.testKey!, 'duel'))} style={{ flex: 1.3 }} /></Row>
+        : salute;
     } else if (r.status === 'completed') {
       action = (
         <Row>
@@ -134,7 +151,7 @@ function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules }: { r: Detail;
   };
 
   const facts: MetricItem[] = [
-    { key: 'measure', label: tr('MEASURE'), value: trMaybe(r.metricName) },
+    isDuel(r) ? { key: 'measure', label: tr('TEST'), value: trMaybe(r.testName ?? '') } : { key: 'measure', label: tr('MEASURE'), value: trMaybe(r.metricName) },
     { key: 'length', label: tr('LENGTH'), value: String(r.durationDays), unit: tr(r.durationDays === 1 ? 'day' : 'days') },
     ...(r.disciplineName ? [{ key: 'discipline', label: tr('DISCIPLINE'), value: trMaybe(r.disciplineName) }] : []),
     {
@@ -158,7 +175,7 @@ function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules }: { r: Detail;
               <>
                 <Step n={1} done text={tr('Challenge sent to {name}.', { name: rivalName })} />
                 <Step n={2} text={tr('{name} accepts or declines. You will get a notification.', { name: rivalShort })} />
-                <Step n={3} last text={tr('Day 1 starts the day after they accept. Anything you log from then counts.')} />
+                <Step n={3} last text={isDuel(r) ? tr('Day 1 starts the day after they accept. Take {test} any day that week: your best score counts.', { test: trMaybe(r.testName ?? '') }) : tr('Day 1 starts the day after they accept. Anything you log from then counts.')} />
               </>
             ) : (
               <>
@@ -202,7 +219,7 @@ function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules }: { r: Detail;
         </SessionSection>
       ) : null}
 
-      <SessionSection label={tr('The rivalry')}>
+      <SessionSection label={isDuel(r) ? tr('The duel') : tr('The rivalry')}>
         <MetricGrid items={facts} />
       </SessionSection>
 

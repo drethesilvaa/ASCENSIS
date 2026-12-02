@@ -95,7 +95,21 @@ export const usePlayerProgress = (id: string | undefined, enabled = true) => get
 export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
 export const useInvite = () => get<{ url: string; name: string; message: string }>(['invite'], '/me/invite');
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
-export const useAssessmentCatalog = () => get<{ types: (AssessmentTypeDef & { latest: Assessment | null })[] }>(['assessment-catalog'], '/assessments/catalog');
+/**
+ * The test catalogue with the athlete's latest result per type. `lastXpAt`,
+ * `standardizedOnRecord` and `xpPaidToday` arrive from API builds after
+ * 2026-12-02; older servers omit them, so they are optional.
+ */
+export interface AssessmentCatalog {
+  types: (AssessmentTypeDef & { latest: Assessment | null; lastXpAt?: string | null; standardizedOnRecord?: boolean })[];
+  xpPaidToday?: number;
+  /** Whether baseline results today may still use the baseline XP cap. */
+  baselineXpOpen?: boolean;
+}
+export const useAssessmentCatalog = () => get<AssessmentCatalog>(['assessment-catalog'], '/assessments/catalog');
+/** Friends who share test results and have taken this test, each with their latest score (R9). */
+export const useTestFriends = (typeKey: string | undefined, enabled = true) =>
+  get<{ count: number; friends: { player: PlayerCard; score: number; measuredAt: string }[] }>(['test-friends', typeKey], `/assessments/${typeKey}/friends`, undefined, { enabled: !!typeKey && enabled });
 export const useMilestones = () => get<{ items: Milestone[] }>(['milestones'], '/milestones');
 export interface MilestoneWriteResponse { milestone: Milestone; issues: { code: string; severity: 'flag' | 'note'; message: string }[]; progress?: Progress }
 export const useCreateMilestone = () => useApiMutation<Record<string, unknown>, MilestoneWriteResponse>((body) => ({ path: '/milestones', method: 'POST', body }));
@@ -137,7 +151,7 @@ export const usePlayerActivity = (userId: string | undefined, activityId: string
 export const useFeed = (limit = 20) =>
   useInfiniteQuery<FeedPage, Error>({
     queryKey: ['feed', limit],
-    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, include: 'daily', ...(pageParam ? { cursor: pageParam as string } : {}) } }),
+    queryFn: ({ pageParam }) => api<FeedPage>('/feed', { query: { limit, include: 'daily,tests', ...(pageParam ? { cursor: pageParam as string } : {}) } }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });

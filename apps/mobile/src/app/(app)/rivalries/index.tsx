@@ -18,7 +18,7 @@ export function RivalryCard({ rivalry, children }: { rivalry: RivalryView; child
         {rivalry.rival ? <Avatar photoUrl={rivalry.rival.photoUrl} appearance={rivalry.rival.appearance} raceKey={rivalry.rival.raceKey} size={48} /> : null}
         <View style={{ flex: 1 }}>
           <T variant="heading" numberOfLines={1}>{rivalry.rival?.name ?? 'A rival'}</T>
-          <T variant="tiny">{rivalry.metricName}{rivalry.disciplineName ? ` · ${rivalry.disciplineName}` : ''} · {rivalry.durationDays} days</T>
+          <T variant="tiny">{rivalry.metricName}{rivalry.testName ? ` · ${rivalry.testName}` : ''}{rivalry.disciplineName ? ` · ${rivalry.disciplineName}` : ''} · {rivalry.durationDays} days</T>
         </View>
         <Pill label={rivalryStatusLabel(rivalry)} color={rivalryStatusColor(rivalry)} />
       </Row>

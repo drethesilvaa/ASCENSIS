@@ -6,10 +6,11 @@ import { usePower } from '@/api/hooks';
 import type { PowerDetail } from '@/api/types';
 import { RankBadge } from '@/components/art/Crest';
 import { RequirementList } from '@/components/game';
-import { Async, Card, Divider, Icon, Notice, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Async, Button, Card, Divider, Icon, Notice, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { LineChart } from '@/components/ui/Chart';
 import { formatDate, formatNumber } from '@/lib/format';
-import { trMaybe } from '@/lib/i18n';
+import { trMaybe, useT } from '@/lib/i18n';
+import { BASELINE_UNTIL, baselineHref, catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 import { rankEpithet, rankName } from '@/lib/names';
 
@@ -90,6 +91,27 @@ function Expandable({ title, value, badge, intro, children }: { title: string; v
 export default function Power() {
   const power = usePower();
   const [tab, setTab] = useState<Tab>('progress');
+  const { t } = useT();
+  const next = useNextUnlock();
+  usePromptSeen('power', next?.attributeKey, !!next);
+  /** Straight into the next starter test, or the catalogue when every attribute already has one. */
+  const openTest = () => {
+    if (next) {
+      trackPromptTap('power', 'test', next.attributeKey);
+      router.push(testHref(next.typeKey, 'power'));
+    } else {
+      trackPromptTap('power', 'catalogue');
+      router.push(catalogueHref('power'));
+    }
+  };
+  const standardized = useStandardizedCore();
+  const reqPress = {
+    // Before the baseline, the test-count requirement opens it; after, the next single test.
+    standardized_assessments: standardized !== null && standardized < BASELINE_UNTIL
+      ? () => { trackPromptTap('power', 'baseline'); router.push(baselineHref('power')); }
+      : openTest,
+    core_attributes: () => { trackPromptTap('power', 'catalogue'); router.push(catalogueHref('power', 'new')); },
+  };
   return (
     <Screen title="Power and rank" back refreshing={power.isRefetching} onRefresh={() => void power.refetch()}>
       <Async query={power}>
@@ -141,7 +163,7 @@ export default function Power() {
                     </Row>
                     <ProgressBar value={rank.next.progress * 100} max={100} height={6} color={current?.color ?? colors.gold} />
                     <T variant="tiny" style={{ marginTop: space.sm, marginBottom: nextStep ? space.sm : 0 }}>{`${met} of ${rank.next.requirements.length} requirements met`}</T>
-                    {nextStep ? <RequirementList requirements={[nextStep]} /> : null}
+                    {nextStep ? <RequirementList requirements={[nextStep]} onPress={reqPress} /> : null}
                   </Pressable>
                 ) : (
                   <Row gap={space.sm}><Icon name="crest" size={18} color={current?.color ?? colors.gold} /><T variant="bodyStrong">Highest rank reached</T></Row>
@@ -187,6 +209,15 @@ export default function Power() {
                             ))}
                           </View>
                         </>
+                      ) : next ? (
+                        <Button
+                          label={t('a.unlock.label') + ' · ' + next.attributeName}
+                          small
+                          icon="lock"
+                          variant="secondary"
+                          onPress={openTest}
+                          style={{ marginTop: space.md, alignSelf: 'flex-start' }}
+                        />
                       ) : null}
                       <T variant="tiny" style={{ marginTop: space.md }}>{potential.disclaimer}</T>
                     </Card>
@@ -239,8 +270,9 @@ export default function Power() {
                           <View style={{ flex: 1 }}><T variant="heading">{getRank(rank.next.rankKey)?.name ?? rank.next.name}</T></View>
                           <T variant="numberSmall" color={colors.gold}>{Math.round(rank.next.progress * 100)}%</T>
                         </Row>
-                        <RequirementList requirements={rank.next.requirements} />
+                        <RequirementList requirements={rank.next.requirements} onPress={reqPress} />
                         <T variant="tiny" style={{ marginTop: space.md }}>XP only ever satisfies the level requirement. The rest has to be shown.</T>
+                        <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.rankgate.note', { rank: rankName('wayfarer'), next: rankName('ridgewalker') })}</T>
                       </Card>
                     </Section>
                   ) : null}

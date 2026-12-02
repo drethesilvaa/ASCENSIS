@@ -19,7 +19,14 @@ describe('objectiveAction', () => {
     expect(objectiveAction({ kind: 'activity_count', filter: { trainingOnly: true }, target: 1 })).toEqual({ label: 'Log', href: '/log' });
     expect(objectiveAction({ kind: 'habit_days', habit: 'hydration_goal', target: 1 })?.href).toBe('/log/hydration');
     expect(objectiveAction({ kind: 'sleep_regularity', maxBedtimeStdMin: 60, minNights: 5 })?.href).toBe('/log/sleep');
-    expect(objectiveAction({ kind: 'assessment_completed', target: 1 })?.href).toBe('/assessments');
+    expect(objectiveAction({ kind: 'assessment_completed', target: 1 })?.href).toBe('/assessments?from=quest');
+  });
+
+  it('sends the test quest to the baseline, then to the most overdue test', () => {
+    const test = { kind: 'assessment_completed', target: 1 } as const;
+    expect(objectiveAction(test, 'baseline')?.href).toBe('/assessments/baseline?from=quest');
+    expect(objectiveAction(test, 'plank_hold')?.href).toBe('/assessments/plank_hold?from=quest');
+    expect(objectiveAction(test, null)?.href).toBe('/assessments?from=quest');
   });
 
   it('offers nothing to start for rest days or bonus quests', () => {

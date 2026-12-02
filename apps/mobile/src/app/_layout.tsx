@@ -1,3 +1,5 @@
+import { LogBox } from 'react-native';
+LogBox.ignoreAllLogs(true);
 // Must stay first: settles the edition before any name is read.
 import '@/edition';
 // Then the language, so text built when a module loads is in the right one.

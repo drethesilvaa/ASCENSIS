@@ -4,6 +4,94 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Test duel (Phase 5.2) — 2026-12-02 (branch `claude/assessment-test-duel`, on top of Phase 5)
+
+The R9 "test duel" from [plan/assessment-engagement.md](plan/assessment-engagement.md): two friends take the same standardized test within 7 days, and the higher score wins.
+
+- **Design:** a duel is a rivalry with metric `test` and `Rivalry.testKey`, so it reuses the existing challenge, accept, settle, XP, record and notification flow. It is not in `RIVALRY_METRICS`, so the generic rivalry picker does not offer it. It always runs 7 days. You can have one open duel and one open ordinary rivalry with the same person, and a duel takes one of the 3 rivalry slots.
+- **Engine:** `TEST_DUEL`, `countsForDuel`, `duelScore` (best whole-number score of the test inside the window, 0 with none) and `duelWinner`. Only `standardized_test` / `verified_competition` results that are accepted or verified count. Results derived from training (`activityId`), milestones, self-reported, flagged and rejected results never count. Tests: `test/test-duel.test.ts`, plus pt copy.
+- **API (needs a deploy, with migration `20261202170000_rivalry_test_duel`):**
+  - `POST /rivalries` with `metric: 'test'` and `testKey`. It is refused with 403 unless the two are accepted friends, both when the duel is sent and when it is accepted (an unfriend in between blocks it), and with 400 for a test that is not standardized.
+  - The view adds `testKey` and `testName`. Scores are in `pts` (0–100) and raw values are never returned.
+  - Settling uses `duelWinner`. Duel-specific titles go to the inbox and push. The rival-ahead reminder names the duel.
+  - e2e: `test/test-duel.e2e-spec.ts` covers a non-friend refused, a non-standardized or unknown test refused, the live score showing only scores, a win on the best in-window score, a tie, no result (one side tested; neither tested, nothing paid), and an unfriend before accepting.
+- **App (ship after the API deploy):**
+  - "Duel a friend" on the test screen, beside the friends line. It shows even when no friend shares results.
+  - A new `rivalries/duel` screen: pick a friend, see their shared score (never their value), add an optional word, send.
+  - The rivalry detail reads "Test duel · {test}" and puts "Take the test" (opened with `from=duel`) beside the salute. It has duel-specific step copy, a "The duel" section and share lines. A duel rematch reopens the duel screen.
+  - Analytics: `test_duel_opened`, `test_duel_sent`. Copy is in en and pt.
+- **Verified:** engine 348 tests, mobile 76, API unit 63, API e2e for the duel plus `social`, `test-sharing`, `moderation` and `reminders` (52 tests), typecheck, and lint (2 old warnings). Expo web was run against this branch's API on a scratch local database (ports 3334/8112, because 3333/8111 were serving other checkouts): send from the test screen, accept, record a result through "Take the test", then the live lead (63 vs 52 pts), all in en and pt. **Not verified:**
+  - Settlement on screen (covered by e2e only).
+  - Push delivery.
+  - The rivalry list card's test name in pt.
+  - Native iOS and Android.
+- **Known gap:** the accept narrative is still generated in English on the server (pre-existing for all rivalries).
+
+## Confirm with a test, share and compare (Phase 5) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 5 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R8 (derived results as "confirm with a test") and R9 (share and compare), without the test duel.
+
+- **Engine:** `confirmableResult`; pt words for the share card and privacy toggle.
+- **API (needs a deploy, with migration `20261202150000_public_test_results`):** `Profile.publicTestResults` (off by default), feed `include=daily,tests`, `GET /assessments/:typeKey/friends`. e2e: `test/test-sharing.e2e-spec.ts` (sharing off by default, scores never raw values, strangers/self-reported/flagged/muted left out, 404 for unknown tests, old builds unchanged).
+- **App (ship after the API deploy: an older API ignores the privacy switch, so it would flip back to off):**
+  - R8: the activity-detail nudge, the prefilled test screen with its required switch, and "From training · provisional" on the catalogue, test screen and attribute detail.
+  - R9: the privacy switch, the feed card, the friends line, and the result and baseline share cards (`assessment_shared`).
+- **Verified:** engine 342 tests, mobile 76, API unit 63 and e2e (47 files, 352 tests), typecheck, lint (2 old warnings). On web at 375 px against the local API: the run's nudge and its copy, the prefilled 5 km test (27:39, dated Tue 1 Dec, Record disabled until the switch is on), the catalogue and attribute labels, and the privacy switch rendering. **Not verified:**
+  - On screen, because the local API runs from `main`: the feed card, the friends line, and saving the privacy switch.
+  - The share images (no image sharing on web).
+  - Recording a confirmed result end to end.
+  - pt on screen.
+
+## Test quest and retest reminders (Phase 4) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 4 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R6 (a reliable weekly test quest) and R7 (retest reminders).
+
+- **Engine:** `dueRetests`, `testQuestDue`, `TEST_QUEST_KEY` in `assessments/suggest.ts`; pt words for the reminder.
+- **API (needs a deploy):** `weekly_assessment` is no longer random. It is one of the 4 weekly quests when the athlete has no standardized result yet (even at level 1) or a taken test is past its retest interval. New evening reminder `retest_due` (last in priority, at most once in 7 days, +40 XP only when the XP cooldown has passed), `data: { screen: 'test', typeKey }`. e2e: `quest-loop` (2 new), `reminders` (1 new); `pick.spec` (3 new).
+- **App:** the test quest's button opens the baseline or the most overdue test; a `test` push opens that test (`from=push`) and fires `retest_reminder_opened`.
+- **Verified:** engine 340 tests, mobile 74, API unit 63, API e2e (46 files, 348 tests), typecheck, lint (2 old warnings). **Not verified:** a real push on a phone, the quest button on screen (the local API runs from `main`), pt on screen.
+
+## The 10-minute baseline (Phase 3) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 3 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R2 (baseline flow) and R5 (first week).
+
+- **Engine:** `XP_RULES.assessment.baselineMaxPerDay: 6`, `XP_RULES_VERSION` → `xp-v2`. `baselineExemptionOpen`, `assessmentDailyCap`, `TEST_WINDOW_SEC` / `testWindowSeconds` (burpees 5 min, 6-minute push and arm crank).
+- **API (needs a deploy):** `POST /assessments` accepts `inBaseline`. On the athlete's first baseline day, baseline results use the 6-a-day cap and their XP entries carry `baseline: true`; from the next day the normal 3-a-day cap applies. The catalogue returns `baselineXpOpen`. e2e: `test/assessment-baseline.e2e-spec.ts`.
+- **Baseline flow** `app/(app)/assessments/baseline.tsx`: intro (tests, attributes, minutes, XP), one test per screen (progress pill, protocol always open, timer, result, Skip / Save), summary (attributes ? → value, potential reveal, XP, what is left with "Do the rest"). Resting heart rate is prefilled from a health-app reading from the last 7 days (as an estimate), or "Measure tomorrow morning" sets a 7:30 local reminder that opens the baseline. Events `baseline_started`, `baseline_step`, `baseline_completed`; `assessment_recorded` gains `inBaseline`.
+- **Resume:** `lib/baselineProgress.ts` (pure, tested) + `stores/baseline.ts`, saved per account (secure storage; localStorage on web).
+- **Shared pieces:** `components/game/AssessmentInput.tsx` (result entry, now used by the test screen too), `TestTimer.tsx` (3·2·1 then stopwatch for holds and short timed tests, or a countdown for fixed-window tests; on the test screen too), `StartCountdown.tsx` (moved out of `start.tsx`).
+- **Entry points:** catalogue header card and Home `BaselineCard` (days 0–14 after setup or while a baseline is open, fewer than 3 core attributes with standardized results, hidden on a day with a logged session; "Not now" = 3 days, twice = for good); one line under the first session recap (once); the Home rank gate and Power's test requirement open the baseline before it is done. Day One intro copy names the baseline (en + pt).
+- **Verified:** engine 336 tests, mobile 71, API e2e (baseline, catalog, track-a) 40, typecheck, lint (2 old warnings). Web at 375 px against the local API: intro, stopwatch with 3·2·1, save, skip, resume after reload, "Measure tomorrow morning", summary, "Do the rest", the burpees 5:00 timer. **Not verified:** the timer and haptics on a phone (web timers throttle), the reminder notification, the Health prefill, the Home card and post-session line on a fresh account, pt on screen. The local API ran from `main`, so the XP exemption was only checked by the e2e tests.
+- **Open question:** it is called the "10-minute baseline", but the six tests' minutes add up to 14 (setup included). The intro no longer shows a total.
+
+## Assessment quick wins (Phase 2) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 2 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R1, R3, R4, R10, R11 from the [audit](ASSESSMENT_ENGAGEMENT_AUDIT.md).
+
+- **API:** `GET /assessments/catalog` also returns per type `lastXpAt` and `standardizedOnRecord`, and `xpPaidToday` (athlete's local day). e2e: `test/assessment-catalog.e2e-spec.ts`. Needs an API deploy; until then the app falls back to the latest result's date.
+- **R3, reward before and after:** `components/game/TestReward.tsx`. The test screen shows "What you get" (XP or when XP comes back, each attribute it unlocks or updates, the rank-gate count, steps to potential). After recording, it shows each attribute before → after, a rank-up, then power.
+- **R1, Unlock:** untested attributes show a gold lock and "Unlock" that opens the starter test directly, on the Profile rings (own profile only), the attributes panel, the sport hub score rows and balance card, the Profile potential prompt and the Power screen's uncharted potential. `useNextUnlock()` picks the first unmeasured core attribute, preferring a no-equipment test.
+- **R4, rank gate:** when standardized tests are the only thing left for the next rank, Home's rank row and hero say "N tests away from {rank}" and the row opens a test. Rank requirements on Power are tappable (tests → a starter test, core attributes → catalogue "Not taken"), with a note on which rank needs tests.
+- **R10:** inbox "Unlock your profile" card while fewer than 3 core attributes are measured. Catalogue: each test listed once with "Also {attribute}", a "No equipment" filter, minutes per row, "Start here" on the suggested test.
+- **R11:** the audit was wrong that those strings were untranslated (the UI primitives translate via `packages/engine/src/i18n/pt.ts`); audit and plan corrected. Fixed the real bug: the potential hint's pt plural ("avaliaçãos"), now `a.potential.one/many`.
+- **Verified:** engine 332 tests, mobile 62, API e2e (catalog + track-a) 37, typecheck, lint (2 old warnings). Web at 375 px against the local API (en): Home, Profile rings, Power, inbox, catalogue with `filter=noeq`, deep squat and push-up test screens. **Not verified:** pt on screen, dark/light toggle, a fresh account (inbox card, rank gate) and the after-record card, on device.
+
+## Assessment funnel tracking and test suggestions — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phases 0–1 of [plan/assessment-engagement.md](plan/assessment-engagement.md), from the [assessment engagement audit](ASSESSMENT_ENGAGEMENT_AUDIT.md). No visible UI change yet.
+
+- **Engine:**
+  - `config/assessment-guide.ts`: equipment and minutes for every test, a starter test per core attribute (seated variants for adaptive athletes), and the 10-minute baseline battery.
+  - `assessments/suggest.ts`: `starterTestFor`, `baselineBattery`, `rankTestGap`, `testRewardPreview` (XP or cooldown, attributes filled, rank-gate count, steps to potential).
+- **Phone analytics:** new events `assessment_prompt_seen`, `assessment_prompt_tapped`, `assessment_opened`, `assessment_abandoned`; `assessment_recorded` gains `from` and `firstTime`. Every link into assessments carries a `from` surface (`lib/testLinks.ts`, `lib/assessmentLinks.ts`). The catalogue accepts `?filter=new|due`.
+- **Checked:**
+  - engine tests (332), typecheck and lint;
+  - mobile typecheck, lint and unit tests (55);
+  - the local API accepting the extra record fields;
+  - the catalogue filter and the test screen in the web build.
+- **Not checked:** events in PostHog. They send only from release builds with consent.
+- **Ships as:** an EAS update. No API change.
+
 ## After a log: the reward comes first — 2026-12-02
 
 The screen after logging an entry (`log/[type].tsx` result) was audited in the web build at 375 px in Portuguese and reworked.

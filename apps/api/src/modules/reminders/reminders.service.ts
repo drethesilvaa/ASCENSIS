@@ -1,4 +1,4 @@
-import { addDays, dailyStreak, getEdition, guildStreakNeeded, isPaused, RIVALRY_METRICS, weekStart } from '@ascensis/engine';
+import { addDays, assessmentXpDue, dailyStreak, dueRetests, getAssessmentType, getEdition, guildStreakNeeded, isPaused, RIVALRY_METRICS, TEST_DUEL, weekStart, XP_RULES } from '@ascensis/engine';
 import { Injectable, Logger } from '@nestjs/common';
 import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -7,7 +7,7 @@ import { NotificationsService, type NewNotification } from '../notifications/not
 import { QUEST_SLOTS } from '../progression/quest-sync.js';
 import { rivalryScore } from '../progression/social-sync.js';
 import { guildWeekStats } from '../social/guild-rules.js';
-import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RIVALRY_HOURS, type ReminderFacts, type ReminderQuest, type ReminderWords } from './pick.js';
+import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RETEST_EVERY_DAYS, RIVALRY_HOURS, type ReminderFacts, type ReminderQuest, type ReminderWords } from './pick.js';
 
 const inAnyWindow = (hour: number) => Object.values(REMINDER_WINDOWS).some((w) => hour >= w.from && hour < w.to);
 
@@ -39,7 +39,7 @@ export class RemindersService {
         if (!u.profile || isPaused(u, now)) continue;
         const hour = localHour(now, u.profile.utcOffsetMinutes);
         if (!inAnyWindow(hour)) continue;
-        if (await this.remind(u.id, todayFor(u.profile.utcOffsetMinutes, now), hour, words)) reminders++;
+        if (await this.remind(u.id, todayFor(u.profile.utcOffsetMinutes, now), hour, words, now)) reminders++;
       } catch (error) {
         this.logger.error(`Reminder failed for ${u.id}: ${(error as Error).message}`);
       }
@@ -50,7 +50,7 @@ export class RemindersService {
     return { reminders, rivalries };
   }
 
-  private async remind(userId: string, today: string, hour: number, words: ReminderWords): Promise<boolean> {
+  private async remind(userId: string, today: string, hour: number, words: ReminderWords, now: Date): Promise<boolean> {
     const [logs, quests, dailies] = await Promise.all([
       this.prisma.reminderLog.findMany({ where: { userId, localDate: today }, select: { kind: true } }),
       this.prisma.userQuest.findMany({ where: { userId, status: { in: ['active', 'completed'] } }, include: { quest: { select: { title: true, category: true, reward: true } } } }),
@@ -86,10 +86,31 @@ export class RemindersService {
     }
 
     const coachToday = await this.coachToday(userId, today);
-    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, coachToday, sentToday: new Set(logs.map((l) => l.kind)) }, words);
+    const retest = hour >= REMINDER_WINDOWS.evening.from && hour < REMINDER_WINDOWS.evening.to ? await this.retestFact(userId, today, now) : undefined;
+    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, coachToday, ...retest, sentToday: new Set(logs.map((l) => l.kind)) }, words);
     if (!reminder) return false;
     if (!(await this.claim(userId, reminder.kind, today))) return false;
     return this.send([{ userId, category: 'reminder', title: reminder.title, body: reminder.body, data: { ...reminder.data, reminder: reminder.kind } }]);
+  }
+
+  /**
+   * The test to suggest retesting (R7): the most overdue standardized test the
+   * athlete took themselves, with the XP it would pay now, and when this
+   * reminder last went out (it goes out at most once a week).
+   */
+  private async retestFact(userId: string, today: string, now: Date): Promise<Pick<ReminderFacts, 'retest' | 'retestLastSent'> | undefined> {
+    const last = await this.prisma.reminderLog.findFirst({ where: { userId, kind: 'retest_due' }, orderBy: { localDate: 'desc' }, select: { localDate: true } });
+    if (last && addDays(last.localDate, RETEST_EVERY_DAYS) > today) return { retestLastSent: last.localDate };
+    const taken = await this.prisma.assessment.findMany({
+      where: { userId, deletedAt: null, activityId: null, milestoneId: null, status: { not: 'rejected' } },
+      select: { typeKey: true, localDate: true, source: true },
+    });
+    const due = dueRetests(taken, today)[0];
+    const def = due ? getAssessmentType(due.typeKey) : undefined;
+    if (!due || !def) return { retestLastSent: last?.localDate ?? null };
+    const paid = await this.prisma.xpEntry.findFirst({ where: { userId, sourceType: 'assessment', detail: { path: ['typeKey'], equals: due.typeKey } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+    const xp = assessmentXpDue(paid?.createdAt.toISOString(), now.toISOString()) ? XP_RULES.assessment.xp : 0;
+    return { retest: { typeKey: due.typeKey, name: def.name, days: due.days, xp }, retestLastSent: last?.localDate ?? null };
   }
 
   /** Workouts from a coach the athlete still works with (or an organisation they belong to), due today. */
@@ -141,7 +162,7 @@ export class RemindersService {
         if (hour < RIVALRY_HOURS.from || hour >= RIVALRY_HOURS.to) continue;
         const localDate = todayFor(offset, now);
         if (!isPaused(behind, now) && (await this.claim(notify, `rival:${r.id}`, localDate))) {
-          const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
+          const metric = r.metric === TEST_DUEL.metric ? TEST_DUEL : RIVALRY_METRICS.find((m) => m.key === r.metric);
           const [theirs, mine] = notify === r.challengerId ? [b, a] : [a, b];
           const daysLeft = r.endsOn ? Math.max(0, Math.round((Date.parse(r.endsOn) - Date.parse(localDate)) / 86_400_000)) : 0;
           const name = ahead.character?.name ?? 'Your rival';

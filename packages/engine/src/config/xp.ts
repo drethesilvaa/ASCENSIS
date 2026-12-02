@@ -43,8 +43,12 @@ export const XP_RULES = {
     dailyCap: 60,
   },
 
-  /** Completing an assessment: paid once per assessment type per cooldown. */
-  assessment: { xp: 40, cooldownDays: 28, maxPerDay: 3 },
+  /**
+   * Completing an assessment: paid once per assessment type per cooldown.
+   * `baselineMaxPerDay` replaces `maxPerDay` on one day only: the first day the
+   * athlete records tests from the 10-minute baseline, so all six can pay.
+   */
+  assessment: { xp: 40, cooldownDays: 28, maxPerDay: 3, baselineMaxPerDay: 6 },
   /** A new personal record. */
   personalRecord: { xp: 30, maxPerDay: 2 },
   /** A recorded milestone (belt, competition…). */

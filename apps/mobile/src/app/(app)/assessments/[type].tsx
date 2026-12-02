@@ -1,15 +1,24 @@
-import { getAssessmentType, XP_RULES } from '@ascensis/engine';
+import { ASSESSMENT_TYPES, attributesForAssessment, getAssessmentType, XP_RULES } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import type { AgeGraded } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
-import { useApiMutation, useAssessmentCatalog, useMe } from '@/api/hooks';
-import type { Assessment, Progress } from '@/api/types';
-import { Button, Card, Chip, DurationField, EmptyState, Icon, Notice, NumberField, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
-import { formatAssessmentValue, formatDate, formatNumber, retestIn } from '@/lib/format';
-import { distanceIn, parseDistance, parseWeight, useUnits, weightIn } from '@/lib/units';
+import { useApiMutation, useAssessmentCatalog, useMe, useOverview, usePlayer, useTestFriends } from '@/api/hooks';
+import type { Assessment, Overview, Progress } from '@/api/types';
+import { TestChanges, WhatYouGet } from '@/components/game/TestReward';
+import { PlayerRow } from '@/components/game';
+import { ShareActivitySheet, shareDataFromAssessment, type ShareCardData } from '@/components/game/ShareCard';
+import { rankName } from '@/lib/names';
+import { canShareImages } from '@/services/shareImage';
+import { Button, Card, EmptyState, Icon, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { AssessmentInput, useResultUnits } from '@/components/game/AssessmentInput';
+import { hasTestTimer, TestTimer } from '@/components/game/TestTimer';
+import { isProvisional, surfaceOf } from '@/lib/assessmentLinks';
+import { formatAssessmentValue, formatDate, retestIn } from '@/lib/format';
+import { track } from '@/services/monitoring';
+import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 interface Result {
@@ -22,20 +31,33 @@ interface Result {
   progress: Progress;
 }
 
-const UNIT_LABEL: Record<string, string> = { m: 'metres', km: 'km', cm: 'cm', kg: 'kg', reps: 'reps', bpm: 'bpm', ms: 'ms', w_per_kg: 'W/kg', pct: '%', ratio: '' };
+
+const FALLBACK_DEF = ASSESSMENT_TYPES[0]!;
 
 export default function RecordAssessment() {
   const { t } = useT();
   const units = useUnits();
-  const { type: typeKey } = useLocalSearchParams<{ type: string }>();
+  const { type: typeKey, from: fromParam, prefill, at, activityId } = useLocalSearchParams<{ type: string; from?: string; prefill?: string; at?: string; activityId?: string }>();
+  const from = surfaceOf(fromParam);
   const def = getAssessmentType(typeKey);
+  // Hooks before the early return: a placeholder def keeps the call order stable.
+  const { toStored } = useResultUnits(def ?? FALLBACK_DEF);
   const catalog = useAssessmentCatalog();
   const me = useMe();
-  const [value, setValue] = useState<number | null>(null);
+  // Confirming a result from a logged session (R8): its value, dated when the session started.
+  const fromSession = prefill && at && Number.isFinite(Number(prefill)) && !Number.isNaN(Date.parse(at)) ? { value: Number(prefill), at, activityId: activityId ?? null } : null;
+  const [value, setValue] = useState<number | null>(fromSession?.value ?? null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  const player = usePlayer(me.data?.id).data?.player;
   const [source, setSource] = useState<'standardized_test' | 'self_reported'>('standardized_test');
   const [result, setResult] = useState<Result | null>(null);
+  // Attributes as they were when Record was pressed, for the "Mobility ? → 46" headline.
+  const [before, setBefore] = useState<Overview['attributes'] | null>(null);
+  const overview = useOverview();
   const [protocolOpen, setProtocolOpen] = useState<boolean | null>(null);
   const record = useApiMutation<Record<string, unknown>, Result>((body) => ({ path: '/assessments', method: 'POST', body }));
+  const funnel = useTestFunnel(def?.key ?? typeKey, from, catalog.data ? !catalog.data.types.find((x) => x.key === def?.key)?.latest : null, value !== null, !!result);
 
   if (!def) return <Screen title={t('a.asm.assessment')} back><EmptyState icon="warning" title={t('a.asm.unknown')} /></Screen>;
   const latest = catalog.data?.types.find((t) => t.key === def.key)?.latest ?? null;
@@ -44,10 +66,6 @@ export default function RecordAssessment() {
   const needsBodyweight = def.normalize === 'per_bodyweight' && me.data && !me.data.profile.bodyweightKg;
   const derivedOnly = !def.standardized && def.inputKind !== 'rating' && def.inputKind !== 'load';
   const apiError = record.error instanceof ApiError ? record.error : null;
-  // kg and km results are entered in the athlete's own unit and stored metric.
-  const entryUnit = def.unit === 'kg' ? units.weight : def.unit === 'km' ? units.distance : null;
-  const toStored = (v: number | null) => (v === null ? null : def.unit === 'kg' ? parseWeight(v, units.weight) : def.unit === 'km' ? parseDistance(v, units.distance) : v);
-  const shownBound = (v: number) => (def.unit === 'kg' ? weightIn(v, units.weight, 0) : def.unit === 'km' ? distanceIn(v, units.distance, 1) : v);
 
   if (result) {
     return (
@@ -68,20 +86,31 @@ export default function RecordAssessment() {
         {result.assessment.status === 'flagged' ? (
           <>
             <Notice tone="warning" title={t('a.asm.heldTitle')}>{t('a.asm.heldBody')}</Notice>
-            <Button label="Ask for a review" icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { assessmentId: result.assessment.id, label: `${def.name} · ${formatDate(result.assessment.measuredAt, false)}` } })} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
+            <Button label={t('a.asm.askReview')} icon="flag" variant="secondary" small onPress={() => router.push({ pathname: '/reviews/new', params: { assessmentId: result.assessment.id, label: `${def.name} · ${formatDate(result.assessment.measuredAt, false)}` } })} style={{ alignSelf: 'flex-start', marginBottom: space.md }} />
           </>
         ) : null}
-        {result.progress.power.after !== result.progress.power.before ? (
-          <Notice tone="success">Overall power {formatNumber(result.progress.power.before)} → {formatNumber(result.progress.power.after)}</Notice>
-        ) : null}
+        <TestChanges typeKey={def.key} before={before} progress={result.progress} />
         <T variant="small" center style={{ marginVertical: space.md }}>{t('a.asm.repeat')}</T>
+        {canShareImages && result.assessment.status !== 'flagged' ? (
+          <Button
+            label={t('a.share.result')}
+            icon="share"
+            variant="secondary"
+            onPress={() => setSharing(shareDataFromAssessment({
+              typeKey: def.key, name: def.name, score: result.score, value: formatAssessmentValue(result.assessment.rawValue, result.assessment.unit, units),
+              measuredAt: result.assessment.measuredAt, xp: result.xpAwarded, attribute: attributesForAssessment(def.key)[0]?.name ?? null, ageGraded: result.ageGraded,
+            }, player ? { name: player.name, rank: `${rankName(player.rankKey, player.rankName)} · Lv ${player.level}` } : null))}
+            style={{ marginBottom: space.sm }}
+          />
+        ) : null}
         <Button label={t('a.common.done')} onPress={() => router.back()} />
+        <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
       </Screen>
     );
   }
 
   return (
-    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported' }, { onSuccess: setResult })} loading={record.isPending} disabled={value === null || !!needsBodyweight} />}>
+    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => { setBefore(overview.data?.attributes ?? null); record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', from, firstTime: funnel.firstTime, ...(fromSession ? { measuredAt: fromSession.at, note: `Confirmed from a logged session on ${fromSession.at.slice(0, 10)}` } : {}) }, { onSuccess: setResult }); }} loading={record.isPending} disabled={value === null || !!needsBodyweight || (!!fromSession && !confirmed)} />}>
       {/* Where you stand on this test, first: last result and when it is worth repeating. */}
       <Card>
         <Row gap={space.sm}>
@@ -94,7 +123,7 @@ export default function RecordAssessment() {
             <View style={{ flex: 1 }}>
               <T variant="tiny">{t('a.asm.last')}</T>
               <T variant="heading">{formatAssessmentValue(latest.rawValue, latest.unit, units)}</T>
-              <T variant="tiny">{formatDate(latest.measuredAt)}</T>
+              <T variant="tiny">{formatDate(latest.measuredAt)}{isProvisional(latest) ? ` · ${t('a.confirm.provisional')}` : ''}</T>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <T variant="number" color={colors.gold} style={{ fontSize: 34, lineHeight: 40 }}>{Math.round(latest.score)}</T>
@@ -105,6 +134,9 @@ export default function RecordAssessment() {
           <T variant="small" style={{ marginTop: space.sm }}>{def.standardized ? t('a.asm.notTaken') : t('a.asm.notRated')}</T>
         )}
       </Card>
+
+      {derivedOnly ? null : <WhatYouGet typeKey={def.key} />}
+      {def.standardized ? <FriendsWhoTested typeKey={def.key} /> : null}
 
       {derivedOnly ? (
         <View style={{ marginTop: space.lg }}>
@@ -123,30 +155,17 @@ export default function RecordAssessment() {
           ) : null}
           {record.error ? <Notice tone="danger" title={errorMessage(record.error)}>{apiError?.issues.length ? apiError.issues.map((i) => i.message).join(' ') : t('a.asm.nothingRecorded')}</Notice> : null}
 
-          {def.inputKind === 'duration' ? (
-            <DurationField label={t('a.asm.time')} seconds={value} onChange={setValue} showHours={def.bounds.max >= 3600} maxSeconds={def.bounds.max} fraction={def.better === 'lower' && def.bounds.min < 60} />
-          ) : def.inputKind === 'rating' ? (
-            <View style={{ marginBottom: space.lg }}>
-              <Row gap={space.xs} style={{ flexWrap: 'wrap' }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <Chip key={v} label={String(v)} selected={value === v} onPress={() => setValue(v)} />)}</Row>
-              <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.ratingScale')}</T>
-            </View>
-          ) : (
-            <NumberField label={def.inputKind === 'load' ? t('a.asm.oneRm') : t('a.asm.result')} unit={entryUnit ?? UNIT_LABEL[def.unit] ?? def.unit} value={value} onChange={setValue} allowNegative={def.bounds.min < 0} hint={t('a.asm.between', { min: shownBound(def.bounds.min), max: shownBound(def.bounds.max) })} />
-          )}
-
-          {def.standardized ? (
-            <>
-              <T variant="label" style={{ marginBottom: space.xs }}>{t('a.asm.how')}</T>
-              <Segmented value={source} onChange={setSource} options={[{ value: 'standardized_test', label: t('a.asm.protocol') }, { value: 'self_reported', label: t('a.asm.estimate') }]} />
-              <T variant="tiny" style={{ marginTop: space.xs }}>{source === 'standardized_test' ? t('a.asm.protocolNote') : t('a.asm.estimateNote', { cap: def.selfReportCap ?? 70 })}</T>
-            </>
-          ) : (
-            <Notice>
-              {def.inputKind === 'load'
-                ? t('a.asm.loadNote', { cap: def.selfReportCap ?? 70 })
-                : t('a.asm.ratingNote', { cap: def.selfReportCap ?? 65 })}
-            </Notice>
-          )}
+          {fromSession ? (
+            <Card style={{ marginBottom: space.lg }}>
+              <Row gap={space.sm}>
+                <Icon name="link" size={16} color={colors.gold} />
+                <T variant="label" color={colors.gold} style={{ flex: 1 }}>{t('a.confirm.from', { date: formatDate(fromSession.at) })}</T>
+              </Row>
+              <Toggle label={def.unit === 'sec' && def.better === 'lower' ? t('a.confirm.checkDistance') : t('a.confirm.checkEffort')} value={confirmed} onChange={setConfirmed} />
+              {!confirmed ? <T variant="tiny">{t('a.confirm.checkNeeded')}</T> : null}
+            </Card>
+          ) : hasTestTimer(def.key) ? <TestTimer typeKey={def.key} onTime={setValue} /> : null}
+          <AssessmentInput def={def} value={value} onChange={setValue} source={source} onSource={setSource} />
         </Section>
       )}
 
@@ -162,10 +181,81 @@ export default function RecordAssessment() {
         {showProtocol ? (
           <>
             <T variant="body" style={{ marginTop: space.md }}>{def.protocol}</T>
-            <T variant="tiny" style={{ marginTop: space.sm }}>Retest no sooner than every {def.retestDays} days.</T>
+            <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.asm.retestEvery', { days: def.retestDays })}</T>
           </>
         ) : null}
       </Card>
     </Screen>
   );
+}
+
+/**
+ * "3 friends have taken this test" (R9): friends who share test results, with
+ * their latest score one tap away, and "Duel a friend" beside it: a week to
+ * both take this test, best score wins. The line hides while no friend has
+ * shared a result; the duel action stays.
+ */
+function FriendsWhoTested({ typeKey }: { typeKey: string }) {
+  const { t } = useT();
+  const friends = useTestFriends(typeKey).data;
+  const [open, setOpen] = useState(false);
+  const duel = () => {
+    track('test_duel_opened', { typeKey });
+    router.push({ pathname: '/rivalries/duel', params: { typeKey } });
+  };
+  return (
+    <Card style={{ marginTop: space.md }}>
+      {friends?.count ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+          <Row gap={space.sm}>
+            <Icon name="users" size={16} color={colors.lume} />
+            <T variant="bodyStrong" style={{ flex: 1 }}>{friends.count === 1 ? t('a.friends.takenOne') : t('a.friends.takenMany', { count: friends.count })}</T>
+            <T variant="small" color={colors.lume}>{t('a.friends.compare')}</T>
+            <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textMuted} />
+          </Row>
+        </Pressable>
+      ) : (
+        <Row gap={space.sm}>
+          <Icon name="users" size={16} color={colors.lume} />
+          <T variant="small" style={{ flex: 1 }}>{t('a.duel.pitch')}</T>
+        </Row>
+      )}
+      {open && friends?.count ? (
+        <View style={{ marginTop: space.sm }}>
+          {friends.friends.map((f) => (
+            <PlayerRow key={f.player.userId} player={f.player} onPress={() => router.push(`/players/${f.player.userId}`)} right={<T variant="bodyStrong" color={colors.gold}>{f.score}</T>} />
+          ))}
+        </View>
+      ) : null}
+      <Button label={t('a.duel.title')} icon="swords" variant="secondary" small onPress={duel} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+    </Card>
+  );
+}
+
+/**
+ * The test screen's part of the assessment funnel: `assessment_opened` once the
+ * catalogue says whether this is a first attempt, and `assessment_abandoned`
+ * when the screen closes without a recorded result. The `from` and
+ * `firstTime` it returns go into the record request, where monitoring turns
+ * them into `assessment_recorded` properties (the API ignores them).
+ */
+function useTestFunnel(typeKey: string, from: string, firstTime: boolean | null, hasValue: boolean, recorded: boolean) {
+  const opened = useRef(false);
+  const state = useRef({ typeKey, from, hasValue, recorded });
+  useEffect(() => {
+    state.current = { typeKey, from, hasValue, recorded };
+  }, [typeKey, from, hasValue, recorded]);
+
+  useEffect(() => {
+    if (opened.current || firstTime === null) return;
+    opened.current = true;
+    track('assessment_opened', { typeKey, from, firstTime });
+  }, [typeKey, from, firstTime]);
+
+  useEffect(() => () => {
+    const s = state.current;
+    if (opened.current && !s.recorded) track('assessment_abandoned', { typeKey: s.typeKey, from: s.from, hadValue: s.hasValue });
+  }, []);
+
+  return { firstTime: firstTime ?? undefined };
 }

@@ -155,6 +155,22 @@ type AnalyticsEvent =
   | 'activity_shared'
   | 'template_created'
   | 'assessment_recorded'
+  // Assessment funnel: a prompt was shown or tapped, a test opened, left without a result (see lib/assessmentLinks)
+  | 'assessment_prompt_seen'
+  | 'assessment_prompt_tapped'
+  | 'assessment_opened'
+  | 'assessment_abandoned'
+  // The 10-minute baseline flow (app/(app)/assessments/baseline.tsx)
+  | 'baseline_started'
+  | 'baseline_step'
+  | 'baseline_completed'
+  // The app opened from a retest reminder push (R7)
+  | 'retest_reminder_opened'
+  // A test result shared as an image (R9)
+  | 'assessment_shared'
+  // A test duel: the duel screen opened from a test, a duel sent (R9)
+  | 'test_duel_opened'
+  | 'test_duel_sent'
   | 'milestone_added'
   | 'review_requested'
   | 'progression_paused'
@@ -218,8 +234,9 @@ export function identify(userId: string | null) {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const pick = (body: unknown, key: string) => str((body as Record<string, unknown> | undefined)?.[key]);
-/** Only defined string values, so an event never carries a missing or non-string field. */
-const props = (entries: Record<string, string | number | undefined>): Props | undefined => {
+const flag = (body: unknown, key: string) => { const v = (body as Record<string, unknown> | undefined)?.[key]; return typeof v === 'boolean' ? v : undefined; };
+/** Only defined values, so an event never carries a missing or non-string field. */
+const props = (entries: Record<string, string | number | boolean | undefined>): Props | undefined => {
   const out = Object.fromEntries(Object.entries(entries).filter(([, v]) => v !== undefined)) as Props;
   return Object.keys(out).length ? out : undefined;
 };
@@ -235,7 +252,7 @@ const WRITES: { method: string; path: RegExp; event: AnalyticsEvent; props?: (bo
   { method: 'PATCH', path: /^\/activities\/[^/]+$/, event: 'activity_edited' },
   { method: 'POST', path: /^\/activities\/[^/]+\/photos$/, event: 'event_photo_added' },
   { method: 'POST', path: /^\/activities\/templates$/, event: 'template_created' },
-  { method: 'POST', path: /^\/assessments$/, event: 'assessment_recorded', props: (b) => props({ typeKey: pick(b, 'typeKey'), source: pick(b, 'source') }) },
+  { method: 'POST', path: /^\/assessments$/, event: 'assessment_recorded', props: (b) => props({ typeKey: pick(b, 'typeKey'), source: pick(b, 'source'), from: pick(b, 'from'), firstTime: flag(b, 'firstTime'), inBaseline: flag(b, 'inBaseline') }) },
   { method: 'POST', path: /^\/milestones$/, event: 'milestone_added', props: (b) => props({ kind: pick(b, 'kind'), discipline: pick(b, 'disciplineKey') }) },
   { method: 'POST', path: /^\/me\/reviews$/, event: 'review_requested' },
   { method: 'POST', path: /^\/progression\/pause$/, event: 'progression_paused' },

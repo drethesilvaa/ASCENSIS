@@ -7,6 +7,7 @@ import { api } from '@/api/client';
 import { deleteSecret, getSecret, setSecret } from '@/api/storage';
 import { tr } from '@/lib/i18n';
 import { notificationTarget } from '@/lib/notificationTarget';
+import { track } from '@/services/monitoring';
 
 export type PushState =
   | { status: 'registered' }
@@ -147,6 +148,7 @@ export function usePushTapRouting(): void {
       handled.add(identifier);
       const data = content.data ?? {};
       if (typeof data.notificationId === 'string') void api(`/notifications/${data.notificationId}/read`, { method: 'POST' }).catch(() => undefined);
+      if (data.reminder === 'retest_due') track('retest_reminder_opened', { reason: 'due', ...(typeof data.typeKey === 'string' ? { typeKey: data.typeKey } : {}) });
       const href = notificationTarget(data);
       if (href) router.push(href);
     };
@@ -175,5 +177,25 @@ export async function notifyLocally(title: string, body: string, data: Record<st
     await Notifications.scheduleNotificationAsync({ content: { title, body, data }, trigger: Platform.OS === 'android' ? { channelId: 'progress' } : null });
   } catch {
     // Best-effort: the app shows the same sessions the next time it opens.
+  }
+}
+
+/**
+ * A reminder from this phone at a set time ("measure your resting heart rate
+ * tomorrow morning"). Resolves false where it cannot be scheduled: web, Expo
+ * Go, or notifications not allowed.
+ */
+export async function remindLocallyAt(date: Date, title: string, body: string, data: Record<string, unknown>): Promise<boolean> {
+  if (Platform.OS === 'web' || IS_EXPO_GO) return false;
+  try {
+    const Notifications = await loadNotifications();
+    if (!(await Notifications.getPermissionsAsync()).granted) return false;
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'progress' } : {}) },
+    });
+    return true;
+  } catch {
+    return false;
   }
 }

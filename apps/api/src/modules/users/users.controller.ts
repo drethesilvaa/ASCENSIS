@@ -33,6 +33,7 @@ const profileSchema = z.object({
   publicActivityPhotos: z.boolean().optional(),
   publicActivityRoutes: z.boolean().optional(),
   publicRecentActivities: z.boolean().optional(),
+  publicTestResults: z.boolean().optional(),
   discoverable: z.boolean().optional(),
   hideFromMinors: z.boolean().optional(),
   ageBracketVisible: z.boolean().optional(),

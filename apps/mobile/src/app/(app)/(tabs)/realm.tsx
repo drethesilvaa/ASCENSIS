@@ -9,6 +9,7 @@ import { GuildEmblem, GuildListCard } from '@/components/game/Guild';
 import { formatRivalryScore, rivalryStatusLabel } from '@/components/game/Rivalry';
 import { ActivityPost } from '@/components/game/ActivityPost';
 import { DailyPost } from '@/components/game/DailyPost';
+import { TestPost } from '@/components/game/TestPost';
 import { playDailyGame, PuzzlesToday, usePuzzleDare } from '@/components/game/MindCards';
 import { WorldBanner } from '@/components/art/WorldBanner';
 import { Button, Card, Dotted, Icon, ListItem, Notice, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
@@ -134,7 +135,7 @@ function FriendsActivity({ items, hasMore, hasFriends }: { items: FeedItem[] | u
         <Card><T variant="small">Quiet for now. When your friends log a workout, it shows up here for kudos.</T></Card>
       ) : (
         <>
-          {items.map((item) => (item.kind === 'daily' ? <DailyPost key={item.id} item={item} /> : <ActivityPost key={item.id} item={item} player={item.player} canReact onPress={() => router.push(`/sessions/${item.id}?userId=${item.player.userId}`)} />))}
+          {items.map((item) => (item.kind === 'daily' ? <DailyPost key={item.id} item={item} /> : item.kind === 'test' ? <TestPost key={item.id} item={item} /> : <ActivityPost key={item.id} item={item} player={item.player} canReact onPress={() => router.push(`/sessions/${item.id}?userId=${item.player.userId}`)} />))}
           {hasMore ? <Button label="See more" variant="ghost" small onPress={() => router.push('/feed')} style={{ alignSelf: 'center' }} /> : null}
         </>
       )}

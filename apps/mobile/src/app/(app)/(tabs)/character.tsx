@@ -18,7 +18,8 @@ import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
 import { BeltGameLine } from '@/components/game/BjjGameCard';
 import { hubsFor, SPORT_META } from '@/components/game/SportHub';
 import { colors, space } from '@/theme';
-import { dateLocale } from '@/lib/i18n';
+import { dateLocale, useT } from '@/lib/i18n';
+import { catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen } from '@/lib/assessmentLinks';
 
 const monthKey = (date: string) => date.slice(0, 7);
 const previousMonth = (date: string) => {
@@ -154,10 +155,7 @@ function StatsTab() {
                 <Stat label={w.potential} value={o.potential.band === 'uncharted' ? '?' : o.potential.score} color={colors.lume} />
               </View>
               {o.potential.band === 'uncharted' && toPotential > 0 ? (
-                <Row gap={space.sm} style={{ marginTop: space.md }}>
-                  <T variant="small" style={{ flex: 1 }}>{w.potentialHint(toPotential)}</T>
-                  <Button label="Assess" small variant="secondary" onPress={() => router.push('/assessments')} style={{ minHeight: 44 }} />
-                </Row>
+                <PotentialPrompt left={toPotential} />
               ) : null}
             </Card>
             <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ marginTop: space.md }} />
@@ -223,7 +221,7 @@ function StatsTab() {
               <View style={styles.tiles}>
                 <Tile icon="bolt" title="Attributes" detail={`${assessed} / ${o.attributes.filter((a) => a.layer === 'core').length}`} onPress={() => router.push('/attributes')} />
                 <Tile icon="sword" title={w.classLabel} detail={cls ? cls.name : unlockedClasses.length ? `${unlockedClasses.length} unlocked` : undefined} onPress={() => router.push('/classes')} />
-                <Tile icon="ruler" title="Assessments" onPress={() => router.push('/assessments')} />
+                <Tile icon="ruler" title="Assessments" onPress={() => router.push(catalogueHref('profile_journey'))} />
                 <Tile icon="crest" title="Milestones" onPress={() => router.push('/milestones')} />
                 <Tile icon="bolt" title="Personal records" onPress={() => router.push('/records')} />
                 <Tile icon="trophy" title="Trophy room" onPress={() => router.push('/achievements')} />
@@ -322,3 +320,33 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.sm },
   tile: { width: '48.5%', minHeight: 88, padding: space.md },
 });
+
+/**
+ * "Assess N more attributes to see your potential", with a button straight
+ * into the next starter test (the catalogue when none fits).
+ */
+function PotentialPrompt({ left }: { left: number }) {
+  const { t } = useT();
+  const next = useNextUnlock();
+  usePromptSeen('profile_potential', next?.attributeKey);
+  return (
+    <Row gap={space.sm} style={{ marginTop: space.md }}>
+      <T variant="small" style={{ flex: 1 }}>{left === 1 ? t('a.potential.one') : t('a.potential.many', { count: left })}</T>
+      <Button
+        label={next ? t('a.unlock.label') : 'Assess'}
+        small
+        variant="secondary"
+        style={{ minHeight: 44 }}
+        onPress={() => {
+          if (next) {
+            trackPromptTap('profile_potential', 'test', next.attributeKey);
+            router.push(testHref(next.typeKey, 'profile_potential'));
+          } else {
+            trackPromptTap('profile_potential', 'catalogue');
+            router.push(catalogueHref('profile_potential', 'new'));
+          }
+        }}
+      />
+    </Row>
+  );
+}
