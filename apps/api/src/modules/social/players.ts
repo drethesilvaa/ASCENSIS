@@ -1,4 +1,4 @@
-import { getClass, getDiscipline, getRace, getRank, gradeLabel, isRankable, type ConfidenceLevel } from '@ascensis/engine';
+import { getClass, getDiscipline, getRace, getRank, gradeLabel, isProfileBanner, isRankable, type ConfidenceLevel } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
 import { photoPath } from '../users/photo.js';
 
@@ -15,6 +15,8 @@ export interface PlayerCard {
   className: string | null;
   /** The badge the athlete chose to show on their photo; falls back to the profile badge without a class. */
   featuredBadge: 'profile' | 'class';
+  /** The sport photo the athlete chose for their profile; null follows their main sport. */
+  bannerKey: string | null;
   level: number;
   /** null while the rating is provisional: a number that rests on too little evidence is not shown to others. */
   overallPower: number | null;
@@ -36,6 +38,7 @@ export const cardSelect = {
   rankKey: true,
   classKey: true,
   featuredBadge: true,
+  bannerKey: true,
   level: true,
   overallPower: true,
   powerConfidence: true,
@@ -57,6 +60,7 @@ type CardRow = {
   rankKey: string;
   classKey: string | null;
   featuredBadge: string;
+  bannerKey: string | null;
   level: number;
   overallPower: number;
   powerConfidence: string;
@@ -83,6 +87,7 @@ export function toCard(row: CardRow): PlayerCard {
     classKey: row.classKey,
     className: row.classKey ? (getClass(row.classKey)?.name ?? null) : null,
     featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class' : 'profile',
+    bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,
     overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,
     powerConfidence: row.powerConfidence,

@@ -97,6 +97,8 @@ export interface CharacterFields {
   raceKey: string;
   classKey: string | null;
   title: string | null;
+  /** The sport photo chosen for the profile and Home (PROFILE_BANNERS); null follows the main sport. */
+  bannerKey?: string | null;
   appearance: Appearance;
   universeKey: string;
   level: number;
@@ -345,6 +347,8 @@ export interface PlayerCard {
   className: string | null;
   /** Which badge the athlete shows on their photo. */
   featuredBadge?: 'profile' | 'class';
+  /** The sport photo heading their profile; null (or absent on an older API) follows their main sport. */
+  bannerKey?: string | null;
   level: number;
   overallPower: number | null;
   powerConfidence: string;

@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 import { Avatar } from '@/components/art/Avatar';
 import { monoEmblemXml } from '@/components/art/ascensisMonoXml';
-import { sportHeader } from '@/components/art/sportHeaders';
+import type { ProfileBanner } from '@ascensis/engine';
+import { sportHeaderArt } from '@/components/art/sportHeaders';
 import { SummaryRing } from '@/components/session/SessionKit';
 import { Button, Icon, T, Text, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -36,8 +37,10 @@ export function mainSport(typeKeys: string[]): string {
  * sport's photo with glass controls, the athlete's name, today's XP ring, and the
  * two ways in (start that sport live, or log by hand).
  */
-export function HomeHero({ typeKey, name, kicker, level, photoUrl, sex, unread, xpToday, xpCap, sessionsToday }: {
+export function HomeHero({ typeKey, banner, name, kicker, level, photoUrl, sex, unread, xpToday, xpCap, sessionsToday }: {
   typeKey: string;
+  /** The athlete's banner (useMyBanner), the same photo that heads their profile. */
+  banner: ProfileBanner;
   name: string;
   kicker: string;
   level: number;
@@ -57,7 +60,7 @@ export function HomeHero({ typeKey, name, kicker, level, photoUrl, sex, unread, 
     <View>
       {/* Bleeds to the screen edges and under the status bar, like the session header. */}
       <View style={[styles.photo, { height: PHOTO_HEIGHT + insets.top, marginTop: -(insets.top + space.sm) }]}>
-        <Image source={sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.art} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Image source={sportHeaderArt(banner, isDark ? 'dark' : 'light')} style={styles.art} resizeMode="cover" accessibilityIgnoresInvertColors />
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="homeFade" x1="0" y1="0" x2="0" y2="1">

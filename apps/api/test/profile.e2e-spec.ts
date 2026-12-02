@@ -79,4 +79,29 @@ describe('profile statistics', () => {
     expect(inv.url).toMatch(/\/api\/v1\/r\/friend$/);
     expect(inv.message).toContain(inv.name);
   });
+  it('sets the profile banner to a shipped sport photo, shows it to friends, and clears it', async () => {
+    const me = await createAthlete(t, 'Bannered');
+    const pal = await createAthlete(t, 'BannerPal');
+    await befriend(me, pal);
+
+    // Nothing chosen: the app follows the main sport.
+    expect((await t.api().get('/api/v1/character').set(me.auth).expect(200)).body.bannerKey).toBeNull();
+
+    const set = (await t.api().patch('/api/v1/character').set(me.auth).send({ bannerKey: 'swim' }).expect(200)).body;
+    expect(set.bannerKey).toBe('swim');
+    // Home reads the character from the progression overview; the profile from the player card.
+    expect((await t.api().get('/api/v1/progression').set(me.auth).expect(200)).body.character.bannerKey).toBe('swim');
+    expect((await t.api().get(`/api/v1/players/${me.id}`).set(me.auth).expect(200)).body.player.bannerKey).toBe('swim');
+    expect((await t.api().get(`/api/v1/players/${me.id}`).set(pal.auth).expect(200)).body.player.bannerKey).toBe('swim');
+
+    // Only banners the app ships; uploads or made-up keys are refused and change nothing.
+    await t.api().patch('/api/v1/character').set(me.auth).send({ bannerKey: 'https://example.com/me.jpg' }).expect(400);
+    await t.api().patch('/api/v1/character').set(me.auth).send({ bannerKey: 'quests' }).expect(400);
+    expect((await t.api().get('/api/v1/character').set(me.auth).expect(200)).body.bannerKey).toBe('swim');
+
+    // Other edits leave it alone; null goes back to the main sport.
+    await t.api().patch('/api/v1/character').set(me.auth).send({ featuredBadge: 'profile' }).expect(200);
+    expect((await t.api().get('/api/v1/character').set(me.auth).expect(200)).body.bannerKey).toBe('swim');
+    expect((await t.api().patch('/api/v1/character').set(me.auth).send({ bannerKey: null }).expect(200)).body.bannerKey).toBeNull();
+  });
 });

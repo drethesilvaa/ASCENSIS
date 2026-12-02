@@ -7,6 +7,7 @@ import { Avatar } from '@/components/art/Avatar';
 import { RankBadge } from '@/components/art/Crest';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { WorldBanner } from '@/components/art/WorldBanner';
+import { useMyBanner } from '@/components/art/banners';
 import { ActivityRow, EvolutionCard, QuestCard } from '@/components/game';
 import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
@@ -23,7 +24,7 @@ import { copy, isReality } from '@/edition';
 import { formatNumber } from '@/lib/format';
 import { useOutbox } from '@/stores/outbox';
 import { SportHomeCard } from '@/components/game/SportHomeCard';
-import { HomeHero, mainSport } from '@/components/game/HomeHero';
+import { HomeHero } from '@/components/game/HomeHero';
 import { hubsFor } from '@/components/game/SportHub';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 
@@ -41,6 +42,7 @@ export default function Dashboard() {
   const recent = useActivities();
   const friends = useFriends();
   const notifications = useNotifications();
+  const banner = useMyBanner();
   const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: t('a.dash.claimQueued') }));
   const pending = useOutbox((s) => s.items);
   const { width: windowWidth } = useWindowDimensions();
@@ -250,7 +252,8 @@ export default function Dashboard() {
             return (
               <>
                 <HomeHero
-                  typeKey={mainSport((recent.data?.items ?? []).map((a) => a.typeKey))}
+                  typeKey={banner.mainSport}
+                  banner={banner.banner}
                   name={o.character.name}
                   kicker={[race?.name, cls?.name].filter(Boolean).join(' · ')}
                   level={o.level.level}

@@ -947,7 +947,9 @@ export function Async<D>({ query, children, empty }: { query: { data: D | undefi
   if (query.error && query.data === undefined) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.data === undefined || query.data === null) return <>{empty ?? null}</>;
   // Content fades in once it arrives instead of popping over the spinner.
-  return <Animated.View entering={motion.fade} style={{ flex: 1 }}>{children(query.data)}</Animated.View>;
+  // Grows into spare room but keeps its content height (no zero flex-basis), so two blocks in
+  // one scroll view do not split the page evenly and leave a gap under the shorter one.
+  return <Animated.View entering={motion.fade} style={{ flexGrow: 1, flexShrink: 1 }}>{children(query.data)}</Animated.View>;
 }
 
 /** A tappable list row with an icon, title, detail and chevron. */
@@ -956,7 +958,8 @@ export function ListItem({ icon, title, detail, right, onPress, color = colors.t
     <Pressable accessibilityRole={onPress ? containerRole : undefined} disabled={!onPress} onPress={() => { tap(); onPress?.(); }} style={({ pressed }) => [styles.listItem, pressed ? { opacity: 0.7 } : null]}>
       {icon ? <Icon name={icon} size={20} color={destructive ? colors.danger : color} /> : null}
       <View style={{ flex: 1 }}>
-        <T variant="body" color={destructive ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
+        {/* Two lines, not one: Portuguese titles run longer and must not be cut off. */}
+        <T variant="body" color={destructive ? colors.danger : colors.text} numberOfLines={2}>{title}</T>
         {detail ? <T variant="small" numberOfLines={2}>{detail}</T> : null}
       </View>
       {right ?? (onPress ? <Icon name="chevronRight" size={16} color={colors.textFaint} /> : null)}

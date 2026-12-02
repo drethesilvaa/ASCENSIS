@@ -26,6 +26,7 @@ export * from './config/races.js';
 export * from './config/classes.js';
 export * from './config/appearance.js';
 export * from './config/profile.js';
+export * from './config/banners.js';
 export * from './config/pace.js';
 export * from './config/games.js';
 

@@ -6,6 +6,7 @@ import {
   getRace,
   getRank,
   invalidAppearanceFields,
+  isProfileBanner,
   normalizeAppearance,
   RACES,
   type Appearance,
@@ -31,7 +32,7 @@ const appearance = z.object({
 });
 
 const createSchema = z.object({ name, appearance: appearance.partial().default({}), universeKey: z.string().max(40).optional() });
-const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), featuredBadge: z.enum(['profile', 'class']).optional(), universeKey: z.string().max(40).optional() });
+const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), featuredBadge: z.enum(['profile', 'class']).optional(), bannerKey: z.string().max(40).nullish(), universeKey: z.string().max(40).optional() });
 const classSchema = z.object({ classKey: z.string().max(40) });
 const evolveSchema = z.object({ raceKey: z.string().max(40) });
 
@@ -101,6 +102,11 @@ export class CharactersController {
     if (body.featuredBadge) {
       if (body.featuredBadge === 'class' && !character.classKey) throw new BadRequestException('Choose a class before showing its badge.');
       data.featuredBadge = body.featuredBadge;
+    }
+    if (body.bannerKey !== undefined) {
+      // Only the sport photos the app ships; null goes back to following the main sport.
+      if (body.bannerKey !== null && !isProfileBanner(body.bannerKey)) throw new BadRequestException('That banner is not available.');
+      data.bannerKey = body.bannerKey;
     }
     if (body.title !== undefined) {
       // A title must have been earned: a rank held, or an achievement unlocked.

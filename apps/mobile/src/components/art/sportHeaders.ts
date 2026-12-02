@@ -1,41 +1,12 @@
+import type { ProfileBanner } from '@ascensis/engine';
 import type { ImageSourcePropType } from 'react-native';
 
 /**
  * Header art for the live-workout screen: one photo per sport family, in a dark and a light
  * version (WebP, 1100 px wide). Sports without an entry fall back to the `other` art.
  */
-export type SportHeaderFamily =
-  | 'adaptive_court'
-  | 'adaptive_road'
-  | 'adaptive_strength'
-  | 'boccia'
-  | 'climb'
-  | 'conditioning'
-  | 'court'
-  | 'cycle'
-  | 'dance'
-  | 'field'
-  | 'grapple'
-  | 'handball'
-  | 'handcycling'
-  | 'hike'
-  | 'mind'
-  | 'other'
-  | 'para_swim'
-  | 'racket'
-  | 'row'
-  | 'rugby'
-  | 'run'
-  | 'sitting_volleyball'
-  | 'snow'
-  | 'strength'
-  | 'strike'
-  | 'surf'
-  | 'swim'
-  | 'tennis'
-  | 'volleyball'
-  | 'wheelchair_rugby'
-  | 'wrestling';
+/** The sport families with header art. The engine's PROFILE_BANNERS is the same list, so any of them can be a profile banner. */
+export type SportHeaderFamily = ProfileBanner;
 
 const ART: Record<SportHeaderFamily, { dark: ImageSourcePropType; light: ImageSourcePropType }> = {
   adaptive_court: { dark: require('@/assets/art/sport-headers/adaptive_court-dark.webp'), light: require('@/assets/art/sport-headers/adaptive_court-light.webp') },
@@ -113,6 +84,11 @@ export const SPORT_HEADER: Readonly<Record<string, SportHeaderFamily>> = {
   recovery: 'mind',
   other_sport: 'other',
 };
+
+/** One family's header art, for the profile banner. */
+export function sportHeaderArt(family: SportHeaderFamily, theme: 'dark' | 'light'): ImageSourcePropType {
+  return ART[family][theme];
+}
 
 export function sportHeader(typeKey: string, theme: 'dark' | 'light'): ImageSourcePropType {
   return ART[SPORT_HEADER[typeKey] ?? 'other'][theme];
