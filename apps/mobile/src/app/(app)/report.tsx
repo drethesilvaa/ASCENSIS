@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Share, View, useWindowDimensions } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useInvite, useReport } from '@/api/hooks';
 import type { PeriodTotals, Report } from '@/api/types';
 import { Stat } from '@/components/game';
 import { Async, Button, Card, Icon, Pill, Row, Screen, Section, T } from '@/components/ui';
-import { formatDuration } from '@/lib/format';
+import { formatAssessmentValue, formatDuration } from '@/lib/format';
+import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
 
@@ -37,6 +38,7 @@ export default function ReportScreen() {
   const [period, setPeriod] = useState<string | undefined>(params.period);
   const report = useReport(period);
   const invite = useInvite();
+  const units = useUnits();
 
   const share = (r: Report) => {
     const lines = [
@@ -100,7 +102,7 @@ export default function ReportScreen() {
                       {r.topDiscipline ? <Highlight icon="sparkle" title={`Most trained: ${r.topDiscipline.name}`} detail={minutes(r.topDiscipline.minutes)} /> : null}
                       {r.longestMinutes > 0 ? <Highlight icon="clock" title="Longest session" detail={minutes(r.longestMinutes)} /> : null}
                       {r.ranksEarned.map((k) => <Highlight key={k.key} icon="crest" title={`Rank earned: ${k.name}`} />)}
-                      {r.records.top.map((rec) => <Highlight key={`${rec.label}${rec.localDate}`} icon="bolt" title={`Record: ${rec.label}`} detail={`${rec.value} ${rec.unit}`} />)}
+                      {r.records.top.map((rec) => <Highlight key={`${rec.label}${rec.localDate}`} icon="bolt" title={`Record: ${rec.label}`} detail={formatAssessmentValue(rec.value, rec.unit, units)} />)}
                       {r.achievements.length > 0 ? (
                         <View>
                           <Row gap={space.sm}><Icon name="trophy" size={18} color={colors.gold} /><T variant="bodyStrong">{r.achievements.length} trophies earned</T></Row>
@@ -146,9 +148,10 @@ function Highlight({ icon, title, detail }: { icon: 'sparkle' | 'clock' | 'crest
 
 /** Sessions per month, one series: no legend, the title names it. Tap a month for its numbers. */
 function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
-  const { width: screen } = useWindowDimensions();
   const [picked, setPicked] = useState<number | null>(null);
-  const width = Math.min(520, screen - 4 * space.lg);
+  // Measured, not guessed from the screen width: the card's padding made the guess too wide and clipped Oct–Dec.
+  const [measured, setMeasured] = useState(0);
+  const width = Math.min(520, measured);
   const height = 100;
   const slot = width / 12;
   const bar = slot - 6;
@@ -160,6 +163,8 @@ function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
       <T variant="small" style={{ marginVertical: space.xs }}>
         {shown ? `${new Date(`${shown.month}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' })}: ${shown.sessions} sessions · ${minutes(shown.minutes)}` : 'Tap a month for details'}
       </T>
+      <View onLayout={(e) => setMeasured(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: 'stretch' }} />
+      {width > 0 ? (<>
       <View style={{ width, height, alignSelf: 'center' }}>
         <Svg width={width} height={height}>
           <Rect x={0} y={height - 1} width={width} height={1} fill={colors.line} />
@@ -179,9 +184,10 @@ function MonthBars({ months }: { months: NonNullable<Report['months']> }) {
           ))}
         </View>
       </View>
-      <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+      <Row gap={0} style={{ width, alignSelf: 'center', marginTop: 4 }}>
         {['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'].map((l, i) => <T key={i} variant="tiny" style={{ width: slot, textAlign: 'center' }}>{l}</T>)}
       </Row>
+      </>) : null}
     </Card>
   );
 }

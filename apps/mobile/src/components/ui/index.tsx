@@ -22,6 +22,8 @@ import {
   type ViewStyle,
   Modal,
   TurboModuleRegistry,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useScreenInsets } from '@/lib/screenInsets';
@@ -31,7 +33,7 @@ import { localizeChildren, trMaybe } from '@/lib/i18n';
 import { colors, HIT, isDark, radius, readable, space, type as typography, type TypeVariant } from '@/theme';
 import { Icon, type IconName } from './Icon';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
-import { useTabBarOverlap } from '@/components/nav/tabBar';
+import { createTabBarScrollTracker, useTabBarOverlap } from '@/components/nav/tabBar';
 import { getActivityType } from '@ascensis/engine';
 import { activeSeconds, useLiveActivity } from '@/stores/liveActivity';
 
@@ -303,17 +305,29 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
   const [barY, setBarY] = useState<number | null>(null);
   const [stuck, setStuck] = useState(false);
   const pinTop = insets.top + (showLiveBanner ? LIVE_BANNER_HEIGHT : 0);
-  const onScroll = pinned && barY !== null
-    ? (e: { nativeEvent: { contentOffset: { y: number } } }) => {
-      const next = e.nativeEvent.contentOffset.y > barY - pinTop;
-      if (next !== stuck) setStuck(next);
+  // The scroll offset at which the bar in the page lines up with the pinned copy (which sits
+  // space.xs under pinTop). From there on the pinned copy shows. `>=` with a 1 pt allowance, so the
+  // offset a tab switch scrolls to (exactly this value) counts as pinned.
+  const pinAt = barY === null ? null : barY - pinTop - space.xs;
+  // Inside the tabs, with the floating iOS bar, scrolling shrinks the bar on the way down.
+  const [trackTabBar] = useState(createTabBarScrollTracker);
+  const drivesTabBar = tabBarOverlap > 0;
+  const tracksScroll = drivesTabBar || (pinned && pinAt !== null);
+  const onScroll = tracksScroll
+    ? (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+      if (drivesTabBar) trackTabBar(contentOffset.y, contentSize.height - layoutMeasurement.height);
+      if (pinned && pinAt !== null) {
+        const next = contentOffset.y >= pinAt - 1;
+        if (next !== stuck) setStuck(next);
+      }
     }
     : undefined;
 
   const resetKey = pinned?.resetKey;
   useEffect(() => {
-    if (!stuck || barY === null) return;
-    scrollRef.current?.scrollTo({ y: barY - pinTop, animated: false });
+    if (!stuck || pinAt === null) return;
+    scrollRef.current?.scrollTo({ y: pinAt, animated: false });
     // Only a new key moves the page; scrolling or measuring again must not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
@@ -330,7 +344,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
-          scrollEventThrottle={pinned ? 16 : undefined}
+          scrollEventThrottle={tracksScroll ? 16 : undefined}
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}>
           {header}
           {pinned ? (
@@ -348,8 +362,10 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
         </View>
       )}
       {pinned && stuck && scroll ? (
-        // Below the status bar and any live-session banner, which stay visible.
-        <View style={[styles.pinned, { top: pinTop }]}>
+        // Its background reaches the top edge so the page can't scroll visibly behind the status bar
+        // above it; the bar itself sits below the status bar. The live-session banner (zIndex 20)
+        // still draws on top of it.
+        <View style={[styles.pinned, { top: 0, paddingTop: pinTop + space.xs }]}>
           <View style={styles.pinnedInner}>{pinned.bar}</View>
         </View>
       ) : null}

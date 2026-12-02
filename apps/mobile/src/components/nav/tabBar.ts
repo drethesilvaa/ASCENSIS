@@ -1,6 +1,7 @@
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
+import { Easing, makeMutable, withTiming } from 'react-native-reanimated';
 import { claimableQuests } from '@/lib/quests';
 import { useActivityTags, useChallenges, useFriends, useNotifications, useOverview, useQuests, useRivalries } from '@/api/hooks';
 
@@ -20,6 +21,40 @@ export const floatingGlassBar = Platform.OS === 'ios' && isLiquidGlassAvailable(
  */
 export const TabBarOverlapContext = createContext(0);
 export const useTabBarOverlap = () => useContext(TabBarOverlapContext);
+
+/**
+ * How far the floating bar has shrunk: 0 full size, 1 minimized. Like the system tab bar on
+ * iOS 26, it shrinks while you scroll down through a tab and comes back as soon as you scroll up,
+ * reach the top, switch tabs or open the + menu. Screens drive it (see `useTabBarScrollTracker`
+ * in Screen); the bar reads it on the UI thread.
+ */
+export const tabBarMinimized = makeMutable(0);
+let minimized = false;
+export function setTabBarMinimized(next: boolean) {
+  if (!floatingGlassBar || next === minimized) return;
+  minimized = next;
+  tabBarMinimized.value = withTiming(next ? 1 : 0, { duration: 280, easing: Easing.out(Easing.cubic) });
+}
+
+/** Ignore jitter smaller than this, and never shrink this close to the top. */
+const SCROLL_STEP = 6;
+const SHRINK_AFTER = 48;
+/**
+ * Feed it scroll offsets; it shrinks the bar on the way down and restores it on the way up.
+ * `maxY` is the furthest real offset, so the rubber-band bounce past the end doesn't read as
+ * scrolling back up.
+ */
+export function createTabBarScrollTracker() {
+  let last = 0;
+  return (rawY: number, maxY: number) => {
+    const y = Math.min(rawY, Math.max(0, maxY));
+    if (y <= SHRINK_AFTER) { last = y; setTabBarMinimized(false); return; }
+    const delta = y - last;
+    if (Math.abs(delta) < SCROLL_STEP) return;
+    last = y;
+    setTabBarMinimized(delta > 0);
+  };
+}
 
 export type TabRoute = 'index' | 'quests' | 'realm' | 'character';
 
