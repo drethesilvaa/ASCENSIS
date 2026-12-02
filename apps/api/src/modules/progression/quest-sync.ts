@@ -9,6 +9,8 @@ import {
   isGentleQuest,
   questWindow,
   seededPick,
+  TEST_QUEST_KEY,
+  testQuestDue,
   XP_RULES_VERSION,
   type QuestCategory,
   type QuestDefinition as EngineQuest,
@@ -53,7 +55,7 @@ export interface QuestSyncInput {
   enrolledDisciplines: string[];
   rediscoveryActive: boolean;
   /** Explicit (non-derived) assessments. */
-  assessments: { typeKey: string; localDate: string }[];
+  assessments: { typeKey: string; localDate: string; source?: string }[];
   records: { key: string; localDate: string }[];
   /** Earliest local date touched by this recalculation. */
   since: string;
@@ -77,14 +79,12 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
     .filter((d) => questSafetyIssues(d).length === 0)
     .sort((a, b) => a.key.localeCompare(b.key));
 
-  const eligible = definitions.filter(
-    (d) =>
-      (d.minLevel ?? 1) <= input.level &&
-      (!d.disciplineKey || input.enrolledDisciplines.includes(d.disciplineKey)) &&
-      (!d.rediscoveryOnly || input.rediscoveryActive) &&
-      (!input.paused || isGentleQuest(d)) &&
-      (!d.startsOn || (d.startsOn <= today && (d.endsOn ?? today) >= today)),
-  );
+  const allowed = (d: EngineQuest) =>
+    (!d.disciplineKey || input.enrolledDisciplines.includes(d.disciplineKey)) &&
+    (!d.rediscoveryOnly || input.rediscoveryActive) &&
+    (!input.paused || isGentleQuest(d)) &&
+    (!d.startsOn || (d.startsOn <= today && (d.endsOn ?? today) >= today));
+  const eligible = definitions.filter((d) => (d.minLevel ?? 1) <= input.level && allowed(d));
 
   // ── assignment ──
   const existing = await tx.userQuest.findMany({ where: { userId, windowEnd: { gte: today } }, select: { questKey: true, periodKey: true, swappedAt: true } });
@@ -112,13 +112,17 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
   const weekPeriod = questWindow({ category: 'weekly', key: '' }, today).periodKey;
   if (!existing.some((e) => e.periodKey === weekPeriod && weekly.some((d) => d.key === e.questKey))) {
     const rekindle = weekly.filter((d) => d.rediscoveryOnly).slice(0, 1);
+    // "Take a test" is not left to chance (R6): it has its own slot when the athlete has no
+    // standardized result yet (at any level) or a test is ready to retest, and is never drawn otherwise.
+    const testQuest = definitions.find((d) => d.key === TEST_QUEST_KEY && allowed(d));
+    const test = testQuest && testQuestDue(input.assessments, today) ? [testQuest] : [];
     const own = seededPick(weekly.filter((d) => d.disciplineKey && !d.rediscoveryOnly), 2, `${userId}:${weekPeriod}:own`);
     const general = seededPick(
-      weekly.filter((d) => !d.disciplineKey && !d.rediscoveryOnly),
-      Math.max(0, QUEST_SLOTS.weekly - rekindle.length - own.length),
+      weekly.filter((d) => !d.disciplineKey && !d.rediscoveryOnly && d.key !== TEST_QUEST_KEY),
+      Math.max(0, QUEST_SLOTS.weekly - rekindle.length - test.length - own.length),
       `${userId}:${weekPeriod}:general`,
     );
-    toAssign.push(...rekindle, ...own, ...general);
+    toAssign.push(...rekindle, ...test, ...own, ...general);
   }
 
   for (const d of eligible.filter((q) => q.category === 'monthly' || q.category === 'milestone' || q.category === 'event')) {

@@ -47,8 +47,12 @@ export function describeObjective(objective: QuestObjective): string {
  * Where to go to work on an objective: the Log form for its activity type,
  * the type picker, or assessments. Null when there is nothing to start
  * (rest days, bonus quests, steps that arrive from the health app).
+ *
+ * For a test objective, `testTarget` says where it goes (R6): 'baseline'
+ * while the profile has fewer than 3 standardized core results, else the
+ * most overdue test's key; without one it opens the catalogue.
  */
-export function objectiveAction(objective: QuestObjective | undefined): { label: string; href: string } | null {
+export function objectiveAction(objective: QuestObjective | undefined, testTarget?: string | null): { label: string; href: string } | null {
   if (!objective) return null;
   switch (objective.kind) {
     case 'activity_count':
@@ -66,6 +70,8 @@ export function objectiveAction(objective: QuestObjective | undefined): { label:
     case 'step_days':
       return { label: 'Log', href: '/log/steps' };
     case 'assessment_completed':
+      if (testTarget === 'baseline') return { label: 'Test', href: '/assessments/baseline?from=quest' };
+      if (testTarget) return { label: 'Test', href: `/assessments/${encodeURIComponent(testTarget)}?from=quest` };
       return { label: 'Test', href: '/assessments?from=quest' };
     case 'personal_record':
       return { label: 'Log', href: '/log' };

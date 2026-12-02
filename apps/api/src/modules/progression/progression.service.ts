@@ -300,7 +300,7 @@ export class ProgressionService {
       level: character.level,
       enrolledDisciplines: disciplines.map((d) => d.key),
       rediscoveryActive: rediscovery.some((r) => r.active),
-      assessments: assessmentRows.filter((a) => !a.activityId && !a.milestoneId && a.status !== 'rejected').map((a) => ({ typeKey: a.typeKey, localDate: a.localDate })),
+      assessments: assessmentRows.filter((a) => !a.activityId && !a.milestoneId && a.status !== 'rejected').map((a) => ({ typeKey: a.typeKey, localDate: a.localDate, source: a.source })),
       records: recordRows,
       since,
       paused: pause.paused,

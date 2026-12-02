@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADAPTIVE_ASSESSMENTS,
+  dueRetests,
+  testQuestDue,
   assessmentDailyCap,
   baselineExemptionOpen,
   testWindowSeconds,
@@ -194,5 +196,41 @@ describe('test windows', () => {
     for (const key of ['burpees_5min', 'push_6min', 'arm_crank_6min']) {
       expect(getAssessmentType(key)?.inputKind).not.toBe('duration');
     }
+  });
+});
+
+describe('due retests and the test quest', () => {
+  const today = '2026-12-02';
+  const push = getAssessmentType('max_pushups')!;
+
+  it('wants a test from an athlete with no standardized result', () => {
+    expect(testQuestDue([], today)).toBe(true);
+    // An estimate is not a standardized result.
+    expect(testQuestDue([{ typeKey: 'max_pushups', localDate: today, source: 'self_reported' }], today)).toBe(true);
+  });
+
+  it('does not want one while every test is fresh', () => {
+    expect(testQuestDue([{ typeKey: 'max_pushups', localDate: today, source: 'standardized_test' }], today)).toBe(false);
+  });
+
+  it('wants one once a taken test is ready to retest, most overdue first', () => {
+    const taken = [
+      { typeKey: 'max_pushups', localDate: '2026-10-01', source: 'standardized_test' },
+      { typeKey: 'plank_hold', localDate: '2026-11-25', source: 'standardized_test' },
+      { typeKey: 'broad_jump', localDate: '2026-08-01', source: 'standardized_test' },
+    ];
+    expect(testQuestDue(taken, today)).toBe(true);
+    const due = dueRetests(taken, today);
+    expect(due.map((d) => d.typeKey)).toEqual(['broad_jump', 'max_pushups']);
+    expect(due[1]).toMatchObject({ days: 62, overdue: 62 - push.retestDays });
+  });
+
+  it('counts the latest result per test and ignores wearable imports', () => {
+    const taken = [
+      { typeKey: 'max_pushups', localDate: '2026-01-01', source: 'standardized_test' },
+      { typeKey: 'max_pushups', localDate: today, source: 'standardized_test' },
+      { typeKey: 'resting_hr', localDate: '2026-01-01', source: 'wearable_import' },
+    ];
+    expect(dueRetests(taken, today)).toEqual([]);
   });
 });

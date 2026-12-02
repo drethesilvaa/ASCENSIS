@@ -1538,6 +1538,11 @@ export const PT: Record<string, string> = {
   'Day {0} is waiting': 'O dia {0} está à tua espera',
   'Keep your {0}-day puzzle streak going. Today\'s puzzle takes a couple of minutes.': 'Mantém a tua sequência de {0} dias de puzzles. O puzzle de hoje demora só uns minutos.',
   '"{0}" is done. Claim your reward.': '"{0}" está concluído. Resgata a tua recompensa.',
+  '{0} test ready': 'Teste disponível: {0}',
+  'It\'s been {0} weeks.': 'Já passaram {0} semanas.',
+  'It\'s been {0} days.': 'Já passaram {0} dias.',
+  '{0} Retest to see if you\'ve moved and earn +{1} XP.': '{0} Repete o teste para veres se evoluíste e ganha +{1} XP.',
+  '{0} Retest to see if you\'ve moved.': '{0} Repete o teste para veres se evoluíste.',
   // api/src/modules/reminders/reminders.service.ts
   'Reminders': 'Lembretes',
   'Your rival': 'O teu rival',

@@ -7,6 +7,7 @@ import { api } from '@/api/client';
 import { deleteSecret, getSecret, setSecret } from '@/api/storage';
 import { tr } from '@/lib/i18n';
 import { notificationTarget } from '@/lib/notificationTarget';
+import { track } from '@/services/monitoring';
 
 export type PushState =
   | { status: 'registered' }
@@ -147,6 +148,7 @@ export function usePushTapRouting(): void {
       handled.add(identifier);
       const data = content.data ?? {};
       if (typeof data.notificationId === 'string') void api(`/notifications/${data.notificationId}/read`, { method: 'POST' }).catch(() => undefined);
+      if (data.reminder === 'retest_due') track('retest_reminder_opened', { reason: 'due', ...(typeof data.typeKey === 'string' ? { typeKey: data.typeKey } : {}) });
       const href = notificationTarget(data);
       if (href) router.push(href);
     };

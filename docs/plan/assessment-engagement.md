@@ -62,6 +62,15 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
   - The summary shows rings with "? → value" rather than an animated fill (the layout animation broke on web).
   - Share stays with Phase 5.
 
+## Built so far (Phase 4)
+
+- Engine `assessments/suggest.ts`: `dueRetests` (taken standardized tests past `retestDays`, most overdue first) and `testQuestDue`, `TEST_QUEST_KEY`.
+- R6 in `quest-sync.ts`: `weekly_assessment` left the random pool; it takes one of the 4 weekly slots when the athlete has no standardized result (any level) or a test is due. The weekly set is drawn once a week, so a test that falls due mid-week shows up the following week.
+- R6 in the app: `useTestTarget` (`lib/assessmentLinks.ts`) and `objectiveAction(objective, testTarget)`: the quest's Test button opens the baseline (fewer than 3 standardized core attributes), else the most overdue test, else the catalogue.
+- R7: evening reminder `retest_due`, last in the evening order, at most once in 7 days, off with the reminder preference. Words: "Max push-ups test ready" / "It's been 3 weeks. Retest to see if you've moved and earn +40 XP." (no XP clause while the 28-day XP cooldown runs), pt in `pt.ts`. The push opens the test with `from=push` and fires `retest_reminder_opened`.
+- Changed from the plan:
+  - Only the "due" reason: stale attributes almost always have an overdue test, and `conflicting_evidence` / `returning_discipline` were left out to keep it to one simple sentence. `reason` is always `due` for now.
+
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 
 Lands first; everything below uses it. No UI change, so it can merge early.

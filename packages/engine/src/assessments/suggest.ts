@@ -3,6 +3,7 @@ import { assessmentTypesForIndicator, getAssessmentType } from '../config/assess
 import { CORE_ATTRIBUTES, type AttributeDef } from '../config/attributes.js';
 import { isLadderAssessment, SPECIALIZATION_ATTRIBUTES } from '../config/disciplines.js';
 import { XP_RULES } from '../config/xp.js';
+import { addDays } from '../util/math.js';
 import { POTENTIAL_CONFIG } from '../potential/estimate.js';
 import type { RankEvaluation } from '../types.js';
 
@@ -156,4 +157,62 @@ export function baselineExemptionOpen(firstBaselineDay: string | null | undefine
 /** How many assessment XP payments a day allows for this result. */
 export function assessmentDailyCap(inBaseline: boolean, exemptionOpen: boolean): number {
   return inBaseline && exemptionOpen ? XP_RULES.assessment.baselineMaxPerDay : XP_RULES.assessment.maxPerDay;
+}
+
+// ───────────────────────── Due tests (quests, reminders) ─────────────────────────
+
+/** An explicit result the athlete recorded (not derived from an activity). */
+export interface TakenTest {
+  typeKey: string;
+  /** The result's local date (YYYY-MM-DD). */
+  localDate: string;
+  source?: string;
+}
+
+/** Sources that count as a standardized result. Wearable imports refresh on their own and are left out. */
+const STANDARDIZED_SOURCES = new Set(['standardized_test', 'verified_competition']);
+const TAKEN_SOURCES = new Set(['standardized_test', 'verified_competition', 'self_reported']);
+
+/** The key of the weekly quest "take a test". */
+export const TEST_QUEST_KEY = 'weekly_assessment';
+
+export interface DueRetest {
+  typeKey: string;
+  /** Days since the latest result. */
+  days: number;
+  /** Days past the type's retest interval (0 = due today). */
+  overdue: number;
+}
+
+/**
+ * Tests the athlete has taken (standardized protocols only) whose retest
+ * interval has passed, most overdue first.
+ */
+export function dueRetests(taken: readonly TakenTest[], today: string): DueRetest[] {
+  const latest = new Map<string, string>();
+  for (const t of taken) {
+    if (t.source && !TAKEN_SOURCES.has(t.source)) continue;
+    const def = getAssessmentType(t.typeKey);
+    if (!def?.standardized) continue;
+    const seen = latest.get(t.typeKey);
+    if (!seen || t.localDate > seen) latest.set(t.typeKey, t.localDate);
+  }
+  const due: DueRetest[] = [];
+  for (const [typeKey, last] of latest) {
+    const def = getAssessmentType(typeKey)!;
+    const dueOn = addDays(last, def.retestDays);
+    if (dueOn > today) continue;
+    const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${last}T12:00:00Z`)) / 86_400_000);
+    due.push({ typeKey, days, overdue: days - def.retestDays });
+  }
+  return due.sort((a, b) => b.overdue - a.overdue || a.typeKey.localeCompare(b.typeKey));
+}
+
+/**
+ * Whether this week's quests should include "take a test" (R6): the athlete
+ * has no standardized result yet, or a test they took is ready to retest.
+ */
+export function testQuestDue(taken: readonly TakenTest[], today: string): boolean {
+  const hasStandardized = taken.some((t) => !t.source || STANDARDIZED_SOURCES.has(t.source));
+  return !hasStandardized || dueRetests(taken, today).length > 0;
 }

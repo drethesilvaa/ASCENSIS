@@ -4,6 +4,15 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Test quest and retest reminders (Phase 4) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
+
+Phase 4 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R6 (a reliable weekly test quest) and R7 (retest reminders).
+
+- **Engine:** `dueRetests`, `testQuestDue`, `TEST_QUEST_KEY` in `assessments/suggest.ts`; pt words for the reminder.
+- **API (needs a deploy):** `weekly_assessment` is no longer random. It is one of the 4 weekly quests when the athlete has no standardized result yet (even at level 1) or a taken test is past its retest interval. New evening reminder `retest_due` (last in priority, at most once in 7 days, +40 XP only when the XP cooldown has passed), `data: { screen: 'test', typeKey }`. e2e: `quest-loop` (2 new), `reminders` (1 new); `pick.spec` (3 new).
+- **App:** the test quest's button opens the baseline or the most overdue test; a `test` push opens that test (`from=push`) and fires `retest_reminder_opened`.
+- **Verified:** engine 340 tests, mobile 74, API unit 63, API e2e (46 files, 348 tests), typecheck, lint (2 old warnings). **Not verified:** a real push on a phone, the quest button on screen (the local API runs from `main`), pt on screen.
+
 ## The 10-minute baseline (Phase 3) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
 
 Phase 3 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R2 (baseline flow) and R5 (first week).

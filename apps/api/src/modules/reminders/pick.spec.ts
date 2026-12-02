@@ -130,3 +130,30 @@ describe('weekly recap guild line', () => {
     expect(pickReminder(facts(), words)?.body).not.toContain('trained');
   });
 });
+
+describe('retest reminder (R7)', () => {
+  const retest = { typeKey: 'max_pushups', name: 'Max push-ups', days: 23, xp: 40 };
+
+  it('suggests a due retest in the evening, with the XP it would pay', () => {
+    const r = pickReminder(base({ retest }), words);
+    expect(r).toMatchObject({
+      kind: 'retest_due',
+      title: 'Max push-ups test ready',
+      body: "It's been 3 weeks. Retest to see if you've moved and earn +40 XP.",
+      data: { screen: 'test', typeKey: 'max_pushups' },
+    });
+    expect(pickReminder(base({ retest: { ...retest, days: 9, xp: 0 } }), words)?.body).toBe("It's been 9 days. Retest to see if you've moved.");
+    expect(pickReminder(base({ hour: 9, retest }), words)).toBeNull();
+  });
+
+  it('comes last in the evening', () => {
+    const r = pickReminder(base({ retest, quests: [quest({ status: 'completed', progress: 5 })] }), words);
+    expect(r?.kind).toBe('claim_waiting');
+    expect(pickReminder(base({ retest, sentToday: new Set(['claim_waiting']) }), words)).toBeNull();
+  });
+
+  it('goes out at most once a week', () => {
+    expect(pickReminder(base({ retest, retestLastSent: '2026-11-18' }), words)).toBeNull();
+    expect(pickReminder(base({ retest, retestLastSent: '2026-11-17' }), words)?.kind).toBe('retest_due');
+  });
+});

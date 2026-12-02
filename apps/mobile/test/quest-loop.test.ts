@@ -22,6 +22,13 @@ describe('objectiveAction', () => {
     expect(objectiveAction({ kind: 'assessment_completed', target: 1 })?.href).toBe('/assessments?from=quest');
   });
 
+  it('sends the test quest to the baseline, then to the most overdue test', () => {
+    const test = { kind: 'assessment_completed', target: 1 } as const;
+    expect(objectiveAction(test, 'baseline')?.href).toBe('/assessments/baseline?from=quest');
+    expect(objectiveAction(test, 'plank_hold')?.href).toBe('/assessments/plank_hold?from=quest');
+    expect(objectiveAction(test, null)?.href).toBe('/assessments?from=quest');
+  });
+
   it('offers nothing to start for rest days or bonus quests', () => {
     expect(objectiveAction({ kind: 'rest_days', target: 2 })).toBeNull();
     expect(objectiveAction({ kind: 'daily_set', target: 1 })).toBeNull();

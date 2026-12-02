@@ -1,4 +1,4 @@
-import { ago, createAthlete, createTestApp, log, resetData, run, type Athlete, type TestApp } from './helpers.js';
+import { ago, createAthlete, createTestApp, localDay, log, resetData, run, type Athlete, type TestApp } from './helpers.js';
 
 type QuestView = { id: string; key: string; status: string; progress: number; reward: { xp: number } };
 type Board = {
@@ -61,6 +61,37 @@ describe('quest loop', () => {
       const removed = (await t.api().delete(`/api/v1/activities/${mobility.activity.id}`).set(a.auth).expect(200)).body;
       expect(removed.progress.events.some((e: { type: string; payload: { questKey: string } }) => e.type === 'quest_reward_revoked' && e.payload.questKey === 'daily_full_set')).toBe(true);
       expect((await board(a)).bonus.set).toMatchObject({ status: 'active', progress: 0 });
+    });
+  });
+
+  describe('the weekly test quest', () => {
+    const weeklyKeys = async (a: Athlete) => (await board(a)).weekly.map((x) => x.key);
+    // Drops this week's weekly quests and marks the cached state stale, so the next board call draws them again.
+    const redraw = async (a: Athlete) => {
+      await t.prisma.userQuest.deleteMany({ where: { userId: a.id, quest: { category: 'weekly' } } });
+      await t.prisma.character.update({ where: { userId: a.id }, data: { calculatedAt: new Date(ago(3)) } });
+    };
+
+    it('is on a new level-1 athlete\'s week, though the quest is otherwise level 2', async () => {
+      const a = await createAthlete(t, 'Newcomer');
+      const keys = await weeklyKeys(a);
+      expect(keys).toContain('weekly_assessment');
+      expect(keys).toHaveLength(4);
+    });
+
+    it('leaves the week alone once a fresh result exists, and comes back when that test is due for a retest', async () => {
+      const a = await createAthlete(t, 'Retester');
+      await t.api().post('/api/v1/assessments').set(a.auth).send({ typeKey: 'plank_hold', rawValue: 90 }).expect(201);
+      await redraw(a);
+      const fresh = await weeklyKeys(a);
+      expect(fresh).toHaveLength(4);
+      expect(fresh).not.toContain('weekly_assessment');
+
+      await t.prisma.assessment.updateMany({ where: { userId: a.id }, data: { localDate: localDay(60), measuredAt: new Date(ago(60)) } });
+      await redraw(a);
+      const keys = await weeklyKeys(a);
+      expect(keys).toContain('weekly_assessment');
+      expect(keys).toHaveLength(4);
     });
   });
 

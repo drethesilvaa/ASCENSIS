@@ -1,4 +1,4 @@
-import { attributesForAssessment, NO_EQUIPMENT, POTENTIAL_CONFIG, starterTestFor, testLogistics } from '@ascensis/engine';
+import { attributesForAssessment, dueRetests, NO_EQUIPMENT, POTENTIAL_CONFIG, starterTestFor, testLogistics } from '@ascensis/engine';
 import { useAssessmentCatalog, useOverview } from '@/api/hooks';
 import { useEffect } from 'react';
 import { useTrainingPreferences } from '@/api/training';
@@ -69,6 +69,21 @@ export function useStandardizedCore(): number | null {
 
 /** The baseline is worth offering until this many core attributes have standardized evidence. */
 export const BASELINE_UNTIL = POTENTIAL_CONFIG.minAssessedForBand;
+
+/**
+ * Where "take a test" should go (R6): 'baseline' while fewer than 3 core
+ * attributes have standardized results, else the most overdue test the
+ * athlete has taken, else null (the catalogue).
+ */
+export function useTestTarget(): string | null {
+  const catalog = useAssessmentCatalog().data;
+  const overview = useOverview().data;
+  const standardized = useStandardizedCore();
+  if (standardized !== null && standardized < BASELINE_UNTIL) return 'baseline';
+  if (!catalog || !overview) return null;
+  const taken = catalog.types.flatMap((x) => (x.latest && !x.latest.activityId && !x.latest.milestoneId ? [{ typeKey: x.key, localDate: x.latest.measuredAt.slice(0, 10), source: x.latest.source }] : []));
+  return dueRetests(taken, overview.today)[0]?.typeKey ?? null;
+}
 
 // ───────────────────────── Prompt events ─────────────────────────
 

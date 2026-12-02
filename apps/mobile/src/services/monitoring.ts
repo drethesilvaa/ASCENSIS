@@ -164,6 +164,8 @@ type AnalyticsEvent =
   | 'baseline_started'
   | 'baseline_step'
   | 'baseline_completed'
+  // The app opened from a retest reminder push (R7)
+  | 'retest_reminder_opened'
   | 'milestone_added'
   | 'review_requested'
   | 'progression_paused'
