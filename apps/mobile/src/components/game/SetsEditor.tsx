@@ -1,6 +1,6 @@
 import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type Muscle, type StrengthSet } from '@ascensis/engine';
 import { useT, trMaybe } from '@/lib/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useScreenInsets } from '@/lib/screenInsets';
 import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
@@ -11,6 +11,7 @@ import { type CustomExercise, useCustomExercises } from '@/stores/exercises';
 import { MusclePicker } from '@/components/game/MusclePicker';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 import { getSecret, setSecret } from '@/api/storage';
+import { focusTarget, insertSet, type FocusRequest } from '@/lib/setRows';
 
 const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
 
@@ -33,6 +34,13 @@ export function parseNameSets(raw: string): { name: string; sets: number; reps: 
 }
 
 const GUIDE_KEY = 'ascensis.setsGuideSeen';
+type InputHandle = ComponentRef<typeof TextInput>;
+/**
+ * A set added from the exercise sheet takes focus once the sheet is gone: while it is
+ * up it holds focus, and on web it hands focus back to its button as it closes. Web and
+ * iOS report the close (`onDismiss`); Android may not, so there it waits the slide out.
+ */
+const fromSheet = (): Pick<NonNullable<FocusRequest>, 'afterSheet' | 'delayMs'> => (Platform.OS === 'android' ? { delayMs: 350 } : { afterSheet: true });
 
 /** The three steps of logging strength work. Shown until dismissed, then a tap away. */
 function SetsGuide({ onClose }: { onClose: () => void }) {
@@ -54,7 +62,7 @@ function SetsGuide({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean; flex?: number; missing?: boolean }) {
+function Cell({ label, value, onChange, decimal, flex = 1, missing, inputRef }: { label: string; value: string; onChange: (v: string) => void; decimal?: boolean; flex?: number; missing?: boolean; inputRef?: (input: InputHandle | null) => void }) {
   // Keep what is being typed ("102." must stay "102.") and follow outside changes (copied sets, unit switch).
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -65,6 +73,7 @@ function Cell({ label, value, onChange, decimal, flex = 1, missing }: { label: s
   return (
     <View style={{ flex }}>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={trMaybe(label)}
         value={text}
         onChangeText={(t) => {
@@ -188,19 +197,49 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const parsedName = parseNameSets(customName);
   const exerciseKeys = [...new Set(sets.map((s) => s.exerciseKey))];
   const update = (index: number, patch: Partial<StrengthSet>) => onChange(sets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
-  const addSet = (exerciseKey: string) => {
+  // The first field of each set row, by index, so a newly added set can take the keyboard.
+  const firstInputs = useRef(new Map<number, InputHandle>());
+  const focusRequest = useRef<FocusRequest>(null);
+  /** Bumped when the exercise sheet has finished closing, to serve a focus request waiting on it. */
+  const [sheetClosed, setSheetClosed] = useState(0);
+  // Only "add" actions ask for focus: the first render and template or watch fills never do.
+  // Runs once the parent hands the new list back, after the new row's field has mounted.
+  useEffect(() => {
+    const request = focusRequest.current;
+    const action = focusTarget(request, sets);
+    if (action === 'wait' || !request || request.afterSheet) return;
+    if (action === 'drop') {
+      focusRequest.current = null;
+      return;
+    }
+    const focus = () => {
+      // Focusing the new field moves the keyboard off the old one; on web it also scrolls it into view.
+      firstInputs.current.get(request.index)?.focus();
+      focusRequest.current = null;
+    };
+    if (!request.delayMs) return focus();
+    const id = setTimeout(focus, request.delayMs);
+    return () => clearTimeout(id);
+  }, [sets, sheetClosed]);
+  const onSheetDismiss = () => {
+    if (!focusRequest.current?.afterSheet) return;
+    focusRequest.current = { ...focusRequest.current, afterSheet: false };
+    setSheetClosed((n) => n + 1);
+  };
+  const addSet = (exerciseKey: string, sheet?: ReturnType<typeof fromSheet>) => {
     const last = [...sets].reverse().find((s) => s.exerciseKey === exerciseKey);
     const mode = getExercise(exerciseKey)?.mode ?? customExercises.find((e) => e.key === exerciseKey)?.mode;
     const next: StrengthSet = last ? { ...last, isWarmup: false } : { exerciseKey, reps: mode === 'hold' ? 1 : 0, weightKg: 0, holdSec: mode === 'hold' ? 0 : null };
     // Keep sets of one exercise together.
-    const lastIndex = sets.map((s) => s.exerciseKey).lastIndexOf(exerciseKey);
-    onChange(lastIndex === -1 ? [...sets, next] : [...sets.slice(0, lastIndex + 1), next, ...sets.slice(lastIndex + 1)]);
+    const added = insertSet(sets, next);
+    onChange(added.sets);
+    focusRequest.current = { index: added.index, exerciseKey, ...sheet };
     if (restSec && last) setRest({ until: restEnd(restSec), total: restSec });
   };
 
   /** Add a newly picked exercise, pre-filled from the last session that had it. */
   const addExercise = (exerciseKey: string) => {
-    addSet(exerciseKey);
+    addSet(exerciseKey, fromSheet());
     const before = sets;
     void fetchLastSets([exerciseKey])
       .then(({ exercises }) => {
@@ -211,6 +250,11 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
         setLastTime((m) => ({ ...m, [exerciseKey]: prev.startedAt.slice(0, 10) }));
       })
       .catch(() => undefined);
+  };
+
+  const firstInputRef = (index: number) => (input: InputHandle | null) => {
+    if (input) firstInputs.current.set(index, input);
+    else firstInputs.current.delete(index);
   };
 
   const options = [...EXERCISES, ...customExercises].filter((e) => (!bodyweightOnly || e.mode !== 'load') && e.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -242,10 +286,10 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                     <T variant="tiny" color={set.isWarmup ? colors.textFaint : colors.gold}>{set.isWarmup ? 'W' : sets.slice(0, index + 1).filter((s) => s.exerciseKey === key && !s.isWarmup).length}</T>
                   </Pressable>
                   {exercise?.mode === 'hold' ? (
-                    <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} missing={!isSetFilled(set)} />
+                    <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} missing={!isSetFilled(set)} inputRef={firstInputRef(index)} />
                   ) : (
                     <>
-                      <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} missing={!isSetFilled(set)} />
+                      <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} missing={!isSetFilled(set)} inputRef={firstInputRef(index)} />
                       <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
                     </>
                   )}
@@ -265,7 +309,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.warmupNote')}</T> : null}
       {exerciseKeys.length > 0 ? <T variant="tiny" style={{ marginTop: space.xs }}>{t('a.sets.rpeNote')}</T> : null}
 
-      <Modal visible={picking} transparent animationType="slide" onRequestClose={() => setPicking(false)} statusBarTranslucent>
+      <Modal visible={picking} transparent animationType="slide" onRequestClose={() => setPicking(false)} onDismiss={onSheetDismiss} statusBarTranslucent>
         <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('a.sets.closeBrowser')} style={StyleSheet.absoluteFill} onPress={() => setPicking(false)} />
         <View style={[styles.sheet, { marginTop: insets.top + space.xl }]}>
@@ -317,8 +361,10 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                   onPress={() => {
                     const parsed = customMode !== 'hold' ? parsedName : null;
                     void addCustomExercise({ name: parsed?.name ?? customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles }).then((created) => {
-                      if (parsed) onChange([...sets, ...Array.from({ length: parsed.sets }, () => ({ exerciseKey: created.key, reps: parsed.reps, weightKg: 0, holdSec: null, isWarmup: false }))]);
-                      else addSet(created.key);
+                      if (parsed) {
+                        onChange([...sets, ...Array.from({ length: parsed.sets }, () => ({ exerciseKey: created.key, reps: parsed.reps, weightKg: 0, holdSec: null, isWarmup: false }))]);
+                        focusRequest.current = { index: sets.length, exerciseKey: created.key, ...fromSheet() };
+                      } else addSet(created.key, fromSheet());
                       setCustomName('');
                       setCustomMuscles([]);
                       setCreating(false);

@@ -4,6 +4,20 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## New set takes the keyboard — 2026-12-02 (branch `claude/live-focus-new-exercise-c93522`)
+
+Adding an exercise or a set left the keyboard on the field you were in. Now the new set's first field (reps, or seconds for a hold) takes focus. The fix is in the shared `SetsEditor` (`apps/mobile/src/components/game/SetsEditor.tsx`), so it covers the live session for Strength, WOD, Bodyweight, Core and Seated strength, the log form (`log/[type].tsx`) and the coach workout editor. All three ways to add are covered: Add set, picking from the exercise sheet, and creating a custom exercise. For "Wall balls 3x20", focus goes to the first of the new sets.
+- Focus is asked for only by those add actions. The first render, template fills, watch or live pre-fills and reloads never take focus. The pure parts (where a set is inserted, when a pending focus can be served) are in `src/lib/setRows.ts`, with tests in `test/set-rows.test.ts`.
+- From the exercise sheet, focus waits until the sheet has closed (`Modal onDismiss`). While the sheet is up it holds focus, and on web it gives focus back to "Add another exercise" as it closes. Android may not report the close, so there focus waits 350 ms instead.
+- **Checked** in Expo web at 375×812 with a local account:
+  - Live Strength: two exercises from the sheet in a row, each picked while the previous reps field was focused and typed in. Focus landed on the new reps field each time, on screen.
+  - Add set twice on a mid-list exercise: focus went to each new copied set.
+  - Reload with 3 exercises: nothing focused.
+  - Log form opened from Finish: nothing focused on load, and a new exercise took focus.
+  - Live WOD: one exercise from the list, then a custom "Wall balls 3x20". Both took focus.
+- **Unverified:** device keyboard behaviour on iOS and Android. That covers whether the keyboard stays up through the sheet closing, the iOS `onDismiss` timing, the Android 350 ms fallback, and whether the live ScrollView scrolls a field hidden by the keyboard into view. On web, focusing scrolls it into view. On native nothing scrolls it explicitly, but the new row sits just above the button you tapped.
+- Seen while testing, not changed: on web, a custom exercise's Edit button is nested inside its picker row's button, which logs "<button> cannot contain a nested <button>".
+
 ## EAS updates are scoped by fingerprint — 2026-12-01
 
 `runtimeVersion` in `apps/mobile/app.json` is now `{ "policy": "fingerprint" }` (it was `appVersion`). Before, every 1.0.0 binary (iOS 11–24, the iOS build 20 in review, Android 18) shared runtime "1.0.0", so an EAS update from main would have reached them all. Main has native changes those binaries lack: Expo 58.0 → 58.1, `expo-location` imported without a fallback in `src/lib/gpsReadiness.ts`, the Apple Watch target and the `ascensis-watch` module. That update would likely have crashed them on launch. From the next build, an update reaches only binaries with the same native fingerprint (currently `db74604…` on both platforms). Binaries already shipped keep runtime "1.0.0", and no new update will target that runtime. **Consequence:** the detected-activities review flow, and anything else built since those binaries, ships to users in a new binary, not in an update to builds 20 or 18.
