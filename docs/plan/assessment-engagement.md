@@ -1,0 +1,188 @@
+# Assessment engagement: implementation plan
+
+Status: **plan only** (2026-12-02). Nothing built yet.
+Source: [ASSESSMENT_ENGAGEMENT_AUDIT.md](../ASSESSMENT_ENGAGEMENT_AUDIT.md). Recommendation numbers (R1–R11) and event names come from there.
+Why: athletes reach Intermediate and above only with tests, but no daily screen asks for one, the test screen hides its reward, and nothing measures where athletes drop off.
+
+## Before starting
+
+- **Parallel work touches the same files.** Other sessions are editing the sport hubs (`sports/[sport].tsx`), the profile page (`(tabs)/character.tsx`, `AttributesPanel`) and the live-session forms (`components/live/*`, `log/[type].tsx`). Build this in its own worktree, branched from `main` *after* those land, or rebase before Phase 2. Phase 1 and the engine step touch only files those sessions don't.
+- **How each piece ships:**
+  - Mobile-only steps: an EAS update to binaries on the current fingerprint. Builds 20 / 18 and older stay on runtime 1.0.0 and get nothing (STATUS.md, 2026-12-01).
+  - Engine changes the API uses (XP rule, quest rules): an API deploy as well.
+  - Push reminders (Phase 4) need the API deploy before they do anything.
+- Test with a local account (register, set `emailVerifiedAt`, log in again) and the Expo web build against `localhost:3333`. Never against production.
+
+## Decisions (defaults; change before building if needed)
+
+| Question | Default |
+|---|---|
+| Which test does "Unlock" open per attribute | A fixed `STARTER_TEST` map: no equipment, standardized. Strength → `max_pushups`, Endurance → `max_pushups`, Speed → `sprint_20m`, Agility → `shuttle_5_10_5`, Mobility → `deep_squat_hold`, Explosiveness → `broad_jump`, Coordination → `single_leg_balance`, Recovery → `resting_hr`. Adaptive athletes get the seated equivalents. Specialization attributes fall back to the first `suggestedAssessments` entry |
+| Baseline battery | `max_pushups`, `plank_hold`, `deep_squat_hold`, `broad_jump`, `single_leg_balance`, `resting_hr` (prefilled from Health if a reading from the last 7 days exists). Adaptive: `seated_med_ball_throw`, `seated_balance_reach`, `push_6min` or `arm_crank_6min`, `plank_hold`, `resting_hr` |
+| XP cap on baseline day (3 per day) | **Exempt the first baseline**: the server pays XP for up to 6 tests the first time an athlete completes 3+ baseline tests in one day. Each test is still paid once per 28 days. Rule lives in the engine (`XP_RULES.assessment.baselineMaxPerDay: 6`), applied once per athlete |
+| Can the baseline be paused | Yes. Progress is kept on the device (results already posted stay posted). "Resume baseline" until done or dismissed |
+| Onboarding | No new mandatory step. Change the intro copy and add a Home card for days 0–14 |
+| Home card dismissal | "Not now" hides it for 3 days; dismissing twice hides it for good. Stored on the device |
+| Derived → test confirmation (R8) | Prefills the test form from the run. The athlete must confirm "all-out effort", and the result posts as `standardized_test`. The derived `workout_record` evidence stays; the engine already corroborates them |
+| Retest reminder frequency | At most one `retest_due` push per athlete per 7 days, evening slot, lowest priority, `progress` notification category |
+| Feed item for a test result | Off by default. Uses the existing "share recent activities" privacy setting plus its own toggle |
+| Share card | A new `assessment` style in `ShareCard.tsx`, with no health values beyond the result the athlete chose to share |
+
+## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
+
+Lands first; everything below uses it. No UI change, so it can merge early.
+
+**Engine (`packages/engine/src`)**
+- `config/assessments.ts`:
+  - `STARTER_TEST: Record<coreAttributeKey, string>` and `STARTER_TEST_ADAPTIVE`.
+  - `BASELINE_BATTERY` and `BASELINE_BATTERY_ADAPTIVE` (ordered keys).
+  - `EQUIPMENT: Record<typeKey, 'none' | 'tape' | 'bar' | 'space' | 'track' | 'device'>` and `MINUTES: Record<typeKey, number>`, for the catalogue chips and the baseline intro. Fill all 82 types. A test checks every key has both.
+- New `assessments/suggest.ts`:
+  - `starterTestFor(attributeKey, { adaptive, notApplicable })`.
+  - `testRewardPreview({ typeKey, lastPaidAt, paidToday, overview })` returns `{ xp, xpInDays, attributes: { key, name, current }[], rankGate: { rankKey, have, need } | null, potentialLeft: number }`. Pure, so the mobile preview and the API agree.
+  - `rankTestGap(rank.next)` returns the `standardized_assessments` requirement when it is the first unmet one.
+- `config/xp.ts`: `assessment.baselineMaxPerDay: 6`, and bump `XP_RULES_VERSION`.
+- Export the above from `index.ts`, then `pnpm build`.
+- Tests:
+  - `packages/engine/test/assessment-suggest.test.ts`: every core attribute has a starter test; adaptive swaps; preview cooldown maths; rank gap.
+  - A test that every `BASELINE_BATTERY` key exists and is standardized.
+
+**Mobile**
+- `src/lib/assessmentLinks.ts`: `testHref(typeKey, from)` returns `{ pathname: '/assessments/[type]', params: { type, from } }`, plus a `baselineHref(from)` helper. Every link added below goes through these, so `from` is never forgotten.
+- `src/api/hooks.ts`: `useStarterTest(attributeKey)`, built from `useOverview` + `useTrainingPreferences`.
+
+## Phase 1: measure first (R-measure, about 0.5 day, mobile EAS update)
+
+Ship before the UI changes, so there is a "before" week to compare against.
+
+- `services/monitoring.ts`:
+  - Add `assessment_prompt_seen`, `assessment_prompt_tapped`, `assessment_opened`, `assessment_abandoned`, `assessment_timer_started`, `baseline_started`, `baseline_step`, `baseline_completed`, `assessment_shared` and `retest_reminder_opened` to `AnalyticsEvent`.
+  - The `WRITES` entry for `POST /assessments` reads `from`, `firstTime` and `inBaseline` from the body (sent by the client; `createSchema` in `assessments.controller.ts` is a plain `z.object`, which strips unknown keys, so the API ignores them).
+- New hook `src/lib/usePromptSeen.ts`: fires `assessment_prompt_seen` once per surface per app session.
+- `assessments/[type].tsx`:
+  - Read `from` from params.
+  - `assessment_opened` on mount, with `firstTime = !latest`.
+  - `assessment_abandoned` on unmount when nothing was recorded, with `hadValue`.
+- Existing links into `/assessments` (character, sport hubs, heroes, classes, leaderboards, objectives, notifications) pass `from` via `testHref` / `baselineHref`.
+- Write the baseline query from the audit (§4.3) into `docs/PRODUCTION_READINESS.md` → "metrics to check", and run it once on production (André) for the "before" number.
+- Check: `pnpm --filter mobile typecheck lint test`. The `monitoring` events do not fire on web (`enabled` is off there), so check the calls with a unit test on `trackWrite` props.
+
+## Phase 2: the quick wins (R1, R3, R4, R10, R11, about 2 days, mobile EAS update)
+
+### 2.1 R3: reward before and after (`assessments/[type].tsx`)
+- Under the status card: a "What you get" card from `testRewardPreview`, showing XP (or "XP again in N days"), the attributes it unlocks or updates, the rank gate line, and potential.
+- Last-paid date: add `lastXpAt` to each catalogue entry in `GET /assessments/catalog` (API, one query on `XpEntry` grouped by `detail.typeKey`). Until the API deploys, the preview falls back to `latest.measuredAt`.
+- Result screen:
+  - The headline is the attribute change. Diff the overview from before the mutation (cached) against `progress`, or have the API return `attributesBefore/After` for the affected keys; the second is cleaner, at the cost of a small API change.
+  - Then the rank-up line when `progress.events` has `rank_up`.
+  - Then power.
+- Move the self-report cap explanation above the Protocol/Estimate switch (R10).
+- Translate the hard-coded strings on this screen (R11).
+
+### 2.2 R1: "Unlock" on every untested attribute
+- `components/game/AttributesPanel.tsx`: a ring with `current === null` gets a lock glyph and the "Unlock" label, and opens `testHref(starterTestFor(key), 'profile_ring')`. It fires `prompt_seen` / `prompt_tapped`. Tested rings keep opening `/attributes/[key]`.
+- `sports/[sport].tsx` `Scores` and `Balance`: each "Not tested" row becomes its own `Pressable` with "Unlock · 2 min" opening the starter test. The card tap stays on `/power`. Replace the Hybrid "Open assessments" button with the starter test for the missing side.
+- `power.tsx`: add a button to the uncharted potential block (→ baseline once Phase 3 lands; until then, the first starter test of an untested attribute).
+- `(tabs)/character.tsx`: the "Assess" button next to `potentialHint` opens the same target.
+
+### 2.3 R4: the rank gate
+- `(tabs)/index.tsx`: when `rankTestGap(o.rank.next)` is set, the rank row detail reads "1 test away from {rank}" instead of `a.dash.next`, and taps into the starter or baseline target. This applies in both places the rank shows (hero card and `RankRow`).
+- `components/game/index.tsx` `RequirementList`: add an optional `onPress` per key. In `power.tsx`, wire `standardized_assessments` → baseline/starter test and `core_attributes` → catalogue with `filter=new`. The catalogue reads an initial `filter` param.
+- Under the requirement list, the line "Training alone gets you to Active. From Intermediate up, ranks are earned with tests."
+
+### 2.4 R10: small fixes
+- `notifications.tsx` `RightNow`: show `never_assessed` too while fewer than 3 core attributes have standardized evidence, as one card ("Unlock your profile") opening the baseline/starter test. Do not list every never-assessed attribute.
+- Catalogue (`assessments/index.tsx`):
+  - Show each test once, under its first indicator's attribute, with "also {attribute}" chips.
+  - Add a "No equipment" chip filter from `EQUIPMENT`.
+  - Add a minutes label per row from `MINUTES`.
+  - Read the `filter` param.
+
+### 2.5 R11: strings
+- Move every string listed in audit §3 R11 into `locales/track-a.ts` (en, then pt; Reality overrides where the wording is edition-specific). `test/i18n-catalog.test.ts` enforces matching key sets.
+- pt-PT: "a/na Ascensis". Check the rank names against `aRealityPt`.
+
+**Check Phase 2:** typecheck, lint, unit tests; web build at 375 px, dark and light, en and pt, as a fresh athlete and as one with 3 runs. Screens: Home, Profile, running hub, hybrid hub, power, the catalogue with the filter param, the push-up test before and after recording.
+
+## Phase 3: the baseline flow (R2, R5, about 3 days, mobile EAS update + API deploy for the XP exemption)
+
+### 3.1 API / engine
+- `assessments.controller.ts` `awardXp`: accept `inBaseline: true` in the body (zod optional). When the athlete has never been paid a baseline exemption (`XpEntry` with `detail.baseline = true` absent), the daily cap is `baselineMaxPerDay` instead of `maxPerDay`; mark those entries `detail: { typeKey, baseline: true }`.
+- E2E in `apps/api/test/`: 6 tests in one day with `inBaseline` pay 6 × 40 the first time only; a second baseline day pays 3; `inBaseline` without a prior exemption on another day pays 3.
+
+### 3.2 Screens
+- New route `app/(app)/assessments/baseline.tsx`:
+  - **Intro:** "6 tests · 10 min · no equipment · up to +320 XP", the list with minutes, and Start.
+  - **One step per test:** a progress pill "2 of 6", the protocol always open, the result entry (reuse the input pieces of `[type].tsx`, extracted into `components/game/AssessmentInput.tsx` so both screens share them), Skip and Next. Next posts `POST /assessments` with `inBaseline: true, from: 'baseline'`.
+  - **Built-in timer** for duration tests (`inputKind === 'duration'`): new `components/game/TestTimer.tsx`. It has the 3·2·1 countdown (reuse the countdown component and haptics from the live session; do not import `LiveSession` itself) and a big Start/Stop that fills the duration field. For `burpees_5min`, a 5:00 countdown that buzzes at the end, then the reps field. Also add the timer to `[type].tsx` for any duration test.
+  - **`resting_hr` step:** if Health has a reading from the last 7 days, show it prefilled ("From Apple Health, this morning"). Otherwise "Measure tomorrow morning", which sets a local reminder and leaves the step open.
+  - **Summary:** the attribute ring animating "?" → value for each test, the potential reveal when ≥ 3, a rank-up when it happened (the existing `CelebrationHost` events cover `rank_up` and achievements), total XP, and Share (Phase 5).
+  - **Resume:** progress in `stores/baseline.ts` (zustand + secure storage like other stores), keyed by account.
+- Catalogue header: a pinned "Start here: your 10-minute baseline" card while fewer than 3 core attributes have standardized evidence.
+- Fill in the Phase 2 placeholders: every "→ baseline" target now uses `baselineHref`.
+
+### 3.3 R5: first week
+- Edition copy (`packages/engine/src/edition/reality.ts`, `introParagraphs` and the pt equivalent): name the baseline alongside logging.
+- `(tabs)/index.tsx` `attentionBlock`: a `BaselineCard` (new, `components/game/BaselineCard.tsx`) for account age 0–14 days, fewer than 3 standardized core attributes, not dismissed. Hidden the same day after a logged session, so it never competes with a session recap. Dismissal follows the decision table.
+- `log/[type].tsx` success screen: on the athlete's first or second logged session, one line under the recap, "Unlock the rest of your profile: 10-minute baseline", shown once.
+
+**Check Phase 3:** the API e2e above; mobile tests for `stores/baseline` resume logic; web build run-through of the full baseline (fresh athlete) including skip, resume after reload, and the summary; the timer on a phone or simulator (web timers throttle in a hidden pane).
+
+## Phase 4: quests and reminders (R6, R7, about 1.5 days, API deploy)
+
+### 4.1 R6: reliable test quest (`apps/api/src/modules/progression/quest-sync.ts`)
+- Take `weekly_assessment` out of the random general pool. Assign it in its own step when the athlete has no standardized test yet (ignore `minLevel` in that case), or when any previously taken test is retest-ready (`retestIn === 0`).
+- It replaces one general pick, so the total stays `QUEST_SLOTS.weekly`.
+- Its objective target stays 1. For first-timers, the quest's action (`lib/objectives.ts`) opens the baseline; otherwise the due test.
+- `objectiveAction` gets the overview passed in (or a small `testTarget` field from the API on the quest) so it can return a specific test.
+- E2E in `quest-loop.e2e-spec.ts`: a new athlete at level 1 gets the test weekly; an athlete with a due test gets it; others keep the random mix.
+
+### 4.2 R7: retest reminder (`apps/api/src/modules/reminders/`)
+- `pick.ts`:
+  - New kind `retest_due` (slot `evening`, last in `EVENING_ORDER`).
+  - Facts: `retest?: { typeKey, name, days, xp, reason: 'due' | 'stale' }`, chosen as the most overdue test the athlete has taken before, or the stale attribute's starter test.
+  - Words in en and pt, matching the audit copy.
+  - At most once per 7 days: the service checks the reminder log for `retest_due` in the last 7 local days.
+- `reminders.service.ts`: gather the fact. Use the catalogue query (latest per type and `retestDays`) plus the overview's `reassessments` (`stale_evidence`, `conflicting_evidence`, `returning_discipline`).
+- Notification `data.screen` is the test route with `from=push`. `notificationTarget` maps it. The app fires `retest_reminder_opened` when it opens from that push.
+- Tests: `pick.spec.ts` (priority, weekly limit) and `reminders.e2e-spec.ts` (a due test sends one reminder, not two in a week; preferences off sends none).
+
+## Phase 5: social and derived confirmation (R8, R9, about 3 days, mobile + small API)
+
+### 5.1 R8: confirm a derived result
+- `activities/[id].tsx`: when the athlete's own accepted run produced a derived `run_1k|run_5k|run_10k|run_half_marathon|run_marathon` measurement (the activity detail already lists its evidence; check the payload), show "That run counts as a {distance} in {time}. Was it all-out? Record it as a test." It opens `testHref(type, 'activity_nudge')` with `prefill` and `activityId` params.
+- `[type].tsx`: read `prefill`, and show "From your run on {date}" with a checkbox, "It was an all-out effort on a flat course", which is required to record.
+- API: no schema change. Send the existing optional `note` ("Confirmed from run on {date}") so staff reviewing a flagged result can see where it came from.
+- Same pattern for e1RM from a logged set (`e1rm_*`) and `max_pushups` / `max_pullups` / `plank_hold` from bodyweight sets.
+- Catalogue and attribute detail: label derived latest values "From training · provisional" with "Confirm with a test".
+
+### 5.2 R9: share and compare
+- `ShareCard.tsx`: an `assessment` style with the test name, value, score, attribute and rank, and an age-graded line when present. It is offered on the result screen and the baseline summary, and tracks `assessment_shared`.
+- Feed item `assessment_recorded`: API side in the feed read model (`social` module), gated by the new privacy toggle (Settings → Privacy → "Share test results"), default off. Standardized results only, never flagged ones.
+- `[type].tsx`: "{n} friends have taken this test", from a new `GET /assessments/:typeKey/friends` that returns a count and, for friends who share, their score (not the raw value). Opens the attribute leaderboard filtered to friends.
+- Challenges: a "test duel" template (both take the same test within 7 days; the higher score wins) on top of the existing challenge creation. Scope it separately if challenge rules need engine changes.
+
+**Check Phase 5:** the API e2e for the friends endpoint's privacy rules (non-friends 404, sharing off means no score); share card rendering on web; the feed item only with the toggle on.
+
+## Rollout and follow-up
+
+| Step | Ships as | Gate |
+|---|---|---|
+| Phase 0 + 1 | API deploy (engine) + EAS update | none; take the "before" reading a week later |
+| Phase 2 | EAS update (+ API deploy for `lastXpAt` / attribute diff) | Phase 1 events visible in PostHog |
+| Phase 3 | API deploy first, then EAS update | the XP exemption e2e passes |
+| Phase 4 | API deploy | — |
+| Phase 5 | API deploy + EAS update | privacy review of the feed item and the friends endpoint |
+
+After each phase:
+- Update `docs/STATUS.md` with what was checked and what wasn't.
+- After two weeks, compare against the funnel (prompt seen → opened → recorded), the share of new athletes testing in week 1, and the share of weekly active athletes with ≥ 3 standardized core attributes.
+
+## What can run in parallel
+
+- Phase 0 must merge first.
+- Phase 4 (API only) can then run alongside Phase 2 (mobile only): they share no files.
+- Phase 3 depends on Phase 2's `AssessmentInput` extraction and links.
+- Phase 5.1 and 5.2 are independent of each other.
+
+Estimated total: about 10–11 working days.
