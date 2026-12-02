@@ -33,15 +33,8 @@ import { tr, trMaybe } from '@/lib/i18n';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
-/**
- * A climber's profile, laid out like a social profile: photo and counts up
- * top, actions below, then a photo grid and their journey. Used for your own
- * profile and for other players, so both look the same.
- */
-export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith, organisations, banner: myBanner }: {
+type HeaderProps = {
   player: PlayerCard;
-  /** Your own banner as Home shows it (useMyBanner); with it, the banner opens the picker. */
-  banner?: { banner: ProfileBanner; chosen: ProfileBanner | null; mainSport: string };
   isMe: boolean;
   /** The creator whose code this athlete joined with, shown as a badge. */
   joinedWith?: { code: string; name: string } | null;
@@ -52,19 +45,29 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
   /** Your own sex, for your placeholder picture. Never sent for other athletes. */
   sex?: 'male' | 'female' | 'unspecified';
   actions: ReactNode;
-  footer?: ReactNode;
-}) {
-  const [tab, setTab] = useState<Tab>('photos');
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const [sharing, setSharing] = useState<ShareCardData | null>(null);
-  // A photo from the activities tab that is not in the grid (older than the grid shows).
-  const [single, setSingle] = useState<ActivityPhoto | null>(null);
-  const photos = summary?.photos ?? [];
-  const athlete = { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` };
-  const openPhoto = (photo: ActivityPhoto) => {
-    const i = photos.findIndex((x) => x.photoId === photo.photoId);
-    if (i >= 0) setOpenIndex(i); else setSingle(photo);
-  };
+  /** Your own banner as Home shows it (useMyBanner); with it, the banner opens the picker. */
+  banner?: { banner: ProfileBanner; chosen: ProfileBanner | null; mainSport: string };
+  /** Makes the counts under the banner shortcuts (photos, friends, power). */
+  onCount?: (count: 'photos' | 'friends' | 'power') => void;
+};
+
+/**
+ * A climber's profile, laid out like a social profile: photo and counts up
+ * top, actions below, then a photo grid and their journey. Used for other
+ * players; your own profile composes the same header and feed into tabs.
+ */
+export function ProfileView({ footer, ...props }: HeaderProps & { footer?: ReactNode }) {
+  return (
+    <>
+      <ProfileHeader {...props} />
+      <ProfileFeed player={props.player} isMe={props.isMe} summary={props.summary} attributes />
+      {footer}
+    </>
+  );
+}
+
+/** Who the athlete is: banner, photo and counts, name and badges, and the actions. */
+export function ProfileHeader({ player: p, isMe, summary, sex, actions, joinedWith, organisations, banner: myBanner, onCount }: HeaderProps) {
   const [badgeOpen, setBadgeOpen] = useState(false);
   const badges = badgeOptions(p);
   const featured = badges.find((b) => b.kind === p.featuredBadge) ?? badges[0]!;
@@ -98,9 +101,9 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
           />
         </View>
         <Row style={{ flex: 1, justifyContent: 'space-around' }}>
-          <Count value={summary?.photoCount ?? null} label="Photos" />
-          <Count value={summary?.friendCount ?? null} label="Friends" />
-          <Count value={p.overallPower} label="Power" />
+          <Count value={summary?.photoCount ?? null} label="Photos" onPress={onCount ? () => onCount('photos') : undefined} />
+          <Count value={summary?.friendCount ?? null} label="Friends" onPress={onCount ? () => onCount('friends') : undefined} />
+          <Count value={p.overallPower} label="Power" onPress={onCount ? () => onCount('power') : undefined} />
         </Row>
       </Row>
 
@@ -137,14 +140,44 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
 
       {isMe && summary ? <SharingBanner summary={summary} /> : null}
 
-      {summary?.topAttributes && summary.topAttributes.length > 0 ? (
-        <Card style={{ marginTop: space.md, paddingVertical: space.lg, paddingHorizontal: 0 }} label={isMe ? 'Your attributes' : `${p.name}'s attributes`}>
-          {/* Every attribute, strongest first; swipe sideways for the rest. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>
-            {summary.topAttributes.map((a) => <AttributeRing key={a.key} attribute={a} onPress={isMe ? () => router.push(`/attributes/${a.key}`) : undefined} />)}
-          </ScrollView>
-        </Card>
-      ) : null}
+      {isMe && myBanner ? <BannerPicker open={bannerOpen} chosen={myBanner.chosen} mainSport={myBanner.mainSport} onClose={() => setBannerOpen(false)} /> : null}
+      <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
+    </>
+  );
+}
+
+/** Every attribute as a ring, strongest first; swipe sideways for the rest. */
+export function AttributesCard({ player: p, isMe, summary, style }: { player: PlayerCard; isMe: boolean; summary: PublicJourneySummary | null; style?: object }) {
+  if (!summary?.topAttributes || summary.topAttributes.length === 0) return null;
+  return (
+    <Card style={[{ marginTop: space.md, paddingVertical: space.lg, paddingHorizontal: 0 }, style]} label={isMe ? 'Your attributes' : `${p.name}'s attributes`}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>
+        {summary.topAttributes.map((a) => <AttributeRing key={a.key} attribute={a} onPress={isMe ? () => router.push(`/attributes/${a.key}`) : undefined} />)}
+      </ScrollView>
+    </Card>
+  );
+}
+
+/**
+ * What the athlete shares: trophies, then photos, sessions and their timeline. With
+ * `attributes`, the attribute rings come first (other players' profiles).
+ */
+export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { player: PlayerCard; isMe: boolean; summary: PublicJourneySummary | null; attributes?: boolean }) {
+  const [tab, setTab] = useState<Tab>('photos');
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  // A photo from the activities tab that is not in the grid (older than the grid shows).
+  const [single, setSingle] = useState<ActivityPhoto | null>(null);
+  const photos = summary?.photos ?? [];
+  const athlete = { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` };
+  const openPhoto = (photo: ActivityPhoto) => {
+    const i = photos.findIndex((x) => x.photoId === photo.photoId);
+    if (i >= 0) setOpenIndex(i); else setSingle(photo);
+  };
+
+  return (
+    <>
+      {attributes ? <AttributesCard player={p} isMe={isMe} summary={summary} /> : null}
 
       {summary?.trophies
         ? <TrophyShelf userId={p.userId} isMe={isMe} name={p.name} trophies={summary.trophies} />
@@ -155,7 +188,8 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
       {summary ? (
         <>
           <View style={{ marginTop: space.lg, marginBottom: space.md }}>
-            <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'photos', label: 'Photos' }, { value: 'activities', label: 'Activities' }, { value: 'journey', label: 'Journey' }]} />
+            {/* "Timeline", not "Journey": the profile's Stats tab has its own journey shortcuts. */}
+            <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'photos', label: 'Photos' }, { value: 'activities', label: 'Activities' }, { value: 'journey', label: 'Timeline' }]} />
           </View>
           {tab === 'photos'
             ? <PhotoGrid summary={summary} isMe={isMe} name={p.name} onOpen={openPhoto} />
@@ -171,8 +205,6 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
         </Card>
       )}
 
-      {footer}
-
       <PhotoViewer
         photos={single ? [single] : photos}
         index={single ? 0 : openIndex}
@@ -184,8 +216,6 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
         {/* Inside the viewer's modal: iOS cannot present a second sibling modal. */}
         <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
       </PhotoViewer>
-      {isMe && myBanner ? <BannerPicker open={bannerOpen} chosen={myBanner.chosen} mainSport={myBanner.mainSport} onClose={() => setBannerOpen(false)} /> : null}
-      <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
     </>
   );
 }
@@ -312,19 +342,29 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
   );
 }
 
-function Count({ value, label }: { value: number | null; label: string }) {
-  return (
-    <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={trMaybe(`${label}: ${value ?? 'hidden'}`)}>
+function Count({ value, label, onPress }: { value: number | null; label: string; onPress?: () => void }) {
+  const body = (
+    <>
       <T variant="numberSmall">{value !== null ? formatNumber(value) : '-'}</T>
       <T variant="tiny">{label}</T>
-    </View>
+    </>
+  );
+  if (!onPress) return <View style={{ alignItems: 'center', minWidth: 56 }} accessible accessibilityLabel={trMaybe(`${label}: ${value ?? 'hidden'}`)}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`${label}: ${value ?? 'hidden'}`)} onPress={onPress} hitSlop={4} style={({ pressed }) => ({ alignItems: 'center', justifyContent: 'center', minWidth: 56, minHeight: 44, opacity: pressed ? 0.7 : 1 })}>
+      {body}
+    </Pressable>
   );
 }
 
 const GAP = 3;
 
+/** Three rows of photos before "Show all", so the grid never buries the rest of the profile. */
+const GRID_PREVIEW = 9;
+
 function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySummary; isMe: boolean; name: string; onOpen: (photo: ActivityPhoto) => void }) {
   const [width, setWidth] = useState(0);
+  const [all, setAll] = useState(false);
   const tile = width > 0 ? Math.floor((width - GAP * 2) / 3) : 0;
 
   if (summary.photos === null) {
@@ -351,10 +391,13 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
       </Card>
     );
   }
+  const shown = all ? summary.photos : summary.photos.slice(0, GRID_PREVIEW);
+  const hidden = summary.photos.length - shown.length;
   return (
+    <>
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
       {tile > 0
-        ? summary.photos.map((photo) => (
+        ? shown.map((photo) => (
           <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={trMaybe(`Open photo from ${formatDate(photo.activity.startedAt, false)}`)} onPress={() => onOpen(photo)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <EventPhoto photoId={photo.photoId} width={tile} height={Math.round(tile * 4 / 3)} label={`Event photo from ${formatDate(photo.activity.startedAt, false)}`} square />
             {/* The sport at a glance, like a reel or carousel marker on Instagram. */}
@@ -365,6 +408,8 @@ function PhotoGrid({ summary, isMe, name, onOpen }: { summary: PublicJourneySumm
         ))
         : null}
     </View>
+    {hidden > 0 ? <Button label={tr('Show all {count} photos', { count: summary.photos.length })} variant="ghost" onPress={() => setAll(true)} style={{ marginTop: space.sm }} /> : null}
+    </>
   );
 }
 

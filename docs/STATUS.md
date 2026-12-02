@@ -4,6 +4,16 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Profile in tabs — 2026-12-02 (branch `claude/profile-audit-banner-022b45`)
+
+Your own profile was one scroll of about 3,300 px (4.4 phone screens) even for a new account, with the same things shown twice (attributes, athlete profile, trophies, power) and a "Journey" tab next to a "Your journey" section. Now:
+
+- **Header** (who you are, as friends see you): banner, photo, name, badges, Edit profile / Invite. The Photos, Friends and Power counts are shortcuts (Activity tab, friends list, Stats tab).
+- **Three tabs pinned under the status bar once scrolled past** (`Screen` gained a `pinned` option): **Activity** (trophies, then photos / activities / timeline; the photo grid shows 9, then "Show all"), **Progress** (12-week chart, calendar, one "In review" card with month / last month / year chips, closest trophies, body map) and **Stats** (rank and power, athlete profile, attribute rings, practice hours, belts, my sports, and the journey tools as a 2×4 grid of tiles instead of an 8-row list). Tapping a tab from the pinned bar starts that tab at its top. The tab you last opened is kept while the app runs.
+- Other players' profiles keep their layout; their "Journey" tab is renamed "Timeline" and their photo grid is capped at 9 too.
+- **Measured at 375 px:** Activity 934 px, Progress 1,447 px, Stats 1,686 px (was 3,286 px in one page).
+- **Checked:** mobile typecheck, lint and tests; the three tabs, the pinned bar and tab switching from it in the web build at 375 px, English and Portuguese. **Not checked:** on a device (the pinned bar uses scroll events and an overlay, which can behave differently on iOS/Android), with many photos, and a friend's profile on screen. JavaScript only: ships as an EAS update.
+
 ## New set takes the keyboard — 2026-12-02 (branch `claude/live-focus-new-exercise-c93522`)
 
 Adding an exercise or a set left the keyboard on the field you were in. Now the new set's first field (reps, or seconds for a hold) takes focus. The fix is in the shared `SetsEditor` (`apps/mobile/src/components/game/SetsEditor.tsx`), so it covers the live session for Strength, WOD, Bodyweight, Core and Seated strength, the log form (`log/[type].tsx`) and the coach workout editor. All three ways to add are covered: Add set, picking from the exercise sheet, and creating a custom exercise. For "Wall balls 3x20", focus goes to the first of the new sets.
