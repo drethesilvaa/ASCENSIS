@@ -3,11 +3,15 @@ import {
   ascentRate,
   cappedActiveDays,
   cappedDisciplineMinutes,
+  duelScore,
+  duelWinner,
   evaluateObjective,
   getGuildLeague,
   GUILD_REWARDS,
   questWindow,
+  TEST_DUEL,
   XP_RULES_VERSION,
+  type DuelResult,
   type QuestObjective,
   type QuestReward,
   type RivalryMetric,
@@ -206,7 +210,25 @@ export async function syncGuildRewards(ctx: SyncContext): Promise<void> {
 
 // ───────────────────────── Rivalries ─────────────────────────
 
-type RivalryWindow = Pick<Rivalry, 'metric' | 'disciplineKey' | 'startsOn' | 'endsOn' | 'baseline'>;
+type RivalryWindow = Pick<Rivalry, 'metric' | 'disciplineKey' | 'startsOn' | 'endsOn' | 'baseline'> & { testKey?: string | null };
+
+/**
+ * Test duel results of one athlete for the duel's test, up to `until`: only
+ * results taken to a protocol (never derived from training, never typed in as
+ * self-reported) and not held for review. Scores only: the raw value is never read.
+ */
+async function duelResults(tx: Tx, rivalry: RivalryWindow, userId: string, until: string): Promise<DuelResult[]> {
+  if (!rivalry.testKey || !rivalry.startsOn) return [];
+  const rows = await tx.assessment.findMany({
+    where: {
+      userId, typeKey: rivalry.testKey, deletedAt: null, activityId: null, milestoneId: null,
+      source: { in: [...TEST_DUEL.sources] }, status: { in: [...TEST_DUEL.statuses] },
+      localDate: { gte: rivalry.startsOn, lte: until },
+    },
+    select: { typeKey: true, score: true, source: true, status: true, localDate: true },
+  });
+  return rows;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -232,6 +254,7 @@ const ascentPercent = (baseline: number, index: number) => Math.round(ascentRate
 /** Score one side of a rivalry from that athlete's own data over the rivalry window. */
 export async function rivalryScore(tx: Tx, rivalry: RivalryWindow, userId: string): Promise<number> {
   if (!rivalry.startsOn || !rivalry.endsOn) return 0;
+  if (rivalry.metric === TEST_DUEL.metric) return duelScore(await duelResults(tx, rivalry, userId, rivalry.endsOn), rivalry.testKey ?? '', rivalry.startsOn, rivalry.endsOn);
   const metric = rivalry.metric as RivalryMetric;
   if (metric === 'xp') {
     const sum = await tx.xpEntry.aggregate({ where: { userId, localDate: { gte: rivalry.startsOn, lte: rivalry.endsOn }, sourceType: { not: 'rivalry' } }, _sum: { amount: true } });
@@ -261,6 +284,10 @@ export async function rivalrySeries(tx: Tx, rivalry: RivalryWindow, userId: stri
   const dates: string[] = [];
   for (let d = rivalry.startsOn; d <= last && dates.length < 60; d = addDays(d, 1)) dates.push(d);
   if (dates.length === 0) return [];
+  if (rivalry.metric === TEST_DUEL.metric) {
+    const results = await duelResults(tx, rivalry, userId, last);
+    return dates.map((date) => ({ date, score: duelScore(results, rivalry.testKey ?? '', rivalry.startsOn!, date) }));
+  }
   const metric = rivalry.metric as RivalryMetric;
 
   if (metric === 'xp') {
@@ -304,7 +331,9 @@ export async function settleRivalries(ctx: SyncContext): Promise<void> {
 
   for (const r of due) {
     const [challengerScore, opponentScore] = [await rivalryScore(tx, r, r.challengerId), await rivalryScore(tx, r, r.opponentId)];
-    const winnerId = challengerScore === opponentScore ? null : challengerScore > opponentScore ? r.challengerId : r.opponentId;
+    const duel = r.metric === TEST_DUEL.metric;
+    const ahead = duel ? duelWinner(challengerScore, opponentScore) : challengerScore === opponentScore ? null : challengerScore > opponentScore ? 'a' : 'b';
+    const winnerId = ahead === null ? null : ahead === 'a' ? r.challengerId : r.opponentId;
     await tx.rivalry.update({ where: { id: r.id }, data: { status: 'completed', challengerScore, opponentScore, winnerId, completedAt: ctx.now } });
 
     for (const side of [
@@ -317,7 +346,7 @@ export async function settleRivalries(ctx: SyncContext): Promise<void> {
       if (amount > 0) {
         await tx.xpEntry.upsert({
           where: { userId_sourceType_sourceId: { userId: side.id, sourceType: 'rivalry', sourceId: r.id } },
-          create: { userId: side.id, amount, sourceType: 'rivalry', sourceId: r.id, localDate: ctx.today, reason: `Rivalry with ${side.rival}`, detail: { won, draw } as Prisma.InputJsonValue, rulesVersion: XP_RULES_VERSION },
+          create: { userId: side.id, amount, sourceType: 'rivalry', sourceId: r.id, localDate: ctx.today, reason: duel ? `Test duel with ${side.rival}` : `Rivalry with ${side.rival}`, detail: { won, draw } as Prisma.InputJsonValue, rulesVersion: XP_RULES_VERSION },
           update: {},
         });
       }
@@ -326,7 +355,7 @@ export async function settleRivalries(ctx: SyncContext): Promise<void> {
       ctx.notifications.push({
         userId: side.id,
         category: 'rivalry',
-        title: won ? 'Rivalry won' : draw ? 'Rivalry drawn' : 'Rivalry concluded',
+        title: duel ? (won ? 'Test duel won' : draw ? 'Test duel drawn' : 'Test duel concluded') : won ? 'Rivalry won' : draw ? 'Rivalry drawn' : 'Rivalry concluded',
         body: won ? `You finished ahead of ${side.rival}.` : draw ? `You and ${side.rival} finished level.` : `${side.rival} finished ahead this time. The ledger stays open.`,
         data: { screen: 'rivalry', rivalryId: r.id },
       });

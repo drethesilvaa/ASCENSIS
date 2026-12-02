@@ -1,5 +1,5 @@
 import { getActivityType } from '../config/activities.js';
-import type { ActivityRecord, ConfidenceLevel } from '../types.js';
+import type { ActivityRecord, ConfidenceLevel, EvidenceSource, EvidenceValidationStatus } from '../types.js';
 import { clamp, round } from '../util/math.js';
 
 /**
@@ -33,6 +33,63 @@ export const RIVALRY_METRICS: readonly { key: RivalryMetric; name: string; descr
   { key: 'xp', name: 'Momentum', description: 'XP earned during the rivalry. XP is already capped per day.', unit: 'XP' },
   { key: 'discipline_minutes', name: 'Practice', description: 'Minutes of a chosen discipline, capped at 120 a day.', unit: 'min' },
 ];
+
+// ───────────────────────── Test duel ─────────────────────────
+
+/**
+ * A test duel: two friends take the same standardized test within a week and
+ * the higher score wins. It runs as a rivalry with metric `test` and the test
+ * stored beside it, but is not one of the open `RIVALRY_METRICS` (it is
+ * started from a test, never from the rivalry picker).
+ *
+ * Only results taken to a protocol count, and only the 0–100 score is ever
+ * compared or shown: measured values stay private, as with shared results.
+ */
+export const TEST_DUEL = {
+  metric: 'test',
+  name: 'Test duel',
+  description: 'Both take the same standardized test within the 7 days. The best score each of you records wins. Only scores are compared: your measured values stay private.',
+  unit: 'pts',
+  days: 7,
+  sources: ['standardized_test', 'verified_competition'] as const,
+  statuses: ['accepted', 'verified'] as const,
+} as const;
+
+/** One recorded result, as much of it as the duel needs. */
+export interface DuelResult {
+  typeKey: string;
+  /** 0–100 game score. */
+  score: number;
+  source: EvidenceSource;
+  status: EvidenceValidationStatus;
+  /** Day the test was taken, on the athlete's clock (YYYY-MM-DD). */
+  localDate: string;
+}
+
+/** True when a result may count in a duel: taken to a protocol and not held or rejected. */
+export function countsForDuel(r: Pick<DuelResult, 'source' | 'status'>): boolean {
+  return (TEST_DUEL.sources as readonly string[]).includes(r.source) && (TEST_DUEL.statuses as readonly string[]).includes(r.status);
+}
+
+/**
+ * One side's duel score: the best whole-number score from a counting result
+ * of this test taken in [start, end]. 0 when there is none, so taking the
+ * test at all beats not showing up.
+ */
+export function duelScore(results: readonly DuelResult[], typeKey: string, start: string, end: string): number {
+  let best = 0;
+  for (const r of results) {
+    if (r.typeKey !== typeKey || r.localDate < start || r.localDate > end || !countsForDuel(r)) continue;
+    best = Math.max(best, Math.round(clamp(r.score, 0, 100)));
+  }
+  return best;
+}
+
+/** The winning side, or null for a tie (including neither taking the test). */
+export function duelWinner(a: number, b: number): 'a' | 'b' | null {
+  if (a === b) return null;
+  return a > b ? 'a' : 'b';
+}
 
 export const RIVALRY_LIMITS = {
   minDays: 7,

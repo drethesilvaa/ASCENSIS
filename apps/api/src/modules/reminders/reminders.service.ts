@@ -1,4 +1,4 @@
-import { addDays, assessmentXpDue, dailyStreak, dueRetests, getAssessmentType, getEdition, guildStreakNeeded, isPaused, RIVALRY_METRICS, weekStart, XP_RULES } from '@ascensis/engine';
+import { addDays, assessmentXpDue, dailyStreak, dueRetests, getAssessmentType, getEdition, guildStreakNeeded, isPaused, RIVALRY_METRICS, TEST_DUEL, weekStart, XP_RULES } from '@ascensis/engine';
 import { Injectable, Logger } from '@nestjs/common';
 import { todayFor } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -162,7 +162,7 @@ export class RemindersService {
         if (hour < RIVALRY_HOURS.from || hour >= RIVALRY_HOURS.to) continue;
         const localDate = todayFor(offset, now);
         if (!isPaused(behind, now) && (await this.claim(notify, `rival:${r.id}`, localDate))) {
-          const metric = RIVALRY_METRICS.find((m) => m.key === r.metric);
+          const metric = r.metric === TEST_DUEL.metric ? TEST_DUEL : RIVALRY_METRICS.find((m) => m.key === r.metric);
           const [theirs, mine] = notify === r.challengerId ? [b, a] : [a, b];
           const daysLeft = r.endsOn ? Math.max(0, Math.round((Date.parse(r.endsOn) - Date.parse(localDate)) / 86_400_000)) : 0;
           const name = ahead.character?.name ?? 'Your rival';

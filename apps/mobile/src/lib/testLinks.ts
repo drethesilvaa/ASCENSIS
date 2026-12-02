@@ -29,11 +29,12 @@ export type TestSurface =
   | 'tutorial'
   | 'baseline'
   | 'feed'
+  | 'duel'
   | 'unknown';
 
 const SURFACES: ReadonlySet<string> = new Set<TestSurface>([
   'home_card', 'home_rank', 'profile_ring', 'profile_potential', 'profile_journey', 'attribute', 'sport_hub', 'power',
-  'quest', 'notification', 'onboarding', 'activity_nudge', 'push', 'catalogue', 'leaderboard', 'heroes', 'classes', 'tutorial', 'baseline', 'feed', 'unknown',
+  'quest', 'notification', 'onboarding', 'activity_nudge', 'push', 'catalogue', 'leaderboard', 'heroes', 'classes', 'tutorial', 'baseline', 'feed', 'duel', 'unknown',
 ]);
 
 /** A route param back to a known surface; anything else (a deep link, an old build) is "unknown". */

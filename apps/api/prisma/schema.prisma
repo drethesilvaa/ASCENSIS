@@ -1627,6 +1627,8 @@ model Rivalry {
   opponentId      String        @db.Uuid
   metric          String
   disciplineKey   String?
+  /// Test duel (metric `test`): the standardized assessment both athletes take.
+  testKey         String?
   durationDays    Int
   message         String?
   status          RivalryStatus @default(pending)

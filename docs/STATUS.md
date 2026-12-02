@@ -4,6 +4,29 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Test duel (Phase 5.2) — 2026-12-02 (branch `claude/assessment-test-duel`, on top of Phase 5)
+
+The R9 "test duel" from [plan/assessment-engagement.md](plan/assessment-engagement.md): two friends take the same standardized test within 7 days, and the higher score wins.
+
+- **Design:** a duel is a rivalry with metric `test` and `Rivalry.testKey`, so it reuses the existing challenge, accept, settle, XP, record and notification flow. It is not in `RIVALRY_METRICS`, so the generic rivalry picker does not offer it. It always runs 7 days. You can have one open duel and one open ordinary rivalry with the same person, and a duel takes one of the 3 rivalry slots.
+- **Engine:** `TEST_DUEL`, `countsForDuel`, `duelScore` (best whole-number score of the test inside the window, 0 with none) and `duelWinner`. Only `standardized_test` / `verified_competition` results that are accepted or verified count. Results derived from training (`activityId`), milestones, self-reported, flagged and rejected results never count. Tests: `test/test-duel.test.ts`, plus pt copy.
+- **API (needs a deploy, with migration `20261202170000_rivalry_test_duel`):**
+  - `POST /rivalries` with `metric: 'test'` and `testKey`. It is refused with 403 unless the two are accepted friends, both when the duel is sent and when it is accepted (an unfriend in between blocks it), and with 400 for a test that is not standardized.
+  - The view adds `testKey` and `testName`. Scores are in `pts` (0–100) and raw values are never returned.
+  - Settling uses `duelWinner`. Duel-specific titles go to the inbox and push. The rival-ahead reminder names the duel.
+  - e2e: `test/test-duel.e2e-spec.ts` covers a non-friend refused, a non-standardized or unknown test refused, the live score showing only scores, a win on the best in-window score, a tie, no result (one side tested; neither tested, nothing paid), and an unfriend before accepting.
+- **App (ship after the API deploy):**
+  - "Duel a friend" on the test screen, beside the friends line. It shows even when no friend shares results.
+  - A new `rivalries/duel` screen: pick a friend, see their shared score (never their value), add an optional word, send.
+  - The rivalry detail reads "Test duel · {test}" and puts "Take the test" (opened with `from=duel`) beside the salute. It has duel-specific step copy, a "The duel" section and share lines. A duel rematch reopens the duel screen.
+  - Analytics: `test_duel_opened`, `test_duel_sent`. Copy is in en and pt.
+- **Verified:** engine 348 tests, mobile 76, API unit 63, API e2e for the duel plus `social`, `test-sharing`, `moderation` and `reminders` (52 tests), typecheck, and lint (2 old warnings). Expo web was run against this branch's API on a scratch local database (ports 3334/8112, because 3333/8111 were serving other checkouts): send from the test screen, accept, record a result through "Take the test", then the live lead (63 vs 52 pts), all in en and pt. **Not verified:**
+  - Settlement on screen (covered by e2e only).
+  - Push delivery.
+  - The rivalry list card's test name in pt.
+  - Native iOS and Android.
+- **Known gap:** the accept narrative is still generated in English on the server (pre-existing for all rivalries).
+
 ## Confirm with a test, share and compare (Phase 5) — 2026-12-02 (branch `claude/assessments-engagement-audit-48f9e4`)
 
 Phase 5 of [plan/assessment-engagement.md](plan/assessment-engagement.md): R8 (derived results as "confirm with a test") and R9 (share and compare), without the test duel.

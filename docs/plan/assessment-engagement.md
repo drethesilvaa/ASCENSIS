@@ -89,6 +89,13 @@ Why: athletes reach Intermediate and above only with tests, but no daily screen 
   - There is no attribute leaderboard to open, so the friends line expands their scores in place.
   - The "test duel" is not built: challenges count progress toward a target and rivalries compare fixed metrics, so "higher score wins" needs engine rules. It is scoped as its own task.
 
+## Built so far (Phase 5.2: test duel)
+
+- A rivalry with metric `test` plus `Rivalry.testKey`, fixed at 7 days, between accepted friends only (checked when sent and when accepted).
+- Engine `TEST_DUEL`, `duelScore`, `duelWinner`: each side's score is the best whole-number score from a standardized or verified-competition result (accepted or verified) of that test inside the week. With no result the score is 0. Equal scores draw.
+- Scores only (`pts`), never raw values, as with `publicTestResults`.
+- App: "Duel a friend" on the test screen next to the friends line, a `rivalries/duel` picker, and "Take the test" on the live duel.
+
 ## Phase 0: shared building blocks (engine + mobile helpers, about 0.5 day)
 
 Lands first; everything below uses it. No UI change, so it can merge early.

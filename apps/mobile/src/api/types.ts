@@ -601,6 +601,9 @@ export interface RivalryView {
   unit?: string;
   disciplineKey: string | null;
   disciplineName: string | null;
+  /** Test duel (metric `test`): the test both take. Scores only, never measured values. */
+  testKey?: string | null;
+  testName?: string | null;
   rivalId: string;
   durationDays: number;
   message: string | null;

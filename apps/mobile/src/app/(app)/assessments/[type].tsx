@@ -191,30 +191,43 @@ export default function RecordAssessment() {
 
 /**
  * "3 friends have taken this test" (R9): friends who share test results, with
- * their latest score one tap away. Hidden while none have.
+ * their latest score one tap away, and "Duel a friend" beside it: a week to
+ * both take this test, best score wins. The line hides while no friend has
+ * shared a result; the duel action stays.
  */
 function FriendsWhoTested({ typeKey }: { typeKey: string }) {
   const { t } = useT();
   const friends = useTestFriends(typeKey).data;
   const [open, setOpen] = useState(false);
-  if (!friends?.count) return null;
+  const duel = () => {
+    track('test_duel_opened', { typeKey });
+    router.push({ pathname: '/rivalries/duel', params: { typeKey } });
+  };
   return (
     <Card style={{ marginTop: space.md }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+      {friends?.count ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+          <Row gap={space.sm}>
+            <Icon name="users" size={16} color={colors.lume} />
+            <T variant="bodyStrong" style={{ flex: 1 }}>{friends.count === 1 ? t('a.friends.takenOne') : t('a.friends.takenMany', { count: friends.count })}</T>
+            <T variant="small" color={colors.lume}>{t('a.friends.compare')}</T>
+            <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textMuted} />
+          </Row>
+        </Pressable>
+      ) : (
         <Row gap={space.sm}>
           <Icon name="users" size={16} color={colors.lume} />
-          <T variant="bodyStrong" style={{ flex: 1 }}>{friends.count === 1 ? t('a.friends.takenOne') : t('a.friends.takenMany', { count: friends.count })}</T>
-          <T variant="small" color={colors.lume}>{t('a.friends.compare')}</T>
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textMuted} />
+          <T variant="small" style={{ flex: 1 }}>{t('a.duel.pitch')}</T>
         </Row>
-      </Pressable>
-      {open ? (
+      )}
+      {open && friends?.count ? (
         <View style={{ marginTop: space.sm }}>
           {friends.friends.map((f) => (
             <PlayerRow key={f.player.userId} player={f.player} onPress={() => router.push(`/players/${f.player.userId}`)} right={<T variant="bodyStrong" color={colors.gold}>{f.score}</T>} />
           ))}
         </View>
       ) : null}
+      <Button label={t('a.duel.title')} icon="swords" variant="secondary" small onPress={duel} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
     </Card>
   );
 }
