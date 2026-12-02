@@ -1,16 +1,17 @@
 import type { HybridSummary, RunningSummary, StrengthSummary } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Platform, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
 import { BodyMap } from '@/components/profile/charts';
-import { HubHighlight, HubMilestones, HubMonths, HubStatRow, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
+import { HubEmpty, HubHighlight, HubMilestones, HubMonths, HubPanel, HubStatRow, HubTabs, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
 import { Async, Button, Card, Dotted, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
-import { formatClock, formatDate, formatDuration, formatNumber, formatPace } from '@/lib/format';
+import { formatClock, formatDate, formatDuration, formatFixed, formatNumber, formatPace } from '@/lib/format';
 import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
 import { tr } from '@/lib/i18n';
-import { colors, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 
 const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
 
@@ -43,13 +44,13 @@ function Hub({ sport }: { sport: HubSport }) {
 }
 
 /** The sport's score and its key attributes, from the engine: what pace charts elsewhere do not tell you. */
-function Scores({ discipline, attributes }: { discipline: string; attributes: string[] }) {
+function Scores({ discipline, attributes, style }: { discipline: string; attributes: string[]; style?: StyleProp<ViewStyle> }) {
   const o = useOverview().data;
   if (!o) return null;
   const spec = o.power.specializations.find((p) => p.disciplineKey === discipline);
   const attrs = attributes.map((k) => o.attributes.find((a) => a.key === k)).filter((a): a is NonNullable<typeof a> => !!a);
   return (
-    <Card onPress={() => router.push('/power')} label="Your scores" style={{ marginTop: space.md }}>
+    <Card onPress={() => router.push('/power')} label="Your scores" style={[{ marginTop: space.md }, style]}>
       <Row>
         <T variant="label" style={{ flex: 1 }}>Your scores</T>
         <Icon name="chevronRight" size={16} color={colors.textMuted} />
@@ -58,7 +59,7 @@ function Scores({ discipline, attributes }: { discipline: string; attributes: st
         <View style={{ marginTop: space.sm }}>
           <Row>
             <T variant="body" style={{ flex: 1 }}>{spec.name}</T>
-            <T variant="bodyStrong">{`${formatNumber(spec.power)} / 1,000`}</T>
+            <T variant="bodyStrong">{`${formatNumber(spec.power)} / ${formatNumber(1000)}`}</T>
           </Row>
           <View style={{ marginTop: space.xs }}><ProgressBar value={spec.power} max={1000} /></View>
         </View>
@@ -98,26 +99,12 @@ function Strength({ s }: { s: StrengthSummary }) {
           { value: w(s.total.deadlift), label: 'deadlift' },
         ]} />
         <HubStatRow style={{ marginTop: space.lg }} stats={[
-          { value: s.relative !== null ? `${s.relative.toFixed(2)}×` : '–', label: 'bodyweight' },
+          { value: s.relative !== null ? `${formatFixed(s.relative, 2)}×` : '–', label: 'bodyweight' },
           { value: String(s.sessions), label: 'sessions' },
           { value: tonnage(s.tonnageKg, u.weight), label: 'lifted' },
         ]} />
         <T variant="tiny" style={{ marginTop: space.sm }}>Estimated one-rep maxes from your best sets. Bodyweight ratio is yours only.</T>
       </Card>
-
-      <Scores discipline="strength" attributes={['strength', 'explosiveness']} />
-
-      {s.liftOfTheMonth ? <HubHighlight label="Lift of the month" title={s.liftOfTheMonth.name} detail={`+${formatWeight(s.liftOfTheMonth.gainKg, u.weight)} this month, now ${formatWeight(s.liftOfTheMonth.best, u.weight)}`} /> : null}
-
-      <Section title="This month">
-        <Card>
-          <HubStatRow stats={[
-            { value: String(s.thisMonth.sessions), label: 'sessions' },
-            { value: formatWeight(s.thisMonth.tonnageKg, u.weight, 0), label: 'lifted' },
-            { value: String(s.thisMonth.prs), label: 'new PRs', color: s.thisMonth.prs ? colors.gold : undefined },
-          ]} />
-        </Card>
-      </Section>
 
       <HubWaiting
         title="Missing their sets"
@@ -127,78 +114,102 @@ function Strength({ s }: { s: StrengthSummary }) {
         onOpen={(id) => router.push(`/activities/${id}`)}
       />
 
-      {s.lifts.length ? (
-        <Section title="Your lifts">
-          <Card>
-            {s.lifts.map((l, i) => (
-              <View key={l.key} style={{ marginTop: i ? space.lg : 0 }}>
-                <Row>
-                  <T variant="heading" style={{ flex: 1 }}>{l.name}</T>
-                  <T variant="bodyStrong">{formatWeight(l.best, u.weight)}</T>
-                </Row>
-                <T variant="tiny">{`Best on ${formatDate(l.bestOn, false)}`}</T>
-                <LineChart series={[{ values: l.months, color: colors.gold }]} height={70} label={`${l.name}, best each month`} />
-              </View>
-            ))}
-            <T variant="tiny" style={{ marginTop: space.sm }}>{`Best estimated 1RM each month, ${monthLabel(s.months[0]!.month)} to ${monthLabel(s.months.at(-1)!.month)}.`}</T>
-          </Card>
-        </Section>
-      ) : null}
-
-      <HubMilestones items={s.milestones} />
-
-      <Section title="Last six months">
-        <Card>
-          <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.sessions, sub: m.prs ? `${m.prs} PR` : '–' }))} caption="Bars show sessions. Under each month, new PRs." />
-        </Card>
-      </Section>
-
-      {stats ? <View style={{ marginTop: space.lg }}><BodyMap sets={stats.body.sets} muscles={stats.body.muscles} days={stats.body.days} title="Where your volume goes" /></View> : null}
+      <HubTabs tabs={[{ value: 'progress', label: 'Progress' }, { value: 'lifts', label: 'Lifts' }, { value: 'milestones', label: 'Milestones' }] as const}>
+        {(tab) => tab === 'progress' ? (
+          <HubPanel>
+            <Scores discipline="strength" attributes={['strength', 'explosiveness']} />
+            {s.liftOfTheMonth ? <HubHighlight label="Lift of the month" title={s.liftOfTheMonth.name} detail={`+${formatWeight(s.liftOfTheMonth.gainKg, u.weight)} this month, now ${formatWeight(s.liftOfTheMonth.best, u.weight)}`} /> : null}
+            <Section title="This month">
+              <Card>
+                <HubStatRow stats={[
+                  { value: String(s.thisMonth.sessions), label: 'sessions' },
+                  { value: formatWeight(s.thisMonth.tonnageKg, u.weight, 0), label: 'lifted' },
+                  { value: String(s.thisMonth.prs), label: 'new PRs', color: s.thisMonth.prs ? colors.gold : undefined },
+                ]} />
+              </Card>
+            </Section>
+            <Section title="Last six months">
+              <Card>
+                <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.sessions, sub: m.prs ? `${m.prs} PR` : '–' }))} caption="Bars show sessions. Under each month, new PRs." />
+              </Card>
+            </Section>
+          </HubPanel>
+        ) : tab === 'lifts' ? (
+          <HubPanel>
+            {s.lifts.length ? (
+              <Section title="Your lifts">
+                <Card>
+                  {s.lifts.map((l, i) => (
+                    <View key={l.key} style={{ marginTop: i ? space.lg : 0 }}>
+                      <Row>
+                        <T variant="heading" style={{ flex: 1 }}>{l.name}</T>
+                        <T variant="bodyStrong">{formatWeight(l.best, u.weight)}</T>
+                      </Row>
+                      <T variant="tiny">{`Best on ${formatDate(l.bestOn, false)}`}</T>
+                      <LineChart series={[{ values: l.months, color: colors.gold }]} height={70} label={`${l.name}, best each month`} />
+                    </View>
+                  ))}
+                  <T variant="tiny" style={{ marginTop: space.sm }}>{`Best estimated 1RM each month, ${monthLabel(s.months[0]!.month)} to ${monthLabel(s.months.at(-1)!.month)}.`}</T>
+                </Card>
+              </Section>
+            ) : <HubEmpty text="Log sets with a weight and your lifts show here." />}
+            {stats ? <View style={{ marginTop: space.lg }}><BodyMap sets={stats.body.sets} muscles={stats.body.muscles} days={stats.body.days} title="Where your volume goes" /></View> : null}
+          </HubPanel>
+        ) : (
+          <HubPanel>
+            {s.milestones.length ? <HubMilestones items={s.milestones} /> : <HubEmpty text="Your first milestone is close. Keep logging." />}
+          </HubPanel>
+        )}
+      </HubTabs>
     </>
   );
 }
 
 // ───────────────────────── Running ─────────────────────────
 
+/** Runs listed before "Show all". */
+const RECENT_RUNS_SHOWN = 5;
+
 function Running({ s }: { s: RunningSummary }) {
   const u = useUnits();
+  const [showAllRuns, setShowAllRuns] = useState(false);
   if (s.runs === 0) {
     return <EmptyState icon="run" title="No runs yet" body="Log a run with its distance and your running starts to take shape here." action="Log a run" onAction={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} />;
   }
   const thisWeek = s.weeks.at(-1)!;
   const weeklyDistance = formatDistance(thisWeek.km, u.distance, 1);
+  const peak = Math.max(1, ...s.weeks.map((item) => item.km));
+  const eightWeekKm = s.weeks.reduce((n, w) => n + w.km, 0);
+  const eightWeekRuns = s.weeks.reduce((n, w) => n + w.runs, 0);
+  const recent = showAllRuns ? s.recent : s.recent.slice(0, RECENT_RUNS_SHOWN);
   return (
     <>
+      {/* This week, the two ways to add a run and the eight-week trend in one block: the trend used to repeat as a second chart further down. */}
       <View style={styles.runningHero}>
-        <Row align="flex-start">
-          <View style={{ flex: 1 }}>
-            <T variant="label" color={colors.gold}>ASCENSIS / RUNNING</T>
-            <T variant="display" color={colors.text} style={styles.runningHeroTitle}>Find your line.</T>
-            <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>A clear record of the work between here and the next summit.</T>
-          </View>
-          <Icon name="run" size={28} color={colors.gold} />
+        <Row>
+          <T variant="label" color={colors.gold} style={{ flex: 1 }}>This week</T>
+          <Icon name="run" size={22} color={colors.gold} />
         </Row>
+        <T variant="number" color={colors.text} numberOfLines={1} style={styles.runningHeroNumber}>{weeklyDistance}</T>
+        <T variant="small" color={colors.textMuted}><Dotted parts={[thisWeek.runs === 1 ? '1 run' : `${thisWeek.runs} runs`, formatDuration(thisWeek.durationSec)]} /></T>
 
-        <View style={styles.runningHeroMetric}>
-          <T variant="label" color={colors.textMuted}>THIS WEEK</T>
-          <T variant="number" color={colors.text} style={styles.runningHeroNumber}>{weeklyDistance}</T>
-          <T variant="small" color={colors.textMuted}><Dotted parts={[thisWeek.runs === 1 ? '1 run' : `${thisWeek.runs} runs`, formatDuration(thisWeek.durationSec)]} /></T>
+        {/* Side by side when both labels fit, stacked full width when they do not (Portuguese). */}
+        <View style={styles.heroActions}>
+          <Button label="Start a run" icon="run" onPress={() => router.push('/start')} style={[styles.runHeroButton, styles.heroAction]} />
+          <Button label="Log a run" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} style={[styles.runHeroSecondary, styles.heroAction]} />
         </View>
-
-        <Row gap={space.sm} style={{ marginTop: space.xl }}>
-          <Button label="Start a run" icon="run" onPress={() => router.push('/start')} style={[styles.runHeroButton, { flex: 1 }]} />
-          <Button label="Log a run" variant="secondary" onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'running' } })} style={styles.runHeroSecondary} />
-        </Row>
 
         <View style={styles.weekSignal} accessibilityLabel={tr('Running distance over the last eight weeks')}>
-          {s.weeks.map((week) => {
-            const peak = Math.max(1, ...s.weeks.map((item) => item.km));
-            return <View key={week.week} style={[styles.weekSignalBar, { height: Math.max(3, Math.round((week.km / peak) * 36)), backgroundColor: week.km ? colors.gold : colors.lineStrong }]} />;
-          })}
+          {s.weeks.map((week) => (
+            <View key={week.week} style={[styles.weekSignalBar, { height: Math.max(3, Math.round((week.km / peak) * 36)), backgroundColor: week.km ? colors.gold : colors.lineStrong }]} />
+          ))}
         </View>
-        <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>Eight-week distance signal</T>
+        <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>
+          <Dotted parts={['Last eight weeks', formatDistance(eightWeekKm, u.distance, 1), eightWeekRuns === 1 ? '1 run' : `${eightWeekRuns} runs`]} />
+        </T>
       </View>
 
+      {/* All-time and this month, without repeating this week's numbers from above. */}
       <Card>
         <HubStatRow stats={[
           { value: formatDistance(s.km, u.distance, 0), label: 'run' },
@@ -207,82 +218,10 @@ function Running({ s }: { s: RunningSummary }) {
         ]} />
         <HubStatRow style={{ marginTop: space.lg }} stats={[
           { value: formatDistance(s.thisMonth.km, u.distance, 1), label: 'this month' },
-          { value: String(s.thisMonth.runs), label: 'runs this month' },
+          { value: s.averagePaceSecPerKm !== null ? formatPace(1, s.averagePaceSecPerKm, u) ?? '–' : '–', label: 'average pace' },
           { value: s.longest ? formatDistance(s.longest.km, u.distance, 1) : '–', label: 'longest' },
         ]} />
       </Card>
-
-      {s.averagePaceSecPerKm !== null ? (
-        <Card style={{ marginTop: space.md }}>
-          <HubStatRow stats={[
-            { value: formatPace(1, s.averagePaceSecPerKm, u) ?? '–', label: 'average pace' },
-            { value: formatDistance(s.weeks.at(-1)?.km ?? 0, u.distance, 1), label: 'this week' },
-            { value: String(s.weeks.at(-1)?.runs ?? 0), label: 'runs this week' },
-          ]} />
-        </Card>
-      ) : null}
-
-      <Card onPress={() => router.push('/routes')} label={tr('Open your routes')} style={{ marginTop: space.md }}>
-        <Row>
-          <Icon name="flag" size={20} color={colors.gold} />
-          <View style={{ flex: 1, marginLeft: space.sm }}>
-            <T variant="bodyStrong">Your routes</T>
-            <T variant="tiny" color={colors.textMuted}>{Platform.OS === 'android' ? 'Run a saved route again and race your best time, on your phone or Wear OS watch.' : 'Run a saved route again and race your best time, on iPhone or Apple Watch.'}</T>
-          </View>
-          <Icon name="chevronRight" size={16} color={colors.textFaint} />
-        </Row>
-      </Card>
-
-      <Scores discipline="running" attributes={['endurance', 'speed', 'recovery']} />
-
-      {s.runOfTheMonth ? <HubHighlight icon="run" label="Run of the month" title={formatDistance(s.runOfTheMonth.km, u.distance, 1)} detail={`${formatDuration(s.runOfTheMonth.durationSec)} on ${formatDate(s.runOfTheMonth.on, false)}`} /> : null}
-
-      {s.bests.length ? (
-        <Section title="Best times">
-          <Card>
-            {s.bests.map((b) => (
-              <Row key={b.key} style={{ paddingVertical: space.xs }}>
-                <T variant="body" style={{ flex: 1 }}>{b.label}</T>
-                <T variant="bodyStrong">{formatClock(b.sec)}</T>
-                <T variant="tiny" style={{ width: 84, textAlign: 'right' }}>{formatDate(b.on, false)}</T>
-              </Row>
-            ))}
-            <T variant="tiny" style={{ marginTop: space.sm }}>From any run that covered the distance, the same way your records are worked out.</T>
-          </Card>
-        </Section>
-      ) : null}
-
-      <Section title="Last eight weeks">
-        <Card>
-          <LineChart
-            series={[{ values: s.weeks.map((w) => w.km || null), color: colors.lume }]}
-            height={110}
-            label={tr('Running distance over the last eight weeks')}
-          />
-          <Row gap={space.md} style={{ marginTop: space.sm }}>
-            <T variant="tiny">{`Distance: ${formatDistance(s.weeks.reduce((n, w) => n + w.km, 0), u.distance, 1)}`}</T>
-            <T variant="tiny">{`Sessions: ${s.weeks.reduce((n, w) => n + w.runs, 0)}`}</T>
-          </Row>
-        </Card>
-      </Section>
-
-      <Section title="Recent runs">
-        {s.recent.map((r) => (
-          <Card key={r.id} onPress={() => router.push(`/activities/${r.id}`)} label={tr('Open run {date}', { date: formatDate(r.startedAt, false) })} style={{ marginBottom: space.sm }}>
-            <Row>
-              <Icon name="run" size={20} color={colors.lume} />
-              <View style={{ flex: 1, marginLeft: space.sm }}>
-                <T variant="bodyStrong">{formatDate(r.startedAt)}</T>
-                <T variant="tiny"><Dotted parts={[formatDuration(r.durationSec), r.avgHeartRate ? `${Math.round(r.avgHeartRate)} bpm` : null, r.elevationGainM ? `+${formatElevation(r.elevationGainM, u.distance)}` : null]} /></T>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <T variant="bodyStrong">{r.distanceKm ? formatDistance(r.distanceKm, u.distance, 2) : 'Distance missing'}</T>
-                {r.distanceKm ? <T variant="tiny">{formatPace(r.distanceKm, r.durationSec, u) ?? ''}</T> : null}
-              </View>
-            </Row>
-          </Card>
-        ))}
-      </Section>
 
       <HubWaiting
         title="Missing a distance"
@@ -292,13 +231,76 @@ function Running({ s }: { s: RunningSummary }) {
         onOpen={(id) => router.push(`/activities/${id}`)}
       />
 
-      <HubMilestones items={s.milestones} />
-
-      <Section title="Last six months">
-        <Card>
-          <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.km, shown: String(Math.round(m.km)), sub: m.runs ? String(m.runs) : '–' }))} caption={`Bars show ${u.distance === 'km' ? 'kilometres' : 'distance'}. Under each month, runs.`} />
-        </Card>
-      </Section>
+      <HubTabs tabs={[{ value: 'runs', label: 'Runs' }, { value: 'progress', label: 'Progress' }, { value: 'records', label: 'Records' }] as const}>
+        {(tab) => tab === 'runs' ? (
+          <HubPanel>
+            {/* One card with dividers, the latest few until asked. */}
+            <Section
+              title="Recent runs"
+              action={s.recent.length > RECENT_RUNS_SHOWN ? (showAllRuns ? tr('Show less') : tr('Show all ({count})', { count: s.recent.length })) : undefined}
+              onAction={() => setShowAllRuns((v) => !v)}>
+              <Card style={{ paddingVertical: space.xs }}>
+                {recent.map((r, i) => (
+                  <Pressable
+                    key={r.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('Open run {date}', { date: formatDate(r.startedAt, false) })}
+                    onPress={() => router.push(`/activities/${r.id}`)}
+                    style={({ pressed }) => [styles.runRow, i ? styles.runRowDivider : null, pressed ? { opacity: 0.7 } : null]}>
+                    <Icon name="run" size={18} color={colors.lume} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T variant="bodyStrong" numberOfLines={1}>{formatDate(r.startedAt)}</T>
+                      <T variant="tiny" numberOfLines={1}><Dotted parts={[formatDuration(r.durationSec), r.avgHeartRate ? `${Math.round(r.avgHeartRate)} bpm` : null, r.elevationGainM ? `+${formatElevation(r.elevationGainM, u.distance)}` : null]} /></T>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <T variant="bodyStrong" color={r.distanceKm ? undefined : colors.warning}>{r.distanceKm ? formatDistance(r.distanceKm, u.distance, 2) : 'Distance missing'}</T>
+                      {r.distanceKm ? <T variant="tiny">{formatPace(r.distanceKm, r.durationSec, u) ?? ''}</T> : null}
+                    </View>
+                  </Pressable>
+                ))}
+              </Card>
+            </Section>
+            <Card onPress={() => router.push('/routes')} label={tr('Open your routes')} style={{ marginTop: space.md }}>
+              <Row>
+                <Icon name="flag" size={20} color={colors.gold} />
+                <View style={{ flex: 1 }}>
+                  <T variant="bodyStrong">Your routes</T>
+                  <T variant="tiny" color={colors.textMuted}>{Platform.OS === 'android' ? 'Run a saved route again and race your best time, on your phone or Wear OS watch.' : 'Run a saved route again and race your best time, on iPhone or Apple Watch.'}</T>
+                </View>
+                <Icon name="chevronRight" size={16} color={colors.textFaint} />
+              </Row>
+            </Card>
+          </HubPanel>
+        ) : tab === 'progress' ? (
+          <HubPanel>
+            <Scores discipline="running" attributes={['endurance', 'speed', 'recovery']} />
+            {s.runOfTheMonth ? <HubHighlight icon="run" label="Run of the month" title={formatDistance(s.runOfTheMonth.km, u.distance, 1)} detail={`${formatDuration(s.runOfTheMonth.durationSec)} on ${formatDate(s.runOfTheMonth.on, false)}`} /> : null}
+            <Section title="Last six months">
+              <Card>
+                <HubMonths months={s.months.map((m) => ({ month: m.month, value: m.km, shown: String(Math.round(m.km)), sub: m.runs ? String(m.runs) : '–' }))} caption={`Bars show ${u.distance === 'km' ? 'kilometres' : 'distance'}. Under each month, runs.`} />
+              </Card>
+            </Section>
+          </HubPanel>
+        ) : (
+          <HubPanel>
+            {s.bests.length ? (
+              <Section title="Best times">
+                <Card>
+                  {s.bests.map((b) => (
+                    <Row key={b.key} style={{ paddingVertical: space.xs }}>
+                      <T variant="body" style={{ flex: 1 }}>{b.label}</T>
+                      <T variant="bodyStrong">{formatClock(b.sec)}</T>
+                      <T variant="tiny" style={{ width: 84, textAlign: 'right' }}>{formatDate(b.on, false)}</T>
+                    </Row>
+                  ))}
+                  <T variant="tiny" style={{ marginTop: space.sm }}>From any run that covered the distance, the same way your records are worked out.</T>
+                </Card>
+              </Section>
+            ) : <HubEmpty text="Log a run of 1 km or more with its distance and your best times show here." />}
+            <HubMilestones items={s.milestones} />
+          </HubPanel>
+        )}
+      </HubTabs>
     </>
   );
 }
@@ -320,28 +322,27 @@ function Balance({ label, value, color }: { label: string; value: number | null;
 const styles = StyleSheet.create({
   runningHero: {
     marginTop: space.sm,
-    padding: space.xl,
+    marginBottom: space.md,
+    padding: space.lg + 2,
+    borderRadius: radius.lg,
     backgroundColor: colors.bgDeep,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.lineStrong,
   },
-  runningHeroTitle: {
-    marginTop: space.xs,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -1,
-  },
-  runningHeroMetric: {
-    marginTop: space.xxl,
-    paddingTop: space.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.lineStrong,
-  },
   runningHeroNumber: {
     marginTop: space.xs,
-    fontSize: 50,
-    lineHeight: 56,
+    fontSize: 46,
+    lineHeight: 52,
     fontVariant: ['tabular-nums'],
+  },
+  heroActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.lg,
+  },
+  heroAction: {
+    flexGrow: 1,
   },
   runHeroButton: {
     backgroundColor: colors.gold,
@@ -349,13 +350,23 @@ const styles = StyleSheet.create({
   runHeroSecondary: {
     backgroundColor: colors.surfaceRaised,
   },
+  runRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.md,
+  },
+  runRowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
   weekSignal: {
     height: 42,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: space.xs,
-    marginTop: space.xxl,
-    paddingTop: space.xs,
+    marginTop: space.lg,
+    paddingTop: space.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.lineStrong,
   },
@@ -392,56 +403,66 @@ function Hybrid({ s }: { s: HybridSummary }) {
         </View>
       ) : null}
 
-      <Section title="This month">
-        <Card>
-          <HubStatRow stats={[
-            { value: formatDistance(s.thisMonth.km, u.distance, 0), label: `${s.thisMonth.runs} runs` },
-            { value: String(s.thisMonth.liftSessions), label: 'lifting' },
-            { value: String(s.thisMonth.conditioning), label: 'conditioning' },
-          ]} />
-        </Card>
-      </Section>
+      <HubTabs tabs={[{ value: 'progress', label: 'Progress' }, { value: 'milestones', label: 'Milestones' }, { value: 'races', label: 'Races' }] as const}>
+        {(tab) => tab === 'progress' ? (
+          <HubPanel>
+            <Section title="This month">
+              <Card>
+                <HubStatRow stats={[
+                  { value: formatDistance(s.thisMonth.km, u.distance, 0), label: s.thisMonth.runs === 1 ? '1 run' : `${s.thisMonth.runs} runs` },
+                  { value: String(s.thisMonth.liftSessions), label: 'lifting' },
+                  { value: String(s.thisMonth.conditioning), label: 'conditioning' },
+                ]} />
+              </Card>
+            </Section>
 
-      <Section title="Last eight weeks">
-        <Card>
-          <Row align="flex-end" gap={space.xs} style={{ height: 120 }}>
-            {s.weeks.map((w) => (
-              <View key={w.week} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 2 }} accessible accessibilityLabel={`${formatDate(w.week, false)}: ${w.runKm} km, ${w.liftSessions} lifting, ${w.conditioning} conditioning`}>
-                <View style={{ width: 8, height: Math.max(3, (w.runKm / maxKm) * 100), borderRadius: 3, backgroundColor: w.runKm ? colors.lume : colors.line }} />
-                <View style={{ width: 8, height: Math.max(3, ((w.liftSessions + w.conditioning) / maxLift) * 100), borderRadius: 3, backgroundColor: w.liftSessions + w.conditioning ? colors.gold : colors.line }} />
-              </View>
-            ))}
-          </Row>
-          <Row gap={space.md} style={{ marginTop: space.sm }}>
-            <Row gap={6}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.lume }} /><T variant="tiny">Distance run</T></Row>
-            <Row gap={6}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.gold }} /><T variant="tiny">Lifting and conditioning sessions</T></Row>
-          </Row>
-        </Card>
-      </Section>
+            <Section title="Last eight weeks">
+              <Card>
+                <Row align="flex-end" gap={space.xs} style={{ height: 120 }}>
+                  {s.weeks.map((w) => (
+                    <View key={w.week} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 2 }} accessible accessibilityLabel={`${formatDate(w.week, false)}: ${w.runKm} km, ${w.liftSessions} lifting, ${w.conditioning} conditioning`}>
+                      <View style={{ width: 8, height: Math.max(3, (w.runKm / maxKm) * 100), borderRadius: 3, backgroundColor: w.runKm ? colors.lume : colors.line }} />
+                      <View style={{ width: 8, height: Math.max(3, ((w.liftSessions + w.conditioning) / maxLift) * 100), borderRadius: 3, backgroundColor: w.liftSessions + w.conditioning ? colors.gold : colors.line }} />
+                    </View>
+                  ))}
+                </Row>
+                <Row gap={space.md} style={{ marginTop: space.sm, flexWrap: 'wrap', rowGap: space.xs }}>
+                  <Row gap={6}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.lume }} /><T variant="tiny">Distance run</T></Row>
+                  <Row gap={6}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.gold }} /><T variant="tiny">Lifting and conditioning sessions</T></Row>
+                </Row>
+              </Card>
+            </Section>
+          </HubPanel>
+        ) : tab === 'milestones' ? (
+          <HubPanel>
+            {s.milestones.length ? <HubMilestones items={s.milestones} title="Hybrid milestones" /> : <HubEmpty text="Your first milestone is close. Keep logging." />}
+            <T variant="tiny" style={{ marginTop: space.xs }}>Both halves have to land in the same calendar month.</T>
+          </HubPanel>
+        ) : (
+          <HubPanel>
+            <Section title="Races and events" action="Add" onAction={() => router.push({ pathname: '/milestones/record', params: { kind: 'competition', discipline: 'hybrid' } })}>
+              <Card>
+                {s.races.length === 0 ? (
+                  <T variant="small">Hyrox, a race or an event: record it and it shows here.</T>
+                ) : s.races.map((r) => (
+                  <Row key={`${r.label}${r.on}`} style={{ paddingVertical: space.xs }}>
+                    <View style={{ flex: 1 }}>
+                      <T variant="body">{r.label}</T>
+                      <T variant="tiny">{[r.event, formatDate(r.on, false)].filter(Boolean).join(' · ')}</T>
+                    </View>
+                    {r.result ? <T variant="bodyStrong">{r.result}</T> : null}
+                  </Row>
+                ))}
+              </Card>
+            </Section>
+          </HubPanel>
+        )}
+      </HubTabs>
 
-      <HubMilestones items={s.milestones} title="Hybrid milestones" />
-      <T variant="tiny" style={{ marginTop: space.xs }}>Both halves have to land in the same calendar month.</T>
-
-      <Section title="Races and events" action="Add" onAction={() => router.push({ pathname: '/milestones/record', params: { kind: 'competition', discipline: 'hybrid' } })}>
-        <Card>
-          {s.races.length === 0 ? (
-            <T variant="small">Hyrox, a race or an event: record it and it shows here.</T>
-          ) : s.races.map((r) => (
-            <Row key={`${r.label}${r.on}`} style={{ paddingVertical: space.xs }}>
-              <View style={{ flex: 1 }}>
-                <T variant="body">{r.label}</T>
-                <T variant="tiny">{[r.event, formatDate(r.on, false)].filter(Boolean).join(' · ')}</T>
-              </View>
-              {r.result ? <T variant="bodyStrong">{r.result}</T> : null}
-            </Row>
-          ))}
-        </Card>
-      </Section>
-
-      <Row gap={space.sm} style={{ marginTop: space.lg }}>
-        <Button label="Your lifts" icon="dumbbell" variant="secondary" small onPress={() => router.push('/sports/strength')} style={{ flex: 1 }} />
-        <Button label="Your running" icon="run" variant="secondary" small onPress={() => router.push('/sports/running')} style={{ flex: 1 }} />
-      </Row>
+      <View style={[styles.heroActions, { marginTop: space.lg }]}>
+        <Button label="Your lifts" icon="dumbbell" variant="secondary" small onPress={() => router.push('/sports/strength')} style={styles.heroAction} />
+        <Button label="Your running" icon="run" variant="secondary" small onPress={() => router.push('/sports/running')} style={styles.heroAction} />
+      </View>
     </>
   );
 }

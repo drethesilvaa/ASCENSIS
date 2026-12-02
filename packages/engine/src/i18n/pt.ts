@@ -4511,7 +4511,7 @@ export const PT: Record<string, string> = {
   'Edit rolls': 'Editar rolas',
   'Your game': 'O teu jogo',
   // mobile/src/components/game/SportHub.tsx, SportHomeCard.tsx, app/(app)/sports/[sport].tsx; engine/src/sports/hubs.ts
-  'Your lifts': 'Os teus levantamentos',
+  'Your lifts': 'Levantamentos',
   'Your running': 'A tua corrida',
   'Engine and strength': 'Motor e força',
   'Hybrid fitness': 'Treino híbrido',
@@ -5539,4 +5539,13 @@ export const PT: Record<string, string> = {
   '{0} in review': '{0} em resumo',
   '{0} so far': '{0} até agora',
   '{0} of {1} physical attributes assessed': '{0} de {1} atributos físicos avaliados',
+  // Sport hubs
+  'Show all ({count})': 'Ver todas ({count})',
+  'Runs': 'Corridas',
+  'Lifts': 'Levantamentos',
+  'Races': 'Provas',
+  'Partners': 'Parceiros',
+  'Log sets with a weight and your lifts show here.': 'Regista séries com peso e os teus levantamentos aparecem aqui.',
+  'Log a run of 1 km or more with its distance and your best times show here.': 'Regista uma corrida de 1 km ou mais com a distância e os teus melhores tempos aparecem aqui.',
+  'Add partners to your rolls and they show here, with your subs and taps.': 'Adiciona parceiros às tuas rolas e aparecem aqui, com as tuas finalizações e batidas.',
 };

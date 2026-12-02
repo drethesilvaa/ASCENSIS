@@ -4,6 +4,8 @@ import { dateLocale, getLocale, tr as translateLabel } from '@/lib/i18n';
 
 /** Thousands separators in the app's language: 12,345 in English, 12 345 in Portuguese. */
 export const formatNumber = (n: number): string => n.toLocaleString(dateLocale());
+/** A number with exactly `digits` decimals in the app's language: 1.33 in English, 1,33 in Portuguese. */
+export const formatFixed = (n: number, digits: number): string => n.toLocaleString(dateLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export function formatDuration(seconds: number): string {
   const s = Math.round(seconds);
