@@ -1,14 +1,18 @@
 import { DISCIPLINES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation, useMe, useOverview, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
 import type { Me } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
+import { BANNER_NAMES, useMyBanner } from '@/components/art/banners';
+import { sportHeaderArt } from '@/components/art/sportHeaders';
+import { BannerPicker } from '@/components/game/BannerPicker';
 import { pickProfilePhoto } from '@/services/photo';
-import { Button, Card, Chip, ErrorState, Field, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
-import { colors, space } from '@/theme';
+import { Button, Card, Chip, ErrorState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { tr } from '@/lib/i18n';
+import { colors, isDark, radius, space } from '@/theme';
 
 type Sex = 'male' | 'female' | 'unspecified';
 
@@ -58,6 +62,7 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
       <>
             {error && !issues?.issues.length && !characterIssues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
             <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
+            {savedCharacterName !== null ? <BannerEditor /> : null}
             <Field label="Your name" value={displayName} onChangeText={setDisplayName} maxLength={40} error={issues?.issueFor('displayName')} />
             <T variant="tiny" style={{ marginTop: -space.sm, marginBottom: space.lg }}>{m.email}</T>
             {savedCharacterName !== null ? <Field label="Character name" value={characterName} onChangeText={setCharacterName} maxLength={24} autoCorrect={false} error={characterIssues?.issueFor('name')} hint="The name your character goes by in the game. 2 to 24 letters, numbers, spaces, apostrophes or hyphens." /> : null}
@@ -156,6 +161,28 @@ function PhotoEditor({ photoUrl, sex }: { photoUrl: string | null; sex: 'male' |
       </Row>
       <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>Friends, rivals and guildmates see this next to your name. Location data is removed from the photo.</T>
       {problem ? <Notice tone="danger">{problem}</Notice> : null}
+    </View>
+  );
+}
+
+/** The profile banner, also saved as soon as it is chosen. The same photo heads Home. */
+function BannerEditor() {
+  const { banner, chosen, mainSport } = useMyBanner();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginBottom: space.xl }}>
+      <T variant="label" style={{ marginBottom: space.xs }}>Profile banner</T>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('Change banner')} onPress={() => setOpen(true)} style={({ pressed }) => [{ borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }, pressed ? { opacity: 0.8 } : null]}>
+        <Image source={sportHeaderArt(banner, isDark ? 'dark' : 'light')} style={{ width: '100%', height: 88 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Row style={{ paddingHorizontal: space.md, minHeight: 48 }}>
+          <View style={{ flex: 1 }}>
+            <T variant="bodyStrong" numberOfLines={1}>{chosen ? tr(BANNER_NAMES[chosen]) : tr('Follow my main sport')}</T>
+            <T variant="tiny">Shown at the top of your profile and Home.</T>
+          </View>
+          <Icon name="chevronRight" size={16} color={colors.textFaint} />
+        </Row>
+      </Pressable>
+      <BannerPicker open={open} chosen={chosen} mainSport={mainSport} onClose={() => setOpen(false)} />
     </View>
   );
 }

@@ -9,6 +9,7 @@ import { useBelts } from '@/api/belts';
 import { ProfileView } from '@/components/game/ProfileView';
 import { BodyMap, ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { Avatar } from '@/components/art/Avatar';
+import { useMyBanner } from '@/components/art/banners';
 import type { PlayerCard } from '@/api/types';
 import { copy, isReality } from '@/edition';
 import { Async, Button, Card, Icon, IconButton, ListItem, Pill, ProgressBar, Row, Screen, Section, T, type IconName } from '@/components/ui';
@@ -36,6 +37,7 @@ export default function ProfileTab() {
   const belts = useBelts();
   const stats = useProfileStats();
   const invite = useInvite();
+  const banner = useMyBanner();
 
   const refresh = () => { void player.refetch(); void overview.refetch(); void stats.refetch(); };
   const share = () => { if (invite.data) void Share.share({ message: invite.data.message }); };
@@ -58,10 +60,12 @@ export default function ProfileTab() {
             summary={publicSummary}
             joinedWith={joinedWith}
             organisations={organisations}
+            banner={banner}
             actions={(
               <Row gap={space.sm}>
-                <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ flex: 1 }} />
-                <Button label="Invite a friend" icon="users" variant="secondary" small disabled={!invite.data} onPress={share} style={{ flex: 1 }} />
+                {/* Small type so both labels fit side by side in Portuguese, but a full 44 pt target. */}
+                <Button label="Edit profile" icon="edit" variant="secondary" small onPress={() => router.push('/profile/edit')} style={styles.action} />
+                <Button label="Invite a friend" icon="users" variant="secondary" small disabled={!invite.data} onPress={share} style={styles.action} />
               </Row>
             )}
           />
@@ -251,4 +255,5 @@ function PuzzleFriends({ items }: { items: { player: PlayerCard; days: number }[
 
 const styles = StyleSheet.create({
   stats: { flexDirection: 'row' },
+  action: { flex: 1, minHeight: 44, paddingHorizontal: space.sm },
 });

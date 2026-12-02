@@ -213,6 +213,34 @@ export const useUpdateActivity = (id: string) => useApiMutation<Record<string, u
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
 export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
 export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
+/**
+ * The profile banner. It heads both the profile (player card) and Home (overview), so both
+ * caches are patched straight away and then refetched; null follows the main sport again.
+ */
+export function useSetBanner() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, string | null, { overview?: Overview; players: [readonly unknown[], unknown][] }>({
+    mutationFn: (bannerKey) => api('/character', { method: 'PATCH', body: { bannerKey } }).then((result) => { trackWrite('PATCH', '/character', { bannerKey }); return result; }),
+    onMutate: async (bannerKey) => {
+      await Promise.all([client.cancelQueries({ queryKey: ['overview'] }), client.cancelQueries({ queryKey: ['player'] })]);
+      const overview = client.getQueryData<Overview>(['overview']);
+      const players = client.getQueriesData<{ player: PlayerCard; isMe: boolean }>({ queryKey: ['player'] });
+      if (overview) client.setQueryData<Overview>(['overview'], { ...overview, character: { ...overview.character, bannerKey } });
+      for (const [key, data] of players) {
+        if (data?.isMe) client.setQueryData(key, { ...data, player: { ...data.player, bannerKey } });
+      }
+      return { overview, players };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.overview) client.setQueryData(['overview'], context.overview);
+      for (const [key, data] of context?.players ?? []) client.setQueryData(key, data);
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['overview'] });
+      void client.invalidateQueries({ queryKey: ['player'] });
+    },
+  });
+}
 export const useUploadGuildPhoto = (guildId: string) => useApiMutation<string, { photoUrl: string }>((data) => ({ path: `/guilds/${guildId}/photo`, method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
 export const useRemoveGuildPhoto = (guildId: string) => useApiMutation<void>(() => ({ path: `/guilds/${guildId}/photo`, method: 'DELETE' }));
 export const useRemovePhoto = () => useApiMutation<void>(() => ({ path: '/me/photo', method: 'DELETE' }));

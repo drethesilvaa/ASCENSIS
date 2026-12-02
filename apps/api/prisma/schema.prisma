@@ -662,6 +662,8 @@ model Character {
   title            String?
   /// Which badge sits on the profile photo: "profile" (athlete profile) or "class".
   featuredBadge    String    @default("profile")
+  /// Sport photo heading the profile and Home (PROFILE_BANNERS); null follows the main sport.
+  bannerKey        String?
   /// Appearance customisation (see docs/ART_PIPELINE.md for the schema).
   appearance       Json
   universeKey      String    @default("common_realm")

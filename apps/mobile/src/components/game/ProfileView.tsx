@@ -1,7 +1,12 @@
 import { getActivityType, sourceAppName } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
+import type { ProfileBanner } from '@ascensis/engine';
+import { resolveBanner } from '@/components/art/banners';
+import { sportHeaderArt } from '@/components/art/sportHeaders';
+import { BannerPicker } from './BannerPicker';
+import { mainSport } from './HomeHero';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { MetricGrid, sessionKicker, splitUnit } from '@/components/session/SessionKit';
 import { useScreenInsets } from '@/lib/screenInsets';
@@ -33,8 +38,10 @@ type Tab = 'photos' | 'activities' | 'journey';
  * top, actions below, then a photo grid and their journey. Used for your own
  * profile and for other players, so both look the same.
  */
-export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith, organisations }: {
+export function ProfileView({ player: p, isMe, summary, sex, actions, footer, joinedWith, organisations, banner: myBanner }: {
   player: PlayerCard;
+  /** Your own banner as Home shows it (useMyBanner); with it, the banner opens the picker. */
+  banner?: { banner: ProfileBanner; chosen: ProfileBanner | null; mainSport: string };
   isMe: boolean;
   /** The creator whose code this athlete joined with, shown as a badge. */
   joinedWith?: { code: string; name: string } | null;
@@ -61,10 +68,23 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
   const [badgeOpen, setBadgeOpen] = useState(false);
   const badges = badgeOptions(p);
   const featured = badges.find((b) => b.kind === p.featuredBadge) ?? badges[0]!;
+  const [bannerOpen, setBannerOpen] = useState(false);
+  const banner = myBanner?.banner ?? resolveBanner(p.bannerKey, mainSport((summary?.recentActivities ?? []).map((a) => a.activity.typeKey)));
+  const canEditBanner = isMe && !!myBanner;
 
   return (
     <>
-      <Row align="center" gap={space.lg}>
+      <View style={styles.banner}>
+        <Image source={sportHeaderArt(banner, isDark ? 'dark' : 'light')} style={styles.bannerArt} resizeMode="cover" accessibilityIgnoresInvertColors />
+        {canEditBanner ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Change banner')} onPress={() => setBannerOpen(true)} hitSlop={6} style={({ pressed }) => [styles.bannerEdit, pressed ? { opacity: 0.7 } : null]}>
+            <Icon name="edit" size={16} color={colors.text} />
+            <T variant="tiny" color={colors.text}>Banner</T>
+          </Pressable>
+        ) : null}
+      </View>
+      {/* The photo overlaps the banner's lower edge; the counts sit below it. */}
+      <Row align="flex-end" gap={space.lg} style={{ marginTop: -46, paddingLeft: space.sm }}>
         <View style={{ width: 92, height: 92 }}>
           <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 3, borderColor: p.rankColor ?? colors.gold }}>
             <ProfilePhoto photoUrl={p.photoUrl} sex={isMe ? sex : undefined} width={92} height={92} label={isMe ? 'Your profile photo' : `${p.name}'s profile photo`} />
@@ -164,6 +184,7 @@ export function ProfileView({ player: p, isMe, summary, sex, actions, footer, jo
         {/* Inside the viewer's modal: iOS cannot present a second sibling modal. */}
         <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
       </PhotoViewer>
+      {isMe && myBanner ? <BannerPicker open={bannerOpen} chosen={myBanner.chosen} mainSport={myBanner.mainSport} onClose={() => setBannerOpen(false)} /> : null}
       <BadgePreview open={badgeOpen} badges={badges} featured={featured.kind} canChoose={isMe} onClose={() => setBadgeOpen(false)} />
     </>
   );
@@ -266,7 +287,7 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
       <Row style={{ paddingHorizontal: space.lg, marginBottom: space.md }}>
         <View style={{ flex: 1 }}>
           <T variant="heading">Trophies</T>
-          <T variant="tiny">{trophies.earned} earned</T>
+          <T variant="tiny">{trophies.earned === 1 ? '1 trophy earned' : `${trophies.earned} trophies earned`}</T>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(isMe ? 'Open your trophy room' : `Open ${name}'s trophy room`)} hitSlop={12} onPress={open}>
           <T variant="small" color={colors.gold}>View all</T>
@@ -496,6 +517,15 @@ function PhotoPage({ photo, width, isMe, ownerId, bottom, onShare, onClose }: { 
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  banner: { height: 128, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceSunken },
+  bannerArt: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  bannerEdit: {
+    position: 'absolute', top: space.sm, right: space.sm, minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: isDark ? 'rgba(11,13,20,0.6)' : 'rgba(245,243,247,0.8)',
+  },
+});
 
 const viewerStyles = StyleSheet.create({
   glass: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: isDark ? 'rgba(11,13,20,0.55)' : 'rgba(245,243,247,0.7)', alignItems: 'center', justifyContent: 'center' },
