@@ -125,6 +125,14 @@ model User {
   importJobs                  ImportJob[]
   coachConsentsGiven          CoachConsent[]             @relation("CoachConsents")
   coachConsentsReceived       CoachConsent[]             @relation("ClientConsents")
+  coachClientProfiles         CoachClient[]              @relation("CoachClientCoach")
+  athleteClientProfiles       CoachClient[]              @relation("CoachClientAthlete")
+  coachCheckIns               CoachCheckIn[]              @relation("CoachCheckInAthlete")
+  coachCommentsAuthored       CoachComment[]              @relation("CoachCommentAuthor")
+  coachMealPlans              CoachMealPlan[]             @relation("CoachMealPlanCoach")
+  athleteMealPlans            CoachMealPlan[]             @relation("CoachMealPlanAthlete")
+  progressPhotos              ProgressPhoto[]             @relation("ProgressPhotoAthlete")
+  progressPhotoShares         ProgressPhotoShare[]        @relation("ProgressPhotoShareCoach")
   organisationMemberships     OrganisationMember[]
   organisationsLed            Organisation[]             @relation("OrganisationOwner")
   organisationInvitesSent     OrganisationInvitation[]   @relation("OrganisationInviteSender")
@@ -403,6 +411,127 @@ model CoachConsent {
   client    User      @relation("ClientConsents", fields: [clientId], references: [id], onDelete: Cascade)
 
   @@id([coachId, clientId])
+}
+
+/// A coach's private working profile for a verified athlete relationship.
+/// This is deliberately separate from consent: a coach can keep goals and
+/// service status without being allowed to read the athlete's general sessions.
+model CoachClient {
+  coachId       String   @db.Uuid
+  athleteId     String   @db.Uuid
+  status        String   @default("active")
+  goals         String   @default("")
+  privateNotes  String   @default("")
+  tags          String[] @default([])
+  startedOn     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  coach         User     @relation("CoachClientCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete       User     @relation("CoachClientAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+
+  @@id([coachId, athleteId])
+  @@index([coachId, status])
+  @@index([athleteId])
+}
+
+/// A short weekly wellbeing/accountability form owned by the athlete.
+model CoachCheckIn {
+  id            String         @id @default(uuid()) @db.Uuid
+  athleteId     String         @db.Uuid
+  weekStart     String
+  energy        Int
+  sleep         Int
+  soreness      Int
+  stress        Int
+  adherence     Int?
+  bodyweightKg  Float?
+  win           String?
+  struggle      String?
+  note          String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  athlete       User           @relation("CoachCheckInAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  comments      CoachComment[]
+
+  @@unique([athleteId, weekStart])
+  @@index([athleteId, weekStart])
+}
+
+model CoachComment {
+  id        String       @id @default(uuid()) @db.Uuid
+  coachId   String       @db.Uuid
+  athleteId String       @db.Uuid
+  authorId  String       @db.Uuid
+  checkInId String       @db.Uuid
+  body      String
+  draftedBy String       @default("human")
+  createdAt DateTime     @default(now())
+  author    User         @relation("CoachCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  checkIn   CoachCheckIn @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+
+  @@index([checkInId, createdAt])
+  @@index([coachId, athleteId])
+}
+
+model CoachMealPlan {
+  id            String       @id @default(uuid()) @db.Uuid
+  coachId       String       @db.Uuid
+  athleteId     String       @db.Uuid
+  name          String
+  note          String?
+  targets       Json
+  active        Boolean      @default(true)
+  editedAt      DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  coach         User         @relation("CoachMealPlanCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete       User         @relation("CoachMealPlanAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  meals         CoachMeal[]
+
+  @@index([coachId, athleteId, active])
+  @@index([athleteId, active])
+}
+
+model CoachMeal {
+  id           String       @id @default(uuid()) @db.Uuid
+  planId       String       @db.Uuid
+  dayType      String       @default("any")
+  order        Int
+  name         String
+  description  String
+  time         String?
+  alternatives String[]     @default([])
+  plan         CoachMealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, dayType, order])
+}
+
+model ProgressPhoto {
+  id          String               @id @default(uuid()) @db.Uuid
+  athleteId   String               @db.Uuid
+  takenOn     String
+  label       String?
+  data        Bytes?
+  storageKey  String?              @unique
+  mimeType    String
+  byteSize    Int
+  createdAt   DateTime             @default(now())
+  athlete     User                 @relation("ProgressPhotoAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  shares      ProgressPhotoShare[]
+
+  @@index([athleteId, takenOn])
+}
+
+model ProgressPhotoShare {
+  photoId    String        @db.Uuid
+  coachId    String        @db.Uuid
+  sharedAt   DateTime      @default(now())
+  photo      ProgressPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  coach      User          @relation("ProgressPhotoShareCoach", fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, coachId])
+  @@index([coachId])
 }
 
 model Organisation {
@@ -969,6 +1098,10 @@ model Assessment {
   milestoneId     String?        @db.Uuid
   externalId      String?
   note            String?
+  /// Structured protocol details: device, surface, scaling, checkpoints, etc.
+  protocolDetails Json?
+  /// Set only by staff review for coach/gym administered protocols.
+  coachVerified   Boolean        @default(false)
   issues          Json?
   engineVersion   String
   deletedAt       DateTime?

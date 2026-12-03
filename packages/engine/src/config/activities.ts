@@ -78,6 +78,12 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
     limits: { minDurationSec: 2 * 60, maxDurationSec: 4 * HOURS },
   },
   {
+    key: 'crossfit', name: 'CrossFit / WOD', category: 'fitness', verb: 'Log CrossFit', disciplineKey: 'crossfit',
+    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
+    affinity: { endurance: 0.35, explosiveness: 0.2, strength: 0.15, coordination: 0.15 },
+    limits: { minDurationSec: 2 * 60, maxDurationSec: 4 * HOURS },
+  },
+  {
     key: 'strength_training', name: 'Strength training', category: 'fitness', verb: 'Log a lifting session', disciplineKey: 'strength',
     fields: ['sets', 'duration', 'rpe'], requiresDuration: false, xpPerMinute: 1.6, xpCapMinutes: 90, isTraining: true,
     affinity: { strength: 0.7, explosiveness: 0.15, endurance: 0.05 },

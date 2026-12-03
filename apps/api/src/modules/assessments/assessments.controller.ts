@@ -46,6 +46,8 @@ const createSchema = z.object({
   measuredAt: instant.optional(),
   bodyweightKg: z.number().min(30).max(300).optional(),
   note: z.string().trim().max(500).optional(),
+  /** Structured protocol details; the server never trusts a client-supplied verification flag. */
+  protocolDetails: z.record(z.string(), z.unknown()).optional(),
   /** Recorded from the 10-minute baseline flow: the first baseline day may pay up to `baselineMaxPerDay`. */
   inBaseline: z.boolean().optional(),
 });
@@ -98,6 +100,9 @@ export class AssessmentsController {
     const def = getAssessmentType(body.typeKey);
     if (!def) throw new NotFoundException('Unknown assessment.');
     if (isLadderAssessment(def.key)) throw new BadRequestException('Record belts and grades as milestones.');
+    if (def.administration === 'coach_gym' && body.source === 'standardized_test') {
+      throw new BadRequestException('This protocol must be recorded by a coach or gym and verified before it counts as standardized evidence.');
+    }
     // A protocol that is not a standardized field test can only ever be self-reported.
     const source = def.standardized ? body.source : 'self_reported';
 
@@ -129,6 +134,8 @@ export class AssessmentsController {
           status: scored.status,
           bodyweightKg,
           note: body.note,
+          protocolDetails: body.protocolDetails ? json(body.protocolDetails) : undefined,
+          coachVerified: false,
           issues: scored.issues.length ? json(scored.issues) : undefined,
           engineVersion: ENGINE_VERSION,
         },
@@ -433,7 +440,8 @@ export class AssessmentsController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: existing.userId } });
     const scored = scoreAssessment(existing.typeKey, existing.rawValue, { profile: toAthleteProfile(profile), source: 'verified_competition', bodyweightKg: existing.bodyweightKg });
     if (!scored.ok || scored.score === undefined) throw new UnprocessableEntityException('This result cannot be scored.');
-    await this.prisma.assessment.update({ where: { id }, data: { source: 'verified_competition', status: 'verified', score: scored.score } });
+    const def = getAssessmentType(existing.typeKey);
+    await this.prisma.assessment.update({ where: { id }, data: { source: 'verified_competition', status: 'verified', score: scored.score, coachVerified: def?.administration === 'coach_gym' } });
     await this.progression.recalculate(existing.userId, { type: 'assessment_verified', ref: id });
     await this.settled('assessment', id);
     return { verified: true };

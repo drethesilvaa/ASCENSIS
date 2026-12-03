@@ -19,6 +19,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:validate": "prisma validate && prisma migrate status && prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:coach": "tsx prisma/seed-coach.ts",
     "db:reset": "prisma migrate reset --force",
     "photos:to-r2": "tsx scripts/photos-to-r2.ts",
     "dev:edition": "tsx scripts/dev-edition.ts",

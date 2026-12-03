@@ -6,10 +6,10 @@ import type { HybridSummary, PublicHybrid, PublicRunning, PublicStrength, Runnin
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
-export type HubSport = 'strength' | 'running' | 'hybrid';
+export type HubSport = 'strength' | 'running' | 'hybrid' | 'crossfit';
 
-interface Summaries { strength: StrengthSummary; running: RunningSummary; hybrid: HybridSummary }
-interface Publics { strength: PublicStrength; running: PublicRunning; hybrid: PublicHybrid }
+interface Summaries { strength: StrengthSummary; running: RunningSummary; hybrid: HybridSummary; crossfit: never }
+interface Publics { strength: PublicStrength; running: PublicRunning; hybrid: PublicHybrid; crossfit: never }
 
 export const useSportSummary = <S extends HubSport>(sport: S, enabled = true) =>
   useQuery<Summaries[S], Error>({ queryKey: ['sports', sport, 'summary'], queryFn: () => api(`/sports/${sport}/summary`), enabled });

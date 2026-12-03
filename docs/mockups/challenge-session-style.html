@@ -1,0 +1,180 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Challenge screen mockup</title>
+<style>
+:root{--bg:#0B0D14;--surface:#15141D;--raised:#1E1C28;--line:#26242F;--strong:#3A3746;--text:#F1EEF4;--muted:#B1A9BD;--faint:#8A8398;--gold:#F2C97F;--lume:#B7A6C3;--success:#7DB394;--warning:#E3A86A;--danger:#E08A80}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#141419;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;padding:32px 16px}
+h1{font-size:16px;font-weight:600;text-align:center;color:#ddd}
+.intro{max-width:860px;margin:8px auto 28px;text-align:center;color:#999;font-size:13px;line-height:1.5}
+.wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,390px));gap:28px;justify-content:center}
+.tag{font-size:11px;letter-spacing:.16em;font-weight:700;color:var(--gold);margin:0 0 4px 6px}
+.what{font-size:12px;color:#999;margin:0 6px 12px;line-height:1.45;min-height:52px}
+.phone{background:var(--bg);border-radius:36px;border:1px solid #23232b;overflow:hidden;height:844px;display:flex;flex-direction:column}
+.scroll{flex:1;overflow:hidden}
+.head{height:236px;position:relative;padding:58px 20px 0;background-size:cover;background-position:center}
+.head::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,13,20,.55) 0%,rgba(11,13,20,0) 35%,rgba(11,13,20,0) 60%,var(--bg) 100%)}
+.hrow{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+.glass{width:44px;height:44px;border-radius:22px;border:1px solid var(--strong);background:rgba(11,13,20,.55);display:flex;align-items:center;justify-content:center;color:var(--text);font-size:18px}
+.brand{position:absolute;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:4px;color:var(--gold);pointer-events:none}
+.brand i{width:20px;height:20px;border:2px solid var(--gold);border-radius:50%;display:inline-block}
+.pill{height:26px;border-radius:13px;border:1px solid;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:9px;font-weight:600;letter-spacing:1.5px;background:rgba(11,13,20,.55)}
+.pill b{width:6px;height:6px;border-radius:3px;display:block}
+.htitle{position:absolute;left:24px;right:24px;bottom:22px;z-index:1}
+.kicker{font-size:11px;font-weight:500;letter-spacing:1.8px;color:var(--muted)}
+.title{font-size:32px;line-height:38px;font-weight:300;letter-spacing:-.8px;margin-top:2px}
+.body{padding:14px 20px 0;display:flex;flex-direction:column;gap:12px}
+.ringw{display:flex;justify-content:center}
+.ring{position:relative;width:200px;height:200px}
+.ring svg{position:absolute;inset:0}
+.rin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 30px}
+.rl{font-size:10px;letter-spacing:3px;color:var(--faint);font-weight:600}
+.rv{font-size:50px;font-weight:300;letter-spacing:-1.5px;line-height:58px;font-variant-numeric:tabular-nums}
+.rv small{font-size:16px;color:var(--muted);letter-spacing:0;margin-left:4px}
+.rs{font-size:13px;line-height:17px}
+.legend{text-align:center;font-size:11px;color:var(--faint);margin-top:-4px}
+.legend b{display:inline-block;width:8px;height:2px;background:var(--lume);vertical-align:middle;margin-right:5px}
+.lab{font-size:11px;letter-spacing:.18em;color:var(--lume);font-weight:600;padding:0 8px;margin:6px 0 -4px;display:flex;justify-content:space-between}
+.lab a{color:var(--faint);letter-spacing:.1em;font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);margin:0 8px}
+.grid>div{padding:12px 0;border-bottom:1px solid var(--line)}
+.grid>div:nth-child(odd){border-right:1px solid var(--line);padding-right:12px}
+.grid>div:nth-child(even){padding-left:18px}
+.gl{font-size:10px;letter-spacing:.16em;color:var(--faint);font-weight:600}
+.gv{font-size:22px;font-weight:400;margin-top:4px;font-variant-numeric:tabular-nums}
+.gv small{font-size:12px;color:var(--muted);margin-left:3px}
+.card{background:var(--raised);border-radius:16px;padding:6px 16px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.pos{width:18px;font-size:15px;font-weight:300;color:var(--muted);text-align:center}
+.av{width:36px;height:36px;border-radius:18px;background:#2a2836;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.row .m{flex:1;min-width:0}
+.row .n{font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.row .n span{font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:2px;background:var(--line);margin-top:7px;overflow:hidden}.bar i{display:block;height:100%;border-radius:2px}
+.row.me .n{color:var(--gold)}
+.row.me .av{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--gold)}
+.note{font-size:12px;color:var(--faint);text-align:center;line-height:17px;padding:0 8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 8px}
+.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:18px;padding:4px 12px 4px 4px;font-size:13px;color:var(--muted)}
+.chip .av{width:26px;height:26px;font-size:10px}
+.podium{display:flex;justify-content:space-between;align-items:flex-end;padding:8px 8px 0}
+.pd{flex:1;text-align:center}
+.pd .av{margin:0 auto;width:52px;height:52px;border-radius:26px;font-size:16px}
+.pd .t{font-size:20px;margin-bottom:6px}
+.pd .nm{font-size:13px;margin-top:8px}.pd .am{font-size:12px;color:var(--muted)}
+.pd.first .av{width:64px;height:64px;border-radius:32px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--gold)}
+.link{font-size:14px;color:var(--faint);text-align:center;padding:6px}
+.foot{padding:14px 24px 34px;border-top:1px solid var(--line);background:var(--bg);display:flex;gap:10px}
+.btn{height:52px;border-radius:26px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600;flex:1}
+.btn.p{background:#ECE8F0;color:#14121C}
+.btn.g{background:var(--gold);color:#1a140a}
+.btn.s{border:1px solid var(--strong);color:var(--text)}
+.ann{max-width:860px;margin:28px auto 0;color:#aaa;font-size:13px;line-height:1.6}
+.ann b{color:#ddd}
+</style></head><body>
+<h1>Challenge: session-style redesign</h1>
+<p class="intro">The challenge page built from the session pieces. The header shows the photo of the challenge's sport. One ring shows your progress, with a tick marking where an even pace would put you. The facts sit in the thin-line grid, standings each get a progress bar, and the next action stays at the thumb.</p>
+<div class="wrap">
+
+<!-- A: personal, running (the screenshot) -->
+<div><div class="tag">A · PERSONAL · UNDER WAY</div><div class="what">Your screenshot. The ring makes "behind pace" visible: the tick is where you should be by now. A one-person standings list is dropped.</div>
+<div class="phone"><div class="scroll">
+ <div class="head" style="background-image:url('../../apps/mobile/assets/art/sport-headers/run-dark.webp')">
+  <div class="hrow"><div class="glass">‹</div><div class="brand"><i></i>ASCENSIS</div><div class="pill" style="border-color:var(--warning);color:var(--warning)"><b style="background:var(--warning)"></b>2 DAYS LEFT</div></div>
+  <div class="htitle"><div class="kicker">PERSONAL CHALLENGE · 25 NOV – 1 DEC</div><div class="title">Run 20 km in a week</div></div>
+ </div>
+ <div class="body">
+  <div class="ringw"><div class="ring">
+   <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" stroke="rgba(183,166,195,.16)" stroke-width="4" fill="none"/>
+    <line x1="100" y1="0" x2="100" y2="12" stroke="#B7A6C3" stroke-width="2.5" stroke-linecap="round" transform="rotate(257 100 100)"/></svg>
+   <div class="rin"><div class="rl">RUN SO FAR</div><div class="rv">0<small>/ 20 km</small></div><div class="rs" style="color:var(--warning)">Behind pace</div></div>
+  </div></div>
+  <div class="legend"><b></b>an even pace would be at 14 km by now</div>
+
+  <div class="grid">
+   <div><div class="gl">TO GO</div><div class="gv">20<small>km</small></div></div>
+   <div><div class="gl">A DAY</div><div class="gv">~10<small>km</small></div></div>
+   <div><div class="gl">DAYS LEFT</div><div class="gv">2</div></div>
+   <div><div class="gl">REWARD</div><div class="gv" style="color:var(--gold)">50<small>XP</small></div></div>
+  </div>
+
+  <div class="lab">HOW IT COUNTS</div>
+  <div class="note" style="text-align:left">Runs you record or log from 25 Nov count, up to a per-session cap. The server adds them up, not numbers anyone types in.</div>
+  <div class="lab" style="margin-top:2px">ABOUT <a>CREATED BY YOU</a></div>
+  <div class="link" style="text-align:left;padding:0 8px;color:var(--danger)">Leave challenge</div>
+ </div>
+</div>
+<div class="foot"><div class="btn p">◷ Start run</div><div class="btn s" style="flex:.8">✎ Log by hand</div></div>
+</div></div>
+
+<!-- B: friends, several people -->
+<div><div class="tag">B · WITH FRIENDS</div><div class="what">With others in it, the standings become session rows, each with its own progress bar, and your row is outlined in gold. Pending invitees show as small chips.</div>
+<div class="phone"><div class="scroll">
+ <div class="head" style="background-image:url('../../apps/mobile/assets/art/sport-headers/run-dark.webp')">
+  <div class="hrow"><div class="glass">‹</div><div class="brand"><i></i>ASCENSIS</div><div class="pill" style="border-color:var(--success);color:var(--success)"><b style="background:var(--success)"></b>ON TRACK</div></div>
+  <div class="htitle"><div class="kicker">FRIENDS · 25 NOV – 1 DEC · 2 DAYS LEFT</div><div class="title">Run 20 km in a week</div></div>
+ </div>
+ <div class="body">
+  <div class="ringw"><div class="ring">
+   <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" stroke="rgba(183,166,195,.16)" stroke-width="4" fill="none"/>
+    <circle cx="100" cy="100" r="96" stroke="#F2C97F" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="470 603" transform="rotate(-90 100 100)"/>
+    <line x1="100" y1="0" x2="100" y2="12" stroke="#B7A6C3" stroke-width="2.5" stroke-linecap="round" transform="rotate(257 100 100)"/></svg>
+   <div class="rin"><div class="rl">RUN SO FAR</div><div class="rv">15.6<small>/ 20</small></div><div class="rs" style="color:var(--success)">On track · 2nd of 4</div></div>
+  </div></div>
+
+  <div class="lab">STANDINGS <a>4 IN IT</a></div>
+  <div class="card">
+   <div class="row"><div class="pos" style="color:var(--gold)">1</div><div class="av">AL</div><div class="m"><div class="n">Arthur Leywin <span>17.2 km</span></div><div class="bar"><i style="width:86%;background:var(--lume)"></i></div></div></div>
+   <div class="row me"><div class="pos">2</div><div class="av">M</div><div class="m"><div class="n">You <span>15.6 km</span></div><div class="bar"><i style="width:78%;background:var(--gold)"></i></div></div></div>
+   <div class="row"><div class="pos">3</div><div class="av">TC</div><div class="m"><div class="n">Tessia <span>9.0 km</span></div><div class="bar"><i style="width:45%;background:var(--lume)"></i></div></div></div>
+   <div class="row"><div class="pos">4</div><div class="av">EC</div><div class="m"><div class="n">Elijah <span>2.4 km</span></div><div class="bar"><i style="width:12%;background:var(--lume)"></i></div></div></div>
+  </div>
+
+  <div class="lab">WAITING TO ANSWER</div>
+  <div class="chips"><div class="chip"><div class="av">VG</div>Virion</div><div class="chip"><div class="av">CW</div>Caera</div></div>
+ </div>
+</div>
+<div class="foot"><div class="btn p">◷ Start run</div><div class="btn s" style="flex:.8">✎ Log by hand</div></div>
+</div></div>
+
+<!-- C: finished -->
+<div><div class="tag">C · FINISHED</div><div class="what">The ring closes in gold with the XP you earned. A podium replaces the plain recap, and Share / New challenge sit at the thumb.</div>
+<div class="phone"><div class="scroll">
+ <div class="head" style="background-image:url('../../apps/mobile/assets/art/sport-headers/run-dark.webp')">
+  <div class="hrow"><div class="glass">‹</div><div class="brand"><i></i>ASCENSIS</div><div class="pill" style="border-color:var(--gold);color:var(--gold)"><b style="background:var(--gold)"></b>COMPLETE</div></div>
+  <div class="htitle"><div class="kicker">FRIENDS · ENDED 1 DEC</div><div class="title">Run 20 km in a week</div></div>
+ </div>
+ <div class="body">
+  <div class="ringw"><div class="ring">
+   <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" stroke="#F2C97F" stroke-width="4" fill="none"/></svg>
+   <div class="rin"><div class="rl">XP EARNED</div><div class="rv" style="color:var(--gold)">+50</div><div class="rs" style="color:var(--muted)">22.1 km · 2nd of 4</div></div>
+  </div></div>
+
+  <div class="lab">PODIUM <a>2 REACHED 20 KM</a></div>
+  <div class="podium">
+   <div class="pd"><div class="t" style="color:#C0C6CF">🏆</div><div class="av" style="box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--gold)">M</div><div class="nm" style="color:var(--gold)">You</div><div class="am">22.1 km</div></div>
+   <div class="pd first"><div class="t" style="color:var(--gold)">🏆</div><div class="av">AL</div><div class="nm">Arthur</div><div class="am">24.8 km</div></div>
+   <div class="pd"><div class="t" style="color:#C58B5A">🏆</div><div class="av">TC</div><div class="nm">Tessia</div><div class="am">14.0 km</div></div>
+  </div>
+
+  <div class="lab" style="margin-top:10px">FINAL STANDINGS</div>
+  <div class="card">
+   <div class="row"><div class="pos" style="color:var(--gold)">1</div><div class="av">AL</div><div class="m"><div class="n">Arthur Leywin <span style="color:var(--gold)">✓ 24.8 km</span></div></div></div>
+   <div class="row me"><div class="pos">2</div><div class="av">M</div><div class="m"><div class="n">You <span>✓ 22.1 km</span></div></div></div>
+   <div class="row"><div class="pos">3</div><div class="av">TC</div><div class="m"><div class="n">Tessia <span>14.0 km</span></div></div></div>
+  </div>
+ </div>
+</div>
+<div class="foot"><div class="btn s">Share</div><div class="btn g">↻ Run it again</div></div>
+</div></div>
+
+</div>
+<div class="ann">
+<b>What changes from today's screen</b><br>
+• <b>Header:</b> the challenge's sport photo, the same art the live and log screens use (running here). The pill shows the state: days left, on track or behind, complete. The kicker gives the scope and dates, and the challenge's name becomes the light title.<br>
+• <b>Progress ring:</b> it replaces the flat bar, and a lume tick marks where an even pace would be today. "Behind pace" becomes something you can see, and the pace maths behind it doesn't change.<br>
+• <b>Facts:</b> "20 km to go · about 10 km a day", the XP chip and the dates move into the thin-line grid (to go, a day, days left, reward).<br>
+• <b>Actions:</b> "Log activity" becomes the Home pair: Start run (live) and Log by hand. Both are pinned at the thumb. Leave challenge becomes a quiet red link at the end of the page.<br>
+• <b>Standings:</b> hidden when you're the only one. With friends, each row gets a progress bar, your row is outlined in gold, and pending invitees become chips.<br>
+• <b>Finished:</b> a podium with trophies, plus Share / Run it again. "Run it again" would reuse the challenge form, the way Rematch does; this is new and needs your OK.
+</div>
+</body></html>

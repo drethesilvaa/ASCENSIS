@@ -187,6 +187,8 @@ export interface Assessment {
   source: string;
   status: string;
   note: string | null;
+  protocolDetails?: Record<string, unknown> | null;
+  coachVerified?: boolean;
   activityId: string | null;
   milestoneId: string | null;
   derived?: boolean;

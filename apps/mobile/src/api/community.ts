@@ -89,8 +89,46 @@ export interface CoachClientActivity {
 }
 
 export const useCoaching = () => get<CoachRelationship[]>(['coaching'], '/coach/attestations');
-export const useCoachClientActivities = (clientId: string | undefined) =>
-  get<{ clientId: string; items: CoachClientActivity[] }>(['coach-client', clientId], `/coach/clients/${clientId}/activities`, undefined, !!clientId);
+export interface CoachClientSummary {
+  clientId: string;
+  athleteName: string;
+  id: string;
+  character: { name: string; level: number; rankKey: string; overallPower: number } | null;
+  coach: { coachId: string; disciplineKey: string; disciplineKeys: string[]; relationshipCreatedAt: string };
+  profile: { status: 'active' | 'paused' | 'ended'; goals: string; tags: string[]; startedOn: string | null };
+  sessionAccess: boolean;
+  needsAttention: string[];
+}
+export interface CoachClientProfile {
+  athlete: { id: string; profile: { displayName: string } | null; character: { name: string; level: number; rankKey: string; overallPower: number } | null };
+  relationship: { disciplineKey: string; disciplineKeys: string[]; createdAt: string };
+  profile: { coachId: string; athleteId: string; status: 'active' | 'paused' | 'ended'; goals: string; privateNotes: string; tags: string[]; startedOn: string | null };
+  sessionAccess: boolean;
+  workouts: { id: string; name: string; dueOn: string | null; status: string; completedAt: string | null }[];
+  needsAttention: string[];
+}
+export interface CoachCheckIn { id: string; athleteId: string; weekStart: string; energy: number; sleep: number; soreness: number; stress: number; adherence: number | null; bodyweightKg: number | null; win: string | null; struggle: string | null; note: string | null; createdAt: string; updatedAt: string; comments?: { id: string; body: string; createdAt: string; draftedBy: string }[] }
+export const useCoachClients = (enabled = true) => get<CoachClientSummary[]>(['coach-clients'], '/coach/clients', undefined, enabled);
+export const useCoachClientProfile = (clientId: string | undefined) => get<CoachClientProfile>(['coach-client-profile', clientId], `/coach/clients/${clientId}/profile`, undefined, !!clientId);
+export const useUpdateCoachClientProfile = (clientId: string) => useApiMutation<Partial<CoachClientProfile['profile']>, CoachClientProfile['profile']>((body) => ({ path: `/coach/clients/${clientId}/profile`, method: 'PATCH', body }));
+export const useMyCheckIns = () => get<{ hasCoach: boolean; currentWeek: string; current: CoachCheckIn | null; items: CoachCheckIn[] }>(['my-check-ins'], '/coach/me/check-ins');
+export const useCoachCheckIns = (clientId: string | undefined) => get<{ items: CoachCheckIn[] }>(['coach-check-ins', clientId], `/coach/clients/${clientId}/check-ins`, undefined, !!clientId);
+export const useSaveCheckIn = (weekStart: string) => useApiMutation<Omit<CoachCheckIn, 'id' | 'athleteId' | 'weekStart' | 'createdAt' | 'updatedAt' | 'comments'>, CoachCheckIn>((body) => ({ path: `/coach/me/check-ins/${weekStart}`, method: 'PUT', body }));
+export const useCommentOnCheckIn = () => useApiMutation<{ id: string; body: string }, CoachCheckIn['comments']>((body) => ({ path: `/coach/check-ins/${body.id}/comments`, method: 'POST', body: { body: body.body } }));
+export interface CoachMeal { id: string; planId: string; dayType: 'training' | 'rest' | 'any'; order: number; name: string; description: string; time: string | null; alternatives: string[] }
+export interface CoachMealPlan { id: string; coachId: string; athleteId: string; name: string; note: string | null; targets: { training?: Record<string, number>; rest?: Record<string, number> }; active: boolean; meals: CoachMeal[]; coach?: { id: string; profile: { displayName: string } | null } }
+export const useMyMealPlans = () => get<CoachMealPlan[]>(['my-meal-plans'], '/coach/me/meal-plan');
+export const useCoachMealPlans = (athleteId?: string) => get<CoachMealPlan[]>(['coach-meal-plans', athleteId], '/coach/meal-plans', athleteId ? { athleteId } : undefined);
+export const useSendMealPlan = () => useApiMutation<{ athleteIds: string[]; plan: { name: string; note?: string | null; targets: CoachMealPlan['targets']; meals: Omit<CoachMeal, 'id' | 'planId'>[] } }, { sent: number }>((body) => ({ path: '/coach/meal-plans', method: 'POST', body }));
+export interface ProgressPhoto { id: string; athleteId: string; takenOn: string; label: string | null; mimeType: string; byteSize: number; createdAt: string; imageData: string | null; shares?: string[] }
+export const useMyProgressPhotos = () => get<ProgressPhoto[]>(['my-progress-photos'], '/me/progress-photos');
+export const useCoachProgressPhotos = (clientId: string | undefined) => get<ProgressPhoto[]>(['coach-progress-photos', clientId], `/coach/clients/${clientId}/progress-photos`, undefined, !!clientId);
+export const useUploadProgressPhoto = () => useApiMutation<{ takenOn: string; label?: string | null; mimeType: 'image/jpeg'; data: string }, ProgressPhoto>((body) => ({ path: '/me/progress-photos', method: 'POST', body }));
+export const useShareProgressPhoto = () => useApiMutation<{ photoId: string; coachId: string }, unknown>(({ photoId, coachId }) => ({ path: `/me/progress-photos/${photoId}/share/${coachId}`, method: 'POST' }));
+export const useUnshareProgressPhoto = () => useApiMutation<{ photoId: string; coachId: string }, unknown>(({ photoId, coachId }) => ({ path: `/me/progress-photos/${photoId}/share/${coachId}`, method: 'DELETE' }));
+export const useDeleteProgressPhoto = () => useApiMutation<string, unknown>((id) => ({ path: `/me/progress-photos/${id}`, method: 'DELETE' }));
+export const useCoachClientActivities = (clientId: string | undefined, enabled = true) =>
+  get<{ clientId: string; items: CoachClientActivity[] }>(['coach-client', clientId], `/coach/clients/${clientId}/activities`, undefined, !!clientId && enabled);
 export const useInviteAthlete = () =>
   useApiMutation<{ athleteId: string; disciplineKey: string; note?: string }, { emailed: boolean; inviteUrl: string; next: string }>((body) => ({ path: '/coach/attestations/invite', method: 'POST', body }));
 export const useRespondToCoach = () =>

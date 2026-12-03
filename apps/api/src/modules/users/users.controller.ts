@@ -121,6 +121,13 @@ export class UsersController {
       this.prisma.calculationRun.findMany({ where }),
     ]);
     const coachWorkouts = await this.prisma.coachWorkout.findMany({ where: { athleteId: user.id }, omit: { athleteId: true }, orderBy: { createdAt: 'asc' } });
+    const coachClientProfiles = await this.prisma.coachClient.findMany({ where: { OR: [{ coachId: user.id }, { athleteId: user.id }] }, orderBy: { updatedAt: 'asc' } });
+    const [coachCheckIns, coachMealPlans, coachComments] = await Promise.all([
+      this.prisma.coachCheckIn.findMany({ where: { athleteId: user.id }, orderBy: { weekStart: 'asc' }, include: { comments: { orderBy: { createdAt: 'asc' } } } }),
+      this.prisma.coachMealPlan.findMany({ where: { OR: [{ athleteId: user.id }, { coachId: user.id }] }, orderBy: { createdAt: 'asc' }, include: { meals: { orderBy: [{ dayType: 'asc' }, { order: 'asc' }] } } }),
+      this.prisma.coachComment.findMany({ where: { authorId: user.id }, orderBy: { createdAt: 'asc' } }),
+    ]);
+    const progressPhotos = await this.prisma.progressPhoto.findMany({ where: { athleteId: user.id }, orderBy: { createdAt: 'asc' }, include: { shares: true } });
     const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
     const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
       this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
@@ -137,7 +144,13 @@ export class UsersController {
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
       guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived },
       leaderboardPositions: leaderboardSnapshots,
-      coachWorkouts };
+      coachWorkouts,
+      coaching: coachClientProfiles.map((row) => row.coachId === user.id ? row : { coachId: row.coachId, athleteId: row.athleteId, status: row.status, goals: row.goals, tags: row.tags, startedOn: row.startedOn, createdAt: row.createdAt, updatedAt: row.updatedAt }),
+      coachCheckIns,
+      coachMealPlans,
+      coachComments,
+      progressPhotos: await Promise.all(progressPhotos.map(async (row) => ({ id: row.id, takenOn: row.takenOn, label: row.label, mimeType: row.mimeType, byteSize: row.byteSize, createdAt: row.createdAt, shares: row.shares.map((share) => share.coachId), base64: (await this.storage.load(row))?.toString('base64') ?? null }))),
+    };
   }
 
   @Get('event-photos')

@@ -1,16 +1,17 @@
 import { getDiscipline } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useCoaching, useGrantCoachAccess, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
+import { useCoachClients, useCoaching, useGrantCoachAccess, useMyMealPlans, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
 import { useEntitlements } from '@/api/hooks';
-import { addDays, useMyCoachPlans, useMyCoachWorkouts, useSentWorkouts, type CoachWorkout } from '@/api/coachWorkouts';
+import { addDays, useMyCoachPlans, useMyCoachWorkouts } from '@/api/coachWorkouts';
 import { localToday } from '@/lib/challenges';
 import { KIND_ICON } from '@/components/coach/WorkoutView';
 import { PlayerRow } from '@/components/game';
-import { Async, Button, Card, EmptyState, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
+import { Async, Button, Card, EmptyState, Field, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
 import { formatDate } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -63,20 +64,19 @@ export default function Coaching() {
   const invitations = myCoaches.filter((r) => r.status === 'pending').length;
   const coachMode = hasCoachPlan || myAthletes.length > 0;
   const fromCoach = useMyCoachWorkouts();
-  const sent = useSentWorkouts(hasCoachPlan);
   const myPlans = useMyCoachPlans();
+  const mealPlans = useMyMealPlans();
   const today = localToday();
   // Plan workouts show here from the day before; the rest of the plan lives on its own screen.
   const openWorkouts = (fromCoach.data?.open ?? []).filter((w) => !w.planId || (w.dueOn != null && w.dueOn <= addDays(today, 1)));
   const currentPlans = (myPlans.data ?? []).filter((p) => (p.endsOn ?? p.startsOn) >= today);
-  // One workouts list per athlete, on their first card (an athlete coached in two sports has two cards).
-  const firstCard = new Map<string, string>();
-  for (const r of myAthletes) if (r.status === 'verified' && !firstCard.has(r.athleteId)) firstCard.set(r.athleteId, r.id);
-  const verifiedAthletes = firstCard.size;
+  const verifiedAthletes = myAthletes.filter((r) => r.status === 'verified').length;
 
   const [picked, setPicked] = useState<Side | null>(null);
+  const [rosterQuery, setRosterQuery] = useState('');
   // Open where there is something to do: an invitation to answer, else the athletes they coach.
   const side: Side = !coachMode ? 'coaches' : picked ?? (invitations > 0 || (myAthletes.length === 0 && myCoaches.length > 0) ? 'coaches' : 'athletes');
+  const coachClients = useCoachClients(side === 'athletes' && hasCoachPlan);
 
   return (
     <Screen
@@ -84,7 +84,7 @@ export default function Coaching() {
       subtitle={SUBTITLE[side]}
       back
       refreshing={coaching.isRefetching}
-      onRefresh={() => void coaching.refetch()}
+      onRefresh={() => { void coaching.refetch(); if (hasCoachPlan) void coachClients.refetch(); }}
       footer={side === 'athletes' ? <Button label="Invite an athlete" icon={hasCoachPlan ? 'plus' : 'lock'} onPress={() => router.push('/coaching/invite')} /> : undefined}>
       <Async query={coaching}>
         {() => (
@@ -120,10 +120,16 @@ export default function Coaching() {
                 </Card>
               </Section>
             ) : null}
+            {side === 'coaches' && mealPlans.data?.length ? <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}><ListItem icon="leaf" title="Food guidance" detail={mealPlans.data?.[0]?.name} onPress={() => router.push('/meal-plan')} /></Card> : null}
+            {side === 'coaches' && myCoaches.some((r) => r.status === 'verified') ? (
+              <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
+                <ListItem icon="heart" title="Weekly check-in" detail="Tell your coach how the week went." onPress={() => router.push('/coaching/check-in')} />
+                <ListItem icon="eye" title="Progress photos" detail="Private until you share them with a coach" onPress={() => router.push('/progress-photos')} />
+              </Card>
+            ) : null}
             {side === 'athletes' && hasCoachPlan && verifiedAthletes > 0 ? (
               <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
-                {verifiedAthletes > 1 ? <ListItem icon="bolt" title="Send a workout" detail="To several athletes or an organisation" onPress={() => router.push('/coaching/workout')} /> : null}
-                <ListItem icon="scroll" title="Send a plan" detail="Workouts on their days, over several weeks" onPress={() => router.push('/coaching/plan')} />
+                <ListItem icon="bolt" title="Send a workout or plan" detail="To one athlete, several or an organisation" onPress={() => router.push('/coaching/assign')} />
                 <ListItem icon="share" title="Plans you sent" onPress={() => router.push('/coaching/plans')} />
                 <ListItem icon="book" title="Your library" detail="Saved workouts and plans" onPress={() => router.push('/coaching/library')} />
                 <ListItem icon="mountain" title="Athlete progress" detail="Completion, week by week" onPress={() => router.push('/coaching/progress')} />
@@ -142,7 +148,12 @@ export default function Coaching() {
                 <EmptyState icon="users" title="No athletes yet" body="Invite an athlete you coach. Once they accept and Ascensis verifies the relationship, you can record their competition results." />
                 <HowItWorks side="athletes" />
               </>
-            ) : myAthletes.map((r) => <AthleteCard key={r.id} relationship={r} canSend={hasCoachPlan} workouts={firstCard.get(r.athleteId) === r.id ? (sent.data ?? []).filter((w) => w.athleteId === r.athleteId) : undefined} />)}
+            ) : (
+              <>
+                {myAthletes.filter((r) => r.status !== 'verified' || !hasCoachPlan).map((r) => <AthleteCard key={r.id} relationship={r} />)}
+                {hasCoachPlan && verifiedAthletes > 0 ? <Async query={coachClients}>{(clients) => <CoachRoster clients={clients} query={rosterQuery} onQueryChange={setRosterQuery} />}</Async> : null}
+              </>
+            )}
 
             {!coachMode ? (
               <Section title="Are you a coach?">
@@ -170,6 +181,40 @@ function HowItWorks({ side }: { side: Side }) {
           </View>
         ))}
       </Card>
+    </Section>
+  );
+}
+
+function CoachRoster({ clients, query, onQueryChange }: { clients: import('@/api/community').CoachClientSummary[]; query: string; onQueryChange: (value: string) => void }) {
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return clients
+      .filter((client) => !needle || client.athleteName.toLocaleLowerCase().includes(needle))
+      .sort((a, b) => Number(b.needsAttention.length > 0) - Number(a.needsAttention.length > 0) || a.athleteName.localeCompare(b.athleteName));
+  }, [clients, query]);
+  const attentionCount = clients.filter((client) => client.needsAttention.length > 0).length;
+
+  return (
+    <Section title={attentionCount ? `${attentionCount} to look at first` : 'Your athletes'} style={{ marginTop: space.sm }}>
+      {clients.length > 6 ? <Field label="Search your athletes" placeholder="Athlete name" value={query} onChangeText={onQueryChange} autoCapitalize="words" returnKeyType="search" /> : null}
+      {filtered.length === 0 ? <EmptyState icon="search" title="No athletes found" body="Try another name." /> : (
+        <Card style={{ paddingVertical: space.xs }}>
+          {filtered.map((client) => {
+            const hasAttention = client.needsAttention.length > 0;
+            return (
+              <ListItem
+                key={client.clientId}
+                icon={hasAttention ? 'warning' : 'users'}
+                color={hasAttention ? colors.warning : colors.textMuted}
+                title={client.athleteName}
+                detail={[...client.coach.disciplineKeys.map(discipline), tr(client.profile.status === 'paused' ? 'Paused' : client.profile.status === 'ended' ? 'Ended' : 'Active')].join(' · ')}
+                right={hasAttention ? <Pill label={client.needsAttention.length === 1 ? '1 alert' : `${client.needsAttention.length} alerts`} color={colors.warning} /> : undefined}
+                onPress={() => router.push({ pathname: '/coaching/[clientId]', params: { clientId: client.clientId, name: client.athleteName } })}
+              />
+            );
+          })}
+        </Card>
+      )}
     </Section>
   );
 }
@@ -221,7 +266,7 @@ function CoachCard({ relationship: r }: { relationship: CoachRelationship }) {
   );
 }
 
-function AthleteCard({ relationship: r, canSend, workouts }: { relationship: CoachRelationship; canSend: boolean; workouts?: CoachWorkout[] }) {
+function AthleteCard({ relationship: r }: { relationship: CoachRelationship }) {
   const status = statusOf(r);
   return (
     <Card style={{ marginBottom: space.md }}>
@@ -234,14 +279,6 @@ function AthleteCard({ relationship: r, canSend, workouts }: { relationship: Coa
       {r.expired ? <T variant="tiny" style={{ marginTop: space.sm }}>This invitation expired. Invite them again if you still coach them.</T> : null}
       {r.status === 'accepted' ? <T variant="tiny" style={{ marginTop: space.sm }}>Accepted. Ascensis is verifying the relationship.</T> : null}
       {r.status === 'rejected' ? <T variant="tiny" style={{ marginTop: space.sm }}>{r.decisionNote ? `Ascensis could not verify this relationship: ${r.decisionNote}` : 'Ascensis could not verify this relationship. You can invite the athlete again.'}</T> : null}
-      {r.status === 'verified' && workouts ? (
-        <>
-          {canSend ? <Button label="Send a workout" icon="bolt" small onPress={() => router.push({ pathname: '/coaching/workout', params: { athleteIds: r.athleteId } })} style={{ marginTop: space.sm }} /> : null}
-          {workouts.slice(0, 3).map((w) => (
-            <ListItem key={w.id} icon={KIND_ICON[w.kind]} title={w.name} detail={w.status === 'done' ? `Done ${w.completedAt ? formatDate(w.completedAt, false) : ''}`.trim() : w.status === 'skipped' ? 'Skipped' : w.dueOn ? `Not done yet · for ${formatDate(w.dueOn, false)}` : 'Not done yet'} onPress={() => router.push(`/coaching/sent/${w.id}`)} />
-          ))}
-        </>
-      ) : null}
       {r.status === 'verified' ? (
         <Row style={{ marginTop: space.sm }}>
           <Button label="Record a result" icon="trophy" small onPress={() => router.push({ pathname: '/coaching/result', params: { athleteId: r.athleteId, disciplineKey: r.disciplineKey, name: r.athlete?.name ?? '' } })} style={{ flex: 1 }} />

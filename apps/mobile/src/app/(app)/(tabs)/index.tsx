@@ -16,6 +16,7 @@ import { WellbeingCard } from '@/components/game/WellbeingCard';
 import { BeltReminderCard } from '@/components/game/BeltReminderCard';
 import { BaselineCard } from '@/components/game/BaselineCard';
 import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
+import { useMyCheckIns } from '@/api/community';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
 import { DetectedBanner } from '@/components/game/DetectedBanner';
@@ -44,6 +45,7 @@ export default function Dashboard() {
   const recent = useActivities();
   const friends = useFriends();
   const notifications = useNotifications();
+  const checkIns = useMyCheckIns();
   const banner = useMyBanner();
   const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: t('a.dash.claimQueued') }));
   const pending = useOutbox((s) => s.items);
@@ -57,6 +59,7 @@ export default function Dashboard() {
     void recent.refetch();
     void friends.refetch();
     void notifications.refetch();
+    void checkIns.refetch();
   };
 
   return (
@@ -136,6 +139,7 @@ export default function Dashboard() {
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <BaselineCard />
               <CoachWorkoutCard />
+              {checkIns.data?.hasCoach && !checkIns.data.current ? <Card onPress={() => router.push('/coaching/check-in')} label="Weekly check-in"><T variant="bodyStrong">Weekly check-in</T><T variant="small" style={{ marginTop: 2 }}>Tell your coach how the week went.</T></Card> : null}
               <WellbeingCard />
               <BeltReminderCard />
             </>

@@ -160,6 +160,9 @@ type AnalyticsEvent =
   | 'assessment_prompt_tapped'
   | 'assessment_opened'
   | 'assessment_abandoned'
+  | 'assessment_started'
+  | 'assessment_retested'
+  | 'assessment_coach_verified'
   // The 10-minute baseline flow (app/(app)/assessments/baseline.tsx)
   | 'baseline_started'
   | 'baseline_step'

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout Breakdown Options</title>
+<style>
+:root{
+  --bg:#0B0D14;--surface:#15141D;--raised:#1E1C28;--sunken:#090B10;--line:#2A2735;--lineStrong:#3E3A4C;
+  --text:#EEEAF2;--muted:#B1A9BD;--faint:#8A8398;--gold:#F2C97F;--goldSoft:rgba(242,201,127,.16);--lume:#B7A6C3;--lumeSoft:rgba(183,166,195,.16);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#141419;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;padding:32px 16px}
+.wrap{display:flex;gap:28px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+.col{width:390px;max-width:100%}
+.cap{margin-bottom:12px}
+.cap b{display:block;font-size:15px;letter-spacing:.02em}
+.cap span{font-size:12.5px;color:var(--faint);line-height:1.45;display:block;margin-top:4px}
+.phone{background:var(--bg);border-radius:36px;border:1px solid #26232f;padding:22px 16px 26px;min-height:860px}
+.label{font-size:11px;letter-spacing:.16em;color:var(--lume);text-transform:uppercase;font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:2px 8px 12px}
+.sec .meta{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+.card{background:var(--raised);border-radius:20px;padding:4px 16px}
+
+/* A — ledger */
+.row{padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.row .name{font-size:16px;font-weight:600}
+.row .total{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.row .total small{font-size:11px;color:var(--faint);font-weight:500;margin-left:3px}
+.row .sets{margin-top:4px;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
+.row .sets .dot{color:var(--lineStrong);margin:0 5px}
+.row .sets .best{color:var(--gold);font-weight:600}
+.row .kind{font-size:11px;color:var(--faint);margin-left:6px;font-weight:500}
+
+/* B — shape */
+.ex{background:var(--raised);border-radius:20px;padding:14px 16px 12px;margin-bottom:8px;display:flex;gap:14px;align-items:flex-end}
+.ex .info{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:space-between}
+.ex .name{font-size:16px;font-weight:600}
+.ex .sub{font-size:12px;color:var(--faint);margin-top:2px}
+.ex .big{font-size:22px;font-weight:300;font-variant-numeric:tabular-nums;margin-top:10px;letter-spacing:-.01em}
+.ex .big small{font-size:12px;color:var(--faint);margin-left:4px;font-weight:500}
+.bars.w .bar{width:48px}
+.bars{display:flex;gap:5px;align-items:flex-end;height:64px}
+.bar{display:flex;flex-direction:column;align-items:center;gap:4px;width:26px}
+.bar i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--lumeSoft);border:1px solid rgba(183,166,195,.35)}
+.bar.best i{background:var(--goldSoft);border-color:var(--gold)}
+.bar em{font-style:normal;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar.best em{color:var(--gold);font-weight:600}
+
+/* C — highlights + grouped */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:22px}
+.tile{padding:14px 8px 14px 0}
+.tile+.tile{border-left:1px solid var(--line);padding-left:12px}
+.tile .label{font-size:10px;color:var(--muted);letter-spacing:.14em}
+.tile .v{font-size:24px;font-weight:300;margin-top:6px;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:11px;color:var(--faint);margin-left:3px}
+.tile .s{font-size:11px;color:var(--faint);margin-top:2px}
+.group{margin-bottom:18px}
+.line{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line .name{font-size:15.5px;font-weight:600}
+.line .right{font-size:15px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.line .right small{font-size:11px;color:var(--faint);font-weight:500;margin-left:3px}
+.line .chips{grid-column:1/-1;display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.chip{font-size:12.5px;padding:4px 8px;border-radius:8px;background:var(--sunken);color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.best{color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);background:var(--goldSoft)}
+.note{font-size:11.5px;color:var(--faint);text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- A -->
+<div class="col">
+  <div class="cap"><b>A · Ledger</b><span>One card, one row per exercise. The total sits on the right; the sets read as a single line, with repeats folded ("3 × 15") and the heaviest set in gold. About half the height of today.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">The workout</span><span class="meta">6 exercises · 19 sets</span></div>
+    <div class="card">
+      <div class="row"><div class="top"><span class="name">Push-up</span><span class="total">280<small>reps</small></span></div>
+        <div class="sets">70<span class="dot">·</span>70<span class="dot">·</span>40<span class="dot">·</span>35<span class="dot">·</span>30<span class="dot">·</span>35</div></div>
+      <div class="row"><div class="top"><span class="name">Muscle-up</span><span class="total">8<small>reps</small></span></div>
+        <div class="sets">2<span class="dot">·</span>3<span class="dot">·</span>3</div></div>
+      <div class="row"><div class="top"><span class="name">Front squat</span><span class="total">2,120<small>kg</small></span></div>
+        <div class="sets">12 × 60<span class="dot">·</span><span class="best">6 × 100 kg</span><span class="dot">·</span>10 × 80</div></div>
+      <div class="row"><div class="top"><span class="name">Dip</span><span class="total">45<small>reps</small></span></div>
+        <div class="sets">3 × 15</div></div>
+      <div class="row"><div class="top"><span class="name">Chin-up</span><span class="total">14<small>reps</small></span></div>
+        <div class="sets">2 × 7</div></div>
+      <div class="row"><div class="top"><span class="name">Standing calf raise</span><span class="total">3,260<small>kg</small></span></div>
+        <div class="sets">22 × 80<span class="dot">·</span><span class="best">15 × 100 kg</span></div></div>
+    </div>
+    <div class="note">Heart rate, effort and notes are never shared.</div>
+  </div>
+</div>
+
+<!-- B -->
+<div class="col">
+  <div class="cap"><b>B · Shape</b><span>Each exercise shows its sets as small bars, so you see the session's rhythm at a glance: the push-up pyramid falling off, the squat peaking at 100 kg. The total is the one big number.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">The workout</span><span class="meta">19 sets</span></div>
+    <div class="ex"><div class="info"><div><div class="name">Push-up</div><div class="sub">6 sets</div></div><div class="big">280<small>reps</small></div></div>
+      <div class="bars"><div class="bar"><i style="height:44px"></i><em>70</em></div><div class="bar"><i style="height:44px"></i><em>70</em></div><div class="bar"><i style="height:25px"></i><em>40</em></div><div class="bar"><i style="height:22px"></i><em>35</em></div><div class="bar"><i style="height:19px"></i><em>30</em></div><div class="bar"><i style="height:22px"></i><em>35</em></div></div></div>
+    <div class="ex"><div class="info"><div><div class="name">Muscle-up</div><div class="sub">3 sets</div></div><div class="big">8<small>reps</small></div></div>
+      <div class="bars"><div class="bar"><i style="height:29px"></i><em>2</em></div><div class="bar"><i style="height:44px"></i><em>3</em></div><div class="bar"><i style="height:44px"></i><em>3</em></div></div></div>
+    <div class="ex"><div class="info"><div><div class="name">Front squat</div><div class="sub">3 sets · top 100 kg</div></div><div class="big">2,120<small>kg</small></div></div>
+      <div class="bars w"><div class="bar"><i style="height:26px"></i><em>60×12</em></div><div class="bar best"><i style="height:44px"></i><em>100×6</em></div><div class="bar"><i style="height:35px"></i><em>80×10</em></div></div></div>
+    <div class="ex"><div class="info"><div><div class="name">Dip</div><div class="sub">3 sets</div></div><div class="big">45<small>reps</small></div></div>
+      <div class="bars"><div class="bar"><i style="height:44px"></i><em>15</em></div><div class="bar"><i style="height:44px"></i><em>15</em></div><div class="bar"><i style="height:44px"></i><em>15</em></div></div></div>
+    <div class="ex"><div class="info"><div><div class="name">Chin-up</div><div class="sub">2 sets</div></div><div class="big">14<small>reps</small></div></div>
+      <div class="bars"><div class="bar"><i style="height:44px"></i><em>7</em></div><div class="bar"><i style="height:44px"></i><em>7</em></div></div></div>
+    <div class="ex"><div class="info"><div><div class="name">Standing calf raise</div><div class="sub">2 sets · top 100 kg</div></div><div class="big">3,260<small>kg</small></div></div>
+      <div class="bars w"><div class="bar"><i style="height:35px"></i><em>80×22</em></div><div class="bar best"><i style="height:44px"></i><em>100×15</em></div></div></div>
+  </div>
+</div>
+
+<!-- C -->
+<div class="col">
+  <div class="cap"><b>C · Highlights, then the list</b><span>Three numbers first (reps on bodyweight, the heaviest lift, volume lifted), then the exercises split into Bodyweight and Loaded. Chips stay, but small, with repeats folded and only the best set marked.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">The workout</span><span class="meta">6 exercises</span></div>
+    <div class="tiles">
+      <div class="tile"><div class="label">Bodyweight</div><div class="v">347<small>reps</small></div><div class="s">4 exercises</div></div>
+      <div class="tile"><div class="label">Heaviest</div><div class="v">100<small>kg</small></div><div class="s">Front squat × 6</div></div>
+      <div class="tile"><div class="label">Lifted</div><div class="v">5,380<small>kg</small></div><div class="s">2 exercises</div></div>
+    </div>
+    <div class="group">
+      <div class="sec" style="margin-bottom:4px"><span class="label" style="color:var(--muted)">Bodyweight</span></div>
+      <div class="card">
+        <div class="line"><span class="name">Push-up</span><span class="right">280<small>reps</small></span><div class="chips"><span class="chip">2 × 70</span><span class="chip">40</span><span class="chip">35</span><span class="chip">30</span><span class="chip">35</span></div></div>
+        <div class="line"><span class="name">Dip</span><span class="right">45<small>reps</small></span><div class="chips"><span class="chip">3 × 15</span></div></div>
+        <div class="line"><span class="name">Chin-up</span><span class="right">14<small>reps</small></span><div class="chips"><span class="chip">2 × 7</span></div></div>
+        <div class="line"><span class="name">Muscle-up</span><span class="right">8<small>reps</small></span><div class="chips"><span class="chip">2</span><span class="chip">2 × 3</span></div></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="sec" style="margin-bottom:4px"><span class="label" style="color:var(--muted)">Loaded</span></div>
+      <div class="card">
+        <div class="line"><span class="name">Front squat</span><span class="right">2,120<small>kg</small></span><div class="chips"><span class="chip">12 × 60</span><span class="chip best">6 × 100 kg</span><span class="chip">10 × 80</span></div></div>
+        <div class="line"><span class="name">Standing calf raise</span><span class="right">3,260<small>kg</small></span><div class="chips"><span class="chip">22 × 80</span><span class="chip best">15 × 100 kg</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

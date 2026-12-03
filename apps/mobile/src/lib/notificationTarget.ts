@@ -23,6 +23,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'challenge': return typeof d.challengeId === 'string' ? `/challenges/${d.challengeId}` : '/challenges';
     case 'organisation-invitations': return '/organisation-invitations';
     case 'coaching': return '/coaching';
+    case 'meal-plan': return '/meal-plan';
     case 'coach-workout': return typeof d.id === 'string' ? { pathname: '/coach-workouts/[id]', params: { id: d.id } } : '/coaching';
     case 'coach-plan': return typeof d.id === 'string' ? { pathname: '/coach-plans/[id]', params: { id: d.id } } : '/coaching';
     case 'coach-workout-result': return typeof d.id === 'string' ? { pathname: '/coaching/sent/[id]', params: { id: d.id } } : '/coaching';

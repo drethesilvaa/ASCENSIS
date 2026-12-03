@@ -50,7 +50,8 @@ export function AssessmentInput({ def, value, onChange, source, onSource }: {
         <>
           <T variant="label" style={{ marginBottom: space.xs }}>{t('a.asm.how')}</T>
           <T variant="tiny" style={{ marginBottom: space.sm }}>{t('a.asm.capBefore', { cap: def.selfReportCap ?? 70 })}</T>
-          <Segmented value={source} onChange={onSource} options={[{ value: 'standardized_test', label: t('a.asm.protocol') }, { value: 'self_reported', label: t('a.asm.estimate') }]} />
+          {/* Coach and gym protocols are always self-reported here: the server refuses anything else until staff verify it. */}
+          {def.administration === 'coach_gym' ? null : <Segmented value={source} onChange={onSource} options={[{ value: 'standardized_test', label: t('a.asm.protocol') }, { value: 'self_reported', label: t('a.asm.estimate') }]} />}
           <T variant="tiny" style={{ marginTop: space.xs }}>{source === 'standardized_test' ? t('a.asm.protocolNote') : t('a.asm.estimateNote', { cap: def.selfReportCap ?? 70 })}</T>
         </>
       ) : (

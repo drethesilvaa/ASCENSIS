@@ -11,6 +11,7 @@ export const PROFILE_BANNERS = [
   'row',
   'strength',
   'conditioning',
+  'crossfit',
   'grapple',
   'wrestling',
   'strike',

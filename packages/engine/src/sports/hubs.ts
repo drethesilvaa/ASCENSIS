@@ -11,8 +11,8 @@
 import { RIEGEL_RUN, RUN_DISTANCES } from '../activities/derive.js';
 import { estimateOneRepMax, getExercise } from '../config/exercises.js';
 
-export type SportHubKey = 'bjj' | 'strength' | 'running' | 'hybrid';
-export const SPORT_HUBS: readonly SportHubKey[] = ['bjj', 'strength', 'running', 'hybrid'];
+export type SportHubKey = 'bjj' | 'strength' | 'running' | 'hybrid' | 'crossfit';
+export const SPORT_HUBS: readonly SportHubKey[] = ['bjj', 'strength', 'running', 'hybrid', 'crossfit'];
 
 /** The hub a discipline opens, or null when it has none yet. */
 export function hubForDiscipline(disciplineKey: string | null | undefined): SportHubKey | null {

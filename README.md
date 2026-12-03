@@ -51,6 +51,14 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
+For a local Coach demo account with athletes, workouts, a plan, check-ins and food guidance:
+
+```bash
+pnpm db:seed:coach
+```
+
+The command prints the development login credentials. It is intentionally blocked when `NODE_ENV=production`.
+
 ```bash
 pnpm api:dev
 ```

@@ -50,7 +50,7 @@ export default function RecordAssessment() {
   const [confirmed, setConfirmed] = useState(false);
   const [sharing, setSharing] = useState<ShareCardData | null>(null);
   const player = usePlayer(me.data?.id).data?.player;
-  const [source, setSource] = useState<'standardized_test' | 'self_reported'>('standardized_test');
+  const [source, setSource] = useState<'standardized_test' | 'self_reported'>(def?.administration === 'coach_gym' ? 'self_reported' : 'standardized_test');
   const [result, setResult] = useState<Result | null>(null);
   // Attributes as they were when Record was pressed, for the "Mobility ? → 46" headline.
   const [before, setBefore] = useState<Overview['attributes'] | null>(null);
@@ -63,6 +63,7 @@ export default function RecordAssessment() {
   const latest = catalog.data?.types.find((t) => t.key === def.key)?.latest ?? null;
   const wait = retestIn(latest, def.retestDays);
   const showProtocol = protocolOpen ?? !latest;
+  const administration = def.administration ?? 'self_guided';
   const needsBodyweight = def.normalize === 'per_bodyweight' && me.data && !me.data.profile.bodyweightKg;
   const derivedOnly = !def.standardized && def.inputKind !== 'rating' && def.inputKind !== 'load';
   const apiError = record.error instanceof ApiError ? record.error : null;
@@ -110,7 +111,7 @@ export default function RecordAssessment() {
   }
 
   return (
-    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => { setBefore(overview.data?.attributes ?? null); record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', from, firstTime: funnel.firstTime, ...(fromSession ? { measuredAt: fromSession.at, note: `Confirmed from a logged session on ${fromSession.at.slice(0, 10)}` } : {}) }, { onSuccess: setResult }); }} loading={record.isPending} disabled={value === null || !!needsBodyweight || (!!fromSession && !confirmed)} />}>
+    <Screen title={def.name} back footer={derivedOnly ? undefined : <Button label={t('a.asm.record')} onPress={() => { track('assessment_started', { typeKey: def.key, administration }); setBefore(overview.data?.attributes ?? null); record.mutate({ typeKey: def.key, rawValue: toStored(value), source: def.standardized ? source : 'self_reported', protocolDetails: { administration, protocolVersion: def.protocolVersion ?? '1' }, from, firstTime: funnel.firstTime, ...(fromSession ? { measuredAt: fromSession.at, note: `Confirmed from a logged session on ${fromSession.at.slice(0, 10)}` } : {}) }, { onSuccess: (next) => { if (latest) track('assessment_retested', { typeKey: def.key }); setResult(next); } }); }} loading={record.isPending} disabled={value === null || !!needsBodyweight || (!!fromSession && !confirmed)} />}>
       {/* Where you stand on this test, first: last result and when it is worth repeating. */}
       <Card>
         <Row gap={space.sm}>
@@ -178,6 +179,7 @@ export default function RecordAssessment() {
             <Icon name={showProtocol ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textMuted} />
           </Row>
         </Pressable>
+        {administration === 'coach_gym' ? <Notice tone="warning" title={t('a.asm.coachRequired')}>{t('a.asm.coachRequiredBody')}</Notice> : administration === 'device' ? <Notice tone="info" title={t('a.asm.deviceRequired')}>{t('a.asm.deviceRequiredBody')}</Notice> : null}
         {showProtocol ? (
           <>
             <T variant="body" style={{ marginTop: space.md }}>{def.protocol}</T>

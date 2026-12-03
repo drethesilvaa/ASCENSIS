@@ -20,6 +20,7 @@ export const SPORT_META: Record<SportHubKey, SportMeta> = {
   strength: { key: 'strength', title: 'Your lifts', sport: 'Strength training', icon: 'dumbbell', route: '/sports/strength' },
   running: { key: 'running', title: 'Your running', sport: 'Running', icon: 'run', route: '/sports/running' },
   hybrid: { key: 'hybrid', title: 'Engine and strength', sport: 'Hybrid fitness', icon: 'bolt', route: '/sports/hybrid' },
+  crossfit: { key: 'crossfit', title: 'Your CrossFit', sport: 'CrossFit', icon: 'bolt', route: '/sports/crossfit' },
 };
 
 /** The hubs for an athlete's disciplines, primary first, each once. */

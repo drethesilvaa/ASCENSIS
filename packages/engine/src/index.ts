@@ -16,6 +16,7 @@ export * from './config/confidence.js';
 export * from './config/assessments.js';
 export * from './config/assessment-guide.js';
 export * from './config/attributes.js';
+export * from './coaching/attention.js';
 export * from './config/disciplines.js';
 export * from './config/activities.js';
 export * from './config/exercises.js';

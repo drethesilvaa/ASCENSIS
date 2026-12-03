@@ -4,6 +4,14 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Coaching: check-ins, food guidance, progress photos, alerts; CrossFit hub — 2026-12-03
+
+- **API (needs a deploy, with the five `20261203*` migrations; additive only):** coach client profiles with goals and private notes, weekly check-ins with coach replies, food guidance, progress photos shared per coach, assessment protocol details and coach verification. The roster lists each athlete once and its alerts use real data (last shared session, overdue workouts, missed check-ins). Deleting an account clears `progress-photos/<userId>/` in R2, and the data export includes check-ins, meal plans and coach comments. e2e: `test/coach-client.e2e-spec.ts`.
+- **App (ship after the API deploy):** athlete page with Summary, Sessions, Check-ins and Photos; weekly check-in; progress photos; food guidance; CrossFit hub and banner. Copy is in en and pt.
+- **Local demo data:** `pnpm db:seed:coach`.
+- **Verified:** typecheck, lint, unit tests, API e2e (365 of 366; `sports.e2e-spec.ts` "builds running and hybrid views" also fails without this work), and the main coach and athlete screens on Expo web.
+- **Not checked:** on a device; the assign-workout screen; the coach's food guidance editor; submitting a result or promotion from the athlete page.
+
 ## Test duel (Phase 5.2) — 2026-12-02 (branch `claude/assessment-test-duel`, on top of Phase 5)
 
 The R9 "test duel" from [plan/assessment-engagement.md](plan/assessment-engagement.md): two friends take the same standardized test within 7 days, and the higher score wins.

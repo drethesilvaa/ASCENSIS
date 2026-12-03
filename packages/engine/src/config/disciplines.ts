@@ -359,6 +359,19 @@ export const DISCIPLINES: readonly DisciplineDef[] = [
       spec('hybrid', 'conditioning', 'Conditioning', 'General aerobic base: 5 km and Cooper test.'),
     ],
   },
+  {
+    key: 'crossfit',
+    name: 'CrossFit',
+    pathName: 'The Box',
+    description: 'Mixed-modal training built around repeatable benchmarks, scaling and movement quality.',
+    activityTypes: ['crossfit'],
+    attributes: [
+      spec('crossfit', 'benchmark_capacity', 'Benchmark Capacity', 'Repeatable benchmark workouts across time, rounds and reps.', 1.1),
+      spec('crossfit', 'olympic_lifting', 'Olympic Lifting', 'Technique and power in the snatch and clean & jerk.'),
+      spec('crossfit', 'gymnastics_endurance', 'Gymnastics Endurance', 'Strict and kipping gymnastics work under fatigue.'),
+      spec('crossfit', 'mixed_modal_pacing', 'Mixed-Modal Pacing', 'Managing effort across running, rowing, lifting and bodyweight work.', 1.1),
+    ],
+  },
 ];
 
 const BY_KEY = new Map(DISCIPLINES.map((d) => [d.key, d]));

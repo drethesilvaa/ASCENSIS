@@ -32,7 +32,7 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
   });
   // Photos kept in R2 sit under the account's (or the dissolved guild's) own prefix.
   if (storage?.enabled) {
-    const prefixes = [`activity-photos/${userId}/`, `profile-photos/${userId}/`, ...dissolvedGuilds.map((id) => `guild-photos/${id}/`), ...ownedOrganisations.map((id) => `organisation-photos/${id}/`)];
+    const prefixes = [`activity-photos/${userId}/`, `profile-photos/${userId}/`, `progress-photos/${userId}/`, ...dissolvedGuilds.map((id) => `guild-photos/${id}/`), ...ownedOrganisations.map((id) => `organisation-photos/${id}/`)];
     for (const prefix of prefixes) {
       await storage.deletePrefix(prefix).catch((error: unknown) => {
         console.error(`R2: could not delete ${prefix} of deleted account ${userId}`, error);

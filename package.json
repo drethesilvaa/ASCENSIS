@@ -18,6 +18,7 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @ascensis/api db:migrate",
     "db:seed": "pnpm --filter @ascensis/api db:seed",
+    "db:seed:coach": "pnpm --filter @ascensis/api db:seed:coach",
     "api:dev": "pnpm --filter @ascensis/api start:dev",
     "api:reality": "pnpm --filter @ascensis/api dev:edition reality",
     "mobile": "pnpm --filter @ascensis/mobile start",

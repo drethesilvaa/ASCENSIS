@@ -127,6 +127,30 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
     reward: { xp: 120 },
   },
   {
+    key: 'weekly_hydration', category: 'weekly', title: 'Keep the well filled',
+    description: 'Reach your daily water target on five days this week.',
+    objective: { kind: 'habit_days', habit: 'hydration_goal', target: 5 },
+    reward: { xp: 100 },
+  },
+  {
+    key: 'weekly_sleep', category: 'weekly', title: 'Protect the recovery window',
+    description: 'Log five nights within your sleep target this week.',
+    objective: { kind: 'habit_days', habit: 'sleep_in_band', target: 5 },
+    reward: { xp: 120 },
+  },
+  {
+    key: 'weekly_recovery', category: 'weekly', title: 'Make room to recover',
+    description: 'Complete three mobility or stretching routines of at least 10 minutes this week.',
+    objective: { kind: 'activity_count', filter: { recoveryOnly: true, minDurationMin: 10 }, target: 3 },
+    reward: { xp: 100 },
+  },
+  {
+    key: 'weekly_walk', category: 'weekly', title: 'Easy miles',
+    description: 'Walk for 90 minutes over the week.',
+    objective: { kind: 'activity_minutes', filter: { typeKeys: ['walking'] }, target: 90 },
+    reward: { xp: 100 },
+  },
+  {
     key: 'weekly_assessment', category: 'weekly', title: 'Measure the climb', minLevel: 2,
     description: 'Complete one assessment this week.',
     lore: 'The Concord records what is shown, not what is claimed.',

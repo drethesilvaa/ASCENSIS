@@ -32,6 +32,7 @@ export type AssessmentUnit =
   | 'level';
 
 export type InputKind = 'duration' | 'number' | 'rating' | 'load';
+export type AssessmentAdministration = 'self_guided' | 'device' | 'coach_gym';
 
 export interface AssessmentTypeDef {
   key: string;
@@ -71,6 +72,12 @@ export interface AssessmentTypeDef {
   disciplineKey?: string;
   /** Suggested minimum days between retests. */
   retestDays: number;
+  /** How the protocol should be administered and what evidence it can produce. */
+  administration?: AssessmentAdministration;
+  /** Version of the protocol used when the result was collected. */
+  protocolVersion?: string;
+  /** Reference anchors are provisional until calibrated against Ascensis data. */
+  referenceStatus?: 'provisional' | 'established';
 }
 
 const RATING_ANCHORS: readonly Anchor[] = [
@@ -164,10 +171,10 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   lift('e1rm_ohp', 'Overhead press (est. 1RM)', [{ key: 'core.strength.max', weight: 0.8 }, { key: 'strength.relative_strength', weight: 0.8 }], [
     [0.25, 10], [0.4, 25], [0.5, 36], [0.65, 50], [0.8, 64], [1.0, 80], [1.2, 92], [1.4, 100],
   ], 0.62, 1.5),
-  lift('e1rm_clean_and_jerk', 'Clean & jerk (est. 1RM)', [{ key: 'strength.technical_lifting' }, { key: 'core.explosiveness.power', weight: 0.8 }], [
+  lift('e1rm_clean_and_jerk', 'Clean & jerk (est. 1RM)', [{ key: 'strength.technical_lifting' }, { key: 'core.explosiveness.power', weight: 0.8 }, { key: 'crossfit.olympic_lifting', weight: 0.8 }], [
     [0.5, 15], [0.8, 38], [1.0, 52], [1.25, 68], [1.5, 82], [1.75, 93], [2.0, 100],
   ], 0.75, 2.2),
-  lift('e1rm_snatch', 'Snatch (est. 1RM)', [{ key: 'strength.technical_lifting' }, { key: 'core.explosiveness.power', weight: 0.8 }], [
+  lift('e1rm_snatch', 'Snatch (est. 1RM)', [{ key: 'strength.technical_lifting' }, { key: 'core.explosiveness.power', weight: 0.8 }, { key: 'crossfit.olympic_lifting', weight: 0.8 }], [
     [0.4, 15], [0.6, 35], [0.8, 52], [1.0, 68], [1.2, 82], [1.4, 93], [1.6, 100],
   ], 0.75, 1.8),
 
@@ -186,7 +193,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'max_pullups', name: 'Max strict pull-ups', unit: 'reps', inputKind: 'number', better: 'higher',
     protocol: 'Dead hang start, chin over the bar, no kipping. One unbroken set to technical failure.',
-    indicators: [{ key: 'core.strength.relative' }, { key: 'core.endurance.muscular', weight: 0.5 }, { key: 'strength.strength_endurance' }, { key: 'hybrid.functional_strength' }],
+    indicators: [{ key: 'core.strength.relative' }, { key: 'core.endurance.muscular', weight: 0.5 }, { key: 'strength.strength_endurance' }, { key: 'hybrid.functional_strength' }, { key: 'crossfit.gymnastics_endurance', weight: 0.7 }],
     standardized: true,
     anchors: [[0, 5], [1, 18], [3, 30], [5, 40], [8, 52], [12, 65], [16, 76], [20, 85], [25, 92], [30, 98]],
     femaleFactor: 0.5, bounds: { min: 0, max: 100 }, suspiciousBeyond: 40, selfReportCap: 75, retestDays: 21,
@@ -194,7 +201,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'max_pushups', name: 'Max push-ups', unit: 'reps', inputKind: 'number', better: 'higher',
     protocol: 'Chest to fist height, full lockout, no rest in the top position longer than 2 seconds. One unbroken set.',
-    indicators: [{ key: 'core.endurance.muscular' }, { key: 'core.strength.relative', weight: 0.6 }, { key: 'strength.strength_endurance' }, { key: 'hybrid.functional_strength' }],
+    indicators: [{ key: 'core.endurance.muscular' }, { key: 'core.strength.relative', weight: 0.6 }, { key: 'strength.strength_endurance' }, { key: 'hybrid.functional_strength' }, { key: 'crossfit.gymnastics_endurance', weight: 0.5 }],
     standardized: true,
     anchors: [[0, 3], [5, 15], [10, 25], [20, 40], [30, 52], [40, 63], [50, 72], [60, 80], [75, 90], [100, 99]],
     femaleFactor: 0.6, bounds: { min: 0, max: 300 }, suspiciousBeyond: 120, selfReportCap: 75, retestDays: 21,
@@ -214,6 +221,22 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     standardized: true,
     anchors: [[10, 10], [30, 30], [60, 50], [90, 65], [120, 78], [180, 92], [240, 100]],
     bounds: { min: 3, max: 1200 }, suspiciousBeyond: 360, selfReportCap: 75, retestDays: 21,
+  },
+  {
+    key: 'chair_stand_30s', name: '30-second chair stand', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Stand fully and sit back down from a stable chair as many times as possible in 30 seconds. Keep arms crossed if safe; stop if balance is lost.',
+    indicators: [{ key: 'core.strength.relative' }, { key: 'core.endurance.muscular', weight: 0.7 }],
+    standardized: true,
+    anchors: [[4, 10], [7, 28], [10, 48], [13, 65], [16, 80], [20, 92], [25, 99]],
+    bounds: { min: 0, max: 60 }, suspiciousBeyond: 35, selfReportCap: 75, retestDays: 28,
+  },
+  {
+    key: 'grip_strength', name: 'Handgrip strength', unit: 'kg', inputKind: 'number', better: 'higher',
+    protocol: 'Use a calibrated hand dynamometer with the same handle setting each time. Take two maximal attempts per hand and record the best or the tested-side average.',
+    indicators: [{ key: 'core.strength.max', weight: 0.4 }, { key: 'core.strength.isometric', weight: 0.6 }, { key: 'bjj.grappling', weight: 0.4 }, { key: 'judo.grip_fighting', weight: 0.7 }, { key: 'wrestling.hand_fighting', weight: 0.7 }],
+    standardized: true,
+    anchors: [[12, 10], [20, 25], [28, 42], [36, 58], [45, 72], [55, 85], [70, 97]],
+    femaleFactor: 0.72, bounds: { min: 3, max: 120 }, suspiciousBeyond: 90, selfReportCap: 75, retestDays: 28, administration: 'device', protocolVersion: '1', referenceStatus: 'provisional',
   },
 
   // ───────────── Aerobic endurance / distance running ─────────────
@@ -359,6 +382,14 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     anchors: [[-25, 5], [-15, 22], [-8, 38], [-2, 52], [2, 64], [6, 76], [10, 88], [15, 97]],
     bounds: { min: -60, max: 30 }, selfReportCap: 75, retestDays: 21,
   },
+  {
+    key: 'ankle_dorsiflexion', name: 'Knee-to-wall ankle reach', unit: 'cm', inputKind: 'number', better: 'higher',
+    protocol: 'Keep the heel down and drive the knee toward a wall. Move the foot back until the knee just touches without the heel lifting. Record the best side and the other side separately in the note.',
+    indicators: [{ key: 'core.mobility.hips_ankles' }],
+    standardized: true,
+    anchors: [[2, 8], [5, 25], [8, 45], [10, 62], [12, 76], [15, 90], [18, 98]],
+    bounds: { min: 0, max: 30 }, selfReportCap: 75, retestDays: 28,
+  },
 
   // ───────────── Explosiveness ─────────────
   {
@@ -421,6 +452,14 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     anchors: [[8, 10], [15, 30], [22, 48], [30, 64], [38, 78], [46, 90], [55, 98]],
     bounds: { min: 0, max: 90 }, suspiciousBeyond: 70, selfReportCap: 75, retestDays: 21,
   },
+  {
+    key: 'walk_6min', name: '6-minute walk', unit: 'm', inputKind: 'number', better: 'higher',
+    protocol: 'Walk continuously for six minutes on a measured, flat route at the fastest safe pace. Record total metres and stop if you feel unwell.',
+    indicators: [{ key: 'core.endurance.aerobic' }, { key: 'hybrid.conditioning', weight: 0.5 }],
+    standardized: true,
+    anchors: [[300, 10], [420, 25], [540, 42], [660, 60], [780, 76], [900, 90], [1050, 98]],
+    bounds: { min: 50, max: 1500 }, suspiciousBeyond: 1200, selfReportCap: 75, retestDays: 28,
+  },
 
   // ───────────── Team-sport endurance ─────────────
   {
@@ -480,6 +519,38 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     femaleFactor: 0.82, bounds: { min: 2, max: 28 }, suspiciousBeyond: 25, selfReportCap: 70, disciplineKey: 'cycling', retestDays: 28,
   },
   {
+    key: 'cycling_power_20s', name: 'Cycling power (20 s)', unit: 'w_per_kg', inputKind: 'number', better: 'higher',
+    protocol: 'After a standardized warm-up, record the best average power for a maximal 20-second effort on the same calibrated power meter or trainer each time.',
+    indicators: [{ key: 'cycling.sprint_power' }, { key: 'core.explosiveness.power', weight: 0.5 }],
+    standardized: true,
+    anchors: [[4, 10], [6, 28], [8, 45], [10, 62], [13, 78], [16, 90], [20, 98]],
+    femaleFactor: 0.82, bounds: { min: 1, max: 30 }, suspiciousBeyond: 24, selfReportCap: 70, disciplineKey: 'cycling', retestDays: 28, administration: 'device', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
+    key: 'cycling_power_90s', name: 'Cycling power (90 s)', unit: 'w_per_kg', inputKind: 'number', better: 'higher',
+    protocol: 'Record best average power for a maximal 90-second effort on the same calibrated power meter or trainer. Use a full recovery before repeating.',
+    indicators: [{ key: 'cycling.sprint_power', weight: 0.6 }, { key: 'cycling.threshold_power', weight: 0.6 }, { key: 'core.endurance.anaerobic', weight: 0.5 }],
+    standardized: true,
+    anchors: [[2.5, 10], [3.5, 28], [4.5, 45], [5.5, 62], [6.8, 78], [8.2, 90], [10, 98]],
+    femaleFactor: 0.82, bounds: { min: 0.5, max: 15 }, suspiciousBeyond: 12, selfReportCap: 70, disciplineKey: 'cycling', retestDays: 28, administration: 'device', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
+    key: 'cycling_power_5min', name: 'Cycling power (5 min)', unit: 'w_per_kg', inputKind: 'number', better: 'higher',
+    protocol: 'Record best average power for a maximal 5-minute effort on the same calibrated power meter or trainer.',
+    indicators: [{ key: 'cycling.threshold_power' }, { key: 'core.endurance.anaerobic', weight: 0.7 }],
+    standardized: true,
+    anchors: [[1.5, 10], [2, 25], [2.5, 42], [3, 58], [3.6, 74], [4.2, 88], [5.2, 98]],
+    femaleFactor: 0.88, bounds: { min: 0.5, max: 7 }, suspiciousBeyond: 5.8, selfReportCap: 70, disciplineKey: 'cycling', retestDays: 28, administration: 'device', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
+    key: 'cycling_power_12min', name: 'Cycling power (12 min)', unit: 'w_per_kg', inputKind: 'number', better: 'higher',
+    protocol: 'Record best average power for a maximal 12-minute effort on the same calibrated power meter or trainer. This complements, rather than replaces, FTP.',
+    indicators: [{ key: 'cycling.threshold_power' }, { key: 'cycling.endurance_capacity', weight: 0.6 }, { key: 'core.endurance.aerobic', weight: 0.5 }],
+    standardized: true,
+    anchors: [[1.2, 10], [1.7, 25], [2.2, 42], [2.7, 58], [3.2, 74], [3.8, 88], [4.8, 98]],
+    femaleFactor: 0.88, bounds: { min: 0.4, max: 6 }, suspiciousBeyond: 5.3, selfReportCap: 70, disciplineKey: 'cycling', retestDays: 28, administration: 'device', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
     key: 'longest_ride', name: 'Longest ride', unit: 'km', inputKind: 'number', better: 'higher',
     protocol: 'Longest single ride completed in the recent period.',
     indicators: [{ key: 'cycling.endurance_capacity' }],
@@ -504,6 +575,22 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     standardized: true,
     anchors: [[720, 10], [540, 30], [450, 45], [390, 58], [345, 70], [310, 80], [280, 89], [255, 96]],
     femaleFactor: 1.09, bounds: { min: 215, max: 2400 }, suspiciousBeyond: 240, selfReportCap: 75, disciplineKey: 'swimming', retestDays: 28,
+  },
+  {
+    key: 'swim_200m', name: '200 m freestyle', unit: 'sec', inputKind: 'duration', better: 'lower',
+    protocol: 'Continuous freestyle swim, push start from the wall. Record total time, pool length and whether the start was push or dive.',
+    indicators: [{ key: 'swimming.aerobic' }, { key: 'core.endurance.aerobic', weight: 0.7 }],
+    standardized: true,
+    anchors: [[420, 10], [330, 28], [270, 45], [230, 60], [200, 74], [175, 88], [150, 98]],
+    femaleFactor: 1.09, bounds: { min: 110, max: 1500 }, suspiciousBeyond: 125, selfReportCap: 75, disciplineKey: 'swimming', retestDays: 21,
+  },
+  {
+    key: 'swim_stroke_count_50', name: '50 m stroke count', unit: 'reps', inputKind: 'number', better: 'lower',
+    protocol: 'Swim 50 m freestyle at a controlled, repeatable pace and count strokes from one hand entry to the finish. Record pool length and pace in the note.',
+    indicators: [{ key: 'swimming.technique' }],
+    standardized: true,
+    anchors: [[70, 10], [60, 25], [50, 42], [44, 58], [38, 74], [33, 88], [28, 98]],
+    bounds: { min: 15, max: 120 }, selfReportCap: 70, disciplineKey: 'swimming', retestDays: 21,
   },
   {
     key: 'longest_swim', name: 'Longest continuous swim', unit: 'm', inputKind: 'number', better: 'higher',
@@ -562,12 +649,36 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
     'Finishing rate and submission defence in live rounds (1–10).'),
   rating('bjj_fight_iq', 'Fight IQ rating', 'bjj.fight_iq', 'bjj',
     'Strategy, timing, energy management and adapting mid-round (1–10).'),
+  {
+    key: 'jjapt_reps', name: 'JJAPT repetitions', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Coach-led Jiu-Jitsu Anaerobic Performance Test: five 1-minute bouts of the published movement sequence with 45 seconds passive rest. Record valid repetitions per bout and total in the note.',
+    indicators: [{ key: 'bjj.grappling' }, { key: 'bjj.positional_control', weight: 0.6 }, { key: 'core.endurance.anaerobic', weight: 0.5 }],
+    standardized: true,
+    anchors: [[20, 10], [35, 28], [50, 45], [65, 62], [80, 78], [100, 90], [120, 98]],
+    bounds: { min: 0, max: 180 }, selfReportCap: 70, disciplineKey: 'bjj', retestDays: 28, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
 
   // ───────────── Striking arts ─────────────
   rating('striking_technique', 'Striking technique rating', 'striking.technique', 'striking',
     'Mechanics, combinations and defence on pads and in controlled sparring (1–10).'),
   rating('striking_ring_iq', 'Ring IQ rating', 'striking.ring_iq', 'striking',
     'Distance management, feints, reading and countering opponents (1–10).'),
+  {
+    key: 'kast_time', name: 'KAST combination time', unit: 'sec', inputKind: 'duration', better: 'lower',
+    protocol: 'Coach-led Kickboxing Anaerobic Speed Test on pads or a bag: five repetitions of the fixed four-technique combination with 10 seconds passive rest. Record total valid time and each bout in the note.',
+    indicators: [{ key: 'striking.conditioning' }, { key: 'core.endurance.anaerobic', weight: 0.7 }],
+    standardized: true,
+    anchors: [[95, 10], [75, 28], [60, 45], [50, 62], [42, 78], [35, 90], [28, 98]],
+    bounds: { min: 15, max: 180 }, selfReportCap: 70, disciplineKey: 'striking', retestDays: 28, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
+    key: 'fskt_kicks', name: 'FSKT alternating kicks', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Coach-led Frequency Speed of Kick Test on a bag: five 10-second sets of alternating kicks with 10 seconds passive rest. Record valid kicks per set and total in the note.',
+    indicators: [{ key: 'striking.conditioning' }, { key: 'core.endurance.muscular', weight: 0.6 }],
+    standardized: true,
+    anchors: [[25, 10], [35, 28], [45, 45], [55, 62], [65, 78], [75, 90], [90, 98]],
+    bounds: { min: 0, max: 140 }, selfReportCap: 70, disciplineKey: 'striking', retestDays: 28, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
 
   // ───────────── Judo, wrestling, karate (A11) ─────────────
   {
@@ -583,9 +694,25 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   rating('judo_grips', 'Grip fighting rating', 'judo.grip_fighting', 'judo', 'Winning your grips and denying theirs (1–10).'),
   rating('judo_newaza', 'Newaza rating', 'judo.newaza', 'judo', 'Pins, turnovers, chokes and armlocks on the ground (1–10).'),
   rating('judo_fight_iq', 'Fight IQ rating', 'judo.fight_iq', 'judo', 'Tactics, penalties, scoring and pacing a contest (1–10).'),
+  {
+    key: 'sjft_throws', name: 'SJFT throws', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Coach-led Special Judo Fitness Test: three timed throw bouts with the published 10-second rests. Record valid throws and heart-rate checkpoints in the note.',
+    indicators: [{ key: 'judo.throws' }, { key: 'judo.fight_iq', weight: 0.3 }, { key: 'core.endurance.sport_specific', weight: 0.6 }],
+    standardized: true,
+    anchors: [[12, 10], [18, 28], [24, 45], [30, 62], [36, 78], [42, 90], [48, 98]],
+    bounds: { min: 0, max: 70 }, selfReportCap: 70, disciplineKey: 'judo', retestDays: 28, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
   rating('wrestling_takedowns', 'Takedown rating', 'wrestling.takedowns', 'wrestling', 'Shots, finishes and sprawls against resisting partners (1–10).'),
   rating('wrestling_mat_control', 'Mat control rating', 'wrestling.mat_control', 'wrestling', 'Riding, turning and escaping on the mat (1–10).'),
   rating('wrestling_hand_fighting', 'Hand fighting rating', 'wrestling.hand_fighting', 'wrestling', 'Ties, pummelling and controlling position on the feet (1–10).'),
+  {
+    key: 'wst_shuttles', name: 'Wrestling shuttle lengths', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Coach-led Wrestling Shuttle Test: two 3-minute work periods separated by 30 seconds. Record completed directional shuttle lengths and the test version.',
+    indicators: [{ key: 'wrestling.conditioning' }, { key: 'wrestling.mat_control', weight: 0.4 }, { key: 'core.endurance.sport_specific', weight: 0.6 }],
+    standardized: true,
+    anchors: [[20, 10], [30, 28], [40, 45], [50, 62], [60, 78], [72, 90], [85, 98]],
+    bounds: { min: 0, max: 120 }, selfReportCap: 70, disciplineKey: 'wrestling', retestDays: 28, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
   {
     key: 'karate_belt', name: 'Karate grade', unit: 'level', inputKind: 'number', better: 'higher',
     protocol: 'Recorded as a specialization milestone. Informs Technical Mastery only. A grade is never converted into any physical attribute.',
@@ -597,6 +724,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   },
   rating('karate_kumite', 'Kumite rating', 'karate.kumite', 'karate', 'Distance, timing and scoring in controlled sparring (1–10).'),
   rating('karate_kata', 'Kata rating', 'karate.kata', 'karate', 'Precision, power and rhythm in your current kata (1–10).'),
+  { ...rating('karate_ksat', 'Karate sport-specific test rating', 'karate.kumite', 'karate', 'Coach-rated KSAT-style karate test using the named kata or kumite ruleset, with technique, speed, balance and timing scored separately (1–10).'), administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional' },
 
   // ───────────── Adaptive / seated alternatives (A14) ─────────────
   // Same indicators as the standing tests they stand in for, so a wheelchair
@@ -655,7 +783,7 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'row_2k', name: '2 km row', unit: 'sec', inputKind: 'duration', better: 'lower',
     protocol: 'Indoor rower, damper 3–5, maximal 2000 m.',
-    indicators: [{ key: 'hybrid.work_capacity' }, { key: 'core.endurance.anaerobic', weight: 0.6 }],
+    indicators: [{ key: 'hybrid.work_capacity' }, { key: 'core.endurance.anaerobic', weight: 0.6 }, { key: 'crossfit.mixed_modal_pacing', weight: 0.7 }],
     standardized: true,
     anchors: [[600, 10], [510, 30], [465, 45], [435, 58], [410, 70], [390, 80], [370, 90], [350, 97]],
     femaleFactor: 1.12, bounds: { min: 330, max: 1200 }, suspiciousBeyond: 345, selfReportCap: 75, retestDays: 28,
@@ -663,11 +791,29 @@ export const ASSESSMENT_TYPES: readonly AssessmentTypeDef[] = [
   {
     key: 'burpees_5min', name: 'Burpees in 5 minutes', unit: 'reps', inputKind: 'number', better: 'higher',
     protocol: 'Chest to floor, jump and clap overhead. Count the reps completed in five minutes.',
-    indicators: [{ key: 'hybrid.work_capacity' }, { key: 'core.endurance.muscular', weight: 0.6 }],
+    indicators: [{ key: 'hybrid.work_capacity' }, { key: 'core.endurance.muscular', weight: 0.6 }, { key: 'crossfit.mixed_modal_pacing', weight: 0.7 }],
     standardized: true,
     anchors: [[20, 10], [35, 28], [50, 45], [65, 60], [80, 74], [95, 86], [110, 95]],
     femaleFactor: 0.88, bounds: { min: 0, max: 200 }, suspiciousBeyond: 125, selfReportCap: 75, retestDays: 21,
   },
+  {
+    key: 'crossfit_cindy_rounds', name: 'Cindy benchmark rounds', unit: 'reps', inputKind: 'number', better: 'higher',
+    protocol: 'Complete as many rounds as possible in 20 minutes of 5 strict or scaled pull-ups, 10 push-ups and 15 air squats. Record the scaling version and completed rounds plus reps.',
+    indicators: [{ key: 'crossfit.benchmark_capacity' }, { key: 'crossfit.mixed_modal_pacing', weight: 0.8 }, { key: 'crossfit.gymnastics_endurance', weight: 0.5 }],
+    standardized: true,
+    anchors: [[4, 10], [8, 28], [12, 45], [16, 62], [20, 78], [25, 90], [32, 98]],
+    bounds: { min: 0, max: 50 }, suspiciousBeyond: 40, selfReportCap: 70, disciplineKey: 'crossfit', retestDays: 56, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  {
+    key: 'crossfit_helen_time', name: 'Helen benchmark time', unit: 'sec', inputKind: 'duration', better: 'lower',
+    protocol: 'Three rounds: 400 m run, 21 kettlebell swings and 12 pull-ups. Record the scaling version, load, substitutions and total time. This is an experienced-athlete benchmark, not a first test.',
+    indicators: [{ key: 'crossfit.benchmark_capacity' }, { key: 'crossfit.mixed_modal_pacing', weight: 0.8 }, { key: 'crossfit.gymnastics_endurance', weight: 0.4 }],
+    standardized: true,
+    anchors: [[1500, 10], [1200, 28], [900, 45], [720, 62], [600, 78], [480, 90], [360, 98]],
+    bounds: { min: 240, max: 3600 }, suspiciousBeyond: 300, selfReportCap: 70, disciplineKey: 'crossfit', retestDays: 56, administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional',
+  },
+  { ...rating('crossfit_olympic_technique', 'Olympic lifting technique rating', 'crossfit.olympic_lifting', 'crossfit',
+    'Coach-rated mechanics for the snatch and clean & jerk: positions, balance, receiving and consistency (1–10).'), administration: 'coach_gym', protocolVersion: '1', referenceStatus: 'provisional' },
 ];
 
 const BY_KEY = new Map(ASSESSMENT_TYPES.map((t) => [t.key, t]));

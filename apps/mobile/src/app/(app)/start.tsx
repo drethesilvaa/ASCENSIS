@@ -25,7 +25,7 @@ import { useActivities } from '@/api/hooks';
 import { lastSessionOf, noRouteLabel, recentFirst, recentSportKeys } from '@/lib/recentSports';
 import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
-const QUICK_TYPES = ['strength_training', 'wod', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
+const QUICK_TYPES = ['strength_training', 'wod', 'crossfit', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 /** How many sports the start screen shows before "All sports". */
 const QUICK_SIZE = 7;
 const WATCH_QUIET_MS = 20_000;

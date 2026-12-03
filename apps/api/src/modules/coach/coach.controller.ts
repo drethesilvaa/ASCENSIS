@@ -1,6 +1,6 @@
-import { getDiscipline, gradeLabel, ladderLevel, ladderStep } from '@ascensis/engine';
+import { addDays, coachingAttention, getDiscipline, gradeLabel, ladderLevel, ladderStep, weekStart } from '@ascensis/engine';
 import { Feature } from '../../common/features.js';
-import { BadRequestException, Body, ConflictException, Controller, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser, Roles } from '../../common/auth.js';
@@ -14,10 +14,15 @@ import { toLang } from '../../common/i18n.js';
 import { coachInviteMessage } from '../../common/mail-templates.js';
 import { assertNotBlocked } from '../moderation/safety.js';
 import { cardsFor } from '../social/players.js';
+import { todayFor } from '../../common/dates.js';
 import { recordGrade } from '../assessments/belts.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService, type PendingPush } from '../notifications/notifications.service.js';
 import { StaffService } from '../staff/staff.service.js';
+import { clientProfileSchema, type ClientProfileInput } from './coach-client.schemas.js';
+import { checkInSchema, commentSchema, type CheckInInput } from './coach-check-in.schemas.js';
+import { mealPlanSchema, sendMealPlanSchema, type MealPlanInput } from './coach-meal.schemas.js';
+import { CoachWorkoutsService } from './coach-workouts.service.js';
 
 const inviteSchema = z.object({ athleteId: z.uuid(), disciplineKey: z.string().max(40), note: z.string().trim().max(500).optional() });
 const acceptSchema = z.object({ token: z.string().min(20).max(256) });
@@ -40,6 +45,7 @@ export class CoachController {
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
     private readonly staff: StaffService,
+    private readonly workouts: CoachWorkoutsService,
   ) {}
 
   @RequiresFeature('coach')
@@ -190,7 +196,207 @@ export class CoachController {
   @RequiresFeature('coach')
   @Get('clients')
   async clients(@CurrentUser() coach: AuthUser) {
-    return this.prisma.coachConsent.findMany({ where: { coachId: coach.id, revokedAt: null }, orderBy: { grantedAt: 'desc' }, select: { clientId: true, grantedAt: true, client: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } }, disciplines: { where: { beltKey: { not: null } }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltSince: true, beltMarkAt: true, beltVerified: true } } } } } });
+    const rows = await this.prisma.coachAttestation.findMany({ where: { coachId: coach.id, status: 'verified' }, orderBy: { createdAt: 'desc' }, select: { athleteId: true, disciplineKey: true, createdAt: true, athlete: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } } } });
+    const allIds = [...new Set(rows.map((r) => r.athleteId))];
+    const [profiles, blocks] = await Promise.all([
+      this.prisma.coachClient.findMany({ where: { coachId: coach.id, athleteId: { in: allIds } } }),
+      this.prisma.block.findMany({ where: { OR: [{ blockerId: coach.id, blockedId: { in: allIds } }, { blockedId: coach.id, blockerId: { in: allIds } }] }, select: { blockerId: true, blockedId: true } }),
+    ]);
+    const blocked = new Set(blocks.map((b) => (b.blockerId === coach.id ? b.blockedId : b.blockerId)));
+    const profileByAthlete = new Map(profiles.map((p) => [p.athleteId, p]));
+    const athleteIds = allIds.filter((id) => !blocked.has(id));
+    const signals = await this.attention(coach.id, athleteIds.map((id) => ({ athleteId: id, status: profileByAthlete.get(id)?.status ?? 'active' })));
+    // One entry per athlete, whatever the number of sports they are coached in.
+    return athleteIds.map((athleteId) => {
+      const mine = rows.filter((r) => r.athleteId === athleteId);
+      const { athlete, disciplineKey, createdAt } = mine[0]!;
+      const profile = profileByAthlete.get(athleteId);
+      return {
+        clientId: athleteId,
+        athleteName: athlete.profile?.displayName ?? athlete.character?.name ?? 'Athlete',
+        ...athlete,
+        coach: { coachId: coach.id, disciplineKey, disciplineKeys: mine.map((r) => r.disciplineKey), relationshipCreatedAt: createdAt },
+        profile: { status: profile?.status ?? 'active', goals: profile?.goals ?? '', tags: profile?.tags ?? [], startedOn: profile?.startedOn ?? null },
+        ...signals.get(athleteId)!,
+      };
+    });
+  }
+
+  /** What needs the coach's attention, per athlete. Session activity only counts for athletes who share their sessions. */
+  private async attention(coachId: string, clients: { athleteId: string; status: string }[]) {
+    const today = todayFor(0);
+    const currentWeek = weekStart(today);
+    const previousWeek = addDays(currentWeek, -7);
+    const ids = clients.map((c) => c.athleteId);
+    const [consents, workouts, checkIns] = await Promise.all([
+      this.prisma.coachConsent.findMany({ where: { coachId, clientId: { in: ids }, revokedAt: null }, select: { clientId: true } }),
+      this.prisma.coachWorkout.groupBy({ by: ['athleteId'], where: { coachId, athleteId: { in: ids }, status: { in: ['assigned', 'skipped'] }, dueOn: { lt: today } }, _count: { _all: true } }),
+      this.prisma.coachCheckIn.findMany({ where: { athleteId: { in: ids } }, orderBy: { weekStart: 'desc' }, distinct: ['athleteId'], select: { athleteId: true, weekStart: true, energy: true, soreness: true, stress: true } }),
+    ]);
+    const consented = new Set(consents.map((c) => c.clientId));
+    const activities = await this.prisma.activity.groupBy({ by: ['userId'], where: { userId: { in: [...consented] }, deletedAt: null }, _max: { localDate: true } });
+    const overdue = new Map(workouts.map((w) => [w.athleteId, w._count._all]));
+    const lastActivity = new Map(activities.map((a) => [a.userId, a._max.localDate]));
+    const lastCheckIn = new Map(checkIns.map((c) => [c.athleteId, c]));
+    return new Map(clients.map(({ athleteId, status }) => {
+      const checkIn = lastCheckIn.get(athleteId);
+      const recent = !!checkIn && checkIn.weekStart >= previousWeek;
+      const sessionAccess = consented.has(athleteId);
+      return [athleteId, {
+        sessionAccess,
+        needsAttention: coachingAttention({
+          today,
+          status,
+          lastActivityOn: lastActivity.get(athleteId),
+          openDueWorkouts: overdue.get(athleteId) ?? 0,
+          hasSessionConsent: sessionAccess,
+          // Someone who checks in and then misses a full week. Athletes who never started are not flagged.
+          checkInDue: !!checkIn,
+          hasCheckInThisWeek: recent,
+          lastCheckIn: recent ? checkIn : null,
+        }),
+      }] as const;
+    }));
+  }
+
+  @RequiresFeature('coach')
+  @Get('clients/:clientId/profile')
+  async clientProfile(@CurrentUser() coach: AuthUser, @Param('clientId', ParseUUIDPipe) clientId: string) {
+    const relationships = await this.prisma.coachAttestation.findMany({ where: { coachId: coach.id, athleteId: clientId, status: 'verified' }, orderBy: { createdAt: 'desc' }, select: { disciplineKey: true, createdAt: true } });
+    const relationship = relationships[0];
+    if (!relationship) throw new NotFoundException('Verified athlete relationship not found.');
+    await assertNotBlocked(this.prisma, coach.id, clientId);
+    const [profile, athlete, workouts] = await Promise.all([
+      this.prisma.coachClient.findUnique({ where: { coachId_athleteId: { coachId: coach.id, athleteId: clientId } } }),
+      this.prisma.user.findUnique({ where: { id: clientId }, select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true, level: true, rankKey: true, overallPower: true } } } }),
+      this.prisma.coachWorkout.findMany({ where: { coachId: coach.id, athleteId: clientId }, orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, name: true, dueOn: true, status: true, completedAt: true } }),
+    ]);
+    if (!athlete) throw new NotFoundException('Athlete not found.');
+    const signals = await this.attention(coach.id, [{ athleteId: clientId, status: profile?.status ?? 'active' }]);
+    return {
+      athlete,
+      relationship: { ...relationship, disciplineKeys: relationships.map((r) => r.disciplineKey) },
+      profile: profile ?? { coachId: coach.id, athleteId: clientId, status: 'active', goals: '', privateNotes: '', tags: [], startedOn: null },
+      workouts,
+      ...signals.get(clientId)!,
+    };
+  }
+
+  @RequiresFeature('coach')
+  @Patch('clients/:clientId/profile')
+  async updateClientProfile(@CurrentUser() coach: AuthUser, @Param('clientId', ParseUUIDPipe) clientId: string, @Body(new ZodPipe(clientProfileSchema)) body: ClientProfileInput) {
+    const relationship = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: clientId, status: 'verified' }, select: { athleteId: true } });
+    if (!relationship) throw new NotFoundException('Verified athlete relationship not found.');
+    await assertNotBlocked(this.prisma, coach.id, clientId);
+    const data = { ...body, tags: body.tags ? [...new Set(body.tags)] : undefined };
+    return this.prisma.coachClient.upsert({ where: { coachId_athleteId: { coachId: coach.id, athleteId: clientId } }, create: { coachId: coach.id, athleteId: clientId, status: data.status ?? 'active', goals: data.goals ?? '', privateNotes: data.privateNotes ?? '', tags: data.tags ?? [], startedOn: data.startedOn ?? null }, update: data });
+  }
+
+  @Get('me/check-ins')
+  async myCheckIns(@CurrentUser() athlete: AuthUser) {
+    const today = todayFor(0);
+    const currentWeek = weekStart(today);
+    const [items, coach] = await Promise.all([
+      this.prisma.coachCheckIn.findMany({ where: { athleteId: athlete.id }, orderBy: { weekStart: 'desc' }, take: 12, include: { comments: { orderBy: { createdAt: 'asc' }, take: 50 } } }),
+      this.prisma.coachAttestation.findFirst({ where: { athleteId: athlete.id, status: 'verified' }, select: { id: true } }),
+    ]);
+    // Without a verified coach there is nobody to check in with, so the app does not ask.
+    return { hasCoach: !!coach, currentWeek, current: items.find((item) => item.weekStart === currentWeek) ?? null, items };
+  }
+
+  @Put('me/check-ins/:weekStart')
+  async saveMyCheckIn(@CurrentUser() athlete: AuthUser, @Param('weekStart') requestedWeek: string, @Body(new ZodPipe(checkInSchema)) body: CheckInInput) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedWeek) || weekStart(requestedWeek) !== requestedWeek) throw new BadRequestException('A check-in week must start on a Monday.');
+    const currentWeek = weekStart(todayFor(0));
+    const previousWeek = addDays(currentWeek, -7);
+    if (requestedWeek !== currentWeek && requestedWeek !== previousWeek) throw new ConflictException('Only this week and last week can be edited.');
+    const coachIds = (await this.prisma.coachAttestation.findMany({ where: { athleteId: athlete.id, status: 'verified' }, select: { coachId: true } })).map((row) => row.coachId);
+    if (coachIds.length === 0) throw new ConflictException('Check-ins are available after a coach relationship is verified.');
+    const existing = await this.prisma.coachCheckIn.findUnique({ where: { athleteId_weekStart: { athleteId: athlete.id, weekStart: requestedWeek } }, select: { id: true } });
+    const data = { energy: body.energy, sleep: body.sleep, soreness: body.soreness, stress: body.stress, adherence: body.adherence ?? null, bodyweightKg: body.bodyweightKg ?? null, win: body.win ?? null, struggle: body.struggle ?? null, note: body.note ?? null };
+    const row = await this.prisma.coachCheckIn.upsert({ where: { athleteId_weekStart: { athleteId: athlete.id, weekStart: requestedWeek } }, create: { athleteId: athlete.id, weekStart: requestedWeek, ...data }, update: data });
+    if (!existing) {
+      const name = (await this.prisma.profile.findUnique({ where: { userId: athlete.id }, select: { displayName: true } }))?.displayName ?? 'An athlete';
+      const pushes = await this.notifications.create(coachIds.map((userId) => ({ userId, category: 'social' as const, title: 'Weekly check-in received', body: `${name} sent a weekly check-in.`, data: { screen: 'coaching', athleteId: athlete.id }, actorId: athlete.id, group: `coach-check-in:${athlete.id}` })));
+      void this.notifications.push(pushes);
+    }
+    return row;
+  }
+
+  @RequiresFeature('coach')
+  @Get('clients/:clientId/check-ins')
+  async clientCheckIns(@CurrentUser() coach: AuthUser, @Param('clientId', ParseUUIDPipe) clientId: string) {
+    const relationship = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: clientId, status: 'verified' }, select: { id: true } });
+    if (!relationship) throw new NotFoundException('Verified athlete relationship not found.');
+    await assertNotBlocked(this.prisma, coach.id, clientId);
+    const items = await this.prisma.coachCheckIn.findMany({ where: { athleteId: clientId }, orderBy: { weekStart: 'desc' }, take: 12, include: { comments: { where: { coachId: coach.id }, orderBy: { createdAt: 'asc' }, take: 50 } } });
+    return { items };
+  }
+
+  @RequiresFeature('coach')
+  @Post('check-ins/:id/comments')
+  async commentOnCheckIn(@CurrentUser() coach: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(commentSchema)) body: { body: string }) {
+    const checkIn = await this.prisma.coachCheckIn.findUnique({ where: { id }, select: { id: true, athleteId: true } });
+    if (!checkIn) throw new NotFoundException('Check-in not found.');
+    const relationship = await this.prisma.coachAttestation.findFirst({ where: { coachId: coach.id, athleteId: checkIn.athleteId, status: 'verified' }, select: { id: true } });
+    if (!relationship) throw new ForbiddenException('You do not coach this athlete.');
+    await assertNotBlocked(this.prisma, coach.id, checkIn.athleteId);
+    const comment = await this.prisma.coachComment.create({ data: { coachId: coach.id, athleteId: checkIn.athleteId, authorId: coach.id, checkInId: id, body: body.body, draftedBy: 'human' } });
+    const pushes = await this.notifications.create([{ userId: checkIn.athleteId, category: 'social', title: 'Your coach replied', body: body.body.slice(0, 140), data: { screen: 'coaching', checkInId: id }, actorId: coach.id, group: `coach-check-in:${id}` }]);
+    void this.notifications.push(pushes);
+    return comment;
+  }
+
+  @RequiresFeature('coach')
+  @Post('meal-plans')
+  async sendMealPlan(@CurrentUser() coach: AuthUser, @Body(new ZodPipe(sendMealPlanSchema)) body: z.infer<typeof sendMealPlanSchema>) {
+    const recipients = await this.workouts.recipients(coach.id, body.athleteIds);
+    if (recipients.length === 0) throw new ConflictException('Choose at least one verified athlete who is not blocked.');
+    const created = await this.prisma.$transaction(async (tx) => {
+      const plans = [];
+      for (const athleteId of recipients) {
+        await tx.coachMealPlan.updateMany({ where: { coachId: coach.id, athleteId }, data: { active: false } });
+        const plan = await tx.coachMealPlan.create({ data: { coachId: coach.id, athleteId, name: body.plan.name, note: body.plan.note ?? null, targets: json(body.plan.targets) } });
+        await tx.coachMeal.createMany({ data: body.plan.meals.map((meal) => ({ planId: plan.id, ...meal, time: meal.time ?? null })) });
+        plans.push(plan);
+      }
+      return plans;
+    });
+    const pushes = await this.notifications.create(created.map((plan) => ({ userId: plan.athleteId, category: 'social' as const, title: 'New food guidance from your coach', body: `${plan.name} is ready to view.`, data: { screen: 'meal-plan', id: plan.id }, actorId: coach.id })));
+    void this.notifications.push(pushes);
+    return { sent: created.length, plans: created };
+  }
+
+  @RequiresFeature('coach')
+  @Get('meal-plans')
+  async mealPlans(@CurrentUser() coach: AuthUser, @Query('athleteId') athleteId?: string) {
+    return this.prisma.coachMealPlan.findMany({ where: { coachId: coach.id, ...(athleteId ? { athleteId } : {}) }, include: { meals: { orderBy: [{ dayType: 'asc' }, { order: 'asc' }] } }, orderBy: { updatedAt: 'desc' }, take: 100 });
+  }
+
+  @Get('me/meal-plan')
+  async myMealPlans(@CurrentUser() athlete: AuthUser) {
+    return this.prisma.coachMealPlan.findMany({ where: { athleteId: athlete.id, active: true }, include: { meals: { orderBy: [{ dayType: 'asc' }, { order: 'asc' }] }, coach: { select: { id: true, profile: { select: { displayName: true } } } } }, orderBy: { updatedAt: 'desc' } });
+  }
+
+  @RequiresFeature('coach')
+  @Patch('meal-plans/:id')
+  async editMealPlan(@CurrentUser() coach: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(mealPlanSchema)) body: MealPlanInput) {
+    const existing = await this.prisma.coachMealPlan.findFirst({ where: { id, coachId: coach.id } });
+    if (!existing) throw new NotFoundException('Meal plan not found.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.coachMealPlan.update({ where: { id }, data: { name: body.name, note: body.note ?? null, targets: json(body.targets), editedAt: new Date() } });
+      await tx.coachMeal.deleteMany({ where: { planId: id } });
+      await tx.coachMeal.createMany({ data: body.meals.map((meal) => ({ planId: id, ...meal, time: meal.time ?? null })) });
+    });
+    return this.prisma.coachMealPlan.findUniqueOrThrow({ where: { id }, include: { meals: true } });
+  }
+
+  @RequiresFeature('coach')
+  @Delete('meal-plans/:id')
+  async deleteMealPlan(@CurrentUser() coach: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const done = await this.prisma.coachMealPlan.deleteMany({ where: { id, coachId: coach.id } });
+    if (done.count === 0) throw new NotFoundException('Meal plan not found.');
+    return { deleted: true };
   }
 
   @RequiresFeature('coach')

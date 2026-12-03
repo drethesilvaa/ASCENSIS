@@ -55,6 +55,10 @@ export class PhotoStore {
     return `organisation-photos/${organisationId}/${photoId}.jpg`;
   }
 
+  static progressKey(userId: string, photoId: string): string {
+    return `progress-photos/${userId}/${photoId}.jpg`;
+  }
+
   /**
    * The columns for a new photo row: the bytes go to R2 under `key` when it is
    * set up, otherwise they stay in the row as before.

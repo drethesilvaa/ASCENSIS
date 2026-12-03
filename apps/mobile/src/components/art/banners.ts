@@ -16,6 +16,7 @@ export const BANNER_NAMES: Record<ProfileBanner, string> = {
   row: 'Rowing',
   strength: 'Strength',
   conditioning: 'Conditioning',
+  crossfit: 'CrossFit',
   grapple: 'Grappling',
   wrestling: 'Wrestling',
   strike: 'Striking',

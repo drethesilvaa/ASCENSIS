@@ -2,19 +2,19 @@ import { testLogistics, type HybridSummary, type RunningSummary, type StrengthSu
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
-import { useOverview, useProfileStats } from '@/api/hooks';
+import { useAssessmentCatalog, useOverview, useProfileStats } from '@/api/hooks';
 import { type HubSport, useSportSummary } from '@/api/sports';
 import { LineChart } from '@/components/ui/Chart';
 import { BodyMap } from '@/components/profile/charts';
 import { HubEmpty, HubHighlight, HubMilestones, HubMonths, HubPanel, HubStatRow, HubTabs, HubWaiting, monthLabel, SPORT_META } from '@/components/game/SportHub';
 import { Async, Button, Card, Dotted, EmptyState, Icon, Notice, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
-import { formatClock, formatDate, formatDuration, formatFixed, formatNumber, formatPace } from '@/lib/format';
+import { formatAssessmentValue, formatClock, formatDate, formatDuration, formatFixed, formatNumber, formatPace } from '@/lib/format';
 import { formatDistance, formatElevation, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
 import { tr, useT } from '@/lib/i18n';
 import { colors, radius, space } from '@/theme';
 import { testHref, trackPromptTap, usePromptSeen, useStarterTest } from '@/lib/assessmentLinks';
 
-const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid'];
+const SPORTS: readonly HubSport[] = ['strength', 'running', 'hybrid', 'crossfit'];
 
 /** A sport hub: everything that sport's logs add up to. BJJ has its own (bjj/index.tsx). */
 export default function SportHubScreen() {
@@ -27,10 +27,11 @@ export default function SportHubScreen() {
       </Screen>
     );
   }
+  if (sport === 'crossfit') return <CrossfitHub meta={SPORT_META.crossfit} />;
   return <Hub sport={sport} />;
 }
 
-function Hub({ sport }: { sport: HubSport }) {
+function Hub({ sport }: { sport: Exclude<HubSport, 'crossfit'> }) {
   const meta = SPORT_META[sport];
   const summary = useSportSummary(sport);
   return (
@@ -40,6 +41,28 @@ function Hub({ sport }: { sport: HubSport }) {
           : sport === 'running' ? <Running s={s as RunningSummary} />
           : <Hybrid s={s as HybridSummary} />}
       </Async>
+    </Screen>
+  );
+}
+
+function CrossfitHub({ meta }: { meta: typeof SPORT_META['crossfit'] }) {
+  const catalog = useAssessmentCatalog();
+  const tests = catalog.data?.types.filter((t) => t.disciplineKey === 'crossfit') ?? [];
+  return (
+    <Screen title={meta.title} subtitle={meta.sport} back refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()}>
+      <Card>
+        <T variant="label">CrossFit benchmarks</T>
+        <T variant="small" style={{ marginTop: space.xs }}>Track repeatable WODs, gymnastics endurance, Olympic lifting technique, and mixed-modal pacing. Rx and scaled details stay with each result.</T>
+        <Button label="Log a CrossFit session" icon="bolt" small onPress={() => router.push({ pathname: '/log/[type]', params: { type: 'crossfit' } })} style={{ marginTop: space.md, alignSelf: 'flex-start' }} />
+      </Card>
+      <Section title="Benchmark history" style={{ marginTop: space.md }}>
+        {tests.length ? tests.map((test) => (
+          <Card key={test.key} onPress={() => router.push({ pathname: '/assessments/[type]', params: { type: test.key, from: 'sport_hub' } })} style={{ marginBottom: space.sm }}>
+            <Row><T variant="bodyStrong" style={{ flex: 1 }}>{test.name}</T><Icon name="chevronRight" size={16} color={colors.textMuted} /></Row>
+            {test.latest ? <T variant="small" style={{ marginTop: space.xs }}>{`${formatAssessmentValue(test.latest.rawValue, test.latest.unit)} · score ${Math.round(test.latest.score)} · ${formatDate(test.latest.measuredAt, false)}`}</T> : <T variant="small" color={colors.textMuted} style={{ marginTop: space.xs }}>Not tested yet</T>}
+          </Card>
+        )) : <EmptyState icon="bolt" title="No CrossFit benchmarks yet" body="Complete a benchmark to start your history." />}
+      </Section>
     </Screen>
   );
 }

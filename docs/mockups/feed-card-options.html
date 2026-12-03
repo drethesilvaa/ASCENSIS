@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feed Card Options</title>
+<style>
+:root{
+  --bg:#0B0D14;--surface:#15141D;--raised:#1E1C28;--sunken:#090B10;--line:#2A2735;--lineStrong:#3E3A4C;
+  --text:#EEEAF2;--muted:#B1A9BD;--faint:#8A8398;--gold:#F2C97F;--goldSoft:rgba(242,201,127,.16);--lume:#B7A6C3;--lumeSoft:rgba(183,166,195,.16);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#141419;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;padding:32px 16px}
+.wrap{display:flex;gap:28px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+.col{width:390px;max-width:100%}
+.cap{margin-bottom:12px;min-height:92px}
+.cap b{display:block;font-size:15px}
+.cap span{font-size:12.5px;color:var(--faint);line-height:1.45;display:block;margin-top:4px}
+.phone{background:var(--bg);border-radius:36px;border:1px solid #26232f;padding:22px 16px 22px}
+.label{font-size:11px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 12px}
+.sec a{font-size:13px;color:var(--text)}
+.num{font-variant-numeric:tabular-nums}
+.card{background:var(--raised);border-radius:22px;padding:16px;margin-bottom:10px;overflow:hidden}
+.who{display:flex;align-items:center;gap:10px}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#5d6b4a,#2e3a2a);border:1px solid var(--line);flex:none}
+.who .n{font-size:15px;font-weight:600}
+.who .t{font-size:12px;color:var(--faint)}
+.who .sp{flex:1}
+.dots{color:var(--faint);font-size:16px;letter-spacing:2px;margin-right:10px}
+.chev{color:var(--faint);font-size:18px}
+.kudos{display:flex;gap:8px;margin-top:14px}
+.k{height:34px;border-radius:17px;background:var(--surface);border:1px solid var(--line);padding:0 12px;display:flex;align-items:center;gap:6px;font-size:13px}
+.k.plus{width:34px;justify-content:center;padding:0;color:var(--muted)}
+.title{font-size:18px;font-weight:600}
+.sub{font-size:13px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* A */
+.lg{margin-top:14px;border-top:1px solid var(--line)}
+.lr{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lr .nm{font-weight:500}
+.lr .v{font-variant-numeric:tabular-nums;color:var(--muted)}
+.lr .v b{color:var(--gold);font-weight:600}
+.lr .v small{color:var(--faint);font-size:11px;margin-left:2px}
+.more{font-size:12px;color:var(--faint);padding-top:8px}
+.ic{width:36px;height:36px;border-radius:18px;background:var(--lumeSoft);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:15px;flex:none}
+
+/* B */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid3>div{padding:12px 0}
+.grid3>div+div{border-left:1px solid var(--line);padding-left:12px}
+.grid3 .l{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:600}
+.grid3 .v{font-size:21px;font-weight:300;margin-top:4px;font-variant-numeric:tabular-nums}
+.grid3 .v small{font-size:11px;color:var(--faint);margin-left:2px}
+.best{margin-top:12px;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--goldSoft);border:1px solid rgba(242,201,127,.35)}
+.best .l{font-size:10px;letter-spacing:.14em;color:var(--gold);font-weight:700}
+.best .v{font-size:14px;font-weight:600}
+.names{margin-top:10px;font-size:13px;color:var(--muted);line-height:1.5}
+.names em{font-style:normal;color:var(--faint)}
+
+/* C */
+.hero{position:relative;margin:-16px -16px 0;height:150px;background:url('../../../ASCENSIS-wearos/apps/mobile/assets/art/sport-headers/strength-dark.webp') center 35%/cover}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,28,40,.15) 0%,rgba(30,28,40,.35) 45%,var(--raised) 100%)}
+.hero .in{position:absolute;left:16px;right:16px;bottom:12px;z-index:1}
+.hero .kick{font-size:10.5px;letter-spacing:.16em;color:var(--text);opacity:.85}
+.hero .title{font-size:24px;font-weight:500;margin-top:2px}
+.hero .who{position:absolute;top:14px;left:16px;right:16px;z-index:1}
+.hero .who .t{color:rgba(238,234,242,.8)}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.pill{font-size:12px;padding:5px 9px;border-radius:9px;background:var(--sunken);color:var(--muted);font-variant-numeric:tabular-nums}
+.pill b{color:var(--text);font-weight:600}
+.pill.g{background:var(--goldSoft);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(242,201,127,.45)}
+.stats{display:flex;gap:18px;margin-top:12px;font-variant-numeric:tabular-nums}
+.stats div{font-size:20px;font-weight:300}
+.stats small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:600;margin-bottom:2px}
+.stats span{font-size:11px;color:var(--faint);margin-left:2px}
+.next{opacity:.45}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- A -->
+<div class="col">
+  <div class="cap"><b>A · Ledger preview</b><span>The session page's ledger in miniature: the top three exercises as one-line rows, each with its total (or its best set, in gold, when it was loaded). Matches the page you open.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">Friends' activity</span><a>See all</a></div>
+    <div class="card">
+      <div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">10h ago</div></div><span class="dots">•••</span><span class="chev">›</span></div>
+      <div class="who" style="margin-top:14px"><div class="ic">⟛</div><div class="sp"><div class="title">Strength training</div><div class="sub">1h 20m · 25 sets · 10,604 kg</div></div></div>
+      <div class="lg">
+        <div class="lr"><span class="nm">Push-up</span><span class="v">280<small>reps</small></span></div>
+        <div class="lr"><span class="nm">Front squat</span><span class="v"><b>6 × 100 kg</b></span></div>
+        <div class="lr"><span class="nm">Muscle-up</span><span class="v">8<small>reps</small></span></div>
+        <div class="more">+6 more exercises</div>
+      </div>
+      <div class="kudos"><div class="k">👏 Kudos</div><div class="k plus">+</div></div>
+    </div>
+    <div class="card next"><div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">23h ago · Apple Health</div></div></div></div>
+  </div>
+</div>
+
+<!-- B -->
+<div class="col">
+  <div class="cap"><b>B · Numbers and the best lift</b><span>Three numbers in the session grid's style, one gold line for the set worth bragging about, and the rest as a list of names. No per-set detail in the feed: that is what tapping is for.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">Friends' activity</span><a>See all</a></div>
+    <div class="card">
+      <div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">10h ago</div></div><span class="dots">•••</span><span class="chev">›</span></div>
+      <div class="title" style="margin-top:14px">Strength training</div>
+      <div class="grid3">
+        <div><div class="l">TIME</div><div class="v">1:20</div></div>
+        <div><div class="l">SETS</div><div class="v">25</div></div>
+        <div><div class="l">VOLUME</div><div class="v">10,604<small>kg</small></div></div>
+      </div>
+      <div class="best"><span class="l">BEST</span><span class="v">Front squat · 6 × 100 kg</span></div>
+      <div class="names">Push-up, Muscle-up, Front squat, Dip, Chin-up, Standing calf raise <em>+3</em></div>
+      <div class="kudos"><div class="k">👏 Kudos</div><div class="k plus">+</div></div>
+    </div>
+    <div class="card next"><div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">23h ago · Apple Health</div></div></div></div>
+  </div>
+</div>
+
+<!-- C -->
+<div class="col">
+  <div class="cap"><b>C · Session cover</b><span>The card borrows the session page's header: the sport photo (or the athlete's own photo) melting into the card, the title on it. Under it, the numbers and the exercises as small pills, best set in gold.</span></div>
+  <div class="phone">
+    <div class="sec"><span class="label">Friends' activity</span><a>See all</a></div>
+    <div class="card">
+      <div class="hero">
+        <div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">10h ago</div></div><span class="dots">•••</span></div>
+        <div class="in"><div class="kick">MON 30 NOV · 12:40</div><div class="title">Strength training</div></div>
+      </div>
+      <div class="stats">
+        <div><small>TIME</small>1:20:00</div>
+        <div><small>SETS</small>25</div>
+        <div><small>VOLUME</small>10,604<span>kg</span></div>
+      </div>
+      <div class="pills">
+        <span class="pill"><b>Push-up</b> 280</span>
+        <span class="pill g"><b style="color:var(--gold)">Front squat</b> 6 × 100 kg</span>
+        <span class="pill"><b>Dip</b> 45</span>
+        <span class="pill"><b>Muscle-up</b> 8</span>
+        <span class="pill">+5</span>
+      </div>
+      <div class="kudos"><div class="k">👏 Kudos</div><div class="k plus">+</div></div>
+    </div>
+    <div class="card next"><div class="who"><div class="av"></div><div class="sp"><div class="n">Arthur Leywin</div><div class="t">23h ago · Apple Health</div></div></div></div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

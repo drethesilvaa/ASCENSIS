@@ -7,6 +7,7 @@ import { SnoozeButton } from '@/components/staff/actions';
 import { Async, Button, Card, Field, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
+import { track } from '@/services/monitoring';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(dateLocale());
 const assessmentName = (key: string) => getAssessmentType(key)?.name ?? key;
@@ -36,7 +37,7 @@ export default function StaffVerification() {
         {flagged ? <Button label="Reject" variant="danger" small loading={reviewAssessment.isPending} onPress={() => reviewAssessment.mutate({ id: a.id, decision: 'reject' })} style={{ flex: 1 }} /> : null}
         {flagged ? <SnoozeButton kind="assessment" itemId={a.id} style={{ flex: 1 }} /> : null}
         {flagged ? <Button label="Accept" variant="secondary" small loading={reviewAssessment.isPending} onPress={() => reviewAssessment.mutate({ id: a.id, decision: 'accept' })} style={{ flex: 1 }} /> : null}
-        <Button label="Verify" small loading={verifyAssessment.isPending} onPress={() => verifyAssessment.mutate(a.id)} style={{ flex: 1 }} />
+        <Button label="Verify" small loading={verifyAssessment.isPending} onPress={() => verifyAssessment.mutate(a.id, { onSuccess: () => track('assessment_coach_verified', { typeKey: a.typeKey }) })} style={{ flex: 1 }} />
       </Row>
     </Card>
   );
