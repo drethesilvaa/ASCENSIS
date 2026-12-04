@@ -49,6 +49,9 @@ const disciplinesSchema = z.object({
     .refine((list) => list.filter((d) => d.isPrimary).length <= 1, 'Only one discipline can be the main one.'),
 });
 
+/** `remove` names disciplines to drop even if logging enrolled them. Optional: older apps never send it. */
+const updateDisciplinesSchema = disciplinesSchema.extend({ remove: z.array(z.enum(disciplineKeys)).max(disciplineKeys.length).optional() });
+
 const onboardingSchema = profileSchema.extend(disciplinesSchema.shape);
 const deleteSchema = z.object({ password: z.string().min(1).max(128) });
 
@@ -94,8 +97,8 @@ export class UsersController {
   }
 
   @Put('disciplines')
-  async updateDisciplines(@CurrentUser() user: AuthUser, @Body(new ZodPipe(disciplinesSchema)) body: z.infer<typeof disciplinesSchema>) {
-    await this.setDisciplines(user.id, body.disciplines);
+  async updateDisciplines(@CurrentUser() user: AuthUser, @Body(new ZodPipe(updateDisciplinesSchema)) body: z.infer<typeof updateDisciplinesSchema>) {
+    await this.setDisciplines(user.id, body.disciplines, body.remove);
     await this.recalcIfReady(user.id, 'disciplines_updated');
     return this.me(user);
   }
@@ -174,13 +177,20 @@ export class UsersController {
     await deleteAccount(this.prisma, user.id, this.storage);
   }
 
-  private async setDisciplines(userId: string, list: z.infer<typeof disciplinesSchema>['disciplines']): Promise<void> {
+  private async setDisciplines(userId: string, list: z.infer<typeof disciplinesSchema>['disciplines'], remove: readonly string[] = []): Promise<void> {
     if (list.length > 0 && !list.some((d) => d.isPrimary)) list[0]!.isPrimary = true;
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.userDiscipline.findMany({ where: { userId } });
       const keep = new Set(list.map((d) => d.key));
-      // A discipline the athlete has actually practised stays on record even if they untick it.
-      const removable = existing.filter((e) => !keep.has(e.disciplineKey) && e.origin === 'declared').map((e) => e.id);
+      const dropped = new Set(remove.filter((key) => !keep.has(key)));
+      // Leaving a practised discipline off the list keeps it; only naming it in `remove` drops it.
+      const removable = existing.filter((e) => !keep.has(e.disciplineKey) && (e.origin === 'declared' || dropped.has(e.disciplineKey))).map((e) => e.id);
+      // Remember when each was removed, so past sessions do not enrol it again (progression.service).
+      const { removedDisciplines } = await tx.profile.findUniqueOrThrow({ where: { userId }, select: { removedDisciplines: true } });
+      const removed = { ...(removedDisciplines as Record<string, string>) };
+      for (const key of keep) delete removed[key];
+      for (const key of dropped) removed[key] = new Date().toISOString();
+      await tx.profile.update({ where: { userId }, data: { removedDisciplines: removed } });
       if (removable.length) await tx.userDiscipline.deleteMany({ where: { id: { in: removable } } });
       if (list.some((d) => d.isPrimary)) await tx.userDiscipline.updateMany({ where: { userId }, data: { isPrimary: false } });
       for (const d of list) {

@@ -4,6 +4,13 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Sport banners and removing a discipline — 2026-12-04
+
+- **Banners:** sleep, water and meal logs use their own art (they fell back to "other sport"); steps use the walking photo and habits the mind photo. The "Start a session" banner on the log screen follows the last sport that can be timed, not the last entry (a meal gave it the generic photo).
+- **Disciplines:** edit profile can remove any discipline, including ones enrolled by logging. **API deploys first** (migration `20261204120000_removed_disciplines`, additive): `PUT /me/disciplines` takes an optional `remove` list and `Profile.removedDisciplines` stops old sessions enrolling it again. A session recorded later, a test or a grade brings it back. Older apps behave as before.
+- **Verified:** typecheck, lint, unit tests, API e2e (366 of 367; the known `sports.e2e-spec.ts` "builds running and hybrid views" failure remains), and on Expo web: nutrition and sleep banners, the log screen banner after a meal, removing a practised discipline and reloading.
+- **Not checked:** on a device. The iOS Lock Screen live activity still shows the Ascensis mountain symbol for every sport (unchanged).
+
 ## Coaching: check-ins, food guidance, progress photos, alerts; CrossFit hub — 2026-12-03
 
 - **API (needs a deploy, with the five `20261203*` migrations; additive only):** coach client profiles with goals and private notes, weekly check-ins with coach replies, food guidance, progress photos shared per coach, assessment protocol details and coach verification. The roster lists each athlete once and its alerts use real data (last shared session, overdue workouts, missed check-ins). Deleting an account clears `progress-photos/<userId>/` in R2, and the data export includes check-ins, meal plans and coach comments. e2e: `test/coach-client.e2e-spec.ts`.

@@ -11,6 +11,7 @@ import { colors, isDark, radius, space } from '@/theme';
 import { sportHeader } from '@/components/art/sportHeaders';
 import type { IconName } from '@/components/ui';
 import { useLiveActivity } from '@/stores/liveActivity';
+import { isTimedType, recentSportKeys } from '@/lib/recentSports';
 
 const GROUPS: { category: ActivityCategory; title: TrackAKey }[] = [
   { category: 'fitness', title: 'a.log.group.fitness' },
@@ -54,15 +55,15 @@ export default function LogPicker() {
   const matches = (name: string, key: string) => !needle || `${name} ${key}`.toLowerCase().includes(needle);
   const recentKeys = [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].slice(0, 4);
   const adaptive = useTrainingPreferences().data?.adaptiveAthlete ?? false;
-  // The photo of the sport you do most recently, the same art the start screen shows.
-  const heroType = recentKeys[0] ?? 'running';
   const liveType = useLiveActivity((state) => state.typeKey);
+  // The photo of the sport the start screen will open on. Meals, sleep and water are not sessions.
+  const heroType = recentSportKeys(recent.data?.items ?? [], isTimedType)[0] ?? liveType;
   const adaptiveKeys = ADAPTIVE_ACTIVITY_TYPES.filter((k) => !recentKeys.includes(k));
 
   return (
     <Screen title={t('a.log.title')} back="close" glow={false}>
       {liveActivity ? (
-        <SessionHero typeKey={liveType ?? heroType} title={t('a.log.inProgress')} body={t('a.log.inProgressBody')} action={t('a.log.return')} icon="clock" />
+        <SessionHero typeKey={liveType} title={t('a.log.inProgress')} body={t('a.log.inProgressBody')} action={t('a.log.return')} icon="clock" />
       ) : null}
       {!liveActivity ? (
         <>

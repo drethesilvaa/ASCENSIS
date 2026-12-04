@@ -22,7 +22,7 @@ import { colors, isDark, space } from '@/theme';
 import { formatDistance, formatElevation, formatPaceIn, formatSpeedIn, parseDistance, useUnits, type DistanceUnit } from '@/lib/units';
 import { useSavedRoutes } from '@/api/routes';
 import { useActivities } from '@/api/hooks';
-import { lastSessionOf, noRouteLabel, recentFirst, recentSportKeys } from '@/lib/recentSports';
+import { isTimedType, lastSessionOf, noRouteLabel, recentFirst, recentSportKeys, TIMED_TYPES } from '@/lib/recentSports';
 import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'crossfit', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
@@ -31,7 +31,6 @@ const QUICK_SIZE = 7;
 const WATCH_QUIET_MS = 20_000;
 const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training', 'seated_strength']);
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
-const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
 
 const ANDROID = Platform.OS === 'android';
 
@@ -313,7 +312,7 @@ export default function StartActivity() {
   const needle = search.trim().toLowerCase();
   // The sports this athlete practised most recently come first, then the usual picks.
   const log = useActivities();
-  const recentKeys = useMemo(() => recentSportKeys(log.data?.items ?? [], (key) => TIMED_TYPES.some((t) => t.key === key)), [log.data]);
+  const recentKeys = useMemo(() => recentSportKeys(log.data?.items ?? [], isTimedType), [log.data]);
   // Open on the sport practised last, unless the athlete already picked one or came with a sport in the link.
   const picked = useRef(false);
   useEffect(() => {

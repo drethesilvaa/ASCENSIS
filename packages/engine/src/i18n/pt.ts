@@ -3044,7 +3044,7 @@ export const PT: Record<string, string> = {
   'Used to score lifts relative to bodyweight, and for your daily water target. Each result keeps the bodyweight it was recorded with.': 'Usado para pontuar cargas em relação ao peso corporal e para a tua meta diária de água. Cada resultado mantém o peso corporal com que foi registado.',
   'Height': 'Altura',
   'Birth year': 'Ano de nascimento',
-  'Changing sport never erases your history. A discipline you have logged activity in stays on record; you can add others at any time.': 'Mudar de desporto nunca apaga o teu histórico. Uma disciplina em que registaste atividade fica no registo; podes adicionar outras a qualquer momento.',
+  'Tap a discipline to add or remove it. Removing one never erases your history; logging that sport again brings it back.': 'Toca numa disciplina para a adicionar ou remover. Remover nunca apaga o teu histórico; se voltares a registar esse desporto, ela regressa.',
   'Main': 'Principal',
   'Make main': 'Tornar principal',
   'Years of experience before Ascensis': 'Anos de experiência antes do Ascensis',

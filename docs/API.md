@@ -56,7 +56,7 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | GET | `/me` | Session, profile, disciplines |
 | PATCH | `/me/profile` | `displayName, sex, birthYear, heightCm, bodyweightKg, utcOffsetMinutes, timezone, units, leaderboardVisible, publicActivitySummary, publicRecognition, publicRecords` |
 | POST | `/me/onboarding` | Profile fields + `disciplines: [{ key, isPrimary, declaredYears }]` |
-| PUT | `/me/disciplines` | Replace declared disciplines (practised ones are kept) |
+| PUT | `/me/disciplines` | Replace declared disciplines. Practised ones are kept unless named in the optional `remove: [key]` |
 | GET | `/me/export` | Everything stored about the athlete |
 | GET | `/me/event-photos` | Latest event-photo metadata for the signed-in athlete |
 | DELETE | `/me` | `{ password }`. Permanent. |

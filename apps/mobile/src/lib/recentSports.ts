@@ -1,3 +1,5 @@
+import { ACTIVITY_TYPES } from '@ascensis/engine';
+
 /**
  * The sports an athlete practised most recently, newest first, from their log
  * (sessions recorded here, on a watch, or imported from Health, Garmin or Strava).
@@ -33,3 +35,7 @@ export function noRouteLabel(typeKey: string): string {
   if (typeKey === 'cycling' || typeKey === 'handcycling') return 'Free ride';
   return 'No route';
 }
+
+/** The types a live session can record: anything timed or made of sets, apart from sleep. */
+export const TIMED_TYPES = ACTIVITY_TYPES.filter((t) => t.key !== 'sleep' && (t.requiresDuration || t.fields.includes('sets')));
+export const isTimedType = (typeKey: string): boolean => TIMED_TYPES.some((t) => t.key === typeKey);

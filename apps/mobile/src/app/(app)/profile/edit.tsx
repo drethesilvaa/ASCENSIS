@@ -40,7 +40,6 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
   const [selected, setSelected] = useState<Record<string, number | null>>(() => Object.fromEntries(m.disciplines.map((d) => [d.disciplineKey, d.declaredYears])));
   const [primary, setPrimary] = useState<string | null>(m.disciplines.find((d) => d.isPrimary)?.disciplineKey ?? null);
 
-  const practised = new Set(m.disciplines.filter((d) => d.origin === 'practised').map((d) => d.disciplineKey));
   const error = saveProfile.error ?? saveCharacter.error ?? saveDisciplines.error;
   const characterIssues = saveCharacter.error instanceof ApiError ? saveCharacter.error : null;
   const characterChanged = savedCharacterName !== null && characterName.trim() !== savedCharacterName;
@@ -50,7 +49,11 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
     try {
       await saveProfile.mutateAsync({ displayName: displayName.trim(), sex, birthYear, heightCm, bodyweightKg });
       if (characterChanged) await saveCharacter.mutateAsync({ name: characterName.trim() });
-      await saveDisciplines.mutateAsync({ disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })) });
+      await saveDisciplines.mutateAsync({
+        disciplines: Object.entries(selected).map(([key, years]) => ({ key, isPrimary: key === primary, declaredYears: years })),
+        // Named outright, so a discipline enrolled by logging goes too and stays gone.
+        remove: m.disciplines.map((d) => d.disciplineKey).filter((key) => !(key in selected)),
+      });
       router.back();
     } catch {
       // The error is shown from mutation state.
@@ -87,7 +90,6 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
                       label={d.name}
                       selected={on}
                       onPress={() => {
-                        if (on && practised.has(d.key)) return; // practised disciplines stay on record
                         setSelected((s) => {
                           const next = { ...s };
                           if (on) delete next[d.key];
@@ -101,7 +103,7 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
                   );
                 })}
               </View>
-              <T variant="tiny" style={{ marginTop: space.sm }}>Changing sport never erases your history. A discipline you have logged activity in stays on record; you can add others at any time.</T>
+              <T variant="tiny" style={{ marginTop: space.sm }}>Tap a discipline to add or remove it. Removing one never erases your history; logging that sport again brings it back.</T>
               {Object.keys(selected).map((key) => {
                 const d = DISCIPLINES.find((x) => x.key === key);
                 if (!d) return null;

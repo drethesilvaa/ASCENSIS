@@ -264,8 +264,13 @@ export class ProgressionService {
     // ── 1. practising a discipline enrols the athlete in it ──
     const mastery = computeMastery(ctx.activities);
     const known = new Set(enrollments.map((e) => e.disciplineKey));
+    const { removedDisciplines } = await tx.profile.findUniqueOrThrow({ where: { userId }, select: { removedDisciplines: true } });
+    const removedAt = removedDisciplines as Record<string, string>;
     for (const key of Object.keys(mastery.byDiscipline)) {
       if (known.has(key) || !getDiscipline(key)) continue;
+      // One the athlete removed comes back only with a session recorded after that.
+      const since = removedAt[key];
+      if (since && !(await tx.activity.count({ where: { userId, disciplineKey: key, deletedAt: null, status: 'accepted', createdAt: { gt: new Date(since) } } }))) continue;
       const created = await tx.userDiscipline.create({ data: { userId, disciplineKey: key, origin: 'practised', isPrimary: enrollments.length === 0 } });
       enrollments.push(created);
       known.add(key);

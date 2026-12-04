@@ -42,7 +42,7 @@ Speed and Endurance are decomposed precisely so that a 100 m sprint and a half m
 
 Running, Strength Training, Brazilian Jiu-Jitsu, Cycling, Swimming, Football, Basketball, Racket Sports, Striking Arts, Hybrid Fitness. Each declares its own attributes — for example Running: Aerobic Performance, Running Economy, Sprint Performance, Pace Consistency, Distance Performance; BJJ: Grappling, Technical Mastery, Takedown Ability, Positional Control, Submission Ability, Fight IQ; Strength: Maximum Strength, Relative Strength, Strength Endurance, Technical Lifting.
 
-A discipline is rated only when the athlete practises it (declared, or auto-enrolled by logging an activity of that discipline). Shared tests — a 5 km informs both Running and Hybrid Fitness — never conjure a rating for a discipline the athlete has not taken up.
+A discipline is rated only when the athlete practises it (declared, or auto-enrolled by logging an activity of that discipline). The athlete can remove either kind: history stays, the rating goes, and only a session of that discipline recorded after the removal (or a new test or grade) enrols it again. Shared tests — a 5 km informs both Running and Hybrid Fitness — never conjure a rating for a discipline the athlete has not taken up.
 
 ### 2.3 Lifestyle (4) — `lifestyle/compute.ts`
 

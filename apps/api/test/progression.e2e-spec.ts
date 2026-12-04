@@ -75,6 +75,30 @@ describe('progression pipeline', () => {
     });
   });
 
+  describe('removing a discipline', () => {
+    const keys = async (a: Athlete) => (await t.prisma.userDiscipline.findMany({ where: { userId: a.id } })).map((d) => d.disciplineKey).sort();
+    const save = (a: Athlete, body: object) => t.api().put('/api/v1/me/disciplines').set(a.auth).send(body).expect(200);
+
+    it('drops a practised one only when named, and it returns with the next session', async () => {
+      const a = await createAthlete(t, 'Remover');
+      await log(t, a, run(4, 5, 25));
+      await log(t, a, lift(3, 'back_squat', 100, 5));
+      const strength = { disciplines: [{ key: 'strength', isPrimary: true }] };
+
+      await save(a, strength); // an older app, which sends no `remove`
+      expect(await keys(a)).toEqual(['running', 'strength']);
+
+      await save(a, { ...strength, remove: ['running'] });
+      expect(await keys(a)).toEqual(['strength']);
+
+      await log(t, a, lift(2, 'back_squat', 100, 5)); // a recalculation with the old run still logged
+      expect(await keys(a)).toEqual(['strength']);
+
+      await log(t, a, run(1, 5, 26));
+      expect(await keys(a)).toEqual(['running', 'strength']);
+    });
+  });
+
   describe('logging, editing and deleting an activity', () => {
     let a: Athlete;
     let activityId: string;

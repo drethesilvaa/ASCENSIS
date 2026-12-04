@@ -43,10 +43,11 @@ const ART: Record<SportHeaderFamily, { dark: ImageSourcePropType; light: ImageSo
   wrestling: { dark: require('@/assets/art/sport-headers/wrestling-dark.webp'), light: require('@/assets/art/sport-headers/wrestling-light.webp') },
 };
 
-/** Which header each live sport uses. */
+/** Which header each sport uses. */
 export const SPORT_HEADER: Readonly<Record<string, SportHeaderFamily>> = {
   running: 'run',
   walking: 'hike',
+  steps: 'hike',
   cycling: 'cycle',
   swimming: 'swim',
   para_swimming: 'para_swim',
@@ -84,6 +85,7 @@ export const SPORT_HEADER: Readonly<Record<string, SportHeaderFamily>> = {
   mobility: 'mind',
   stretching: 'mind',
   recovery: 'mind',
+  habit: 'mind',
   other_sport: 'other',
 };
 
@@ -93,6 +95,8 @@ export function sportHeaderArt(family: SportHeaderFamily, theme: 'dark' | 'light
 }
 
 export function sportHeader(typeKey: string, theme: 'dark' | 'light'): ImageSourcePropType {
+  // Sleep, water and meals are not sports: they have their own art rather than a banner family.
+  if (typeKey === 'sleep' || typeKey === 'hydration' || typeKey === 'nutrition') return GOAL_HEADER[typeKey][theme];
   return ART[SPORT_HEADER[typeKey] ?? 'other'][theme];
 }
 

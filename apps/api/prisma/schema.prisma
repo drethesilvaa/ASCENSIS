@@ -718,6 +718,8 @@ model Profile {
   /// Adaptive athletes: attribute keys marked "not applicable"; excluded from power.
   notApplicableAttributes String[]  @default([])
   adaptiveAthlete         Boolean   @default(false)
+  /// Disciplines the athlete removed, as { key: ISO time }. Only sessions recorded later enrol them again.
+  removedDisciplines      Json      @default("{}")
   /// Whether this profile may appear in people search. Minors are never discoverable by default.
   discoverable            Boolean   @default(true)
   hideFromMinors          Boolean   @default(true)
