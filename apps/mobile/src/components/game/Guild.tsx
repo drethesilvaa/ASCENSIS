@@ -5,6 +5,7 @@ import { Image, Pressable, View } from 'react-native';
 import type { GuildEmblem as EmblemValue, GuildRole, GuildSummary } from '@/api/types';
 import { photoUri } from '@/components/art/Avatar';
 import { accentColor, Emblem } from '@/components/art/Crest';
+import { LEAGUE_ART } from '@/components/art/leagueArt';
 import { Card, Chip, Icon, Pill, Row, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
@@ -142,7 +143,13 @@ export const LEAGUE_COLOR: Record<string, string> = { bronze: '#A0703F', silver:
 
 export function LeaguePill({ league }: { league?: { key: string; name: string } }) {
   if (!league) return null;
-  return <Pill label={league.name} color={LEAGUE_COLOR[league.key] ?? colors.textMuted} icon="trophy" />;
+  return <Pill label={league.name} color={LEAGUE_COLOR[league.key] ?? colors.textMuted} icon="trophy" art={LEAGUE_ART[league.key] ? <LeagueCrest leagueKey={league.key} size={18} /> : undefined} />;
+}
+
+/** The league's shield. Decorative: the league name is always written beside it. */
+export function LeagueCrest({ leagueKey, size }: { leagueKey: string; size: number }) {
+  const source = LEAGUE_ART[leagueKey];
+  return source ? <Image source={source} style={{ width: size, height: size }} resizeMode="contain" accessibilityIgnoresInvertColors /> : null;
 }
 
 // ───────────────────────── Directory row ─────────────────────────

@@ -4,6 +4,39 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## New full-screen introduction with a connect-your-workouts step — 2026-12-04
+
+- **Changed (app only):** the 13-step tour in a small card is now a full-screen introduction: welcome, the + button, overall power, progress, training with others, **bring your workouts in** (Android: pick a watch brand or no watch, setup steps, open the app, check the connection; iPhone: Apple Health only; omitted on web) and a last page with the first-run choices and where to find it again (Settings → Help). The full tour text moved to Settings → Help → How Ascensis works (`settings/guide`). On a first run it replaces the separate permissions sheet.
+- **Fixed during emulator testing:** on Android the welcome picture ran under the text; the connect step forgot the chosen watch and the first check always read as refused; the success text claimed workouts were imported when they may be waiting for review.
+- **Verified:** typecheck, mobile tests, eslint on the changed files. Web export in Portuguese: the introduction pages and the guide. Android debug build on an emulator against a local API: the pages, brand choice, phone-only route, Play Store button, access refused and allowed, workouts found, last page, replay from Settings.
+- **Not checked:** iOS, a real phone or watch, Portuguese or dark theme on Android, small screens, the "no workouts yet" result on a device. Needs a new store build (new native module). If the app is closed mid-introduction after workouts were found, the older setup sheet appears instead of the introduction resuming.
+- **Sign-up and profile setup (same day):** sign-up has the larger heading; the four setup steps share a progress bar, Day One shows three short points, disciplines are large tiles, and the character step is photo and name only (the preview name, "dormant" line and appearance note are gone). Years of experience and the reference and age notes stay. The welcome screen is unchanged.
+- **Verified for these:** typecheck, mobile tests (81), eslint on both files, and a full web run in Portuguese at 375 px against a local API, from a new account to Home. Not seen on Android or iOS, in English, or with the keyboard open.
+
+## Painted achievement, challenge and league art in the app — 2026-12-04
+
+- **Changed (app only, no API or engine change):** all 44 achievements have painted medals (30 new; the three rank ones reuse rank art, `wakened` the Trained Athlete badge), shown in the lists, trophy room, profile shelf, "Closest to earning" and the unlock celebration. Finished challenges have a painted medal per objective, replacing the vector rosette. Guild screens show the league crest. 46 new images; a web export has 7.6 MB of assets in all.
+- **Locked medals:** painted ones now show the art faded with a small corner lock (before, a dark silhouette, and on web the lock was hidden behind it). Checked on web in the trophy room's achievement tab.
+- **Verified:** mobile typecheck, unit tests (81 passed), eslint on the changed files. On a web export with a localhost mock API: achievement list (unlocked and locked), challenge medals, unlock celebration, guild page and league tab crests.
+- **Not checked:** iOS or Android, "Closest to earning", the profile shelf. Sport, feature, month and redrawn profile art is still not registered.
+
+## Achievements and trophy room: virtualised lists — 2026-12-04
+
+- **Changed:** both screens now draw only the rows near the viewport. `Screen` takes an optional `rows` list (a `FlatList`); the trophy grid is three tiles to a row. Not grouped by sport: neither screen has sport data yet.
+- **Verified:** mobile typecheck, unit tests (80 passed), eslint on the three changed files. On a web export with a localhost mock API (120 achievements, 40 challenges) at 375 px: both screens render, rows mount as you scroll to the last one, achievement search keeps focus, a medal opens its detail and the Challenges tab filters.
+- **Fixed:** long tab labels ran into each other in the trophy room. Segmented controls (all of them, app-wide) now size each segment to its label plus an equal share of the spare width. Checked on web: trophy room at 375 and 320 px, in Portuguese at 320 px, and the two-tab control on Achievements.
+- **Not checked:** iOS or Android, scrolling smoothness on a device, tap-the-tab scroll-to-top, pull to refresh, painted achievement art, the other screens with segmented controls.
+
+## Android watch setup guide, and sync failures that hid themselves — 2026-12-04
+
+- **Why:** a Samsung Health athlete's syncs brought only step totals, never a workout, and nothing in the app said what to set up. Huawei athletes get nothing either.
+- **Added (Android):** Settings → Health data → Get your workouts in (`settings/health-setup`): a phone-only option (record in Ascensis, or through Strava or Samsung Health) and a guide per watch brand (Samsung, Xiaomi, Huawei, Garmin, Amazfit, Pixel/Fitbit, OnePlus/OPPO, HONOR, Polar, COROS, Suunto, other), buttons that open the watch app or its Play Store page (new local module `modules/ascensis-apps`), and **Check connection**, which says whether Health Connect holds workouts from the last 30 days and which apps wrote them. A failed health permission on first run now opens it. Content in `src/lib/watchGuides.ts`; en and pt.
+- **Fixed:** a failed sync no longer sets the connection to `error`, which stopped automatic syncing (API; deploy first, rows already in `error` need one tap on Connect). The app syncs on opening after 30 minutes (was 6 h) and re-reads 7 days (was 3).
+- **One platform at a time:** the tutorial's health line and the plan renewal note now name only the phone's own health app and store, and the setup guide redirects away on iOS. The legal and support web pages still cover both.
+- **Needs a new Android store build** (native module).
+- **Verified:** typecheck, lint, unit tests, the integrations and detected-activities e2e files, Kotlin compile and manifest merge of the new module, and the guide screen in Portuguese on Expo web (default, Huawei and phone-only). The iOS and Android message split was checked by reading the code, not on either system.
+- **Not checked:** anything on an Android phone, including opening other apps, Check connection and the first-run hand-off. Brand menu names come from maker pages and third-party guides, not from the apps; Xiaomi, Amazfit, HONOR and COROS are the least certain. No dependable direct Huawei or Suunto route was found, so they go through Strava or Health Sync (neither tested).
+
 ## New app icon: summit path, white on black — 2026-12-04
 
 - **Changed:** iOS, Android adaptive (and themed), watch and Wear OS icons, favicon, Play Store icon, and the splash and restart cover (background now `#000000`). Master: `apps/mobile/assets/images/icon-master.svg`.

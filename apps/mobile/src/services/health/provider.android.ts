@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, correctedPlatformType, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, correctedPlatformType, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { getSecret, setSecret } from '@/api/storage';
 import { requestWearWriteAccess, watch, WEAR_WRITE_RECORDS } from '../../../modules/ascensis-watch';
@@ -257,6 +257,26 @@ export const healthProvider: HealthProvider = {
 
   openSettings() {
     load()?.openHealthConnectSettings();
+  },
+
+  async check() {
+    const hc = load();
+    if (!hc) throw new Error(NOT_IN_BUILD);
+    await hc.initialize();
+    const allowed = (await hc.getGrantedPermissions()).some((p) => p.accessType === 'read' && p.recordType === 'ExerciseSession');
+    if (!allowed) return { exerciseAllowed: false, workouts: 0, sources: [] };
+    const now = new Date();
+    const { records } = await hc.readRecords('ExerciseSession', {
+      timeRangeFilter: { operator: 'between', startTime: new Date(now.getTime() - 30 * 86_400_000).toISOString(), endTime: now.toISOString() },
+      ascendingOrder: false,
+      pageSize: 500,
+    });
+    const sources = new Set<string>();
+    for (const r of records) {
+      const name = sourceAppName(r.metadata?.dataOrigin);
+      if (name) sources.add(name);
+    }
+    return { exerciseAllowed: true, workouts: records.length, sources: [...sources], newest: records[0]?.startTime };
   },
 
   async routeAccess() {

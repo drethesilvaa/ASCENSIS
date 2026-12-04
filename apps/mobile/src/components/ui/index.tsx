@@ -3,6 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
+  type FlatListInstance,
   KeyboardAvoidingView,
   NativeModules,
   Platform,
@@ -211,6 +213,11 @@ export interface ScreenProps {
    * A bar (usually tabs) that sits after `before` and stays pinned under the status bar once
    * scrolled past, so the athlete always sees where they are. `children` follow it.
    */
+  /**
+   * For long pages: rows drawn only while near the viewport. `children` scroll above them.
+   * Cannot be combined with `pinned` or `scroll={false}`.
+   */
+  rows?: ScreenRow[];
   pinned?: { before: ReactNode; bar: ReactNode; /** When it changes while the bar is pinned, scroll back to just under the bar (a new tab starts at its top). */ resetKey?: string };
 }
 
@@ -276,7 +283,10 @@ function useResetScrollOnTabReturn(ref: React.RefObject<ScrollViewInstance | nul
   }, [navigation, ref]);
 }
 
-export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle, scrollRef: outerRef, pinned }: ScreenProps) {
+/** One row of a long screen. `render` runs only when the row is about to be shown. */
+export type ScreenRow = { key: string; render: () => React.JSX.Element };
+
+export function Screen({ title, subtitle, back, right, children, scroll = true, refreshing, onRefresh, glow = colors.gold, footer, bottomInset = 0, contentStyle, scrollRef: outerRef, pinned, rows }: ScreenProps) {
   const insets = useScreenInsets();
   const hasLiveActivity = useLiveActivity((state) => state.startedAt !== null);
   const pathname = usePathname();
@@ -284,8 +294,9 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
   const tabBarOverlap = useTabBarOverlap();
   const innerRef = useRef<ScrollViewInstance>(null);
   const scrollRef = outerRef ?? innerRef;
+  const listRef = useRef<FlatListInstance>(null);
   // Tapping the tab you are already on scrolls back to the top.
-  useScrollToTop(scrollRef);
+  useScrollToTop(rows ? listRef : scrollRef);
   useResetScrollOnTabReturn(scrollRef);
   const header =
     title || back || right ? (
@@ -339,7 +350,25 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {glow ? <Glow color={glow} /> : null}
       <LiveActivityBanner />
-      {scroll ? (
+      {rows ? (
+        <FlatList
+          ref={listRef}
+          data={rows}
+          keyExtractor={(row) => row.key}
+          renderItem={({ item }) => item.render()}
+          ListHeaderComponent={<>{header}{children}</>}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={false}
+          contentContainerStyle={[styles.content, padding, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={tracksScroll ? 16 : undefined}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
+        />
+      ) : scroll ? (
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[styles.content, padding, contentStyle]}
@@ -877,26 +906,36 @@ export function Chip({ label, selected, onPress, color = colors.text, icon }: { 
 
 /** `dot` marks a segment holding something to act on, the same red dot as the tab bar. */
 export function Segmented<V extends string>({ options, value, onChange }: { options: { value: V; label: string; dot?: boolean }[]; value: V; onChange: (v: V) => void }) {
-  // The highlight slides between segments rather than jumping. Segments share the width equally.
-  const [width, setWidth] = useState(0);
-  const index = Math.max(0, options.findIndex((o) => o.value === value));
-  const segment = width > 0 ? (width - SEGMENT_PAD * 2) / Math.max(1, options.length) : 0;
-  const offset = useSharedValue(index * segment);
+  // Segments are as wide as their label needs, plus an equal share of what is left, so long labels do not
+  // run into their neighbours. The highlight slides between them, taking each one's measured place and width.
+  const [boxes, setBoxes] = useState<Partial<Record<string, { x: number; width: number }>>>({});
+  const box = boxes[value];
+  const x = box?.x;
+  const width = box?.width;
+  const offset = useSharedValue(0);
+  const size = useSharedValue(0);
   const placed = useRef(false);
   useEffect(() => {
-    if (segment === 0) return;
+    if (x === undefined || width === undefined) return;
     // First measure: place it without a slide.
-    offset.set(placed.current ? withSpring(index * segment, { damping: 20, stiffness: 240, mass: 0.8 }) : index * segment);
+    const to = (target: number) => (placed.current ? withSpring(target, { damping: 20, stiffness: 240, mass: 0.8 }) : target);
+    offset.set(to(x));
+    size.set(to(width));
     placed.current = true;
-  }, [index, segment, offset]);
-  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  }, [x, width, offset, size]);
+  const indicator = useAnimatedStyle(() => ({ width: size.value, transform: [{ translateX: offset.value }] }));
   return (
-    <View style={styles.segmented} accessibilityRole="tablist" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {segment > 0 ? <Animated.View pointerEvents="none" style={[styles.segmentIndicator, { width: segment }, indicator]} /> : null}
+    <View style={styles.segmented} accessibilityRole="tablist">
+      {box ? <Animated.View pointerEvents="none" style={[styles.segmentIndicator, indicator]} /> : null}
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={trMaybe(o.dot ? `${o.label}, something waiting` : o.label)} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active && segment === 0 ? styles.segmentActive : null]}>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityLabel={trMaybe(o.dot ? `${o.label}, something waiting` : o.label)} accessibilityState={{ selected: active }} onPress={() => { tap(); onChange(o.value); }} style={[styles.segment, active && !box ? styles.segmentActive : null]}
+            onLayout={(e) => {
+              const next = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
+              setBoxes((all) => (all[o.value]?.x === next.x && all[o.value]?.width === next.width ? all : { ...all, [o.value]: next }));
+            }}
+          >
             <View style={styles.segmentInner}>
               <Text style={[styles.segmentLabel, active ? { color: colors.text } : null]} numberOfLines={1}>{o.label}</Text>
               {o.dot ? <Animated.View entering={motion.pop} exiting={motion.exit} style={styles.segmentDot} /> : null}
@@ -938,10 +977,10 @@ export function ProgressBar({ value, max = 100, color = colors.gold, height = 4,
   );
 }
 
-export function Pill({ label, color = colors.textMuted, icon }: { label: string; color?: string; icon?: IconName }) {
+export function Pill({ label, color = colors.textMuted, icon, art }: { label: string; color?: string; icon?: IconName; /** A small picture in place of the icon. */ art?: ReactNode }) {
   return (
     <View style={[styles.pill, { backgroundColor: `${color}1A` }]}>
-      {icon ? <Icon name={icon} size={12} color={color} /> : null}
+      {art ?? (icon ? <Icon name={icon} size={12} color={color} /> : null)}
       <Text style={[styles.pillLabel, { color }]}>{label}</Text>
     </View>
   );
@@ -1046,10 +1085,10 @@ const styles = StyleSheet.create({
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
   segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: SEGMENT_PAD },
-  segmentIndicator: { position: 'absolute', top: SEGMENT_PAD, bottom: SEGMENT_PAD, left: SEGMENT_PAD, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },
-  segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: space.xs },
+  segmentIndicator: { position: 'absolute', top: SEGMENT_PAD, bottom: SEGMENT_PAD, left: 0, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },
+  segment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: space.xs },
   segmentActive: { backgroundColor: colors.surfaceRaised },
-  segmentLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  segmentLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.textMuted },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm + 2, paddingVertical: 4, borderRadius: radius.pill, alignSelf: 'flex-start' },
   pillLabel: { fontSize: 11, fontWeight: '500', letterSpacing: 0.2 },
   state: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxxl, paddingHorizontal: space.xl },
@@ -1061,7 +1100,7 @@ const styles = StyleSheet.create({
   wheelText: { fontSize: 22, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   pickerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, alignItems: 'center' },
   listItem: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
-  segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   segmentDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.danger },
   badgeDot: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeDotText: { fontSize: 10, fontWeight: '700', color: colors.textInverse },

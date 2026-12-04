@@ -1,0 +1,10 @@
+{
+  "name": "ascensis-apps",
+  "version": "1.0.0",
+  "description": "Opens the watch companion apps the Health Connect setup guide sends the athlete to (Android).",
+  "license": "UNLICENSED",
+  "author": "Ascensis",
+  "homepage": "https://ascensis.app",
+  "private": true,
+  "main": "index.ts"
+}

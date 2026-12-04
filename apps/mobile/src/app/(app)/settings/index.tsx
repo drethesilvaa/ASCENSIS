@@ -48,7 +48,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'pause', title: 'Pause', where: 'Training preferences', icon: 'anchor', keywords: 'time out injury illness pregnancy postpartum holiday break hold progress', go: go('/pause') },
     { id: 'adaptive', title: 'Adaptive athlete', where: 'Training preferences', icon: 'ruler', keywords: 'wheelchair seated para disability handcycling boccia', go: go('/training-preferences') },
     { id: 'age', title: 'Age grading', where: 'Training preferences', icon: 'ruler', keywords: 'age masters veteran older', go: go('/training-preferences') },
-    { id: 'health', title: 'Health data', where: 'You', icon: 'link', keywords: `${health} apple health connect google fit watch garmin sync import steps sleep heart routes`, go: go('/settings/integrations') },
+    { id: 'health', title: 'Health data', where: 'You', icon: 'link', keywords: `${health} ${Platform.OS === 'ios' ? 'apple watch iphone' : 'google fit samsung xiaomi huawei amazfit pixel oneplus polar phone'} watch garmin sync import steps sleep heart routes`, go: go('/settings/integrations') },
     { id: 'notifications', title: 'Notifications', where: 'You', icon: 'bell', keywords: 'push alerts inbox reminders sound quests challenges rivalries milestones achievements', go: go('/settings/notifications') },
     { id: 'cheers', title: 'Cheer notifications', where: 'Notifications', icon: 'bell', keywords: 'guild cheer', go: go('/settings/notifications') },
     { id: 'reminders', title: 'Reminders', where: 'Notifications', icon: 'bell', keywords: 'nudge daily reminder', go: go('/settings/notifications') },
@@ -66,7 +66,8 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'creator', title: 'Creator code', where: 'You', icon: 'star', keywords: 'influencer referral code club', go: go('/organisations') },
     { id: 'language', title: 'App language', where: 'Appearance', icon: 'info', keywords: 'language idioma língua portuguese português english inglês', go: actions.theme },
     { id: 'theme', title: 'Theme', where: 'Appearance', icon: 'sun', keywords: 'dark mode light mode appearance colours system', go: actions.theme },
-    { id: 'tutorial', title: 'App tutorial', where: 'Help', icon: 'info', keywords: 'tour guide how to start', go: actions.tutorial },
+    { id: 'tutorial', title: 'App introduction', where: 'Help', icon: 'info', keywords: 'tutorial tour how to start', go: actions.tutorial },
+    { id: 'guide', title: 'How Ascensis works', where: 'Help', icon: 'scroll', keywords: 'guide tutorial explain power confidence xp quests pause', go: go('/settings/guide') },
     { id: 'support', title: 'Help and support', where: 'Help', icon: 'info', keywords: 'contact faq questions problem bug email', go: web('/support') },
     { id: 'privacy-policy', title: 'Privacy policy', where: 'Help', icon: 'scroll', keywords: 'legal', go: web('/privacy') },
     { id: 'terms', title: 'Terms of use', where: 'Help', icon: 'scroll', keywords: 'legal conditions rules', go: web('/terms') },
@@ -208,7 +209,8 @@ export default function Settings() {
 
       <Section title="Help">
         <Card style={{ paddingVertical: space.xs }}>
-          <ListItem icon="info" title="App tutorial" detail="A quick tour of the app" onPress={showTutorial} />
+          <ListItem icon="info" title="App introduction" detail="See the first steps again" onPress={showTutorial} />
+          <ListItem icon="scroll" title="How Ascensis works" detail="The full guide: your numbers, quests, tests and more" onPress={() => router.push('/settings/guide')} />
           <ListItem icon="info" title="Help and support" detail="Common questions and how to contact us" onPress={() => void openWebPage(webPage('/support'))} />
           <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void openWebPage(webPage('/privacy'))} />
           <ListItem icon="scroll" title="Terms of use" detail="The rules for using Ascensis" onPress={() => void openWebPage(webPage('/terms'))} />

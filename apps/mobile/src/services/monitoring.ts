@@ -147,6 +147,7 @@ type AnalyticsEvent =
   | 'character_created'
   | 'permissions_prompt_answered'
   | 'health_connected'
+  | 'health_checked'
   | 'import_completed'
   // Training
   | 'activity_logged'

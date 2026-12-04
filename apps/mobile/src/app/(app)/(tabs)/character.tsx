@@ -1,7 +1,7 @@
 import { getClass, getRace, getRank, POTENTIAL_CONFIG } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Image, Share, StyleSheet, View } from 'react-native';
 import { useInvite, useMe, useOverview, usePlayer, useProfileStats } from '@/api/hooks';
 import { EvolutionCard, RankBadge, Stat } from '@/components/game';
 import { EmailVerificationNotice } from '@/components/game/EmailVerificationNotice';
@@ -9,6 +9,7 @@ import { Belt } from '@/components/game/Belt';
 import { useBelts } from '@/api/belts';
 import { AttributesCard, ProfileFeed, ProfileHeader } from '@/components/game/ProfileView';
 import { BodyMap, ProgressChart, TrainingCalendar } from '@/components/profile/charts';
+import { ACHIEVEMENT_ART } from '@/components/art/achievementArt';
 import { Avatar } from '@/components/art/Avatar';
 import { useMyBanner } from '@/components/art/banners';
 import type { PlayerCard } from '@/api/types';
@@ -283,7 +284,11 @@ function NextTrophies({ items }: { items: { key: string; title: string; descript
         {items.map((t) => (
           <View key={t.key}>
             <Row>
-              <Icon name="trophy" size={16} color={colors.gold} />
+              {ACHIEVEMENT_ART[t.key] ? (
+                <Image source={ACHIEVEMENT_ART[t.key]} style={{ width: 32, height: 32, opacity: 0.65 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+              ) : (
+                <Icon name="trophy" size={16} color={colors.gold} />
+              )}
               <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{t.title}</T>
               <T variant="small">{t.current} / {t.target}</T>
             </Row>

@@ -33,6 +33,17 @@ export interface HealthReadResult {
   samples: HealthSample[];
 }
 
+/** What the health platform currently holds, for the "Check connection" button. Stays on the device. */
+export interface HealthCheck {
+  exerciseAllowed: boolean;
+  /** Exercise sessions in the last 30 days. */
+  workouts: number;
+  /** Names of the apps that wrote them. */
+  sources: string[];
+  /** Start of the most recent one. */
+  newest?: string;
+}
+
 export interface HealthAvailability {
   available: boolean;
   /** Shown to the athlete when the integration cannot be used. */
@@ -67,6 +78,8 @@ export interface HealthProvider {
    * tells an app whether read access was granted.
    */
   routeAccess?(): Promise<'granted' | 'denied' | 'unknown'>;
+  /** Look at what is there without importing it. Health Connect only. */
+  check?(): Promise<HealthCheck>;
 }
 
 /** Platform workout-type name → Ascensis activity type key. */

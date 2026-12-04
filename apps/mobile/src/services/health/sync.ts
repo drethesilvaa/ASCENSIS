@@ -23,7 +23,7 @@ export interface SyncSummary {
 
 const FIRST_SYNC_DAYS = 30;
 /** Re-read a little before the last sync so late-arriving records are not missed. The server deduplicates. */
-const OVERLAP_DAYS = 3;
+const OVERLAP_DAYS = 7;
 const BATCH = 300;
 
 /**

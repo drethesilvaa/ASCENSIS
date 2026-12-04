@@ -3,10 +3,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { usePlayer, useTrophyRoom } from '@/api/hooks';
-import type { TrophyAchievement, TrophyBadges, TrophyChallenge } from '@/api/types';
+import type { TrophyAchievement, TrophyBadges, TrophyChallenge, TrophyRoom as TrophyRoomData } from '@/api/types';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
-import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type ScreenRow } from '@/components/ui';
 import { formatDate, formatMonth } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
@@ -77,103 +77,109 @@ export default function TrophyRoom() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const isMe = player.data?.isMe ?? false;
   const name = player.data?.player.name;
+  const rows = room.data?.visible ? trophyRows(room.data, tab, isMe, setSelected) : [];
 
   return (
-    <Screen title={isMe ? 'Your trophy room' : name ? `${name}'s trophies` : 'Trophy room'} back refreshing={room.isRefetching} onRefresh={() => void room.refetch()}>
-      <Async query={room}>
-        {(data) => {
-          if (!data.visible) {
-            return <EmptyState icon="lock" title="Trophies are private" body={`${name ?? 'This climber'} keeps their recognition to themselves.`} />;
-          }
-          const earned = data.achievements.filter((a) => a.unlockedAt);
-          const badges = data.badges ? badgeItems(data.badges) : null;
-          const badgesEarned = badges ? [...badges.profiles, ...badges.classes].filter((b) => b.earnedAt).length : 0;
-          const showBadges = (tab === 'all' || tab === 'badges') && !!badges;
-          const showChallenges = tab === 'all' || tab === 'challenges';
-          const showAchievements = tab === 'all' || tab === 'achievements';
-          return (
-            <>
-              <Card style={{ marginTop: space.md }}>
-                <Row style={{ justifyContent: 'space-around' }}>
-                  <Total value={earned.length + data.challenges.length + badgesEarned} label="Medals" />
-                  <Total value={badgesEarned} label="Badges" />
-                  <Total value={data.challenges.length} label="Challenges" />
-                  <Total value={earned.length} label="Achievements" />
-                </Row>
-                <View style={{ marginTop: space.md }}>
-                  <ProgressBar value={earned.length} max={data.achievements.length} />
-                  <T variant="tiny" style={{ marginTop: space.xs }}>{earned.length} of {data.achievements.length} achievements unlocked</T>
+    <>
+      <Screen title={isMe ? 'Your trophy room' : name ? `${name}'s trophies` : 'Trophy room'} back rows={rows} refreshing={room.isRefetching} onRefresh={() => void room.refetch()}>
+        <Async query={room}>
+          {(data) => {
+            if (!data.visible) {
+              return <EmptyState icon="lock" title="Trophies are private" body={`${name ?? 'This climber'} keeps their recognition to themselves.`} />;
+            }
+            const earned = data.achievements.filter((a) => a.unlockedAt);
+            const badges = data.badges ? badgeItems(data.badges) : null;
+            const badgesEarned = badges ? [...badges.profiles, ...badges.classes].filter((b) => b.earnedAt).length : 0;
+            return (
+              <>
+                <Card style={{ marginTop: space.md }}>
+                  <Row style={{ justifyContent: 'space-around' }}>
+                    <Total value={earned.length + data.challenges.length + badgesEarned} label="Medals" />
+                    <Total value={badgesEarned} label="Badges" />
+                    <Total value={data.challenges.length} label="Challenges" />
+                    <Total value={earned.length} label="Achievements" />
+                  </Row>
+                  <View style={{ marginTop: space.md }}>
+                    <ProgressBar value={earned.length} max={data.achievements.length} />
+                    <T variant="tiny" style={{ marginTop: space.xs }}>{earned.length} of {data.achievements.length} achievements unlocked</T>
+                  </View>
+                </Card>
+
+                <View style={{ marginTop: space.lg }}>
+                  <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'badges', label: 'Badges' }, { value: 'challenges', label: 'Challenges' }, { value: 'achievements', label: 'Achievements' }]} />
                 </View>
-              </Card>
-
-              <View style={{ marginTop: space.lg }}>
-                <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'badges', label: 'Badges' }, { value: 'challenges', label: 'Challenges' }, { value: 'achievements', label: 'Achievements' }]} />
-              </View>
-
-              {showBadges && badges ? (
-                <>
-                  <BadgeSection title="Athlete profiles" items={badges.profiles} onOpen={(item) => setSelected({ kind: 'badge', item })} />
-                  <BadgeSection title="Classes" items={badges.classes} onOpen={(item) => setSelected({ kind: 'badge', item })} />
-                </>
-              ) : null}
-
-              {showChallenges ? (
-                <Section title="Challenge medals">
-                  {data.challenges.length === 0 ? (
-                    <T variant="small">{isMe ? 'Finish a challenge and its medal hangs here.' : 'No challenge medals yet.'}</T>
-                  ) : (
-                    <Grid>
-                      {data.challenges.map((c) => (
-                        <Tile key={c.id} title={c.title} caption={formatMonth(c.completedAt)} onPress={() => setSelected({ kind: 'challenge', item: c })}>
-                          <TrophyMedal kind="challenge" category={c.kind} icon="flag" size={84} label={c.title} />
-                        </Tile>
-                      ))}
-                    </Grid>
-                  )}
-                </Section>
-              ) : null}
-
-              {showAchievements ? Object.keys(CATEGORY).map((category) => {
-                // Earned first, newest first; locked ones after, in catalogue order.
-                const list = data.achievements
-                  .filter((a) => a.category === category)
-                  .sort((a, b) => (b.unlockedAt ? Date.parse(b.unlockedAt) : 0) - (a.unlockedAt ? Date.parse(a.unlockedAt) : 0));
-                if (list.length === 0) return null;
-                const got = list.filter((a) => a.unlockedAt).length;
-                return (
-                  <Section key={category} title={`${CATEGORY[category]} · ${got}/${list.length}`}>
-                    <Grid>
-                      {list.map((a) => (
-                        <Tile key={a.key} title={a.title} caption={a.unlockedAt ? formatMonth(a.unlockedAt) : 'Locked'} dim={!a.unlockedAt} onPress={() => setSelected({ kind: 'achievement', item: a })}>
-                          <TrophyMedal kind="achievement" category={a.category} icon={a.icon} size={84} locked={!a.unlockedAt} label={a.title} artKey={a.key} />
-                        </Tile>
-                      ))}
-                    </Grid>
-                  </Section>
-                );
-              }) : null}
-            </>
-          );
-        }}
-      </Async>
+              </>
+            );
+          }}
+        </Async>
+      </Screen>
       <TrophyDetail selected={selected} isMe={isMe} name={name} onClose={() => setSelected(null)} />
-    </Screen>
+    </>
   );
 }
 
-function BadgeSection({ title, items, onOpen }: { title: string; items: BadgeItem[]; onOpen: (item: BadgeItem) => void }) {
-  const got = items.filter((b) => b.earnedAt).length;
-  return (
-    <Section title={`${title} · ${got}/${items.length}`}>
-      <Grid>
-        {items.map((b) => (
-          <Tile key={b.key} title={b.name} caption={b.current ? 'Current' : b.earnedAt ? formatMonth(b.earnedAt) : 'Locked'} dim={!b.earnedAt} onPress={() => onOpen(b)}>
-            <BadgeArt item={b} size={84} />
-          </Tile>
-        ))}
-      </Grid>
-    </Section>
-  );
+/** The shelves below the summary, as list rows: a heading, then tiles three to a row. */
+function trophyRows(data: Extract<TrophyRoomData, { visible: true }>, tab: Tab, isMe: boolean, open: (selected: Selected) => void): ScreenRow[] {
+  const rows: ScreenRow[] = [];
+  const badges = data.badges ? badgeItems(data.badges) : null;
+
+  if ((tab === 'all' || tab === 'badges') && badges) {
+    for (const [title, items] of [['Athlete profiles', badges.profiles], ['Classes', badges.classes]] as const) {
+      const got = items.filter((b) => b.earnedAt).length;
+      rows.push(heading(title, `${title} · ${got}/${items.length}`));
+      rows.push(...gridRows(title, items, (b) => (
+        <Tile key={b.key} title={b.name} caption={b.current ? 'Current' : b.earnedAt ? formatMonth(b.earnedAt) : 'Locked'} dim={!b.earnedAt} onPress={() => open({ kind: 'badge', item: b })}>
+          <BadgeArt item={b} size={84} />
+        </Tile>
+      )));
+    }
+  }
+
+  if (tab === 'all' || tab === 'challenges') {
+    rows.push(heading('challenges', 'Challenge medals'));
+    if (data.challenges.length === 0) {
+      rows.push({ key: 'challenges:none', render: () => <T variant="small">{isMe ? 'Finish a challenge and its medal hangs here.' : 'No challenge medals yet.'}</T> });
+    }
+    rows.push(...gridRows('challenges', data.challenges, (c) => (
+      <Tile key={c.id} title={c.title} caption={formatMonth(c.completedAt)} onPress={() => open({ kind: 'challenge', item: c })}>
+        <TrophyMedal kind="challenge" category={c.kind} icon="flag" size={84} label={c.title} />
+      </Tile>
+    )));
+  }
+
+  if (tab === 'all' || tab === 'achievements') {
+    for (const category of Object.keys(CATEGORY)) {
+      // Earned first, newest first; locked ones after, in catalogue order.
+      const list = data.achievements
+        .filter((a) => a.category === category)
+        .sort((a, b) => (b.unlockedAt ? Date.parse(b.unlockedAt) : 0) - (a.unlockedAt ? Date.parse(a.unlockedAt) : 0));
+      if (list.length === 0) continue;
+      const got = list.filter((a) => a.unlockedAt).length;
+      rows.push(heading(category, `${CATEGORY[category]} · ${got}/${list.length}`));
+      rows.push(...gridRows(category, list, (a) => (
+        <Tile key={a.key} title={a.title} caption={a.unlockedAt ? formatMonth(a.unlockedAt) : 'Locked'} dim={!a.unlockedAt} onPress={() => open({ kind: 'achievement', item: a })}>
+          <TrophyMedal kind="achievement" category={a.category} icon={a.icon} size={84} locked={!a.unlockedAt} label={a.title} artKey={a.key} />
+        </Tile>
+      )));
+    }
+  }
+
+  return rows;
+}
+
+function heading(key: string, title: string): ScreenRow {
+  return { key: `heading:${key}`, render: () => <Section title={title} /> };
+}
+
+function gridRows<I>(key: string, items: readonly I[], tile: (item: I) => React.JSX.Element): ScreenRow[] {
+  const rows: ScreenRow[] = [];
+  for (let start = 0; start < items.length; start += COLUMNS) {
+    rows.push({
+      key: `${key}:${start}`,
+      render: () => <View style={{ flexDirection: 'row', marginTop: start ? space.lg : 0 }}>{items.slice(start, start + COLUMNS).map(tile)}</View>,
+    });
+  }
+  return rows;
 }
 
 /** The badge artwork; a locked one is faded with a lock on it. */
@@ -199,10 +205,6 @@ function Total({ value, label }: { value: number; label: string }) {
       <T variant="tiny">{label}</T>
     </View>
   );
-}
-
-function Grid({ children }: { children: ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg }}>{children}</View>;
 }
 
 function Tile({ title, caption, dim, onPress, children }: { title: string; caption: string; dim?: boolean; onPress: () => void; children: ReactNode }) {

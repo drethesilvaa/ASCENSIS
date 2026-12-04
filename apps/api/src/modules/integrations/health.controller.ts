@@ -178,8 +178,9 @@ export class HealthController {
       const message = 'Health sync failed. Try again later.';
       await this.prisma.healthConnection.upsert({
         where: { userId_provider: { userId: user.id, provider: body.provider } },
-        create: { userId: user.id, provider: body.provider, status: 'error', lastError: message },
-        update: { status: 'error', lastError: message },
+        create: { userId: user.id, provider: body.provider, status: 'connected', lastError: message },
+        // A failed sync must not disconnect: apps only sync on their own while the status is `connected`.
+        update: { lastError: message },
       });
       throw error;
     }

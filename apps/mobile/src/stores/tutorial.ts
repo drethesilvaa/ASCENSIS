@@ -8,6 +8,9 @@ interface TutorialState {
    * the two never open on top of each other.
    */
   settled: boolean;
+  /** The introduction's last page took the permission choices, so the sheet has nothing left to ask. */
+  permissionsAnswered: boolean;
+  answerPermissions: () => void;
   show: () => void;
   close: () => void;
   settle: () => void;
@@ -17,6 +20,8 @@ interface TutorialState {
 export const useTutorial = create<TutorialState>((set) => ({
   open: false,
   settled: false,
+  permissionsAnswered: false,
+  answerPermissions: () => set({ permissionsAnswered: true }),
   show: () => set({ open: true }),
   close: () => set({ open: false, settled: true }),
   settle: () => set({ settled: true }),

@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 11+ hides other apps unless they are named here. Keep in step with src/lib/watchGuides.ts (a test checks). -->
+  <queries>
+    <package android:name="com.sec.android.app.shealth" />
+    <package android:name="com.garmin.android.apps.connectmobile" />
+    <package android:name="com.fitbit.FitbitMobile" />
+    <package android:name="com.xiaomi.wearable" />
+    <package android:name="com.huami.watch.hmwatchmanager" />
+    <package android:name="com.heytap.health.international" />
+    <package android:name="com.huawei.health" />
+    <package android:name="com.hihonor.health" />
+    <package android:name="fi.polar.polarflow" />
+    <package android:name="com.yf.smart.coros.dist" />
+    <package android:name="com.stt.android.suunto" />
+    <package android:name="com.strava" />
+    <package android:name="nl.appyhapps.healthsync" />
+  </queries>
+</manifest>

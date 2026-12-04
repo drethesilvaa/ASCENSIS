@@ -1,9 +1,10 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useHealthStatus, useSetHealthReview } from '@/api/hooks';
 import { DetectedBanner } from '@/components/game/DetectedBanner';
-import { Async, Button, Card, Icon, Loading, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { Async, Button, Card, Icon, ListItem, Loading, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { relativeTime, sourceLabel } from '@/lib/format';
 import { healthProvider } from '@/services/health/provider';
@@ -166,6 +167,12 @@ export default function Integrations() {
           )}
         </Card>
       )}
+
+      {Platform.OS === 'android' ? (
+        <Card style={{ marginTop: space.md, paddingVertical: space.sm }}>
+          <ListItem icon="link" title="Get your workouts in" detail="With or without a watch: set up and check" onPress={() => router.push('/settings/health-setup')} />
+        </Card>
+      ) : null}
 
       <Section title="How imported data is treated">
         <Card>

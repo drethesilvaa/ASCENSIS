@@ -1,8 +1,15 @@
-import { View } from 'react-native';
+import { View, Platform } from 'react-native';
 import { useEntitlements } from '@/api/hooks';
 import { INCLUDED_WITH_APP, PlanCard, PurchaseLinks } from '@/components/billing/PaidGate';
 import { Card, Icon, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+
+/** Each phone hears only about its own store. */
+const RENEWAL_NOTE = Platform.select({
+  ios: 'Plans renew monthly or yearly until cancelled. You can cancel at any time in your App Store account.',
+  android: 'Plans renew monthly or yearly until cancelled. You can cancel at any time in your Google Play account.',
+  default: 'Plans renew monthly or yearly until cancelled. You can cancel at any time in your App Store or Google Play account.',
+});
 
 /**
  * What the app includes and what the two optional plans add. Athletes never need a
@@ -45,7 +52,7 @@ export default function Plans() {
       </Section>
 
       <PurchaseLinks manage={subscribed} />
-      <T variant="tiny" center style={{ marginTop: space.md }}>Plans renew monthly or yearly until cancelled. You can cancel at any time in your App Store or Google Play account.</T>
+      <T variant="tiny" center style={{ marginTop: space.md }}>{RENEWAL_NOTE}</T>
     </Screen>
   );
 }

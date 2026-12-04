@@ -1,21 +1,38 @@
 import { checkProfileBasics, DEFAULT_APPEARANCE, DISCIPLINES, kgFrom, kgTo } from '@ascensis/engine';
 import { track } from '@/services/monitoring';
-import { useT } from '@/lib/i18n';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { Avatar } from '@/components/art/Avatar';
 import { useMe, useUploadPhoto } from '@/api/hooks';
-import { Button, Card, Chip, Field, Notice, NumberField, Row, Screen, Segmented, T } from '@/components/ui';
+import { IntroRow, IntroTitle } from '@/components/game/introParts';
+import { Button, Card, Chip, Field, Icon, Notice, NumberField, ProgressBar, Row, Screen, Segmented, T } from '@/components/ui';
 import { pickProfilePhoto } from '@/services/photo';
 import { useAuth } from '@/stores/auth';
-import { colors, space } from '@/theme';
-import { copy } from '@/edition';
+import { colors, radius, space } from '@/theme';
+import { copy, isReality } from '@/edition';
+import { trMaybe, useT } from '@/lib/i18n';
 
 type Sex = 'male' | 'female' | 'unspecified';
 
 const PROFILE_FIELDS = ['birthYear', 'heightCm', 'bodyweightKg'];
+
+/** The welcome, the two profile questions and the character: one bar across all four. */
+const SETUP_STEPS = 4;
+
+function SetupTop({ step, onBack }: { step: number; onBack?: () => void }) {
+  return (
+    <View style={{ marginBottom: space.md, gap: space.xs }}>
+      <ProgressBar value={step} max={SETUP_STEPS} height={4} />
+      {onBack ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Back')} hitSlop={10} onPress={onBack} style={styles.back}>
+          <Icon name="chevronLeft" color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 export default function Setup() {
   const user = useAuth((s) => s.user);
@@ -102,25 +119,36 @@ function Onboarding() {
 
   if (step === 0) {
     return (
-      <Screen scroll={false} contentStyle={{ justifyContent: 'space-between' }}>
-        <Animated.View entering={FadeIn.duration(800)} style={{ flex: 1, justifyContent: 'center' }}>
-          <T variant="label" color={colors.gold}>{copy.introEyebrow}</T>
-          <T variant="display" style={{ marginTop: space.xs }}>{copy.introTitle}</T>
-          {copy.introParagraphs.map((paragraph, i) => (
-            <T key={i} variant="lore" style={{ marginTop: i === 0 ? space.xl : space.md }}>{paragraph}</T>
-          ))}
+      <Screen
+        footer={
+          <View style={{ gap: space.sm }}>
+            <Button label={copy.introAction} onPress={() => setStep(1)} />
+            <Button label={t('a.setup.signOut')} variant="ghost" onPress={() => void signOut()} />
+          </View>
+        }>
+        <SetupTop step={1} />
+        <Animated.View entering={FadeIn.duration(800)} style={{ gap: space.xl }}>
+          <View style={styles.visual} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Icon name="mountain" size={72} color={colors.gold} />
+          </View>
+          <IntroTitle large title={copy.introTitle} body={copy.introParagraphs[0]} />
+          {isReality ? (
+            <>
+              <IntroRow icon="info" title="It starts empty" body="We do not score what you say you can do." />
+              <IntroRow icon="check" title="You are scored on what you do" body="A workout you log, or the 10-minute baseline test." />
+              <IntroRow icon="scroll" title="Three quick steps" body="About you, your disciplines and your profile." />
+            </>
+          ) : copy.introParagraphs.slice(1).map((paragraph) => <T key={paragraph} variant="lore">{paragraph}</T>)}
         </Animated.View>
-        <View style={{ gap: space.sm }}>
-          <Button label={copy.introAction} onPress={() => setStep(1)} />
-          <Button label={t('a.setup.signOut')} variant="ghost" onPress={() => void signOut()} />
-        </View>
       </Screen>
     );
   }
 
   if (step === 1) {
     return (
-      <Screen title={t('a.setup.aboutTitle')} subtitle={t('a.setup.aboutSubtitle')} footer={<Row><Button label={t('a.setup.back')} variant="ghost" onPress={() => setStep(0)} style={{ flex: 1 }} /><Button label={t('a.setup.continue')} onPress={continueFromProfile} style={{ flex: 2 }} /></Row>}>
+      <Screen footer={<Button label={t('a.setup.continue')} onPress={continueFromProfile} />}>
+        <SetupTop step={2} onBack={() => setStep(0)} />
+        <View style={styles.heading}><IntroTitle title={t('a.setup.aboutTitle')} body={t('a.setup.aboutSubtitle')} /></View>
         {Object.keys(stepIssues).length ? <Notice tone="danger" title={t('a.setup.checkThese')}>{Object.values(stepIssues).join(' ')}</Notice> : null}
         <T variant="label" style={{ marginBottom: space.xs }}>{t('a.setup.units')}</T>
         <Segmented<'metric' | 'imperial'> value={units} onChange={switchUnits} options={[{ value: 'metric', label: 'kg · cm · km' }, { value: 'imperial', label: 'lb · in · mi' }]} />
@@ -134,26 +162,34 @@ function Onboarding() {
           <View style={{ flex: 1 }}><NumberField label={t('a.setup.birthYear')} value={birthYear} onChange={setBirthYear} decimals={false} error={stepIssues.birthYear ?? issues?.issueFor('birthYear')} placeholder={t('a.setup.birthYearPlaceholder')} /></View>
         </Row>
         <T variant="tiny" style={{ marginBottom: space.md }}>{t('a.setup.ageNote')}</T>
-        <Notice>{t('a.setup.private')}</Notice>
+        <Row gap={space.sm}>
+          <Icon name="lock" size={18} color={colors.gold} />
+          <T variant="small" style={{ flex: 1 }}>{t('a.setup.private')}</T>
+        </Row>
       </Screen>
     );
   }
 
   const chosen = Object.keys(selected);
   return (
-    <Screen
-      title={t('a.setup.disciplinesTitle')}
-      subtitle={t('a.setup.disciplinesSubtitle')}
-      footer={<Row><Button label={t('a.setup.back')} variant="ghost" onPress={() => setStep(1)} style={{ flex: 1 }} /><Button label={chosen.length ? t('a.setup.continue') : t('a.setup.skip')} onPress={submit} loading={busy} style={{ flex: 2 }} /></Row>}>
+    <Screen footer={<Button label={chosen.length ? t('a.setup.continue') : t('a.setup.skip')} onPress={submit} loading={busy} />}>
+      <SetupTop step={3} onBack={busy ? undefined : () => setStep(1)} />
+      <View style={styles.heading}><IntroTitle title={t('a.setup.disciplinesTitle')} body={t('a.setup.disciplinesSubtitle')} /></View>
       {error ? (
         <Notice tone="danger" title={issues?.issues.length ? t('a.setup.fix') : undefined}>
           {issues?.issues.length ? issues.issues.map((i) => i.message).join(' ') : errorMessage(error)}
         </Notice>
       ) : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {DISCIPLINES.map((d) => (
-          <Chip key={d.key} label={d.name} selected={d.key in selected} onPress={() => toggle(d.key)} />
-        ))}
+      <View style={styles.grid}>
+        {DISCIPLINES.map((d) => {
+          const on = d.key in selected;
+          return (
+            <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={trMaybe(d.name)} accessibilityState={{ selected: on }} onPress={() => toggle(d.key)} style={[styles.tile, on ? styles.tileOn : null]}>
+              <T variant="bodyStrong">{d.name}</T>
+              {primary === d.key ? <T variant="tiny" color={colors.gold}>{t('a.setup.main')}</T> : null}
+            </Pressable>
+          );
+        })}
       </View>
       {chosen.map((key) => {
         const d = DISCIPLINES.find((x) => x.key === key)!;
@@ -222,18 +258,26 @@ function CreateCharacter() {
   };
 
   return (
-    <Screen title={t('a.setup.characterTitle')} subtitle={copy.createSubtitle} footer={<Button label={copy.createAction} onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
-      <View style={{ alignItems: 'center', marginBottom: space.lg }}>
-        <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={170} label={t('a.setup.photoLabel')} />
+    <Screen footer={<Button label={copy.createAction} onPress={submit} loading={busy} disabled={name.trim().length < 2 || upload.isPending} />}>
+      <SetupTop step={4} />
+      <View style={styles.heading}><IntroTitle title={t('a.setup.characterTitle')} body={copy.createSubtitle} /></View>
+      <View style={{ alignItems: 'center', marginBottom: space.xl }}>
+        <Avatar photoUrl={photoPreview} sex={me.data?.profile.sex} size={150} label={t('a.setup.photoLabel')} />
         <Button label={photoPreview ? t('a.setup.changePhoto') : t('a.setup.choosePhoto')} icon="plus" variant="secondary" onPress={() => void choosePhoto()} loading={upload.isPending} disabled={busy} style={{ marginTop: space.md }} />
         <T variant="tiny" center style={{ marginTop: space.sm, maxWidth: 300 }}>{t('a.setup.photoNote')}</T>
         {photoError ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{photoError}</Notice></View> : null}
-        <T variant="title" style={{ marginTop: space.sm }}>{name.trim() || t('a.setup.unnamed')}</T>
-        <T variant="label" color={colors.textMuted}>{t('a.setup.dormant')}</T>
       </View>
       {error && !issues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
       <Field label={t('a.setup.name')} value={name} onChangeText={setName} maxLength={24} autoCapitalize="words" error={issues?.issueFor('name')} hint={t('a.setup.nameHint')} />
-      <Notice>{t('a.setup.appearanceNote')}</Notice>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  back: { width: 44, height: 44, justifyContent: 'center' },
+  heading: { marginBottom: space.xl },
+  visual: { height: 140, borderRadius: radius.lg, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 72, justifyContent: 'center', paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.surface },
+  tileOn: { backgroundColor: colors.surfaceRaised, borderColor: colors.gold },
+});

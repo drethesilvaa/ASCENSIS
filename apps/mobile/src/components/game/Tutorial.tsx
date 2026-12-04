@@ -1,189 +1,35 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useActivities } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
-import { Button, Icon, motion, ProgressBar, Row, T, useLinger, type IconName } from '@/components/ui';
+import { Button, Icon, ProgressBar, Row, T, Toggle, useLinger, type IconName } from '@/components/ui';
 import { copy, isReality } from '@/edition';
+import { trMaybe } from '@/lib/i18n';
+import { useScreenInsets } from '@/lib/screenInsets';
+import { healthProvider } from '@/services/health/provider';
+import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
+import { PERMISSIONS_ASKED_KEY } from '@/services/permissionsAsked';
+import { registerForPush } from '@/services/push';
 import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
-import { trMaybe } from '@/lib/i18n';
+import { CONNECT_START, IntroConnect, type ConnectState } from './IntroConnect';
+import { IntroCard, IntroPage, IntroRow, IntroTitle } from './introParts';
 
-/** Bump the suffix to show the tutorial to everyone again after it changes. */
+/** Bump the suffix to show the introduction to new athletes again after it changes. */
 const SEEN_KEY = 'ascensis.tutorial-seen.v1';
+const HERO = require('../../../assets/images/welcome-hero.jpg');
 
-type Step = {
-  /** Short section name shown above the title, so the tour reads in chapters. */
-  chapter: string;
-  icon: IconName;
-  title: string;
-  body: string;
-  /** Up to three short details. Keep each to one line of meaning. */
-  points?: string[];
-};
-
-const STEPS: Step[] = [
-  // ── Basics ──
-  {
-    chapter: 'Basics',
-    icon: 'mountain',
-    title: isReality ? 'Welcome to Ascensis' : 'Welcome, climber',
-    body: isReality
-      ? 'Ascensis turns your real training into an athlete profile you can measure and improve.'
-      : 'Ascensis turns your real training into a character that grows with you.',
-    points: [
-      'Everything starts empty.',
-      'You get credit for what you log and test, not for what you say you can do.',
-      'This tour takes about a minute.',
-    ],
-  },
-  {
-    chapter: 'Basics',
-    icon: 'plus',
-    title: 'The + button',
-    body: 'The round button in the middle of the bottom bar. It is how you add anything.',
-    points: [
-      'Log: record something you already did.',
-      'Start live: time an activity while you do it.',
-      'While a live activity runs, the button turns gold. Tap it to go back.',
-    ],
-  },
-  {
-    chapter: 'Basics',
-    icon: 'check',
-    title: 'What you can log',
-    body: 'Activities are grouped in three lists, with a search at the top.',
-    points: [
-      'Training: runs, lifts, rides, swims and more.',
-      'Sports: the games and disciplines you play.',
-      'Rest and fuel: sleep, meals, water, recovery and daily habits.',
-    ],
-  },
-  {
-    chapter: 'Basics',
-    icon: 'heart',
-    title: 'Connect your health app',
-    body: 'Let your watch do the logging: Settings → Health data.',
-    points: [
-      'Works with Apple Health and Health Connect.',
-      'A workout you also logged by hand is never counted twice.',
-      'Imported data counts for more than a typed estimate, and less than a test.',
-    ],
-  },
-
-  // ── Your numbers ──
-  {
-    chapter: 'Your numbers',
-    icon: 'home',
-    title: 'Home',
-    body: 'Your main numbers at a glance.',
-    points: [
-      'Overall power and rank, at the top.',
-      'Level and XP, and the XP you earned this week.',
-      'Tap the bell for notifications and the gear for Settings.',
-    ],
-  },
-  {
-    chapter: 'Your numbers',
-    icon: 'bolt',
-    title: 'Overall power',
-    body: 'One number that blends Physical, Specialization and Lifestyle.',
-    points: [
-      'Training more only counts when it shows up in results or steady habits.',
-      'Tap the power card to see exactly how it is calculated.',
-      'Potential shows where you are heading if your recent trend holds.',
-    ],
-  },
-  {
-    chapter: 'Your numbers',
-    icon: 'star',
-    title: 'Confidence',
-    body: 'The label next to your power tells you how sure Ascensis is about it.',
-    points: [
-      'Not assessed → Provisional → Developing → Established.',
-      'Repeat a test and its result becomes established.',
-      'Character → Why my numbers changed explains every change.',
-    ],
-  },
-  {
-    chapter: 'Your numbers',
-    icon: 'flame',
-    title: 'Level and XP',
-    body: 'Every activity you log earns XP. XP raises your level.',
-    points: [
-      'Your weekly chart on Home shows the XP you earned each day.',
-      'Rest days are part of training. You lose nothing by taking one.',
-      `Mind games, such as Sudoku, build Focus and earn a little XP. Today’s puzzles are on the ${copy.realmTab} tab, with your streak.`,
-    ],
-  },
-
-  // ── Progress ──
-  {
-    chapter: 'Progress',
-    icon: 'scroll',
-    title: 'Quests',
-    body: 'Small goals that change every day, week and month.',
-    points: [
-      'Finish one, then tap Claim to collect its XP.',
-      'Milestones are long-term goals.',
-      'Events and shared goals appear here too.',
-    ],
-  },
-  {
-    chapter: 'Progress',
-    icon: 'ruler',
-    title: 'Assessments',
-    body: 'Standard tests that measure your attributes precisely: Character → Assessments.',
-    points: [
-      'A test counts for more than a normal log.',
-      'Retake a test from time to time to keep your numbers up to date.',
-      'Your best results are saved in Personal records.',
-    ],
-  },
-  {
-    chapter: 'Progress',
-    icon: 'sword',
-    title: isReality ? 'Classes and athlete profile' : 'Classes and evolution',
-    body: 'Both are on the Character tab. Both come from how you train.',
-    points: [
-      'A class is offered when your measured attributes match it. You cannot simply pick one.',
-      isReality
-        ? 'Your athlete profile describes how you train. You can switch when you qualify for another.'
-        : 'Evolution changes your form. No form is stronger than another, and no choice is final.',
-    ],
-  },
-
-  // ── Together ──
-  {
-    chapter: 'Together',
-    icon: 'banner',
-    title: copy.realmTab,
-    body: isReality ? 'Train with others, or compete with them.' : 'Climb with others, or test yourself against them.',
-    points: [
-      'Friends and guilds train together. Rivalries and leaderboards let you compete, only within your own bracket.',
-      'Organisations: shared challenges for your club, team or school. Members see only group totals.',
-      'Coaching: a coach, once verified by staff, confirms your competition results. They see your training only if you share it.',
-    ],
-  },
-
-  // ── Finish ──
-  {
-    chapter: 'Good to know',
-    icon: 'info',
-    title: 'Take a break, come back',
-    body: 'Two last things.',
-    points: [
-      'Need time off? Settings → Training preferences → Pause. Your results keep their confidence, and no one else can see that you are paused.',
-      'To see this tour again: Settings → Help → App tutorial.',
-    ],
-  },
-];
+type PageId = 'welcome' | 'record' | 'numbers' | 'progress' | 'together' | 'connect' | 'finish';
+// The browser has no health store to connect.
+const PAGES: PageId[] = ['welcome', 'record', 'numbers', 'progress', 'together', ...(Platform.OS === 'web' ? [] : (['connect'] as const)), 'finish'];
 
 /**
- * Mounted once inside the signed-in app.
+ * Mounted once inside the signed-in app: the introduction.
  * - Opens by itself once, for an athlete who has not logged anything yet.
  * - Opens again whenever useTutorial().show() is called (Settings → Help).
- * Tap the card or Next to move forward; Back and Skip are always there.
+ * The full explanations live in Settings → Help → How Ascensis works.
  */
 export function Tutorial() {
   const open = useTutorial((s) => s.open);
@@ -213,74 +59,196 @@ export function Tutorial() {
     void setSecret(SEEN_KEY, new Date().toISOString()).catch(() => undefined);
   };
 
-  // Mounted fresh on every opening, so it always starts from the first step; kept a moment after closing to fade out.
+  // Mounted fresh on every opening, so it always starts from the first page; kept a moment after closing to fade out.
   const mounted = useLinger(open);
-  return mounted ? <Steps visible={open} onFinish={finish} /> : null;
+  return mounted ? <Introduction visible={open} onFinish={finish} /> : null;
 }
 
-function Steps({ visible, onFinish: finish }: { visible: boolean; onFinish: () => void }) {
-  const [[index, direction], setStep] = useState<[number, 1 | -1]>([0, 1]);
-  const step = STEPS[index] ?? STEPS[0]!;
-  const last = index === STEPS.length - 1;
-  const go = (to: number) => setStep([to, to >= index ? 1 : -1]);
-  const next = () => (last ? finish() : go(index + 1));
-  const spoken = [step.title, step.body, ...(step.points ?? [])].join('. ');
+function Introduction({ visible, onFinish }: { visible: boolean; onFinish: () => void }) {
+  const insets = useScreenInsets();
+  const answered = useTutorial((s) => s.answerPermissions);
+  const [[index, direction], setPage] = useState<[number, 1 | -1]>([0, 1]);
+  const [connect, setConnect] = useState<ConnectState>(CONNECT_START);
+  const updateConnect = (patch: Partial<ConnectState>) => setConnect((current) => ({ ...current, ...patch }));
+  const phase = connect.phase;
+  const [healthConnected, setHealthConnected] = useState(false);
+  // The permission choices belong to the very first run; a replay from Settings only explains.
+  const [firstRun, setFirstRun] = useState(false);
+  const [notifications, setNotifications] = useState(true);
+  // Analytics is opt-in (GDPR: consent must be an active choice).
+  const [analytics, setAnalytics] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void getSecret(PERMISSIONS_ASKED_KEY).then((asked) => setFirstRun(!asked)).catch(() => undefined);
+  }, []);
+
+  const page = PAGES[index] ?? 'welcome';
+  const go = (to: number) => setPage([to, to >= index ? 1 : -1]);
+  const next = () => go(Math.min(index + 1, PAGES.length - 1));
+  const back = () => {
+    if (page === 'connect' && phase !== 'choose') updateConnect({ phase: phase === 'result' ? 'steps' : 'choose' });
+    else go(index - 1);
+  };
+  // A first run still has choices to make on the last page, so skipping lands there.
+  const skip = () => (firstRun ? go(PAGES.length - 1) : onFinish());
+
+  const enter = async () => {
+    if (firstRun) {
+      setBusy(true);
+      if (notifications) await registerForPush();
+      if (analyticsAvailable) {
+        await setAnalyticsConsent(analytics);
+        track('permissions_prompt_answered', { answer: 'continued', notifications, health: healthConnected });
+      }
+      await setSecret(PERMISSIONS_ASKED_KEY, new Date().toISOString()).catch(() => undefined);
+      answered();
+      setBusy(false);
+    }
+    onFinish();
+  };
+
+  const nextButton = <Button label={index === 0 ? 'Start' : 'Next'} onPress={next} />;
 
   return (
-    <Modal transparent animationType="fade" visible={visible} onRequestClose={finish} statusBarTranslucent>
-      <View style={styles.overlay}>
-        <Animated.View entering={motion.pop} style={styles.sheet}>
+    <Modal animationType="fade" visible={visible} onRequestClose={() => (busy ? undefined : index > 0 ? back() : onFinish())} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <View style={[styles.top, { paddingTop: insets.top + space.md }, page === 'welcome' ? styles.topOverHero : null]}>
+          <ProgressBar value={index + 1} max={PAGES.length} height={4} />
           <Row style={{ justifyContent: 'space-between' }}>
-            <T variant="label">{`${step.chapter} · ${index + 1} of ${STEPS.length}`}</T>
-            {!last ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Skip tutorial')} onPress={finish} hitSlop={12}>
-                <T variant="small" color={colors.textMuted}>Skip</T>
+            {index > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Back')} onPress={back} disabled={busy} style={styles.topButton}>
+                <Icon name="chevronLeft" color={colors.textMuted} />
+              </Pressable>
+            ) : <View style={styles.topButton} />}
+            {page !== 'finish' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Skip introduction')} onPress={skip} style={[styles.topButton, { alignItems: 'flex-end' }]}>
+                <T variant="body" color={page === 'welcome' ? '#FFFFFF' : colors.textMuted}>Skip</T>
               </Pressable>
             ) : null}
           </Row>
+        </View>
 
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(spoken)} accessibilityHint={trMaybe(last ? 'Closes the tutorial' : 'Shows the next step')} onPress={next} style={styles.body}>
-            {/* Each step slides in from the side it comes from. */}
-            <Animated.View key={index} entering={(direction > 0 ? FadeInRight : FadeInLeft).duration(260)} style={{ alignItems: 'center', alignSelf: 'stretch' }}>
-            <View style={styles.iconBubble}>
-              <Icon name={step.icon} size={30} color={colors.gold} />
-            </View>
-            <T variant="title" center>{step.title}</T>
-            <T variant="small" center style={{ marginTop: space.sm }}>{step.body}</T>
-            {step.points ? (
-              <View style={styles.points}>
-                {step.points.map((point) => (
-                  <Row key={point} align="flex-start" gap={space.sm}>
-                    <View style={styles.bullet} />
-                    <T variant="small" color={colors.text} style={{ flex: 1 }}>{point}</T>
-                  </Row>
-                ))}
+        {/* Each page slides in from the side it comes from. */}
+        <Animated.View key={`${page}-${page === 'connect' ? phase : ''}`} entering={(direction > 0 ? FadeInRight : FadeInLeft).duration(260)} style={{ flex: 1 }}>
+          {page === 'welcome' ? (
+            <IntroPage footer={nextButton} hero={<Hero />}>
+              <IntroTitle large title={isReality ? 'Welcome to Ascensis' : 'Welcome, climber'} body={isReality ? 'Ascensis turns your real training into an athlete profile you can measure and improve.' : 'Ascensis turns your real training into a character that grows with you.'} />
+              <IntroRow icon="mountain" title="It starts empty" body="It grows with what you log and test." />
+              <IntroRow icon="star" title="Earned, never bought" body="Results count, not what you say you can do." />
+            </IntroPage>
+          ) : null}
+
+          {page === 'record' ? (
+            <IntroPage footer={nextButton}>
+              <View style={styles.visual}>
+                <Row style={{ alignSelf: 'stretch' }}>
+                  <Tile icon="check" title="Log" body="Something you already did" />
+                  <Tile icon="clock" title="Start live" body="Time it while you do it" />
+                </Row>
+                <View style={styles.plus}><Icon name="plus" size={34} color={colors.textInverse} /></View>
               </View>
-            ) : null}
-            {!last ? <T variant="tiny" center style={{ marginTop: space.lg }}>Tap to continue</T> : null}
-            </Animated.View>
-          </Pressable>
+              <IntroTitle title="Everything starts at +" body="The middle button. Training, sports, sleep, meals and habits." />
+              <IntroRow icon="clock" title="While you are live" body="The button turns gold. Tap it to go back." />
+            </IntroPage>
+          ) : null}
 
-          {/* A thin progress line instead of dots: 13 steps would make a crowded row of dots. */}
-          <View style={{ marginBottom: space.lg }}>
-            <ProgressBar value={index + 1} max={STEPS.length} height={3} />
-          </View>
+          {page === 'numbers' ? (
+            <IntroPage footer={nextButton}>
+              <View style={styles.visual}>
+                <T variant="label">Overall power · example</T>
+                <T variant="display" color={colors.gold} style={styles.power}>1 225</T>
+                <T variant="body" color={colors.lume}>Provisional</T>
+              </View>
+              <IntroTitle title="One number, three parts" body="Overall power blends Physical, Specialization and Lifestyle." />
+              <IntroRow icon="star" title="Confidence" body="The label beside it says how sure Ascensis is. Repeat tests to confirm it." />
+              <IntroRow icon="bolt" title="Level and XP" body="Every log earns XP. Rest days take nothing away." />
+              <IntroRow icon="home" title="Home" body="Your power, rank, level and week, at a glance." />
+            </IntroPage>
+          ) : null}
 
-          <Row>
-            {index > 0 ? <Button label="Back" variant="ghost" onPress={() => go(index - 1)} style={{ flex: 1 }} /> : null}
-            <Button label={last ? 'Got it' : 'Next'} onPress={next} style={{ flex: 1 }} />
-          </Row>
+          {page === 'progress' ? (
+            <IntroPage footer={nextButton}>
+              <IntroTitle title="There is always a next step" body="Small goals and tests that show what improved." />
+              <IntroRow icon="scroll" title="Quests" body="Daily, weekly and monthly. Finish one and claim its XP." />
+              <IntroRow icon="ruler" title="Assessments" body="Standard tests. They count for more than a normal log." />
+              <IntroRow icon="trophy" title="Personal records" body="Your best results are kept." />
+              <IntroRow icon="sword" title={isReality ? 'Classes and athlete profile' : 'Classes and evolution'} body="Unlocked by how you train." />
+            </IntroPage>
+          ) : null}
+
+          {page === 'together' ? (
+            <IntroPage footer={nextButton}>
+              <IntroTitle title="Train with others" body={`Find it all on the ${copy.realmTab} tab.`} />
+              <IntroRow icon="banner" title="Friends and guilds" body="Train together." />
+              <IntroRow icon="swords" title="Rivalries and leaderboards" body="Compete, only within your own bracket." />
+              <IntroRow icon="mountain" title="Organisations" body="Challenges for your club or school. Members see only group totals." />
+              <IntroRow icon="check" title="Coaches" body="A coach sees your training only if you share it." />
+            </IntroPage>
+          ) : null}
+
+          {page === 'connect' ? <IntroConnect state={connect} update={updateConnect} onDone={next} onConnected={() => setHealthConnected(true)} /> : null}
+
+          {page === 'finish' ? (
+            <IntroPage footer={<Button label="Enter Ascensis" loading={busy} onPress={() => void enter()} />}>
+              <IntroTitle title={firstRun ? 'Last choices' : 'You are all set'} body={firstRun ? 'You can change all of this later in Settings.' : undefined} />
+              {firstRun ? (
+                <IntroCard>
+                  <Toggle label="Notifications" description="Quests ready to claim, challenges and unlocks." value={notifications} onChange={setNotifications} />
+                  {analyticsAvailable ? <Toggle label="Share usage analytics" description="Which screens you open, never your health data." value={analytics} onChange={setAnalytics} /> : null}
+                </IntroCard>
+              ) : null}
+              <IntroRow icon="info" title="Come back any time" body="See this introduction again, and the full guide, in Settings → Help." />
+              {healthProvider.key ? <IntroRow icon="link" title="Your workouts" body="Connect or check them in Settings → Health data." /> : null}
+              <IntroRow icon="clock" title="Need time off?" body="Pause in Settings → Training preferences. No one else can see it." />
+            </IntroPage>
+          ) : null}
         </Animated.View>
       </View>
     </Modal>
   );
 }
 
+/** The climb, above the words on the first page, fading into the page colour. */
+function Hero() {
+  // The gradient gets measured pixels: on Android a percentage height left it shorter than the picture.
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  return (
+    <View style={styles.hero} onLayout={(e) => setSize(e.nativeEvent.layout)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Image source={HERO} resizeMode="cover" style={{ width: size.width, height: Math.max(0, size.height - 1) }} />
+      <Svg style={StyleSheet.absoluteFill} width={size.width} height={size.height}>
+        <Defs>
+          <LinearGradient id="introFade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#000000" stopOpacity={0.55} />
+            <Stop offset="0.3" stopColor={colors.bg} stopOpacity={0} />
+            <Stop offset="0.65" stopColor={colors.bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#introFade)" />
+      </Svg>
+    </View>
+  );
+}
+
+function Tile({ icon, title, body }: { icon: IconName; title: string; body: string }) {
+  return (
+    <View style={styles.tile}>
+      <Icon name={icon} size={30} color={colors.gold} />
+      <T variant="heading" center>{title}</T>
+      <T variant="small" center>{body}</T>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: space.lg },
-  sheet: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.xl, borderWidth: 1, borderColor: colors.line },
-  body: { alignItems: 'center', paddingVertical: space.xl, minHeight: 360, justifyContent: 'center' },
-  iconBubble: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg },
-  points: { alignSelf: 'stretch', marginTop: space.lg, gap: space.sm, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: space.md },
-  bullet: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.gold, marginTop: 7 },
+  hero: { flex: 1, minHeight: 160, overflow: 'hidden' },
+  topOverHero: { position: 'absolute', top: 0, zIndex: 1 },
+  top: { paddingHorizontal: space.xl, gap: space.xs, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  topButton: { minWidth: 64, minHeight: 44, justifyContent: 'center' },
+  visual: { borderRadius: radius.lg, backgroundColor: colors.surface, padding: space.xl, alignItems: 'center', gap: space.md },
+  tile: { flex: 1, minHeight: 140, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center', padding: space.sm, gap: space.sm },
+  plus: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  power: { fontSize: 60, lineHeight: 68 },
 });

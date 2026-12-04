@@ -4,8 +4,8 @@ import { track } from '@/services/monitoring';
 import { healthProvider } from './provider';
 import { syncHealth } from './sync';
 
-/** Sync again once the last sync is older than this, so data lands at least once a day. */
-const SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
+/** Sync again on opening the app once the last sync is older than this, so a workout shows up soon after it is recorded. */
+const SYNC_EVERY_MS = 30 * 60 * 1000;
 
 let running: Promise<boolean> | null = null;
 

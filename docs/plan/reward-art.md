@@ -423,9 +423,36 @@ Rim by difficulty: bronze for firsts, silver for mid goals, gold for legacy ones
 4. Features (3.3), then month medals.
 5. New logging: climbing grades first, then match results.
 
+## 7. Production results (4 December 2026)
+
+P0 to P4 were approved and generated first (**130 finished images**, 111.5 credits), then P5 to P7 (**37 more**, 42.25 credits). Total: **167 images for 153.75 credits** (balance 257 → 103.25; the estimate for P0–P7 was 327.5).
+
+| Folder in `apps/mobile/assets/badges/` | Files | Format |
+| --- | --- | --- |
+| `achievements/<key>.webp` | 30 | complete medals, 512 px |
+| `challenges/<objective>.webp` | 11 | complete medals with ribbons, 512 px |
+| `tiers/rim_<tier>.webp` | 4 | empty rims, 512 px |
+| `sports/<family>.webp` | 33 | emblem layers, 384 px |
+| `signature/<ID>.webp` | 35 | R1–R4 complete medals (512 px), the rest emblem layers (384 px) |
+| `features/<ID>.webp` | 12 | emblem layers, 384 px |
+| `leagues/<tier>.webp` | 5 | shield crests, 384 px |
+| `features/{G1,G2,LS1–LS4,P1–P3}.webp` | 9 | P5 emblem layers, 384 px |
+| `months/month_01–12.webp`, `months/year_2026.webp` | 13 | complete medals, 512 px |
+| `profile/<same name as today>.webp` | 15 | redrawn profile (silver rim) and class (gold rim) medals, 720 px. The current badges are untouched; Mind and Strategist were not redrawn |
+
+- **File size:** WebP quality 80, alpha quality 70; the 167 files total about 5.5 MB (9.5 MB at the first export). They add to the app only once code loads them.
+- **Layering:** scale an emblem to about 64% of the rim width and centre it.
+- **Registered in the app (4 December):** `achievements/`, `challenges/` and `leagues/`. The rest is not registered yet, and nothing is committed. Section 6 is still the build order.
+- **Originals** (1024 and 2048 px, including rejected tries), job IDs (`manifest.tsv`), review sheets (`review/`) and the export scripts (`build-badges.py` for P0–P4, about 10 minutes to run; `build-badges-p5-p7.py`) are in `art-originals/`. That folder is excluded from git on this Mac only, so **back it up**.
+- **Sheets:** most emblem layers were generated four to an image at 2k, which looked as good as single images and cost about a quarter as much. This is why spend came in far under the estimate.
+- **Changed from the subjects above:** F3 is a megaphone with sparks (the high five read as praying hands); L7 is push-up bars with a chevron; R2 is a two-lane loop (the first try looked like R5); boccia and wheelchair rugby were redone to drop football-style panels; Q2, Q3 and L7 were redone without a shield frame; the strength emblem is a diagonal barbell; LS1 is a moon on a pillow without a star and LS2 a glass of water.
+- **Sport file names** are new slugs chosen here; map them to engine families when wiring.
+- **Weaker at 48 px:** silver and platinum rims look alike; wheelchair racing and handcycling emblems are close to each other.
+
 ## Not verified
 
-- No art was generated, so style, tier compositing and the 4-up sheet are untested.
+- The art was reviewed on contact sheets and composites on this Mac, not in the running app or on a device.
+- The planning estimates in section 5 are kept as written; section 7 has what happened.
 - Costs are quotes on 2026-12-04 without reference images. The 1.5 attempts figure is an estimate.
 - The inventory comes from reading the code and built engine; the app and API were not run.
 - Unused-credit expiry and the exact subscription end time were not checked.

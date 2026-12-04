@@ -4,6 +4,7 @@ import { openWebPage } from '@/lib/openWebPage';
 import { useEffect, useState } from 'react';
 import { api as request, API_URL, ApiError, errorMessage } from '@/api/client';
 import { AuthLink } from '@/components/AuthLink';
+import { IntroTitle } from '@/components/game/introParts';
 import { Button, Field, Icon, Notice, PasswordField, Row, Screen, T, Toggle } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { getLocale, useT } from '@/lib/i18n';
@@ -61,8 +62,10 @@ export default function SignUp() {
   const codeRejected = api?.code === 'REFERRAL_CODE_NOT_FOUND';
   const codeError = codeFormatError ?? (checked && !checked.valid ? 'That creator code was not found. Check it, or leave it empty.' : undefined) ?? (codeRejected ? errorMessage(error) : undefined) ?? api?.issueFor('referralCode');
   return (
-    <Screen title={t('auth.createAccount')} back>
-      <T variant="small" style={{ marginBottom: space.xl }}>Takes a minute. Your athlete profile comes next.</T>
+    <Screen back>
+      <View style={{ marginBottom: space.xl }}>
+        <IntroTitle title="Create your account" body="Takes a minute. Your athlete profile comes next." />
+      </View>
       {error && !api?.issues.length && !codeRejected ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
       <Field label="Your name" value={displayName} onChangeText={setDisplayName} autoComplete="name" textContentType="name" error={api?.issueFor('displayName')} returnKeyType="next" />
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={api?.issueFor('email')} hint={t('auth.verifyEmail')} returnKeyType="next" />

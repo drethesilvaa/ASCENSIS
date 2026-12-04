@@ -6,7 +6,7 @@ import { useApiMutation, useGuild, useGuildDuels, useGuildEvents, useGuildFeed, 
 import type { GuildDetail, GuildDuelView, GuildEventView, GuildFeedItem, GuildMemberView } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { ActivityPost } from '@/components/game/ActivityPost';
-import { focusName, goalAmount, GuildEmblem, LeaguePill, roleLabel } from '@/components/game/Guild';
+import { focusName, goalAmount, GuildEmblem, LeagueCrest, LeaguePill, roleLabel } from '@/components/game/Guild';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, EmptyState, Field, Icon, IconButton, ListItem, Notice, Pill, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatNumber, formatTime, relativeTime } from '@/lib/format';
@@ -201,6 +201,9 @@ function WeekTab({ d, onTab, preview = false }: { d: GuildDetail; onTab: (t: Tab
       {d.league ? (
         <Section title={`${d.league.name} league`} action="Table" onAction={() => router.push('/guilds')}>
           <Card>
+            <View style={{ alignItems: 'center', marginBottom: space.sm }}>
+              <LeagueCrest leagueKey={d.league.key} size={96} />
+            </View>
             {d.league.ranked ? (
               <>
                 <Row style={{ justifyContent: 'space-between' }}>

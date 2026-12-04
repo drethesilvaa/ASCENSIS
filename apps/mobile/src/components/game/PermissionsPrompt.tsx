@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
@@ -8,13 +9,11 @@ import { askForNewHealthTypes, autoSyncHealth, connectHealth } from '@/services/
 import { scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
 import { healthProvider } from '@/services/health/provider';
 import { analyticsAvailable, setAnalyticsConsent, track } from '@/services/monitoring';
+import { PERMISSIONS_ASKED_KEY } from '@/services/permissionsAsked';
 import { pushAlreadyAllowed, registerForPush } from '@/services/push';
 import { syncTimezone } from '@/services/timezone';
 import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, space } from '@/theme';
-
-/** Bump the suffix to ask everyone again after the prompt changes. */
-const ASKED_KEY = 'ascensis.permissions-asked.v2';
 
 /**
  * Analytics is opt-in (GDPR: consent must be an active choice, so the switch
@@ -27,8 +26,8 @@ const HANDOFF_MS = 700;
 
 /**
  * Mounted once inside the signed-in app.
- * - First run: opens right after the tutorial closes (or straight away when
- *   the tutorial is not needed), so a new account sees it after sign-up.
+ * - For athletes who did not make these choices on the last page of the introduction:
+ *   opens after it closes (or straight away when it is not needed).
  *   Each permission has its own switch: notifications and health start on, analytics starts off. Continue asks the
  *   phone only for the ones left on, then the choice is saved and the sheet
  *   never opens again on this device.
@@ -53,7 +52,8 @@ export function PermissionsPrompt() {
       setReady(false);
     };
   }, [tutorialDone]);
-  const visible = notAskedYet && ready;
+  const answeredInIntroduction = useTutorial((s) => s.permissionsAnswered);
+  const visible = notAskedYet && ready && !answeredInIntroduction;
   const mounted = useLinger(visible);
   const [busy, setBusy] = useState(false);
   const [notifications, setNotifications] = useState(true);
@@ -72,7 +72,7 @@ export function PermissionsPrompt() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     void (async () => {
-      const asked = await getSecret(ASKED_KEY).catch(() => null);
+      const asked = await getSecret(PERMISSIONS_ASKED_KEY).catch(() => null);
       if (!asked) setNotAskedYet(true);
       else if (await pushAlreadyAllowed()) void registerForPush();
     })();
@@ -89,7 +89,7 @@ export function PermissionsPrompt() {
   }, []);
 
   const finish = async (answer: 'continued' | 'dismissed') => {
-    await setSecret(ASKED_KEY, new Date().toISOString()).catch(() => undefined);
+    await setSecret(PERMISSIONS_ASKED_KEY, new Date().toISOString()).catch(() => undefined);
     // The analytics switch is saved either way: it was on screen, and the athlete saw its state.
     if (analyticsAvailable) {
       await setAnalyticsConsent(analytics);
@@ -102,9 +102,15 @@ export function PermissionsPrompt() {
     setBusy(true);
     // One system prompt at a time: notifications first, then the health permission screen.
     if (notifications) await registerForPush();
-    if (health && healthProvider.key && (await connectHealth().catch(() => false))) await scheduleBackgroundHealthSync();
+    let healthFailed = false;
+    if (health && healthProvider.key) {
+      if (await connectHealth().catch(() => false)) await scheduleBackgroundHealthSync();
+      else healthFailed = true;
+    }
     setBusy(false);
     await finish('continued');
+    // Android needs more than this one permission screen: show the way instead of failing silently.
+    if (healthFailed && Platform.OS === 'android') router.push('/settings/health-setup');
   };
 
   if (!mounted) return null;

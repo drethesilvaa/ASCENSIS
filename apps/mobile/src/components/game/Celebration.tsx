@@ -6,9 +6,11 @@ import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, 
 import { FullWindowOverlay } from 'react-native-screens';
 import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
+import { ACHIEVEMENT_ART } from '@/components/art/achievementArt';
 import { RankBadge } from '@/components/art/Crest';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { Portrait } from '@/components/art/Portrait';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Belt } from '@/components/game/Belt';
 import { Button, containerRole, hasIcon, Icon, T, useLinger, type IconName } from '@/components/ui';
 import { isLoss, useCelebrations } from '@/stores/celebrations';
@@ -47,7 +49,10 @@ function scene(event: GameEvent): Scene {
       return { eyebrow: 'Level up', title: `Level ${p.to}`, body: copy.levelUpBody, color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };
     case 'achievement_unlocked': {
       const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
-      return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art: <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} /> };
+      const art = ACHIEVEMENT_ART[String(p.key)]
+        ? <TrophyMedal kind="achievement" category="journey" icon={icon} size={170} label={String(p.title)} artKey={String(p.key)} />
+        : <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} />;
+      return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art };
     }
     case 'class_unlocked':
       return { eyebrow: classWords.unlocked, title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <ProgressionBadge kind="class" badgeKey={String(p.classKey)} size={120} label={String(p.name)} /> };

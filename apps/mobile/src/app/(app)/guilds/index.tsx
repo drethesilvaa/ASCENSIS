@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useGuildLeague, useGuilds, useMyGuilds, useSuggestedGuilds } from '@/api/hooks';
 import type { MyGuild } from '@/api/types';
-import { ChoiceChips, COUNTRIES, GuildEmblem, GuildListCard, LeaguePill, LEAGUE_COLOR, roleLabel } from '@/components/game/Guild';
+import { ChoiceChips, COUNTRIES, GuildEmblem, GuildListCard, LeagueCrest, LeaguePill, LEAGUE_COLOR, roleLabel } from '@/components/game/Guild';
 import { Async, Button, Card, Chip, EmptyState, Field, Icon, Notice, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { colors, space } from '@/theme';
@@ -137,6 +137,9 @@ function Leagues({ myTier }: { myTier?: number }) {
       <Async query={board}>
         {(b) => (
           <>
+            <View style={{ alignItems: 'center', marginBottom: space.md }}>
+              <LeagueCrest leagueKey={b.league.key} size={112} />
+            </View>
             <T variant="small" style={{ marginBottom: space.md }}>
               Scored as XP per member this week (dividing by at least 5), so small guilds compete fairly. {b.promote ? `Top ${b.promote} move up` : 'Nobody moves up yet'}{b.relegate ? `, bottom ${b.relegate} move down` : ''} on Monday. Guilds need {b.minMembers} members to be ranked.
             </T>

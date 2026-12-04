@@ -40,3 +40,6 @@ apps/mobile/modules/*/android/.gradle/
 
 # Gradle cache of the Wear OS app
 apps/mobile/wear/.gradle/
+
+# Native build output inside local Expo modules
+apps/mobile/modules/*/android/build/
