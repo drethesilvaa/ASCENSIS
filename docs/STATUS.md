@@ -4,6 +4,13 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## New app icon: summit path, white on black — 2026-12-04
+
+- **Changed:** iOS, Android adaptive (and themed), watch and Wear OS icons, favicon, Play Store icon, and the splash and restart cover (background now `#000000`). Master: `apps/mobile/assets/images/icon-master.svg`.
+- **Needs a new store build**; an over-the-air update cannot change the icon or native splash.
+- **Verified:** mobile typecheck and unit tests, resolved Expo config, rendered previews of the exported files.
+- **Not checked:** on a device or watch. The in-app logos, the monochrome emblem (including the Wear OS in-app one), marketing and store screenshots still show the runner.
+
 ## Sport banners and removing a discipline — 2026-12-04
 
 - **Banners:** sleep, water and meal logs use their own art (they fell back to "other sport"); steps use the walking photo and habits the mind photo. The "Start a session" banner on the log screen follows the last sport that can be timed, not the last entry (a meal gave it the generic photo).

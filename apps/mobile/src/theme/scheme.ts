@@ -31,7 +31,7 @@ export const themePreference = readThemePreference();
 export const scheme: Scheme = resolveScheme(themePreference);
 
 /** The launch splash look (app.json, expo-splash-screen), reused for every restart cover. */
-export const SPLASH_BG = '#0B0D14';
+export const SPLASH_BG = '#000000';
 export const SPLASH_IMAGE: number = require('../../assets/images/splash-icon.png');
 
 /** True once a restart has been asked for: the root swaps to the brand cover until the app reloads. */

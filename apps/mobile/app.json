@@ -28,7 +28,7 @@
     "android": {
       "package": "com.ascensis.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D14",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -85,7 +85,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0D14",
+          "backgroundColor": "#000000",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 300
         }
