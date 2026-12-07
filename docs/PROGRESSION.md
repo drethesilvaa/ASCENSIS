@@ -331,4 +331,8 @@ Judo and karate black belts carry dan grades (+0.1 a dan).
 - **Academy roster** (`GET /organisations/:id/belts`, organisers): members by belt, time at belt, and who meets the minimum time; mat hours only for members who share their sessions with the organiser as their coach.
 - **Achievements:** a stripe or degree, a promotion, 100 h at one belt, a coach-verified belt. XP only.
 
+### Recruiting trophies
+
+Three fellowship achievements for friends brought in with the athlete's invite code (`friends_invited`: 1, 3 and 10). A friend counts once they have signed up with the code **and finished setup** (`Profile.onboardedAt`), so a throwaway account does not count. They carry **0 XP** and touch no attribute, power or rank: an invite never stands in for training. Once earned they are kept (a friend deleting their account does not take one back). The inviter's trophies are re-evaluated when the friend finishes setup. Not an engine coefficient change, so the engine version is unchanged.
+
 Engine 1.4 re-levelled black belt marks (0.2 → 0.1, now degrees) and the self-report scaling; on upgrade, every belt's evidence and label is re-derived from its milestone.

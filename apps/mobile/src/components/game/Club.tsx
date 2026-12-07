@@ -1,7 +1,8 @@
 import type { QuestObjective } from '@ascensis/engine';
+import { shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, type HostInstance, Image, Linking, Modal, Pressable, Share, View } from 'react-native';
+import { Alert, type HostInstance, Image, Linking, Modal, Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import {
@@ -65,9 +66,9 @@ export function shareClub(org: OrganisationDetail): void {
   const code = org.creator?.code;
   const link = org.creator?.clubUrl;
   const message = link
-    ? tr(`Join ${org.organisation.name} on Ascensis: ${link}`)
-    : code ? tr(`Join ${org.organisation.name} on Ascensis with the code ${code}.`) : org.organisation.name;
-  void Share.share({ message }).then((r) => { if (r.action === Share.sharedAction) track('club_shared', { via: 'link' }); }).catch(() => undefined);
+    ? `Join ${org.organisation.name} on Ascensis: ${link}`
+    : code ? `Join ${org.organisation.name} on Ascensis with the code ${code}.` : org.organisation.name;
+  void shareText('club', message).then((sent) => { if (sent) track('club_shared', { via: 'link' }); });
 }
 
 /**

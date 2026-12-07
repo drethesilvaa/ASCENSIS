@@ -4,6 +4,46 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Recruiter badge (2026-12-07)
+
+**Changed.** A code-drawn badge (a banner on a pole, one to three stars, bronze, silver or gold) for athletes holding a recruiting trophy. The tier is the highest trophy earned (`recruiterTier()` in the engine). It joins the existing picker for the badge on the profile photo, next to the athlete and class badges. `PATCH /character` accepts `featuredBadge: 'recruiter'` only once a trophy is earned (400 before); player cards gain `recruiterTier` and show `featuredBadge: 'recruiter'` only while it is still earned. pt-PT: "Recrutador" in `pt-share.ts`. Additive; older app builds show the profile badge instead.
+
+**Verified.** E2E: 400 before the trophy, 200 after, the card shows tier 1. Engine unit test for the tiers and for "no XP, kept once earned". All engine, API unit and mobile tests and typechecks pass. The full e2e run has one failure, `sports.e2e-spec.ts`, which fails without these changes too.
+
+**Not verified.** The badge on a device or simulator (I only drew the three tiers as a flat SVG preview). The badge shows no tier name, only stars and metal. The achievements and trophy-room screens (`achievements.tsx`, `TrophyMedal.tsx`) were being edited by someone else at the time and were left alone.
+
+## Recruiting trophies (2026-12-07)
+
+**Changed.** Three achievements, "One More at the Fire", "A Small Company" and "The Gathering", for 1, 3 and 10 friends who signed up with the athlete's invite code and finished setup. 0 XP, kept once earned (new `friends_invited` condition and `friendsInvited` fact; pt-PT in `pt-share.ts`). The inviter's trophies are checked the moment the friend finishes onboarding, not only at their next session. Engine version left at 1.4.0 on purpose: no coefficient changed, and a bump recalculates everyone. See `docs/PROGRESSION.md`.
+
+**Verified.** E2E: signed up but not set up gives nothing; set up gives the first trophy with no action by the inviter; three live friends give the second; a friend deleting their account keeps the first. Engine, API unit, mobile tests and typechecks pass. One full-suite e2e failure, `sports.e2e-spec.ts` "builds running and hybrid views", fails the same way without these changes.
+
+**Not done: the cosmetic.** There is no unlockable cosmetic mechanism for athletes today: banners are shipped photos, and `Character.title` is free text with no picker in the app. A real cosmetic needs a new banner or badge asset and a picker; that is waiting on an art decision. The trophies show in the achievements list and on the profile like any other. Not verified on a device.
+
+## Invite taps and sign-up credit (2026-12-07)
+
+**Changed.** An invite code is the slug of the athlete's link in capitals (`ABCD2345`). It is accepted wherever a creator code is: `POST /auth/register` `referralCode`, `POST /me/referral` (same first week, once, not your own), and the live check `GET /creators/codes/:code` (valid, names the friend). A creator code is tried first. Credit is a `FriendInvite` row (inviter, invitee, date; additive migration `20261207130000`); no reward hangs on it. `GET /me/invite` adds `code`, `signedUp` and `taps`, and its message carries the code, because a store redirect cannot. `/i/<slug>` and `/g/<tag>` count taps by people (link-preview bots are ignored) in `Profile.inviteTaps` and `Guild.shareTaps`; the invite page shows the code. The sign-up field reads "Creator or invite code", and Friends shows how many joined. Old app builds: the same fields, plus new ones they ignore; their sign-up already sends whatever is typed.
+
+**Verified.** E2E: valid and invalid friend code at sign-up and after, second use 409, own code 400, 7-day window kept, counts per inviter, link previews not counted (friend and guild), pt-PT text. All engine, API and app unit tests, typechecks and the related e2e specs pass.
+
+**Not verified.** On a device, and the sign-up screen with a friend code typed by hand. **Not done:** automatic attribution across the store install (Android install referrer, iOS), so the friend must type or paste the code; no auto friend request or "open the inviter's profile" after sign-up; no reward; deleting either account removes the credit; the inviter cannot reset the link; `GET /me/referral` and the settings card still show creator codes only.
+
+## Personal invite links and a guild link (2026-12-07)
+
+**Changed.** `GET /me/invite` now returns the athlete's own link, `/api/v1/i/<slug>` (new nullable, unique `Profile.inviteSlug`, additive migration `20261207120000`, made the first time they share). The page greets the friend by the inviter's character name; phones go to their store. `message` now comes back in the app's language (pt-PT before: English only). Guild detail gains `shareUrl` (`/api/v1/g/<tag>`), a page naming the guild and saying where to find it; the guild share text now ends with that link. Old app builds keep working: the same fields, and the old `/r/friend` link still opens.
+
+**Verified.** E2E: same slug on every call and a different one per athlete, page text in English and pt-PT, Android redirect to Google Play, unknown slug and malformed slug give the plain page, guild page for a real and unknown tag. API unit and engine tests pass; API and app typecheck pass.
+
+**Not verified.** The links on a real phone, and the pages behind the production proxy. Taps and sign-ups are **not** counted or credited to the inviter, and the app does not open the inviter's profile after install (needs install attribution). The page names the character, not the account; an athlete cannot yet reset their link.
+
+## One path for shared text (2026-12-07)
+
+**Changed.** Every text the app hands to the share sheet (friend invite, guild, club, monthly review, belt, rivalry, evolution, coach link, creator links, data export) now goes through `shareText()` in `apps/mobile/src/lib/share.ts`. It translates each line to the athlete's language, counts the share (`text_shared`, by kind only), and never throws. Seven texts used to go out in English for pt-PT athletes (friend invite, profile invite, evolution, review, guild, belt, and the invite inside them). New pt-PT entries are in `packages/engine/src/i18n/pt-share.ts`. The friend invite is now built in the app from the API's `url` and `name`; `/me/invite` is unchanged for old builds.
+
+**Verified.** `packages/engine/test/share-text.test.ts` (every shared line has a full pt-PT translation, no English words left) and `apps/mobile/test/share-text.test.ts` (nothing else calls `Share.share`). Engine, mobile tests and mobile typecheck pass; lint has no errors.
+
+**Not verified.** The share sheet on a device, in either language. Not done: personal invite links (`?from=`), a guild link, localising `/me/invite` on the server, and the Android file-share path for images (unchanged).
+
 ## Disband a guild (2026-12-07)
 
 **Changed.** A guild leader can now disband the guild: `DELETE /guilds/:id` (leader only, 204). Members, requests, events, duels, photo and history go with it through the existing cascades, and its guild challenges (with their participants) are deleted explicitly, also when the last member leaves. The Members tab shows a "Disband guild" button for the leader, with a confirm card. Additive: old app builds keep using leave and kick. pt-PT strings added.

@@ -577,6 +577,8 @@ export class ProgressionService {
       establishedAttributes: result.attributes.filter((a) => measurable(a) && a.confidenceLevel === 'established').length,
       rediscoveryStarted: rediscoveryActive,
       guildMember: (await tx.guildMember.count({ where: { userId } })) > 0,
+      // Friends who signed up with this athlete's invite code and finished setting up.
+      friendsInvited: await tx.friendInvite.count({ where: { inviterId: userId, invitee: { profile: { onboardedAt: { not: null } } } } }),
       rivalriesCompleted: rivalries.length,
       rivalriesWon: rivalries.filter((r) => r.winnerId === userId).length,
       challengesCompleted: await tx.challengeParticipant.count({ where: { userId, status: 'completed' } }),

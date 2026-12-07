@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
+import { friendInviteText, shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Alert, Share, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useFriends, useInvite, usePlayerSearch } from '@/api/hooks';
 import { PlayerRow } from '@/components/game';
@@ -25,7 +26,7 @@ export default function Friends() {
   const add = (userId: string) => { setFailure(null); request.mutate(userId, { onError }); };
   const answer = (id: string, decision: 'accept' | 'decline') => { setFailure(null); respond.mutate({ id, decision }, { onError }); };
   const drop = (userId: string) => { setFailure(null); remove.mutate(userId, { onError }); };
-  const share = () => { if (invite.data) void Share.share({ message: invite.data.message }); };
+  const share = () => { if (invite.data) void shareText('friend', friendInviteText(invite.data)); };
   const confirmRemove = (userId: string, name: string) =>
     Alert.alert(`Remove ${name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => drop(userId) }]);
   const options = (userId: string, name: string) =>
@@ -114,6 +115,7 @@ export default function Friends() {
             {f.friends.length > 0 ? (
               <Card style={{ marginTop: space.lg }}>
                 <ListItem icon="link" color={colors.gold} title="Invite friends" detail="Share a link to Ascensis. They can find you by name once they're in." onPress={invite.data ? share : undefined} />
+                {invite.data?.signedUp ? <T variant="tiny" style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>{invite.data.signedUp === 1 ? '1 friend has joined with your code.' : `${invite.data.signedUp} friends have joined with your code.`}</T> : null}
               </Card>
             ) : null}
           </>

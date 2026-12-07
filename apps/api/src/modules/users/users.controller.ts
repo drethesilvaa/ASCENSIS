@@ -90,10 +90,20 @@ export class UsersController {
     const { disciplines, ...profile } = body;
     const before = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     await this.prisma.profile.update({ where: { userId: user.id }, data: { ...profile, onboardedAt: before.onboardedAt ?? new Date() } });
-    if (!before.onboardedAt) await markReferral(this.prisma, user.id, 'setUpAt');
+    if (!before.onboardedAt) {
+      await markReferral(this.prisma, user.id, 'setUpAt');
+      await this.creditInviter(user.id);
+    }
     await this.setDisciplines(user.id, disciplines);
     await this.afterProfileChange(user.id, before.bodyweightKg, profile.bodyweightKg);
     return this.me(user);
+  }
+
+  /** A friend finished setup: the friend who invited them may have earned a recruiting trophy. Never blocks the athlete's own setup. */
+  private async creditInviter(inviteeId: string): Promise<void> {
+    const invite = await this.prisma.friendInvite.findUnique({ where: { inviteeId }, select: { inviterId: true } });
+    if (!invite) return;
+    await this.progression.recalculate(invite.inviterId, { type: 'friend_setup', ref: inviteeId }).catch(() => undefined);
   }
 
   @Put('disciplines')

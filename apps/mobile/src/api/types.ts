@@ -352,7 +352,9 @@ export interface PlayerCard {
   classKey: string | null;
   className: string | null;
   /** Which badge the athlete shows on their photo. */
-  featuredBadge?: 'profile' | 'class';
+  featuredBadge?: 'profile' | 'class' | 'recruiter';
+  /** 0 to 3: how many recruiting trophies the athlete holds; 0 or absent shows no recruiter badge (older API builds omit it). */
+  recruiterTier?: number;
   /** The sport photo heading their profile; null (or absent on an older API) follows their main sport. */
   bannerKey?: string | null;
   level: number;
@@ -518,6 +520,8 @@ export interface GuildDetail {
     members?: number;
     nextLevelXp: number;
     inviteCode?: string;
+    /** A page anyone can open that names the guild and offers the app (older API builds omit it). */
+    shareUrl?: string;
     memberLimit: number;
     createdAt: string;
     pinnedMessage?: string | null;

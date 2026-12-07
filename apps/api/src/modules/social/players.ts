@@ -1,4 +1,4 @@
-import { getClass, getDiscipline, getRace, getRank, gradeLabel, isProfileBanner, isRankable, type ConfidenceLevel } from '@ascensis/engine';
+import { getClass, getDiscipline, getRace, getRank, gradeLabel, isProfileBanner, isRankable, RECRUITER_TROPHIES, recruiterTier, type ConfidenceLevel } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
 import { photoPath } from '../users/photo.js';
 
@@ -14,7 +14,9 @@ export interface PlayerCard {
   classKey: string | null;
   className: string | null;
   /** The badge the athlete chose to show on their photo; falls back to the profile badge without a class. */
-  featuredBadge: 'profile' | 'class';
+  featuredBadge: 'profile' | 'class' | 'recruiter';
+  /** 0 to 3: how far the athlete's recruiting trophies go (see recruiterTier). Draws the recruiter badge. */
+  recruiterTier: number;
   /** The sport photo the athlete chose for their profile; null follows their main sport. */
   bannerKey: string | null;
   level: number;
@@ -29,6 +31,9 @@ export interface PlayerCard {
   /** Current belt in each discipline with a belt ladder (a belt is part of an athlete's public identity). */
   belts: { disciplineKey: string; disciplineName: string; stepKey: string; stripes: number; label: string; verified: boolean }[];
 }
+
+/** A plain array: the card select below is `as const`, which would make an inline list read-only for Prisma. */
+const RECRUITER_KEYS: string[] = [...RECRUITER_TROPHIES];
 
 export const cardSelect = {
   userId: true,
@@ -47,6 +52,7 @@ export const cardSelect = {
     select: {
       guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } },
       photo: { select: { id: true } },
+      achievements: { where: { key: { in: RECRUITER_KEYS } }, select: { key: true } },
       disciplines: { where: { beltKey: { not: null } }, orderBy: { createdAt: 'asc' }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltVerified: true } },
     },
   },
@@ -68,6 +74,7 @@ type CardRow = {
   user: {
     guildMemberships: { guild: { id: string; name: string; tag: string } }[];
     photo: { id: string } | null;
+    achievements: { key: string }[];
     disciplines: { disciplineKey: string; beltKey: string | null; beltStripes: number | null; beltVerified: boolean }[];
   };
 };
@@ -86,7 +93,8 @@ export function toCard(row: CardRow): PlayerCard {
     rankColor: rank?.color ?? '#7B8794',
     classKey: row.classKey,
     className: row.classKey ? (getClass(row.classKey)?.name ?? null) : null,
-    featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class' : 'profile',
+    featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class' : row.featuredBadge === 'recruiter' && recruiterTier(row.user.achievements.map((a) => a.key)) > 0 ? 'recruiter' : 'profile',
+    recruiterTier: recruiterTier(row.user.achievements.map((a) => a.key)),
     bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,
     overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,

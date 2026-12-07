@@ -4,6 +4,8 @@ import {
   DEFAULT_APPEARANCE,
   getClass,
   getRace,
+  RECRUITER_TROPHIES,
+  recruiterTier,
   getRank,
   invalidAppearanceFields,
   isProfileBanner,
@@ -32,7 +34,7 @@ const appearance = z.object({
 });
 
 const createSchema = z.object({ name, appearance: appearance.partial().default({}), universeKey: z.string().max(40).optional() });
-const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), featuredBadge: z.enum(['profile', 'class']).optional(), bannerKey: z.string().max(40).nullish(), universeKey: z.string().max(40).optional() });
+const updateSchema = z.object({ name: name.optional(), appearance: appearance.partial().optional(), title: z.string().max(60).nullish(), featuredBadge: z.enum(['profile', 'class', 'recruiter']).optional(), bannerKey: z.string().max(40).nullish(), universeKey: z.string().max(40).optional() });
 const classSchema = z.object({ classKey: z.string().max(40) });
 const evolveSchema = z.object({ raceKey: z.string().max(40) });
 
@@ -101,6 +103,10 @@ export class CharactersController {
     }
     if (body.featuredBadge) {
       if (body.featuredBadge === 'class' && !character.classKey) throw new BadRequestException('Choose a class before showing its badge.');
+      if (body.featuredBadge === 'recruiter') {
+        const earned = await this.prisma.userAchievement.findMany({ where: { userId: user.id, key: { in: [...RECRUITER_TROPHIES] } }, select: { key: true } });
+        if (recruiterTier(earned.map((a) => a.key)) === 0) throw new BadRequestException('Invite a friend who finishes setup to earn the recruiter badge.');
+      }
       data.featuredBadge = body.featuredBadge;
     }
     if (body.bannerKey !== undefined) {

@@ -1,7 +1,8 @@
 import { DISCIPLINES } from '@ascensis/engine';
+import { shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useInviteAthlete } from '@/api/community';
 import { usePlayerSearch } from '@/api/hooks';
@@ -30,7 +31,7 @@ function InviteAthleteScreen() {
           <T variant="title" style={{ marginTop: space.sm }}>{`${athlete.name} has been invited`}</T>
           <T variant="small" style={{ marginTop: space.xs }}>{sent.emailed ? 'They got an email, and the invitation is also waiting in their Coaching screen.' : 'The email could not be sent, but the invitation is waiting in their Coaching screen. You can also send them the link.'}</T>
           <T variant="tiny" style={{ marginTop: space.sm }}>After they accept, Ascensis verifies the relationship. Then you can record their competition results.</T>
-          {!sent.emailed ? <Button label="Share invitation link" icon="link" variant="secondary" onPress={() => void Share.share({ message: sent.inviteUrl })} style={{ marginTop: space.md }} /> : null}
+          {!sent.emailed ? <Button label="Share invitation link" icon="link" variant="secondary" onPress={() => void shareText('coach', sent.inviteUrl)} style={{ marginTop: space.md }} /> : null}
           <Button label="Done" onPress={() => router.back()} style={{ marginTop: space.md }} />
         </Card>
       </Screen>

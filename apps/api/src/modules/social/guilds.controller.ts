@@ -1,3 +1,4 @@
+import { AppLinks } from '../../common/app-links.js';
 import { Feature } from '../../common/features.js';
 import {
   addDays,
@@ -113,6 +114,7 @@ export class GuildsController {
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
     private readonly storage: PhotoStorage,
+    private readonly links: AppLinks,
   ) {}
 
   private async today(userId: string): Promise<string> {
@@ -330,6 +332,8 @@ export class GuildsController {
         // Members only: the group chat and, for leaders and officers, the invite code.
         chatUrl: mine ? guild.chatUrl : null,
         inviteCode: manager ? guild.inviteCode : undefined,
+        // A page anyone can open: it names the guild and offers the app.
+        shareUrl: this.links.guildLink(guild.tag),
       },
       myRole: mine?.role ?? null,
       myRequest,

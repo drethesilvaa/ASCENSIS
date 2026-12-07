@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
+import { shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 import { api, errorMessage } from '@/api/client';
 import { Button, Card, Notice, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
@@ -23,7 +24,7 @@ export default function DataSettings() {
         a.click();
         URL.revokeObjectURL(url);
       } else {
-        await Share.share({ title: 'Ascensis data export', message: json });
+        await shareText('export', json, { title: 'Ascensis data export', raw: true });
       }
     } catch (e) {
       setExportError(errorMessage(e));

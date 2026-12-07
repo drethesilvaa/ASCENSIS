@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Alert, Linking, Modal, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useGuild, useGuildDuels, useGuildEvents, useGuildFeed, useGuildRequests, useMyGuilds } from '@/api/hooks';
 import type { GuildDetail, GuildDuelView, GuildEventView, GuildFeedItem, GuildMemberView } from '@/api/types';
@@ -71,7 +72,7 @@ function Hero({ d }: { d: GuildDetail }) {
   const manager = d.myRole === 'leader' || d.myRole === 'officer';
   const share = () => {
     const code = g.inviteCode ? ` Invite code: ${g.inviteCode}.` : '';
-    void Share.share({ message: `Join my guild ${g.name} [${g.tag}] on Ascensis. Search for ${g.tag} under Social → Guilds.${code}` });
+    void shareText('guild', `Join my guild ${g.name} [${g.tag}] on Ascensis. Search for ${g.tag} under Social → Guilds.${code}${g.shareUrl ? `\n${g.shareUrl}` : ''}`);
   };
   const openChat = () => {
     if (!g.chatUrl) return;

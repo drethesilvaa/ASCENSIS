@@ -223,12 +223,14 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
   );
 }
 
-type BadgeKind = 'profile' | 'class';
+type BadgeKind = 'profile' | 'class' | 'recruiter';
 type BadgeOption = { kind: BadgeKind; key: string; name: string };
 
 function badgeOptions(p: PlayerCard): BadgeOption[] {
   const options: BadgeOption[] = [{ kind: 'profile', key: p.raceKey, name: raceName(p.raceKey, p.raceName) }];
   if (p.classKey && p.className) options.push({ kind: 'class', key: p.classKey, name: className(p.classKey, p.className) ?? p.className });
+  // Earned by bringing friends in: the key is the tier, which sets the metal.
+  if ((p.recruiterTier ?? 0) > 0) options.push({ kind: 'recruiter', key: String(p.recruiterTier), name: 'Recruiter' });
   return options;
 }
 
@@ -267,7 +269,7 @@ function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: bo
           <Icon name="close" size={24} color={colors.text} />
         </Pressable>
         <ProgressionBadge kind={current.kind} badgeKey={current.key} size={240} label={current.name} />
-        <T variant="tiny" color={colors.gold} style={{ marginTop: space.lg }}>{current.kind === 'profile' ? 'ATHLETE PROFILE' : 'CLASS'}</T>
+        <T variant="tiny" color={colors.gold} style={{ marginTop: space.lg }}>{current.kind === 'profile' ? 'ATHLETE PROFILE' : current.kind === 'recruiter' ? 'RECRUITER' : 'CLASS'}</T>
         <T variant="display" center style={{ marginTop: space.xs }}>{current.name}</T>
 
         {choosing ? (

@@ -206,6 +206,7 @@ type AnalyticsEvent =
   | 'organisation_invite_answered'
   | 'club_joined'
   | 'club_shared'
+  | 'text_shared'
   | 'club_posted'
   | 'club_leaderboard_set'
   | 'coach_invited'

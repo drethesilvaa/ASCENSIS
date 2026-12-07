@@ -1,15 +1,20 @@
 import { addDays, conditionProgress, getRank, muscleSets, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
-import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
+import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { todayFor } from '../../common/dates.js';
+import { requestLang, trFor } from '../../common/i18n.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { isBlockedBetween } from '../moderation/safety.js';
 import { cardsFor, friendIds } from '../social/players.js';
 import { bodyMap, byMonth, calendarDays, periodRange, previousPeriod, sharedStreak, totals, weeklyProgress, type StatActivity } from './stats.js';
 
+/** Letters and digits without look-alikes (no 0/O, 1/I/L). */
+const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const WEEKS = 12;
 /** The calendar covers about six months. */
 const CALENDAR_DAYS = 182;
@@ -76,6 +81,8 @@ export class ProfileController {
         })
         // Closest first; ties go to the smaller goal.
         .sort((a, b) => b.current / b.target - a.current / a.target || a.target - b.target)
+        // Practice trophies are many and close (10 days): at most one, so they do not crowd out the other goals.
+        .filter((t, i, all) => !t.key.startsWith('practice_') || all.findIndex((x) => x.key.startsWith('practice_')) === i)
         .slice(0, NEXT_TROPHIES)
       : [];
 
@@ -153,13 +160,47 @@ export class ProfileController {
     };
   }
 
-  /** A link to share with a friend who does not have the app yet. */
+  /**
+   * A link to share with a friend who does not have the app yet. It is the
+   * athlete's own (…/i/<slug>), so the page can say who invited them, and the
+   * message comes back in the athlete's language.
+   */
   @Get('me/invite')
-  async invite(@CurrentUser() user: AuthUser) {
-    const character = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
-    const url = this.links.creatorStoreLink('friend');
+  async invite(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    const [character, slug, signedUp, profile] = await Promise.all([
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } }),
+      this.inviteSlug(user.id),
+      this.prisma.friendInvite.count({ where: { inviterId: user.id } }),
+      this.prisma.profile.findUnique({ where: { userId: user.id }, select: { inviteTaps: true } }),
+    ]);
+    const url = slug ? this.links.friendInviteLink(slug) : this.links.creatorStoreLink('friend');
     const name = character?.name ?? 'me';
-    return { url, name, message: `Train with me on ${this.links.product}. Search for ${name} once you're in. ${url}` };
+    const lang = requestLang(req);
+    // The code is in the message too: a store redirect cannot carry it, and a friend types it at sign-up.
+    const message = trFor(lang, `Train with me on ${this.links.product}. Search for ${name} once you're in. ${url}`)
+      + (slug ? `\n${trFor(lang, `Invite code at sign-up: ${slug.toUpperCase()}`)}` : '');
+    // `signedUp`: accounts that used the code (a count, never who). `taps`: people who opened the link.
+    return { url, name, message, code: slug ? slug.toUpperCase() : null, signedUp, taps: profile?.inviteTaps ?? 0 };
+  }
+
+  /** The athlete's invite slug, made on first use. Null only if the profile is missing. */
+  private async inviteSlug(userId: string): Promise<string | null> {
+    const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { inviteSlug: true } });
+    if (!profile) return null;
+    if (profile.inviteSlug) return profile.inviteSlug;
+    // Eight letters and digits, no look-alikes: about 2.8 trillion links, so a clash is retried, not expected.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const slug = Array.from({ length: 8 }, () => SLUG_ALPHABET[randomInt(SLUG_ALPHABET.length)]).join('');
+      try {
+        // Only fills an empty slot, so two taps at once keep the first slug.
+        const made = await this.prisma.profile.updateMany({ where: { userId, inviteSlug: null }, data: { inviteSlug: slug } });
+        if (made.count === 1) return slug;
+        return (await this.prisma.profile.findUnique({ where: { userId }, select: { inviteSlug: true } }))?.inviteSlug ?? null;
+      } catch {
+        // Unique clash with another athlete's slug: try another.
+      }
+    }
+    return null;
   }
 
   /** Friends with whom the athlete has done the daily puzzle at least two days running. */

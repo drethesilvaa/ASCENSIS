@@ -26,6 +26,17 @@ export function markReferral(db: Pick<Tx, 'referral'>, userId: string, milestone
   return db.referral.updateMany({ where: { userId, [milestone]: null }, data: { [milestone]: at } });
 }
 
+/** A friend's invite code is their link's slug, typed in capitals: ABCD2345 is abcd2345. */
+export const INVITE_SLUG = /^[a-z0-9]{6,16}$/;
+
+/** The athlete whose invite code this is, or null. Creator codes are tried first by the callers. */
+export async function findInviter(db: Pick<Tx, 'profile'>, code: string) {
+  const slug = code.trim().toLowerCase();
+  if (!INVITE_SLUG.test(slug)) return null;
+  const profile = await db.profile.findUnique({ where: { inviteSlug: slug }, select: { userId: true, user: { select: { character: { select: { name: true } } } } } });
+  return profile ? { userId: profile.userId, name: profile.user.character?.name ?? null } : null;
+}
+
 /** The active creator with this code, or null. */
 export async function findActiveInfluencer(db: Pick<Tx, 'influencer'>, code: string) {
   const normalised = normaliseCode(code);

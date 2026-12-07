@@ -3,7 +3,7 @@ import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { trMaybe } from '@/lib/i18n';
 
-type BadgeKind = 'profile' | 'class';
+type BadgeKind = 'profile' | 'class' | 'recruiter';
 
 /**
  * Painted badges. Every PNG is square with the art centred and the same small
@@ -37,11 +37,39 @@ const CLASS_BADGES: Record<string, BadgeArt> = {
 export const MIND_BADGE: ImageSourcePropType = require('../../../assets/badges/mind.webp');
 
 export function ProgressionBadge({ kind, badgeKey, size, label }: { kind: BadgeKind; badgeKey: string; size: number; label: string }) {
+  if (kind === 'recruiter') return <RecruiterBadge tier={Number(badgeKey)} size={size} label={label} />;
   const art = (kind === 'profile' ? PROFILE_BADGES : CLASS_BADGES)[badgeKey];
   if (!art) return kind === 'class' && getClass(badgeKey) ? <DrawnClassBadge classKey={badgeKey} size={size} label={label} /> : null;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(`${label} badge`)} style={{ width: size, height: size }}>
       <Image source={art.source} style={{ width: size, height: size }} />
+    </View>
+  );
+}
+
+/** Bronze, silver and gold, for one, three and ten friends brought in. */
+const RECRUITER_METAL = ['#B0773E', '#AEB7C2', '#E0B04A'] as const;
+
+/**
+ * The recruiter badge, drawn in code: a medallion with a banner on a pole and
+ * one, two or three stars above it, one per trophy earned. Tier 1 to 3.
+ */
+export function RecruiterBadge({ tier, size, label }: { tier: number; size: number; label: string }) {
+  const level = Math.min(3, Math.max(1, Math.round(tier) || 1));
+  const color = RECRUITER_METAL[level - 1]!;
+  // Stars centred on the vertical axis, 3.6 apart.
+  const stars = Array.from({ length: level }, (_, i) => 12 + (i - (level - 1) / 2) * 3.6);
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(`${label} badge`)} style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Circle cx={12} cy={12} r={11.2} fill={color} />
+        <Circle cx={12} cy={12} r={9.4} fill="none" stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.6} />
+        {/* The banner: a pole and a swallow-tailed flag. */}
+        <Path d="M8.6 17.8V9.2M8.6 9.8h7.4l-1.7 2.2 1.7 2.2H8.6" fill="none" stroke="#FFFFFF" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+        {stars.map((x) => (
+          <Path key={x} d={`M${x} 4.6l.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2.7-1.5Z`} fill="#FFFFFF" />
+        ))}
+      </Svg>
     </View>
   );
 }

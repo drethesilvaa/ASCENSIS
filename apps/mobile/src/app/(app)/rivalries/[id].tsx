@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { shareText } from '@/lib/share';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useRivalry } from '@/api/hooks';
@@ -82,7 +83,7 @@ export default function RivalryDetail() {
       : d.outcome === 'draw'
         ? `${rivalName} and I finished level in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis.`
         : `${rivalName} edged me in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis. Rematch is on.`;
-    void Share.share({ message: isDuel(d) ? line : tr(line) });
+    void shareText('rivalry', line);
   };
 
   const kicker = r

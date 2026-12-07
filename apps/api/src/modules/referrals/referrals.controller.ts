@@ -9,7 +9,7 @@ import { escapeHtml, sendHtmlPage } from '../../common/html-page.js';
 import { type Lang, requestLang, trFor } from '../../common/i18n.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { codeSchema, findActiveInfluencer, hashReportToken, newReportToken, normaliseCode, REFERRAL_WINDOW_DAYS } from './codes.js';
+import { codeSchema, findActiveInfluencer, findInviter, hashReportToken, newReportToken, normaliseCode, REFERRAL_WINDOW_DAYS } from './codes.js';
 import { ReferralsService } from './referrals.service.js';
 import { notFoundBody, reportBody, reportCopy, storeLinkBody } from './report-page.js';
 
@@ -44,7 +44,9 @@ export class ReferralsController {
   @Get('creators/codes/:code')
   async check(@Param('code') code: string): Promise<{ valid: boolean; code: string; name: string | null; club: ClubPreview | null }> {
     const influencer = await findActiveInfluencer(this.prisma, code);
-    return { valid: !!influencer, code: normaliseCode(code), name: influencer?.name ?? null, club: influencer?.club ? await this.clubPreview(influencer.club.id) : null };
+    // Not a creator's: a friend's invite code is also fine, and names the friend.
+    const inviter = influencer ? null : await findInviter(this.prisma, code);
+    return { valid: !!influencer || !!inviter, code: normaliseCode(code), name: influencer?.name ?? inviter?.name ?? null, club: influencer?.club ? await this.clubPreview(influencer.club.id) : null };
   }
 
   /**
@@ -108,7 +110,12 @@ ${stores}`,
   @Post('me/referral')
   async attach(@CurrentUser() user: AuthUser, @Body(new ZodPipe(attachSchema)) body: z.infer<typeof attachSchema>) {
     const influencer = await findActiveInfluencer(this.prisma, body.code);
-    if (!influencer) throw new BadRequestException('That creator code was not found.');
+    if (!influencer) {
+      // Not a creator's code: a friend's invite code works the same way, in the same first week.
+      const inviter = await findInviter(this.prisma, body.code);
+      if (!inviter) throw new BadRequestException('That creator code was not found.');
+      return this.attachFriend(user.id, inviter, body.code);
+    }
     const account = await this.prisma.user.findUniqueOrThrow({
       where: { id: user.id },
       select: {
@@ -143,6 +150,22 @@ ${stores}`,
     return { code: influencer.code, name: influencer.name };
   }
 
+  private async attachFriend(userId: string, inviter: { userId: string; name: string | null }, code: string) {
+    if (inviter.userId === userId) throw new BadRequestException('That is your own invite code.');
+    const account = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, invitedBy: { select: { id: true } } } });
+    if (account.invitedBy) throw new ConflictException('This account already has an invite code.');
+    if (Date.now() - account.createdAt.getTime() >= REFERRAL_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+      throw new ForbiddenException(`Invite codes can only be added in the first ${REFERRAL_WINDOW_DAYS} days after creating an account.`);
+    }
+    try {
+      await this.prisma.friendInvite.create({ data: { inviterId: inviter.userId, inviteeId: userId } });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('This account already has an invite code.');
+      throw error;
+    }
+    return { code: normaliseCode(code), name: inviter.name };
+  }
+
   /**
    * A creator's store link (for their bio and posts). Phones go straight to their store with
    * the creator's campaign tag, so App Store Connect and Play Console report installs and
@@ -171,6 +194,52 @@ ${stores}`,
     const lang = requestLang(req);
     const body = storeLinkBody(lang, { product: this.links.product, name: influencer?.name ?? null, code: code ?? null, club: influencer?.club?.name ?? null, appStore, playStore });
     this.page(res, 200, reportCopy(lang).store.title(this.links.product), body, lang, this.links.product);
+  }
+
+  /**
+   * An athlete's personal invite link. Phones go straight to their store; any
+   * other browser gets a page that says who invited them. An unknown link
+   * still gets the plain "get the app" page: a friend should never hit a dead end.
+   */
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('i/:slug')
+  async friendLink(@Req() req: Request, @Param('slug') raw: string, @Headers('user-agent') userAgent: string | undefined, @Res() res: Response): Promise<void> {
+    const slug = /^[a-z0-9]{6,16}$/.test(raw.toLowerCase()) ? raw.toLowerCase() : null;
+    const profile = slug ? await this.prisma.profile.findUnique({ where: { inviteSlug: slug }, select: { userId: true, user: { select: { character: { select: { name: true } } } } } }) : null;
+    if (profile && !BOT.test(userAgent ?? '')) await this.prisma.profile.update({ where: { userId: profile.userId }, data: { inviteTaps: { increment: 1 } } }).catch(() => undefined);
+    // The page also says the code to type at sign-up: the store redirect cannot carry it.
+    const lang = requestLang(req);
+    const intro = slug && profile ? `<p class="small">${escapeHtml(trFor(lang, `When you create your account, enter the invite code ${slug.toUpperCase()}.`))}</p>` : null;
+    this.sendToStore(req, res, userAgent, { name: profile?.user.character?.name ?? null, intro, introAfter: true });
+  }
+
+  /** A guild's share link: names the guild, tells the friend where to find it in the app. */
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('g/:tag')
+  async guildLink(@Req() req: Request, @Param('tag') raw: string, @Headers('user-agent') userAgent: string | undefined, @Res() res: Response): Promise<void> {
+    const tag = raw.toUpperCase();
+    const guild = /^[A-Z0-9]{2,5}$/.test(tag) ? await this.prisma.guild.findUnique({ where: { tag }, select: { id: true, name: true, tag: true } }) : null;
+    if (guild && !BOT.test(userAgent ?? '')) await this.prisma.guild.update({ where: { id: guild.id }, data: { shareTaps: { increment: 1 } } }).catch(() => undefined);
+    const lang = requestLang(req);
+    const intro = guild
+      ? `<p>${escapeHtml(trFor(lang, `You are invited to the guild ${guild.name} [${guild.tag}] on ${this.links.product}.`))}</p><p class="small">${escapeHtml(trFor(lang, `Once you are in, search for ${guild.tag} under Social → Guilds.`))}</p>`
+      : null;
+    this.sendToStore(req, res, userAgent, { name: null, intro });
+  }
+
+  /** Phones to their store, everyone else to a page with both store buttons. */
+  private sendToStore(req: Request, res: Response, userAgent: string | undefined, p: { name: string | null; intro: string | null; introAfter?: boolean }): void {
+    const agent = userAgent ?? '';
+    const target = /iPhone|iPad|iPod/i.test(agent) ? this.links.appStoreUrl() : /Android/i.test(agent) ? this.links.playStoreUrl() : null;
+    if (target && !BOT.test(agent)) {
+      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(302, target);
+      return;
+    }
+    const lang = requestLang(req);
+    const buttons = storeLinkBody(lang, { product: this.links.product, name: p.name, code: null, club: null, appStore: this.links.appStoreUrl(), playStore: this.links.playStoreUrl() });
+    this.page(res, 200, reportCopy(lang).store.title(this.links.product), p.introAfter ? `${buttons}${p.intro ?? ''}` : `${p.intro ?? ''}${buttons}`, lang, this.links.product);
   }
 
   // ───────────── Staff ─────────────

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useInvite, useReport } from '@/api/hooks';
 import type { PeriodTotals, Report } from '@/api/types';
@@ -49,7 +50,7 @@ export default function ReportScreen() {
       r.ranksEarned.length > 0 ? `New rank: ${r.ranksEarned.at(-1)!.name}` : null,
       invite.data ? `\nTrain with me: ${invite.data.url}` : null,
     ].filter(Boolean);
-    void Share.share({ message: lines.join('\n') });
+    void shareText('review', lines.join('\n'));
   };
 
   return (

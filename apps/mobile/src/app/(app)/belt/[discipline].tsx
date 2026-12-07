@@ -1,12 +1,13 @@
 import { formatMonths, getDiscipline, gradeLabel, maxStripesFor, marksFor } from '@ascensis/engine';
+import { shareText } from '@/lib/share';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useBelts, type BeltJourney } from '@/api/belts';
 import { Belt } from '@/components/game/Belt';
 import { Async, Button, Card, EmptyState, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
-import { trMaybe } from '@/lib/i18n';
+import { tr, trMaybe } from '@/lib/i18n';
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -38,8 +39,8 @@ function Journey({ item }: { item: BeltJourney }) {
 
   const share = () => {
     const lines = [`${current.label} · ${item.disciplineName}`, `${formatMonths(outlook?.monthsAtBelt ?? 0)} at this belt, ${item.matHoursAtBelt} mat hours since my last promotion.`];
-    if (item.timeline.length > 1) lines.push(`My path: ${item.timeline.map((t) => t.name.replace(/ belt.*$/, '')).join(' → ')}`);
-    void Share.share({ message: `${lines.join('\n')}\nTracked on Ascensis.` });
+    if (item.timeline.length > 1) lines.push(`My path: ${item.timeline.map((t) => tr(t.name.replace(/ belt.*$/, ''))).join(' → ')}`);
+    void shareText('belt', `${lines.join('\n')}\nTracked on Ascensis.`);
   };
 
   const next = outlook?.next;

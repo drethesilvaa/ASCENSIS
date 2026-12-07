@@ -7,7 +7,7 @@ import { AppLinks } from '../../common/app-links.js';
 import { type Lang, toLang } from '../../common/i18n.js';
 import { resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
-import { findActiveInfluencer, markReferral } from '../referrals/codes.js';
+import { findActiveInfluencer, findInviter, markReferral } from '../referrals/codes.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
 
 // OWASP-recommended Argon2id parameters (m = 19 MiB, t = 2, p = 1).
@@ -72,13 +72,16 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
     if (existing) throw new ConflictException('An account with this email already exists.');
     const influencer = dto.referralCode ? await findActiveInfluencer(this.prisma, dto.referralCode) : null;
-    if (dto.referralCode && !influencer) throw new BadRequestException({ message: 'That creator code was not found. Check it, or leave it empty.', code: 'REFERRAL_CODE_NOT_FOUND' });
+    // Not a creator's code: it may be a friend's invite code.
+    const inviter = dto.referralCode && !influencer ? await findInviter(this.prisma, dto.referralCode) : null;
+    if (dto.referralCode && !influencer && !inviter) throw new BadRequestException({ message: 'That creator code was not found. Check it, or leave it empty.', code: 'REFERRAL_CODE_NOT_FOUND' });
 
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
         passwordHash: await hash(dto.password, ARGON2),
         emailVerificationRequired: true,
+        ...(inviter ? { invitedBy: { create: { inviterId: inviter.userId } } } : {}),
         ...(influencer ? { referral: { create: { influencerId: influencer.id, accountCreatedAt: new Date() } } } : {}),
         // A brand-new account has no blocks yet, so there is nothing to check before joining.
         ...(influencer?.club && dto.joinCreatorClub ? { organisationMemberships: { create: { organisationId: influencer.club.id } } } : {}),

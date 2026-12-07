@@ -1,7 +1,8 @@
 import { getClass, getRace, getRank, POTENTIAL_CONFIG } from '@ascensis/engine';
+import { friendInviteText, shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Share, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { useInvite, useMe, useOverview, usePlayer, useProfileStats } from '@/api/hooks';
 import { EvolutionCard, RankBadge, Stat } from '@/components/game';
 import { EmailVerificationNotice } from '@/components/game/EmailVerificationNotice';
@@ -10,6 +11,8 @@ import { useBelts } from '@/api/belts';
 import { AttributesCard, ProfileFeed, ProfileHeader } from '@/components/game/ProfileView';
 import { BodyMap, ProgressChart, TrainingCalendar } from '@/components/profile/charts';
 import { ACHIEVEMENT_ART } from '@/components/art/achievementArt';
+import { hasPracticeArt } from '@/components/art/practiceArt';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Avatar } from '@/components/art/Avatar';
 import { useMyBanner } from '@/components/art/banners';
 import type { PlayerCard } from '@/api/types';
@@ -49,7 +52,7 @@ export default function ProfileTab() {
   const setTab = (next: ProfilePart) => { lastTab = next; setTabState(next); };
 
   const refresh = () => { void player.refetch(); void overview.refetch(); void stats.refetch(); };
-  const share = () => { if (invite.data) void Share.share({ message: invite.data.message }); };
+  const share = () => { if (invite.data) void shareText('friend', friendInviteText(invite.data)); };
 
   const header = (
     <>
@@ -284,7 +287,9 @@ function NextTrophies({ items }: { items: { key: string; title: string; descript
         {items.map((t) => (
           <View key={t.key}>
             <Row>
-              {ACHIEVEMENT_ART[t.key] ? (
+              {hasPracticeArt(t.key) ? (
+                <TrophyMedal kind="achievement" category="craft" icon="crest" size={32} locked label={t.title} artKey={t.key} />
+              ) : ACHIEVEMENT_ART[t.key] ? (
                 <Image source={ACHIEVEMENT_ART[t.key]} style={{ width: 32, height: 32, opacity: 0.65 }} resizeMode="contain" accessibilityIgnoresInvertColors />
               ) : (
                 <Icon name="trophy" size={16} color={colors.gold} />

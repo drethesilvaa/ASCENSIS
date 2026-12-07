@@ -93,7 +93,7 @@ export const useQuests = () => get<QuestBoard>(['quests'], '/quests');
 export const useProfileStats = () => get<ProfileStats>(['profile-stats'], '/me/profile-stats');
 export const usePlayerProgress = (id: string | undefined, enabled = true) => get<PlayerProgress>(['player-progress', id], `/players/${id}/progress`, undefined, { enabled: !!id && enabled });
 export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
-export const useInvite = () => get<{ url: string; name: string; message: string }>(['invite'], '/me/invite');
+export const useInvite = () => get<{ url: string; name: string; message: string; /** The code to type at sign-up, with how many accounts used it and how many people opened the link (older API builds omit these). */ code?: string | null; signedUp?: number; taps?: number }>(['invite'], '/me/invite');
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
 /**
  * The test catalogue with the athlete's latest result per type. `lastXpAt`,
@@ -226,7 +226,7 @@ export const useLogActivity = () => useApiMutation<Record<string, unknown>, Acti
 export const useUpdateActivity = (id: string) => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: `/activities/${id}`, method: 'PATCH', body }));
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
 export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
-export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
+export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class' | 'recruiter'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
 /**
  * The profile banner. It heads both the profile (player card) and Home (overview), so both
  * caches are patched straight away and then refetched; null follows the main sport again.

@@ -1,7 +1,8 @@
 import { getRace, RACES, REATTUNE_COOLDOWN_DAYS, type RaceDef, type RequirementCheck } from '@ascensis/engine';
+import { friendInviteText, shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useCharacterHistory, useHeroes, useInvite, useOverview } from '@/api/hooks';
 import type { Overview } from '@/api/types';
@@ -54,8 +55,8 @@ export default function Evolution() {
           const behind = steps.filter((s) => s.status === 'held' || s.status === 'earlier');
           const benchmarks = (raceKey: string) => (heroes.data?.heroes ?? []).filter((h) => h.raceKey === raceKey);
           const share = () => {
-            const line = trMaybe(`I'm a ${current.name} on Ascensis. ${current.tagline}`);
-            void Share.share({ message: invite.data ? `${line}\n\n${invite.data.message}` : line });
+            const line = `I'm a ${current.name} on Ascensis. ${current.tagline}`;
+            void shareText('evolution', invite.data ? `${line}\n\n${friendInviteText(invite.data)}` : line);
           };
 
           const card = (s: Step) => (

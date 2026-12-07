@@ -1,7 +1,8 @@
 import { APPEARANCE_OPTIONS, type QuestObjective } from '@ascensis/engine';
+import { shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Share, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { api, errorMessage } from '@/api/client';
 import {
   type ClubLinks,
@@ -141,7 +142,7 @@ export function OrgRoster({ org }: { org: OrganisationDetail }) {
     try {
       // The roster is CSV, not JSON: the client hands non-JSON bodies back as `message`.
       const { message } = await api<{ message: string }>(`/organisations/${org.organisation.id}/roster.csv`);
-      await Share.share({ title: `${org.organisation.name} roster`, message });
+      await shareText('export', message, { title: `${org.organisation.name} roster`, raw: true });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -306,7 +307,7 @@ export function ClubLinkCard({ org }: { org: OrganisationDetail }) {
         <T variant="small" style={{ marginBottom: space.sm }}>{`Put this in your bio and stories. Fans tap it to open the club, or enter the code ${org.creator.code} when they sign up.${org.creator.active ? '' : ' Your code is turned off, so no one new can join.'}`}</T>
         {link ? <T variant="bodyStrong" selectable style={{ marginBottom: space.md }}>{link}</T> : null}
         <Button label="Share link" icon="share" small variant="secondary" style={{ alignSelf: 'flex-start' }}
-          onPress={() => void Share.share({ message: link ?? org.creator!.code }).catch(() => undefined)} />
+          onPress={() => void shareText('club', link ?? org.creator!.code)} />
       </Card>
     </Section>
   );

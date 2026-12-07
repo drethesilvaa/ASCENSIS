@@ -55,6 +55,16 @@ export class AppLinks {
     return `${base}/api/v1/c/${encodeURIComponent(code.toLowerCase())}`;
   }
 
+  /** An athlete's personal invite link: a page that welcomes the friend by name and offers the stores. */
+  friendInviteLink(slug: string): string {
+    return `${this.apiBase}/api/v1/i/${encodeURIComponent(slug)}`;
+  }
+
+  /** A guild's share link: a page that names the guild and offers the stores. */
+  guildLink(tag: string): string {
+    return `${this.apiBase}/api/v1/g/${encodeURIComponent(tag.toLowerCase())}`;
+  }
+
   /** The in-app link that opens a creator's club and offers to join it. */
   clubAppLink(code: string): string {
     return `${this.scheme}://join?code=${encodeURIComponent(code)}`;

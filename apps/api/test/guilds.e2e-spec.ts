@@ -43,6 +43,18 @@ describe('guilds: the weekly loop', () => {
     const suggested = (await api().get('/api/v1/guilds/suggested').set(outsider.auth).expect(200)).body.guilds;
     expect(suggested[0]).toMatchObject({ name: 'Dawn Runners', reason: 'Trains running' });
 
+    // Everyone sees the guild's share page link; the page names it and says where to find it.
+    const shareUrl = (await detail(outsider)).guild.shareUrl;
+    expect(shareUrl).toMatch(/\/api\/v1\/g\/dawn$/);
+    const page = await api().get(new URL(shareUrl).pathname).expect(200);
+    expect(page.text).toContain('Dawn Runners [DAWN]');
+    await api().get(new URL(shareUrl).pathname).set('user-agent', 'Slackbot-LinkExpanding 1.0').expect(200);
+    // A link-preview bot is not a person: only the first visit counts.
+    expect((await t.prisma.guild.findUniqueOrThrow({ where: { id: guildId }, select: { shareTaps: true } })).shareTaps).toBe(1);
+    expect(page.text).toContain('search for DAWN under Social');
+    expect((await api().get(new URL(shareUrl).pathname).set('accept-language', 'pt-PT').expect(200)).text).toContain('Foste convidado para a guild Dawn Runners [DAWN]');
+    expect((await api().get('/api/v1/g/nope').expect(200)).text).not.toContain('invited to the guild');
+
     await api().post(`/api/v1/guilds/${guildId}/join`).set(officer.auth).send({}).expect(201);
     await api().post(`/api/v1/guilds/${guildId}/join`).set(member.auth).send({}).expect(201);
     await api().post(`/api/v1/guilds/${guildId}/members/${officer.id}/role`).set(lead.auth).send({ role: 'officer' }).expect(201);

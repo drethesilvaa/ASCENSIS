@@ -46,6 +46,9 @@ model User {
 
   /// The creator code this account signed up with (see Referral).
   referral              Referral?
+  /// The friend whose invite code this account signed up with, and the accounts that signed up with this one's.
+  invitedBy             FriendInvite? @relation("FriendInviteInvitee")
+  friendInvites         FriendInvite[] @relation("FriendInviteInviter")
   profile               Profile?
   photo                 ProfilePhoto?
   character             Character?
@@ -675,6 +678,10 @@ model RefreshToken {
 
 model Profile {
   userId                  String    @id @db.Uuid
+  /// The athlete's own invite link (…/i/<slug>), made the first time they share. Opaque, so a link never reveals an account id.
+  inviteSlug              String?   @unique
+  /// Taps on the invite link (/i/<slug>) that were people, not link previews. Approximate.
+  inviteTaps              Int       @default(0)
   displayName             String
   sex                     Sex       @default(unspecified)
   birthYear               Int?
@@ -1457,6 +1464,8 @@ model Guild {
   /// Open guilds can be joined directly; closed ones need the invite code or an accepted request.
   isOpen          Boolean   @default(true)
   inviteCode      String    @unique
+  /// Taps on the guild's share page (/g/<tag>) that were people, not link previews. Approximate.
+  shareTaps       Int       @default(0)
   /// What the guild trains for: discipline keys or "general" (GUILD_FOCUS).
   focus           String[]  @default([])
   /// ISO 3166-1 alpha-2 country and ISO 639-1 language, for discovery. Optional.
@@ -2246,4 +2255,19 @@ model LeaderboardSnapshot {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, boardKey, weekStart])
+}
+
+/// One account that signed up with a friend's invite code. The inviter gets the
+/// count, never who: it holds only the two accounts and a date, and goes with
+/// either account when it is deleted. No reward hangs on it.
+model FriendInvite {
+  id        String   @id @default(uuid()) @db.Uuid
+  inviterId String   @db.Uuid
+  inviteeId String   @unique @db.Uuid
+  createdAt DateTime @default(now())
+
+  inviter User @relation("FriendInviteInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User @relation("FriendInviteInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@index([inviterId])
 }

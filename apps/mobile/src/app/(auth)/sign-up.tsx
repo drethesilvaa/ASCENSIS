@@ -88,14 +88,14 @@ export default function SignUp() {
 
       {showCode ? (
         <>
-          <Field label="Creator code (optional)" value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint={checked?.valid ? `Code from ${checked.name}. You get a "Joined with ${checked.name}" badge on your profile.` : 'Supports the creator and adds a badge to your profile. It can only be added in your first week.'} returnKeyType="go" onSubmitEditing={() => void submit()} />
+          <Field label="Creator or invite code (optional)" value={referralCode} onChangeText={(v) => setReferralCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} autoComplete="off" error={codeError} hint={checked?.valid ? `Code from ${checked.name}. You get a "Joined with ${checked.name}" badge on your profile.` : 'Supports the creator and adds a badge to your profile. It can only be added in your first week.'} returnKeyType="go" onSubmitEditing={() => void submit()} />
           {checked?.valid && checked.club ? (
             <Toggle label={`Join ${checked.club.name}`} description={`Members-only challenges from ${checked.name}. ${checked.name} sees your character name; other members don’t.`} value={joinClub} onChange={setJoinClub} />
           ) : null}
         </>
       ) : (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setShowCode(true)} style={{ alignSelf: 'flex-start', marginTop: -space.sm, marginBottom: space.lg }}>
-          <T variant="small" color={colors.gold}>Have a creator code?</T>
+          <T variant="small" color={colors.gold}>Have a creator or invite code?</T>
         </Pressable>
       )}
 

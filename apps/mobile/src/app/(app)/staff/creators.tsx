@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Share, View } from 'react-native';
+import { shareText } from '@/lib/share';
+import { Alert, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { type Creator, type CreatorStats, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
 import { Async, Button, Card, EmptyState, Field, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
@@ -17,9 +18,9 @@ function ReportLink({ name, url, onDone }: { name: string; url: string; onDone: 
       <T variant="small" style={{ marginTop: space.xs }}>Send this to the creator now. It is shown only once; if it is lost, make a new one. The page follows their browser&apos;s language; send the Portuguese version to Portuguese creators to be sure.</T>
       <T variant="tiny" selectable style={{ marginTop: space.sm, color: colors.text }}>{url}</T>
       <Row gap={space.sm} style={{ marginTop: space.md, flexWrap: 'wrap' }}>
-        <Button label="Share or copy" icon="link" small onPress={() => void Share.share({ message: url })} />
+        <Button label="Share or copy" icon="link" small onPress={() => void shareText('creator', url)} />
         {/* The report page reads ?lang=pt before the browser's language. */}
-        <Button label="Portuguese version" icon="link" variant="secondary" small onPress={() => void Share.share({ message: `${url}?lang=pt` })} />
+        <Button label="Portuguese version" icon="link" variant="secondary" small onPress={() => void shareText('creator', `${url}?lang=pt`)} />
         <Button label="Done" variant="ghost" small onPress={onDone} />
       </Row>
     </Card>
@@ -147,7 +148,7 @@ function CreatorCard({ creator }: { creator: Creator }) {
       <View style={{ marginTop: space.md }}>
         <T variant="label">Store link (for their bio)</T>
         <T variant="tiny" selectable style={{ marginTop: space.xs, color: colors.text }}>{creator.storeLink}</T>
-        <Button label="Share store link" icon="link" variant="ghost" small onPress={() => void Share.share({ message: creator.storeLink })} style={{ alignSelf: 'flex-start' }} />
+        <Button label="Share store link" icon="link" variant="ghost" small onPress={() => void shareText('creator', creator.storeLink)} style={{ alignSelf: 'flex-start' }} />
       </View>
       <ClubSection creator={creator} />
       {rotate.error || update.error ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{errorMessage(rotate.error ?? update.error)}</Notice></View> : null}

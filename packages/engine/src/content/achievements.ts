@@ -25,6 +25,8 @@ export type AchievementCondition =
   | { kind: 'established_attributes'; count: number }
   | { kind: 'rediscovery_started' }
   | { kind: 'guild_member' }
+  /** Friends who signed up with the athlete's invite code and finished setting up. */
+  | { kind: 'friends_invited'; count: number }
   | { kind: 'rivalries_completed'; count: number }
   | { kind: 'rivalries_won'; count: number }
   | { kind: 'challenges_completed'; count: number }
@@ -71,6 +73,8 @@ export interface AchievementFacts {
   establishedAttributes: number;
   rediscoveryStarted: boolean;
   guildMember: boolean;
+  /** Optional so older callers can omit it (treated as 0). */
+  friendsInvited?: number;
   rivalriesCompleted: number;
   rivalriesWon: number;
   challengesCompleted: number;
@@ -87,6 +91,15 @@ export interface AchievementFacts {
   matHoursAtBelt?: number;
   /** Belt entries verified by a coach or staff. */
   verifiedBelts?: number;
+}
+
+/** The recruiting trophies, lowest first. The highest one earned sets the tier of the recruiter badge (1 bronze, 2 silver, 3 gold). */
+export const RECRUITER_TROPHIES: readonly string[] = ['first_recruit', 'three_recruits', 'ten_recruits'];
+
+/** 0 when none is earned; otherwise 1 to 3. */
+export function recruiterTier(unlockedKeys: Iterable<string>): number {
+  const have = new Set(unlockedKeys);
+  return RECRUITER_TROPHIES.reduce((tier, key, i) => (have.has(key) ? i + 1 : tier), 0);
 }
 
 export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
@@ -116,6 +129,10 @@ export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { key: 'veteran', title: 'Veteran', description: 'Four hundred hours of mastery in a single discipline.', category: 'legacy', xp: 600, icon: 'book', condition: { kind: 'mastery_hours', hours: 400 } },
   { key: 'rekindled', title: 'Rekindled', description: 'Returned to a discipline you had set down.', category: 'legacy', xp: 150, icon: 'ember', condition: { kind: 'rediscovery_started' } },
   { key: 'banner', title: 'Under a Banner', description: 'Joined a guild.', category: 'fellowship', xp: 60, icon: 'banner', condition: { kind: 'guild_member' } },
+  // Recruiting: counted when the friend has signed up with the athlete's code and finished setup. No XP: an invite never stands in for training.
+  { key: 'first_recruit', title: 'One More at the Fire', description: 'A friend you invited finished setting up.', category: 'fellowship', xp: 0, icon: 'flag', condition: { kind: 'friends_invited', count: 1 } },
+  { key: 'three_recruits', title: 'A Small Company', description: 'Three friends you invited finished setting up.', category: 'fellowship', xp: 0, icon: 'banner', condition: { kind: 'friends_invited', count: 3 } },
+  { key: 'ten_recruits', title: 'The Gathering', description: 'Ten friends you invited finished setting up.', category: 'fellowship', xp: 0, icon: 'crest', condition: { kind: 'friends_invited', count: 10 } },
   { key: 'first_rivalry', title: 'A Worthy Rival', description: 'Saw a rivalry through to its end.', category: 'fellowship', xp: 120, icon: 'swords', condition: { kind: 'rivalries_completed', count: 1 } },
   { key: 'rivalry_victor', title: 'By a Clear Margin', description: 'Won a rivalry.', category: 'fellowship', xp: 150, icon: 'swords', condition: { kind: 'rivalries_won', count: 1 } },
   { key: 'five_rivalries', title: 'Sharpened on Others', description: 'Completed five rivalries.', category: 'fellowship', xp: 300, icon: 'swords', condition: { kind: 'rivalries_completed', count: 5 } },
@@ -159,6 +176,7 @@ export function conditionMet(condition: AchievementCondition, f: AchievementFact
     case 'established_attributes': return f.establishedAttributes >= condition.count;
     case 'rediscovery_started': return f.rediscoveryStarted;
     case 'guild_member': return f.guildMember;
+    case 'friends_invited': return (f.friendsInvited ?? 0) >= condition.count;
     case 'rivalries_completed': return f.rivalriesCompleted >= condition.count;
     case 'rivalries_won': return f.rivalriesWon >= condition.count;
     case 'challenges_completed': return f.challengesCompleted >= condition.count;
@@ -186,13 +204,14 @@ export function newlyUnlocked(
  *   it rests on peak power, which falls only when its evidence is removed);
  * - hours at the current belt: a real promotion resets them;
  * - guild membership: leaving a guild does not undo having joined one;
+ * - friends invited: a friend who later deletes their account does not undo having brought them;
  * - rediscovery: a bonus window that ends by itself;
  * - granted: given by a quest reward, never by evaluation.
  * Every other condition rests on records the athlete can delete or edit
  * (activities, assessments, belts, records, XP, the rank they built), so when it stops being met
  * the trophy was earned on something that is no longer there, and it goes.
  */
-const KEPT_KINDS: ReadonlySet<AchievementCondition['kind']> = new Set(['established_attributes', 'belt_mat_hours', 'guild_member', 'rediscovery_started', 'granted']);
+const KEPT_KINDS: ReadonlySet<AchievementCondition['kind']> = new Set(['established_attributes', 'belt_mat_hours', 'guild_member', 'friends_invited', 'rediscovery_started', 'granted']);
 
 /** Unlocked achievements to take back: conditions no longer met, outside KEPT_KINDS. */
 export function noLongerEarned(
@@ -224,6 +243,7 @@ export function conditionProgress(condition: AchievementCondition, f: Achievemen
     case 'disciplines_practised': return of(f.disciplinesPractised, condition.count);
     case 'mastery_hours': return of(Math.floor(f.maxDisciplineMasteryHours), condition.hours);
     case 'established_attributes': return of(f.establishedAttributes, condition.count);
+    case 'friends_invited': return of(f.friendsInvited, condition.count);
     case 'rivalries_completed': return of(f.rivalriesCompleted, condition.count);
     case 'rivalries_won': return of(f.rivalriesWon, condition.count);
     case 'challenges_completed': return of(f.challengesCompleted, condition.count);
