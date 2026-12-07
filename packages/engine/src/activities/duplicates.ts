@@ -60,7 +60,7 @@ export function findDuplicate(candidate: ActivityInput, existing: readonly Activ
 }
 
 /** Measurements a second recording of the same session can add to the one that was kept. */
-const FILLABLE = ['distanceKm', 'avgHeartRate', 'maxHeartRate', 'elevationGainM', 'avgPowerW', 'splitsSecPerKm'] as const;
+const FILLABLE = ['distanceKm', 'avgHeartRate', 'maxHeartRate', 'elevationGainM', 'avgPowerW', 'caloriesKcal', 'splitsSecPerKm'] as const;
 export type FillableMetric = (typeof FILLABLE)[number];
 
 const missing = (v: unknown) => v === undefined || v === null || v === 0 || (Array.isArray(v) && v.length === 0);

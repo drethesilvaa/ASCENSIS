@@ -134,6 +134,9 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
   if (m.elevationGainM != null && (!isFiniteNumber(m.elevationGainM) || m.elevationGainM < 0 || m.elevationGainM > 20000)) {
     error('elevation_out_of_range', 'Elevation gain must be between 0 and 20 000 m.', 'elevationGainM');
   }
+  if (m.caloriesKcal != null && (!isFiniteNumber(m.caloriesKcal) || m.caloriesKcal < 0 || m.caloriesKcal > 20000)) {
+    error('calories_out_of_range', 'Calories must be between 0 and 20 000 kcal.', 'caloriesKcal');
+  }
   if (m.rounds != null && (!isFiniteNumber(m.rounds) || m.rounds < 0 || m.rounds > 60)) {
     error('rounds_out_of_range', 'Rounds must be between 0 and 60.', 'rounds');
   }

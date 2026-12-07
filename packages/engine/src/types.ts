@@ -67,6 +67,8 @@ export interface ActivityMetrics {
   rpe?: number | null;
   elevationGainM?: number | null;
   avgPowerW?: number | null;
+  /** Active energy the recording device measured. Shown to the athlete; never scored. */
+  caloriesKcal?: number | null;
   /** Per-kilometre split times in seconds (running). */
   splitsSecPerKm?: number[] | null;
   sets?: StrengthSet[] | null;

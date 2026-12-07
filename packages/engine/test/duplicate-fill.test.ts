@@ -28,6 +28,11 @@ describe('fillFromDuplicate: a second recording of the same session', () => {
     expect(fillFromDuplicate(phone, { splitsSecPerKm: [330, 335, 340, 332, 338] }, 20 * 60).filled).toEqual([]);
   });
 
+  it('takes the calories only the other recording measured', () => {
+    expect(fillFromDuplicate(phone, { caloriesKcal: 410 }, 28 * 60).metrics.caloriesKcal).toBe(410);
+    expect(fillFromDuplicate({ caloriesKcal: 380 }, { caloriesKcal: 410 }, 28 * 60).filled).toEqual([]);
+  });
+
   it('does not touch the metrics it was given', () => {
     const kept = { distanceKm: 5.0 };
     fillFromDuplicate(kept, garmin, 28 * 60);

@@ -15,7 +15,7 @@ function load(): HC | null {
   }
 }
 
-const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate'] as const;
+const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate', 'ActiveCaloriesBurned'] as const;
 
 /** Record types the permission screen last asked for: tells an update that reads a new type (steps) to ask once. */
 const ASKED_KEY = 'ascensis.healthConnect.askedTypes';
@@ -63,7 +63,7 @@ const activeSeconds = (session: Span & { segments?: (Span & { segmentType: numbe
 export const healthProvider: HealthProvider = {
   key: 'health_connect',
   name: 'Health Connect',
-  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate and distance', 'Exercise routes (GPS)'],
+  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate, distance and calories', 'Exercise routes (GPS)'],
 
   async availability() {
     const hc = load();
@@ -163,6 +163,19 @@ export const healthProvider: HealthProvider = {
           }
         } catch {
           // Distance and heart rate are optional detail.
+        }
+        try {
+          if (granted.has('ActiveCaloriesBurned')) {
+            let kcal = (await hc.aggregateRecord({ recordType: 'ActiveCaloriesBurned', timeRangeFilter: session, dataOriginFilter })).ACTIVE_CALORIES_TOTAL?.inKilocalories ?? 0;
+            // As with distance: sources outside the data-priority list aggregate to 0.
+            if (!(kcal > 0)) {
+              const { records: pieces } = await hc.readRecords('ActiveCaloriesBurned', { timeRangeFilter: session, dataOriginFilter });
+              kcal = pieces.reduce((sum, p) => sum + (p.energy?.inKilocalories ?? 0) * shareInside(p, r), 0);
+            }
+            if (kcal > 0 && kcal <= 20_000) metrics.caloriesKcal = Math.round(kcal);
+          }
+        } catch {
+          // Energy is optional detail.
         }
         // With route access granted, Health Connect returns the route inline; otherwise it is left out.
         const points = ROUTE_ACTIVITY_TYPES.includes(typeKey) ? r.exerciseRoute?.route ?? [] : [];

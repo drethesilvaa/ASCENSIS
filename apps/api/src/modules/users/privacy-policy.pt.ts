@@ -24,8 +24,8 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Conta:</b> endereço de email, palavra-passe (guardada apenas como hash seguro), nome de apresentação e um ID de conta.</li>
   <li><b>Perfil:</b> sexo, ano de nascimento, altura, peso corporal, fuso horário, unidades, língua da app e os desportos que praticas. O sexo, o ano de nascimento, a altura e o peso são opcionais; tornam as pontuações justas entre idades e tamanhos corporais.</li>
   <li><b>Treino:</b> as atividades, treinos, séries, distâncias, durações, recordes pessoais, avaliações e notas que registas ou importas.</li>
-  <li><b>Dados de saúde</b>, só se o permitires no Apple Health ou no Health Connect: treinos, distância, frequência cardíaca, frequência cardíaca em repouso, variabilidade da frequência cardíaca, sono e água. Apenas lemos; nunca escrevemos no Apple Health nem no Health Connect.</li>
-  <li><b>Localização:</b> o percurso GPS de um treino, quando o Apple Health ou o Health Connect o tem e permites o acesso aos percursos. A app não acompanha a tua localização em segundo plano.</li>
+  <li><b>Dados de saúde</b>, só se o permitires no Apple Health ou no Health Connect: treinos, distância, frequência cardíaca, frequência cardíaca em repouso, variabilidade da frequência cardíaca, sono, água e calorias gastas. Apenas lemos; nunca escrevemos no Apple Health nem no Health Connect.</li>
+  <li><b>Localização:</b> o percurso GPS de um treino, quando o Apple Health ou o Health Connect o tem e permites o acesso aos percursos. A app não acompanha a tua localização em segundo plano. Quando partilhas uma sessão como autocolante, o teu telemóvel pode perguntar à Apple ou à Google em que localidade fica um ponto do percurso já aparado.</li>
   <li><b>Fotos:</b> a tua foto de perfil e as fotos que associas às atividades. A app só recebe as fotos que escolhes.</li>
   <li><b>Atividade social:</b> amigos, guildas, desafios, reações, identificações, bloqueios e denúncias que fazes.</li>
   <li><b>Importações:</b> ficheiros de histórico de treino que importas do FitNotes, Hevy ou Strong.</li>

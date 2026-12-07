@@ -99,7 +99,7 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | PATCH | `/activities/:id` | Manual activities fully; imported ones notes only |
 | DELETE | `/activities/:id` | Soft-deletes and recalculates everything derived |
 
-`metrics`: `distanceKm, avgHeartRate, maxHeartRate, rpe, elevationGainM, avgPowerW, splitsSecPerKm[], sets[{ exerciseKey, reps, weightKg, holdSec?, rpe?, restSec?, isWarmup? }], sleepQuality, meals[{ name, items[{ name, kcal?, proteinG?, carbsG?, fatG? }] }], waterMl, label, rounds`.
+`metrics`: `distanceKm, avgHeartRate, maxHeartRate, rpe, elevationGainM, avgPowerW, caloriesKcal, splitsSecPerKm[], sets[{ exerciseKey, reps, weightKg, holdSec?, rpe?, restSec?, isWarmup? }], sleepQuality, meals[{ name, items[{ name, kcal?, proteinG?, carbsG?, fatG? }] }], waterMl, label, rounds`. `caloriesKcal` is active energy measured by the recording device: shown to the athlete, never scored, not sent to friends. A health re-sync adds it (and splits) to sessions that lack them.
 
 Fitness and sport activities can have one JPEG event photo. `POST /activities/:id/photos` accepts `{ mimeType: "image/jpeg", data: <base64>, caption? }`; `GET /activities/photos/:photoId` returns authenticated photo bytes for the owner or an accepted friend when the owner's event-photo sharing setting is enabled. `DELETE /activities/:id/photos/:photoId` removes it. Photos are resized on-device, stripped of EXIF metadata, and are never exposed through anonymous image URLs.
 

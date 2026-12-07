@@ -31,6 +31,7 @@ const READ = [
   'HKQuantityTypeIdentifierDistanceSwimming',
   'HKWorkoutRouteTypeIdentifier',
   'HKQuantityTypeIdentifierStepCount',
+  'HKQuantityTypeIdentifierActiveEnergyBurned',
 ] as const;
 
 const toKm = (quantity: number, unit: string): number | null => {
@@ -55,6 +56,14 @@ function elevationAscendedM(value: unknown): number | null {
   return null;
 }
 
+/** A workout's own energy total, for recordings without active-energy samples. */
+function energyKcal(value: { quantity: number; unit: string } | null | undefined): number | null {
+  if (!value || !Number.isFinite(value.quantity)) return null;
+  if (value.unit === 'kcal' || value.unit === 'Cal') return value.quantity;
+  if (value.unit === 'kJ') return value.quantity / 4.184;
+  return null;
+}
+
 const SLEEP_GAP_MS = 90 * 60_000;
 
 /**
@@ -69,7 +78,7 @@ const SLEEP_GAP_MS = 90 * 60_000;
 export const healthProvider: HealthProvider = {
   key: 'apple_health',
   name: 'Apple Health',
-  reads: ['Workouts', 'Sleep', 'Steps', 'Resting heart rate', 'Water', 'Workout heart rate and distance', 'Workout routes (GPS)'],
+  reads: ['Workouts', 'Sleep', 'Steps', 'Resting heart rate', 'Water', 'Workout heart rate, distance and calories', 'Workout routes (GPS)'],
 
   async availability() {
     const hk = load();
@@ -124,6 +133,14 @@ export const healthProvider: HealthProvider = {
         } catch {
           // Heart rate is optional detail; a workout without it is still a workout.
         }
+        let kcal: number | null = null;
+        try {
+          kcal = (await proxy.getStatistic('HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal'))?.sumQuantity?.quantity ?? null;
+        } catch {
+          // Energy is optional detail too.
+        }
+        kcal ??= energyKcal(w.totalEnergyBurned);
+        if (kcal && kcal > 0 && kcal <= 20_000) metrics.caloriesKcal = Math.round(kcal);
         let route: string | undefined;
         if (ROUTE_ACTIVITY_TYPES.includes(typeKey)) {
           try {

@@ -144,6 +144,16 @@ describe('the same run from the phone, a Garmin and Strava', () => {
     expect(summary).toMatchObject({ duplicates: 1, enriched: 1 });
     expect(await metricsOf(strava.id)).toMatchObject({ distanceKm: 8, avgHeartRate: 160 });
   });
+
+  it('a session imported before calories were read gets them on the next sync, once', async () => {
+    const workout = { externalId: 'hc-kcal-1', typeKey: 'running', startedAt: ago(5, 5), durationSec: 30 * 60, metrics: { distanceKm: 5 }, sourceApp: GARMIN };
+    await sync([workout]);
+    const stored = await t.prisma.activity.findFirstOrThrow({ where: { userId: a.id, externalId: 'hc-kcal-1' } });
+    expect(await sync([{ ...workout, metrics: { distanceKm: 5, caloriesKcal: 392 } }])).toMatchObject({ alreadyImported: 1 });
+    expect(await metricsOf(stored.id)).toMatchObject({ distanceKm: 5, caloriesKcal: 392 });
+    await sync([{ ...workout, metrics: { distanceKm: 5, caloriesKcal: 999 } }]);
+    expect(await metricsOf(stored.id)).toMatchObject({ caloriesKcal: 392 });
+  });
 });
 
 describe('daily step totals from a wearable', () => {

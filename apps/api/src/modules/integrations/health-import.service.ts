@@ -1,4 +1,4 @@
-import { correctedImportType, decodePolyline, getActivityType, ROUTE_MAX_LENGTH, ROUTE_MAX_POINTS, sourceAppName, type AthleteProfile } from '@ascensis/engine';
+import { correctedImportType, decodePolyline, fillFromDuplicate, getActivityType, ROUTE_MAX_LENGTH, ROUTE_MAX_POINTS, sourceAppName, type ActivityMetrics, type AthleteProfile } from '@ascensis/engine';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import type { Tx } from '../../common/prisma.service.js';
@@ -71,8 +71,8 @@ export class HealthImportService {
     // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
     if (route && result.outcome !== 'rejected') await this.storeRoute(tx, userId, provider, w.externalId, route);
     if (savedRouteId && result.outcome !== 'rejected' && result.outcome !== 'duplicate') await this.linkRoute(tx, userId, provider, w.externalId, savedRouteId);
-    // Same for per-km splits: sessions imported before splits were read get them on the next sync.
-    if (result.outcome === 'already_imported' && w.metrics.splitsSecPerKm?.length) await this.storeSplits(tx, userId, provider, w.externalId, w.metrics.splitsSecPerKm);
+    // Same for per-km splits and calories: sessions imported before they were read get them on the next sync.
+    if (result.outcome === 'already_imported') await this.backfill(tx, userId, provider, w.externalId, w.metrics);
 
     const { summary } = tally;
     if (result.outcome === 'already_imported') summary.alreadyImported++;
@@ -124,12 +124,15 @@ export class HealthImportService {
     if (activity) await linkSavedRoute(tx, userId, activity.id, savedRouteId);
   }
 
-  private async storeSplits(tx: Tx, userId: string, source: HealthProviderKey, externalId: string, splits: number[]) {
+  /** Adds what the stored session lacks; nothing it already has is changed. */
+  private async backfill(tx: Tx, userId: string, source: HealthProviderKey, externalId: string, read: HealthWorkoutInput['metrics']) {
+    if (!read.splitsSecPerKm?.length && !read.caloriesKcal) return;
     const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true, metrics: true, durationSec: true } });
-    const metrics = (activity?.metrics ?? {}) as Record<string, unknown>;
-    if (!activity || (Array.isArray(metrics.splitsSecPerKm) && metrics.splitsSecPerKm.length > 0)) return;
-    // The same bounds manual splits are held to.
-    if (splits.some((v) => v < 130 || v > 1800) || splits.reduce((a, b) => a + b, 0) > activity.durationSec * 1.05) return;
-    await tx.activity.update({ where: { id: activity.id }, data: { metrics: json({ ...metrics, splitsSecPerKm: splits }) } });
+    if (!activity) return;
+    const metrics = (activity.metrics ?? {}) as ActivityMetrics;
+    const { metrics: next, filled } = fillFromDuplicate(metrics, { splitsSecPerKm: read.splitsSecPerKm, caloriesKcal: read.caloriesKcal }, activity.durationSec);
+    // The same bound a new session is held to.
+    if (!filled.length || (next.caloriesKcal ?? 0) > 20_000) return;
+    await tx.activity.update({ where: { id: activity.id }, data: { metrics: json(next) } });
   }
 }

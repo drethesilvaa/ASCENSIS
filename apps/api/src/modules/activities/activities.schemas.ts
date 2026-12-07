@@ -65,6 +65,7 @@ const metricsObject = z
     rpe: num(0, 20).nullish(),
     elevationGainM: num(0, 100_000).nullish(),
     avgPowerW: num(0, 10_000).nullish(),
+    caloriesKcal: num(0, 100_000).nullish(),
     splitsSecPerKm: z.array(num(0, 36_000)).max(400).nullish(),
     sets: z.array(setSchema).max(300).nullish(),
     sleepQuality: num(0, 10).nullish(),

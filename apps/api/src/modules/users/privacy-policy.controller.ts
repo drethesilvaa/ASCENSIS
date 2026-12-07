@@ -63,8 +63,8 @@ export class PrivacyPolicyController {
   <li><b>Account:</b> email address, password (stored only as a secure hash), display name and an account ID.</li>
   <li><b>Profile:</b> sex, birth year, height, bodyweight, timezone, units and the sports you practise. Sex, birth year, height and weight are optional; they make scores fair across ages and body sizes.</li>
   <li><b>Training:</b> the activities, workouts, sets, distances, durations, personal records, assessments and notes you log or import.</li>
-  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, heart rate, resting heart rate, heart rate variability, sleep and water. We only read; we never write to Apple Health or Health Connect.</li>
-  <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. The app does not track your location in the background.</li>
+  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, heart rate, resting heart rate, heart rate variability, sleep, water and calories burned. We only read; we never write to Apple Health or Health Connect.</li>
+  <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. The app does not track your location in the background. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
   <li><b>Photos:</b> your profile picture and the photos you attach to activities. The app only receives the photos you pick.</li>
   <li><b>Social activity:</b> friends, guilds, challenges, reactions, tags, blocks and reports you make.</li>
   <li><b>Imports:</b> workout history files you import from FitNotes, Hevy or Strong.</li>
