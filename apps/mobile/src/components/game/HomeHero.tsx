@@ -75,7 +75,7 @@ export function HomeHero({ typeKey, banner, name, kicker, level, photoUrl, sex, 
         <View style={[styles.controls, { marginTop: insets.top + 8 }]}>
           {/* Centred on the screen, whatever sits on either side. */}
           <View pointerEvents="none" style={styles.brand} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <SvgXml xml={monoEmblemXml(colors.gold)} width={22} height={22} />
+            <SvgXml xml={monoEmblemXml(colors.text)} width={22} height={22} />
             <Text style={styles.brandWord}>ASCENSIS</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={t('a.dash.profile')} onPress={() => router.navigate('/character')} style={styles.avatar}>
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg },
   avatar: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', ...glass },
   brand: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  brandWord: { fontSize: 11, fontWeight: '600', letterSpacing: 4, color: colors.gold },
+  brandWord: { fontSize: 11, fontWeight: '600', letterSpacing: 4, color: colors.text },
   end: { flexDirection: 'row', gap: 8 },
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...glass },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

@@ -75,7 +75,7 @@ class ActivityForegroundService : Service() {
     }
     val pendingIntent = PendingIntent.getActivity(this, 1808, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(applicationInfo.icon)
+      .setSmallIcon(R.drawable.ascensis_notification)
       .setColor(Color.rgb(168, 121, 69))
       .setContentTitle(getString(R.string.ascensis_activity_title, activityName.uppercase()))
       .setContentText(getString(R.string.ascensis_activity_text, setCount))

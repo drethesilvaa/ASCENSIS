@@ -350,7 +350,7 @@ private fun SportRing(error: String?, onChoose: (WearSport) -> Unit) {
       Icon(
         painterResource(R.drawable.ascensis_emblem),
         contentDescription = stringResource(R.string.app_name),
-        tint = Palette.gold,
+        tint = Palette.text,
         modifier = Modifier.size(size * 0.1f),
       )
       // The name slides in from the side the ring is turning towards.

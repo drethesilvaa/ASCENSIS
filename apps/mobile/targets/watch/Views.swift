@@ -80,7 +80,7 @@ struct SportRingView: View {
               .resizable()
               .renderingMode(.template)
               .scaledToFit()
-              .foregroundStyle(Theme.gold)
+              .foregroundStyle(Theme.text)
               .frame(width: size * 0.11, height: size * 0.11)
               .accessibilityLabel(Text("Ascensis"))
             Text(LocalizedStringKey(sports[selected].name))

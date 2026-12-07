@@ -67,7 +67,7 @@ export default function Welcome() {
 
       <Row style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, justifyContent: 'space-between' }}>
         <Row gap={space.sm}>
-          <AscensisLogo size={32} />
+          <AscensisLogo size={32} color="#FFFFFF" />
           <T variant="bodyStrong" color="#FFFFFF" style={{ letterSpacing: 3 }}>ASCENSIS</T>
         </Row>
         <LanguageSwitch />
