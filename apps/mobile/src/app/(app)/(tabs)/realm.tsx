@@ -86,7 +86,7 @@ export default function Realm() {
       <PuzzlesToday />
 
       {guild.data?.guilds.length ? (
-        <Section title={guild.data.guilds.length > 1 ? 'Guilds' : 'Guild'}>
+        <Section title={guild.data.guilds.length > 1 ? 'Guilds' : 'Guild'} action="All guilds" onAction={() => router.push('/guilds')}>
           <Card style={{ paddingVertical: space.xs }}>
             {guild.data.guilds.map((g, i) => (
               <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={trMaybe(`Guild ${g.name}`)} onPress={() => router.push(`/guilds/${g.id}`)} style={({ pressed }) => ({ paddingVertical: space.sm, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}>
