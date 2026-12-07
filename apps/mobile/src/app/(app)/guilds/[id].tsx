@@ -415,6 +415,8 @@ function MembersTab({ d }: { d: GuildDetail }) {
   const manager = d.myRole === 'leader' || d.myRole === 'officer';
   const [leaving, setLeaving] = useState(false);
   const leave = useApiMutation<void>(() => ({ path: `/guilds/${d.guild!.id}/leave`, method: 'POST' }));
+  const [disbanding, setDisbanding] = useState(false);
+  const disband = useApiMutation<void>(() => ({ path: `/guilds/${d.guild!.id}`, method: 'DELETE' }));
   const g = d.guild!;
   return (
     <>
@@ -431,8 +433,23 @@ function MembersTab({ d }: { d: GuildDetail }) {
           </Row>
         </Card>
       ) : (
-        <Button label="Leave guild" variant="ghost" onPress={() => setLeaving(true)} style={{ marginTop: space.lg }} />
+        <Button label="Leave guild" variant="ghost" onPress={() => { setLeaving(true); setDisbanding(false); }} style={{ marginTop: space.lg }} />
       )}
+      {d.myRole === 'leader' ? (
+        disbanding ? (
+          <Card accent={colors.danger} style={{ marginTop: space.md }}>
+            <T variant="heading">Disband {g.name}?</T>
+            <T variant="small" style={{ marginTop: space.xs }}>The guild is deleted for all {d.members.length} members, with its XP, events and history. This cannot be undone.</T>
+            {disband.error ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{errorMessage(disband.error)}</Notice></View> : null}
+            <Row style={{ marginTop: space.md }}>
+              <Button label="Keep guild" variant="ghost" onPress={() => setDisbanding(false)} style={{ flex: 1 }} />
+              <Button label="Disband" variant="danger" loading={disband.isPending} onPress={() => disband.mutate(undefined, { onSuccess: () => router.replace('/guilds') })} style={{ flex: 1 }} />
+            </Row>
+          </Card>
+        ) : (
+          <Button label="Disband guild" variant="ghost" onPress={() => { setDisbanding(true); setLeaving(false); }} style={{ marginTop: space.sm }} />
+        )
+      ) : null}
     </>
   );
 }

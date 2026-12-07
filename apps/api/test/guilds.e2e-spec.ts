@@ -278,6 +278,20 @@ describe('guilds: the weekly loop', () => {
     await api().patch(`/api/v1/guilds/${guildId}`).set(lead.auth).send({ organisationId: other.id }).expect(404);
   });
 
+  it('only the leader can disband a guild, which removes it for everyone', async () => {
+    const g = (await api().post('/api/v1/guilds').set(officer.auth).send({ name: 'Short Lived', tag: 'GONE', focus: ['general'] }).expect(201)).body.guild.id;
+    await api().post(`/api/v1/guilds/${g}/join`).set(member.auth).send({}).expect(201);
+    const day = new Date().toISOString().slice(0, 10);
+    const ch = await t.prisma.challenge.create({ data: { scope: 'guild', guildId: g, title: 'Guild push', objective: { kind: 'active_days', target: 5 }, startsOn: day, endsOn: day, participants: { create: { userId: member.id } } } });
+    await api().delete(`/api/v1/guilds/${g}`).set(member.auth).expect(403);
+    await api().delete(`/api/v1/guilds/${g}`).set(outsider.auth).expect(404);
+    await api().delete(`/api/v1/guilds/${g}`).set(officer.auth).expect(204);
+    await api().get(`/api/v1/guilds/${g}`).set(member.auth).expect(404);
+    expect(await t.prisma.guildMember.count({ where: { guildId: g } })).toBe(0);
+    expect(await t.prisma.challenge.count({ where: { id: ch.id } })).toBe(0);
+    expect(await t.prisma.challengeParticipant.count({ where: { challengeId: ch.id } })).toBe(0);
+  });
+
   it('deleting an account removes its guild moments', async () => {
     const leaver = await createAthlete(t, 'Leaver');
     await api().post(`/api/v1/guilds/${guildId}/join`).set(leaver.auth).send({}).expect(201);

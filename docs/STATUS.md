@@ -4,6 +4,14 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Disband a guild (2026-12-07)
+
+**Changed.** A guild leader can now disband the guild: `DELETE /guilds/:id` (leader only, 204). Members, requests, events, duels, photo and history go with it through the existing cascades, and its guild challenges (with their participants) are deleted explicitly, also when the last member leaves. The Members tab shows a "Disband guild" button for the leader, with a confirm card. Additive: old app builds keep using leave and kick. pt-PT strings added.
+
+**Verified.** New e2e case (member 403, outsider 404, leader 204, guild and members gone).
+
+**Not verified.** The button on a device or simulator. Other members are not notified; their guild list just no longer shows it.
+
 ## Rowing and ski pace on session screens (2026-12-05)
 
 **Changed.** The session screens now follow the shared images. Rowing shows its average pace per 500 m instead of per km; skiing and snowboarding show no pace, only distance and climb. Para swimming no longer gets a per-km pace and reads its distance like swimming. This covers the activity screen, a friend's session, the manual log form and the live screen when a watch records one of these sports. Distance for rowing stays in the athlete's units on these screens (metres only on images, feed and photos). JavaScript only.

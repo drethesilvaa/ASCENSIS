@@ -201,6 +201,7 @@ type AnalyticsEvent =
   | 'guild_created'
   | 'guild_joined'
   | 'guild_left'
+  | 'guild_disbanded'
   | 'organisation_created'
   | 'organisation_invite_answered'
   | 'club_joined'
@@ -274,6 +275,7 @@ const WRITES: { method: string; path: RegExp; event: AnalyticsEvent; props?: (bo
   { method: 'POST', path: /^\/guilds$/, event: 'guild_created' },
   { method: 'POST', path: /^\/guilds\/[^/]+\/join$/, event: 'guild_joined' },
   { method: 'POST', path: /^\/guilds\/[^/]+\/leave$/, event: 'guild_left' },
+  { method: 'DELETE', path: /^\/guilds\/[^/]+$/, event: 'guild_disbanded' },
   { method: 'POST', path: /^\/organisations$/, event: 'organisation_created' },
   { method: 'POST', path: /^\/organisations\/invitations\/[^/]+\/(accept|decline)$/, event: 'organisation_invite_answered', props: (_, m) => props({ decision: m[1] }) },
   { method: 'POST', path: /^\/organisations\/join$/, event: 'club_joined' },

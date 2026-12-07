@@ -168,6 +168,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET | `/guilds/:id/feed` | Members. Workouts from members who share with guilds (headline numbers only) and guild moments; `cursor` |
 | POST | `/guilds/:id/members/:userId/cheer` | Members. One per recipient per guild per week, 3 sent per week; respects the recipient's opt-out |
 | POST | `/guilds/:id/leave` (and legacy `/guilds/leave`) | Leadership passes on; an empty guild dissolves |
+| DELETE | `/guilds/:id` | Disband the guild (leader only, 204). Members, events, duels, photo, history and guild challenges are all deleted; the last member leaving does the same |
 | POST | `/guilds/:id/members/:userId/role` | Leader. `{ role }` |
 | DELETE | `/guilds/:id/members/:userId` | Leader / officer |
 | GET / POST | `/guilds/:id/duels` | Board `{ current, history, record }`; challenge `{ opponentId, durationDays: 7 \| 14 }` (leader / officer, both guilds ≥ 3 members, one open duel each) |

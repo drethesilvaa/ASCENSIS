@@ -503,6 +503,17 @@ export class GuildsController {
     await this.storage.discard(photo?.storageKey);
   }
 
+  /** Leader only. Members, requests, events, photo, logs and duels cascade with the guild row; its challenges are deleted explicitly. */
+  @HttpCode(204)
+  @Delete(':id')
+  async disband(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.requireRole(user.id, id, ['leader']);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.challenge.deleteMany({ where: { scope: 'guild', guildId: id } });
+      await tx.guild.delete({ where: { id } });
+    });
+  }
+
   @Post(':id/join')
   async join(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(joinSchema)) body: z.infer<typeof joinSchema>) {
     const guild = await this.prisma.guild.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
@@ -741,6 +752,8 @@ export class GuildsController {
       await tx.guildEventRsvp.deleteMany({ where: { userId, event: { guildId, startsAt: { gte: new Date() } } } });
       const remaining = await tx.guildMember.findMany({ where: { guildId }, orderBy: [{ joinedAt: 'asc' }] });
       if (remaining.length === 0) {
+        // Guild challenges hold a plain guildId, so they do not cascade; their participants do.
+        await tx.challenge.deleteMany({ where: { scope: 'guild', guildId } });
         await tx.guild.delete({ where: { id: guildId } });
         dissolved = true;
         return;
