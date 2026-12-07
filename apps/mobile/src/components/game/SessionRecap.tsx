@@ -5,6 +5,7 @@ import { useActivity, useMe, usePlayer } from '@/api/hooks';
 import { Button } from '@/components/ui';
 import { tr } from '@/lib/i18n';
 import { rankName } from '@/lib/names';
+import { useUnits } from '@/lib/units';
 import { canShareImages } from '@/services/shareImage';
 import { radius, space } from '@/theme';
 import { ShareActivitySheet, ShareCard, shareDataFromDetail, type ShareCardData } from './ShareCard';
@@ -20,6 +21,7 @@ const NIGHT = '#0B0D14';
 export function SessionRecap({ activityId, photoDone, shareable }: { activityId: string; /** A photo finished uploading: load it into the card. */ photoDone: boolean; shareable: boolean }) {
   const activity = useActivity(activityId);
   const me = useMe();
+  const { weight, distance, swim } = useUnits();
   const player = usePlayer(me.data?.id);
   const [sharing, setSharing] = useState<ShareCardData | null>(null);
   const { width: screenWidth } = useWindowDimensions();
@@ -36,8 +38,8 @@ export function SessionRecap({ activityId, photoDone, shareable }: { activityId:
   // Wait for the athlete too, so the name does not pop in after the card has played.
   const waiting = !activity.data || (!!me.data?.id && player.isLoading);
   const data = useMemo(
-    () => (activity.data && !waiting ? shareDataFromDetail(activity.data, athleteName ? { name: athleteName, rank: athleteRank } : null) : null),
-    [activity.data, waiting, athleteName, athleteRank],
+    () => (activity.data && !waiting ? shareDataFromDetail(activity.data, athleteName ? { name: athleteName, rank: athleteRank } : null, { weight, distance, swim }) : null),
+    [activity.data, waiting, athleteName, athleteRank, weight, distance, swim],
   );
 
   return (

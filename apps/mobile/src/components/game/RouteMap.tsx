@@ -16,7 +16,7 @@ type MapsLib = typeof import('react-native-maps');
  * module exists. Android also needs a Google Maps key baked into the build.
  */
 let maps: MapsLib | null | undefined;
-function loadMaps(): MapsLib | null {
+export function loadMaps(): MapsLib | null {
   if (maps !== undefined) return maps;
   maps = null;
   if (Platform.OS === 'web') return maps;
@@ -52,7 +52,7 @@ type MapHandle = {
 };
 
 /** Hides shops, museums and other points of interest so the route stays the subject (Google maps). */
-const NO_POI_STYLE = [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }, { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }];
+export const NO_POI_STYLE = [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }, { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }];
 
 /**
  * The area the map may show: the route's box plus a margin (half its size, at least ~300 m),
@@ -151,7 +151,7 @@ export function RouteMap({ route, height = 220, interactive = true, label = 'Rou
  * The route's shape alone, no map tiles: light enough for feed cards and
  * thumbnails, and the fallback where a native map is unavailable.
  */
-export function RouteOutline({ route, height = 140, width, label = 'Route outline', stroke = colors.gold, background = colors.surfaceRaised, strokeWidth }: { route: string | null | undefined; height?: number; width?: number; label?: string; stroke?: string; background?: string; strokeWidth?: number }) {
+export function RouteOutline({ route, height = 140, width, label = 'Route outline', stroke = colors.gold, background = colors.surfaceRaised, strokeWidth, markers = true }: { route: string | null | undefined; height?: number; width?: number; label?: string; stroke?: string; background?: string; strokeWidth?: number; /** The start and finish dots. */ markers?: boolean }) {
   const points = useRoute(route);
   const [measured, setMeasured] = useState(width ?? 0);
   const w = width ?? measured;
@@ -187,8 +187,8 @@ export function RouteOutline({ route, height = 140, width, label = 'Route outlin
       {path ? (
         <Svg width={w} height={height}>
           <Path d={path.d} stroke={stroke} strokeWidth={strokeWidth ?? (small ? 2 : 3)} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx={path.start[0]} cy={path.start[1]} r={small ? 2.5 : 4.5} fill={colors.success} />
-          <Circle cx={path.end[0]} cy={path.end[1]} r={small ? 2.5 : 4.5} fill={colors.danger} />
+          {markers ? <Circle cx={path.start[0]} cy={path.start[1]} r={small ? 2.5 : 4.5} fill={colors.success} /> : null}
+          {markers ? <Circle cx={path.end[0]} cy={path.end[1]} r={small ? 2.5 : 4.5} fill={colors.danger} /> : null}
         </Svg>
       ) : null}
     </View>

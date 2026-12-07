@@ -1,0 +1,18 @@
+diff --git a/ios/AirMaps/AIRMap.mm b/ios/AirMaps/AIRMap.mm
+index d3b0723f919d3d83456d8d8086a9f30fce7802cc..ee9c445a3d1bc907413530cce1c17ae76c531b41 100644
+--- a/ios/AirMaps/AIRMap.mm
++++ b/ios/AirMaps/AIRMap.mm
+@@ -437,6 +437,13 @@ const NSInteger AIRMapMaxZoomLevel = 20;
+                               ([height floatValue] == 0) ? self.bounds.size.height : [height floatValue]
+                               );
+ 
++    // The picture follows the map's own look: its points of interest, configuration and light or dark.
++    options.traitCollection = self.traitCollection;
++    options.pointOfInterestFilter = self.pointOfInterestFilter;
++    if (@available(iOS 17.0, *)) {
++        options.preferredConfiguration = self.preferredConfiguration;
++    }
++
+     options.scale = [[UIScreen mainScreen] scale];
+ 
+ 

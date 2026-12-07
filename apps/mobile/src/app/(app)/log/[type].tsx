@@ -263,6 +263,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     if (has('steps')) put('steps', steps);
     if (has('meals') && meals.length) put('meals', meals.filter((x) => x.name.trim()));
     if (has('label')) put('label', label.trim());
+    // Measured by the device that recorded the session; the form has no field for it, so an edit keeps it.
+    put('caloriesKcal', m0.caloriesKcal);
 
     const body: Record<string, unknown> = existing
       ? imported
@@ -441,7 +443,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const tileKeys = [has('elevation') ? 'elevation' : null, has('heartRate') ? 'heartRate' : null, has('heartRate') ? 'maxHeartRate' : null, has('power') ? 'power' : null, has('rounds') && !isBjj ? 'rounds' : null, has('steps') ? 'steps' : null].filter((k): k is string => !!k);
   const volumeKg = sets.reduce((sum, set) => sum + (set.isWarmup ? 0 : (set.reps ?? 0) * (set.weightKg ?? 0)), 0);
   const grid = (instant && !has('steps')) || isSleep ? [] : sessionMetrics(
-    { typeKey, durationSec, distanceKm: has('distance') ? distanceKm : null, elevationGainM, avgHeartRate, maxHeartRate, avgPowerW, rounds: isBjj ? null : rounds, steps, setCount: sets.filter(isSetFilled).length || null, volumeKg: volumeKg || null },
+    { typeKey, durationSec, distanceKm: has('distance') ? distanceKm : null, elevationGainM, avgHeartRate, maxHeartRate, avgPowerW, energyKcal: m0.caloriesKcal, rounds: isBjj ? null : rounds, steps, setCount: sets.filter(isSetFilled).length || null, volumeKg: volumeKg || null },
     units,
     { distanceSport: has('distance'), always: editable ? tileKeys : [] },
   ).map((item) => (editable && SHEET_KEYS.includes(item.key as SheetKey) ? { ...item, onPress: () => setSheet(item.key as SheetKey) } : item));

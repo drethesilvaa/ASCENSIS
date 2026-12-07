@@ -19,6 +19,7 @@ import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
 import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
+import { useUnits } from '@/lib/units';
 import { colors, isDark, radius, space } from '@/theme';
 import { ActivityPost, ExerciseList, photoStats, postTitle, PRIVATE_STATS } from './ActivityPost';
 import { EventPhoto } from './EventPhoto';
@@ -171,6 +172,7 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
   const [single, setSingle] = useState<ActivityPhoto | null>(null);
   const photos = summary?.photos ?? [];
   const athlete = { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` };
+  const units = useUnits();
   const openPhoto = (photo: ActivityPhoto) => {
     const i = photos.findIndex((x) => x.photoId === photo.photoId);
     if (i >= 0) setOpenIndex(i); else setSingle(photo);
@@ -212,7 +214,7 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
         isMe={isMe}
         owner={{ userId: p.userId, name: p.name }}
         onClose={() => { setOpenIndex(null); setSingle(null); }}
-        onShare={(photo) => setSharing(shareDataFromPhoto(photo, athlete))}
+        onShare={(photo) => setSharing(shareDataFromPhoto(photo, athlete, units))}
       >
         {/* Inside the viewer's modal: iOS cannot present a second sibling modal. */}
         <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />

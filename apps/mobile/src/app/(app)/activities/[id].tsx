@@ -12,6 +12,7 @@ import { RouteMap } from '@/components/game/RouteMap';
 import { SaveRouteButton } from '@/components/game/SaveRouteButton';
 import { RouteSharingNote } from '@/components/game/RouteSharingNote';
 import { BjjSessionDetail } from '@/components/game/BjjSession';
+import { canShare } from '@/components/share/logic';
 import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/components/game/ShareCard';
 import { rankName } from '@/lib/names';
 import { confirmHref, trackPromptTap, usePromptSeen } from '@/lib/assessmentLinks';
@@ -52,7 +53,9 @@ export default function ActivityDetail() {
   const p = player.data?.player;
   const athlete = p ? { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` } : null;
   // Held sessions are not shared until they are reviewed.
-  const openShare = activity.data && canShareImages && activity.data.status !== 'flagged' ? () => setSharing(shareDataFromDetail(activity.data!, athlete)) : undefined;
+  // Nor is a log with nothing to draw (a habit, a glass of water without a photo).
+  const shareData = activity.data && canShareImages && activity.data.status !== 'flagged' ? shareDataFromDetail(activity.data, athlete, units) : null;
+  const openShare = shareData && canShare(shareData) ? () => setSharing(shareData) : undefined;
   // Opened from "Share session" right after logging: go straight to the share sheet, once.
   const autoShared = useRef(false);
   const ready = !!openShare && (share !== '1' || !!p);
@@ -104,7 +107,7 @@ export default function ActivityDetail() {
   const workSets = (a.sets ?? []).filter((s) => !s.isWarmup);
   const volumeKg = workSets.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
   const grid = sessionMetrics(
-    { typeKey: a.typeKey, durationSec: a.durationSec, distanceKm: m.distanceKm, elevationGainM: m.elevationGainM, avgHeartRate: m.avgHeartRate, maxHeartRate: m.maxHeartRate, rounds: rolls ? null : m.rounds, setCount: workSets.length || null, volumeKg: volumeKg || null, rpe: m.rpe, avgPowerW: m.avgPowerW, steps: m.steps },
+    { typeKey: a.typeKey, durationSec: a.durationSec, distanceKm: m.distanceKm, elevationGainM: m.elevationGainM, avgHeartRate: m.avgHeartRate, maxHeartRate: m.maxHeartRate, rounds: rolls ? null : m.rounds, setCount: workSets.length || null, volumeKg: volumeKg || null, rpe: m.rpe, avgPowerW: m.avgPowerW, energyKcal: m.caloriesKcal, steps: m.steps },
     units,
     { distanceSport: !!m.distanceKm },
   );

@@ -146,7 +146,7 @@ Builds are uploaded to the **internal** testing track by default. Testers you ad
 **d) Store listing requirements** (needed before any public release):
 - **App icon:** 512×512 PNG. Use `assets/images/play-store-icon.png`.
 - **Feature graphic:** 1024×500.
-- **Health apps declaration:** under **App content → Health apps**, declare the Health Connect data the app reads (exercise, sleep, steps, heart rate, heart rate variability, hydration, distance), including **background access**, which the daily sync uses.
+- **Health apps declaration:** under **App content → Health apps**, declare the Health Connect data the app reads (exercise, sleep, steps, heart rate, heart rate variability, hydration, distance, active calories burned), including **background access**, which the daily sync uses.
 - **Privacy policy URL.**
 
 ---

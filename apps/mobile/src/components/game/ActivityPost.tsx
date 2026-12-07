@@ -1,11 +1,12 @@
-import { getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
+import { getActivityType, getExercise, kgTo, METRIC_UNITS, sourceAppName } from '@ascensis/engine';
+import { distanceStats } from '@/components/share/logic';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { ActivityPhoto, PlayerCard, PublicExercise, ReactionSummary } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { Card, Icon, Row, T } from '@/components/ui';
-import { formatDate, formatDuration, formatNumber, formatPace, formatTime, relativeTime, sourceLabel } from '@/lib/format';
+import { formatDate, formatDuration, formatNumber, formatTime, relativeTime, sourceLabel } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { EventPhoto } from './EventPhoto';
 import { KudosBar } from './Kudos';
@@ -14,7 +15,7 @@ import { SaveRouteButton } from './SaveRouteButton';
 import { BjjPostBlock } from './Bjj';
 import { ContentMenu } from './ReportContent';
 import { dateLocale, tr, trMaybe } from '@/lib/i18n';
-import { formatWeight, useUnits, type UnitPrefs, type WeightUnit } from '@/lib/units';
+import { formatElevation, formatWeight, useUnits, type UnitPrefs, type WeightUnit } from '@/lib/units';
 
 /** One shared session, as a profile or the friends feed shows it. */
 export interface PostItem {
@@ -143,7 +144,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   );
 }
 
-const UNIT = /^(kg|lb|km|mi|m|ft|W|bpm|km\/h|mph|\/km|\/mi)$/;
+const UNIT = /^(kg|lb|km|mi|m|yd|ft|W|bpm|km\/h|mph|\/km|\/mi|\/100 (m|yd)|\/500 m)$/;
 
 /**
  * Up to three shareable numbers for the card's grid, in the order a runner or lifter scans
@@ -154,7 +155,8 @@ export function postNumbers(a: ActivityPhoto['activity']): { label: string; valu
     .filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds'))
     .slice(0, 3)
     .map((s) => {
-      const at = s.value.lastIndexOf(' ');
+      // The first plain space: Portuguese groups digits with a no-break one, and "/100 m" holds its own.
+      const at = s.value.indexOf(' ');
       const unit = at > 0 ? s.value.slice(at + 1) : '';
       return UNIT.test(unit) ? { label: s.label, value: s.value.slice(0, at), unit } : { label: s.label, value: s.value };
     });
@@ -235,27 +237,23 @@ export function ExerciseList({ exercises, limit, style }: { exercises: PublicExe
 }
 
 /** Headline numbers for the event behind a photo, in the order a runner or lifter scans them. */
-/** A fixed number of decimals in the app's language: 10.20 in English, 10,20 in Portuguese. */
-const decimals = (n: number, digits: number) => n.toLocaleString(dateLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-export function photoStats(a: ActivityPhoto['activity']): { label: string; value: string }[] {
+export function photoStats(a: ActivityPhoto['activity'], units: UnitPrefs = METRIC_UNITS): { label: string; value: string }[] {
   const st = a.stats;
   if (!st) return [];
   const out: { label: string; value: string }[] = [];
   const duration = a.durationSec ?? 0;
-  if (st.distanceKm) out.push({ label: 'Distance', value: `${decimals(st.distanceKm, 2)} km` });
-  if (st.distanceKm && duration) {
-    out.push(a.typeKey === 'cycling'
-      ? { label: 'Avg speed', value: `${decimals(st.distanceKm / (duration / 3600), 1)} km/h` }
-      : { label: 'Pace', value: formatPace(st.distanceKm, duration)! });
-  }
+  // A ski day is told by its vertical, so that comes first.
+  const ski = a.typeKey === 'skiing';
+  if (ski && st.elevationGainM) out.push({ label: 'Total vertical', value: formatElevation(st.elevationGainM, units.distance) });
+  out.push(...distanceStats(a.typeKey, st.distanceKm, duration, units, dateLocale()));
   if (duration) out.push({ label: 'Time', value: formatDuration(duration) });
-  if (st.elevationGainM) out.push({ label: 'Elevation', value: `${formatNumber(Math.round(st.elevationGainM))} m` });
+  if (!ski && st.elevationGainM) out.push({ label: 'Elevation', value: formatElevation(st.elevationGainM, units.distance) });
   if (st.avgHeartRate) out.push({ label: 'Avg heart rate', value: `${Math.round(st.avgHeartRate)} bpm` });
   if (st.maxHeartRate) out.push({ label: 'Max heart rate', value: `${Math.round(st.maxHeartRate)} bpm` });
   if (st.avgPowerW) out.push({ label: 'Avg power', value: `${Math.round(st.avgPowerW)} W` });
   if (st.sets) out.push({ label: 'Sets', value: String(st.sets) });
-  if (st.volumeKg) out.push({ label: 'Volume', value: `${formatNumber(Math.round(st.volumeKg))} kg` });
+  if (st.volumeKg) out.push({ label: 'Volume', value: `${formatNumber(Math.round(kgTo(st.volumeKg, units.weight)))} ${units.weight}` });
   if (st.rounds) out.push({ label: 'Rounds', value: String(st.rounds) });
   if (st.steps) out.push({ label: 'Steps', value: formatNumber(Math.round(st.steps)) });
   if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });

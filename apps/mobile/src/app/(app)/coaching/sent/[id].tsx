@@ -7,8 +7,10 @@ import { PaidGate } from '@/components/billing/PaidGate';
 import { KIND_ICON, KIND_LABEL, WorkoutView } from '@/components/coach/WorkoutView';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { distanceStats } from '@/components/share/logic';
 import { formatDate, formatDuration } from '@/lib/format';
-import { formatDistance, formatPaceIn, formatWeight, useUnits } from '@/lib/units';
+import { dateLocale } from '@/lib/i18n/state';
+import { formatPaceIn, formatWeight, useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
 /** The fastest target pace in a run workout, to compare the athlete's splits with. */
@@ -76,8 +78,8 @@ function ResultCard({ result: { workout: w, activity: a } }: { result: WorkoutRe
   const target = w.kind === 'run' ? targetPace(w.payload) : null;
   const stats = [
     { label: 'Time', value: formatDuration(a.durationSec) },
-    distanceKm ? { label: 'Distance', value: formatDistance(distanceKm, units.distance) } : null,
-    distanceKm && a.durationSec ? { label: 'Pace', value: formatPaceIn(distanceKm, a.durationSec, units.distance) ?? '' } : null,
+    // Each sport's own distance and rate: speed for rides, per 100 for swims, per 500 m for rows.
+    ...distanceStats(a.typeKey, distanceKm, a.durationSec, units, dateLocale()),
     rounds != null ? { label: 'Rounds', value: String(rounds) } : null,
     rpe != null ? { label: 'Effort', value: `${rpe}/10` } : null,
   ].filter((s): s is { label: string; value: string } => !!s);

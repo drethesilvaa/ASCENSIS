@@ -13,8 +13,8 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you choose Save Image.",
-        "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in.",
+        "NSPhotoLibraryAddUsageDescription": "Ascensis saves the share images you create, such as a workout card, to your photo library when you save them.",
+        "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance, active energy and workout routes so your training counts toward your character without typing it in.",
         "NSLocationWhenInUseUsageDescription": "Ascensis uses your location to record the route, distance and pace of a live run.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Ascensis uses your location in the background so a live run continues when your phone is locked.",
         "UIBackgroundModes": ["location"],
@@ -33,6 +33,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ],
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE",
@@ -47,6 +53,7 @@
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_EXERCISE_ROUTES",
         "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
         "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
         "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_EXERCISE_ROUTE",
@@ -75,6 +82,14 @@
       "expo-secure-store",
       "expo-sharing",
       [
+        "expo-media-library",
+        {
+          "photosPermission": "Ascensis lets you choose photos from your library for your profile picture and to attach to your activities. Only the photos you pick are used.",
+          "savePhotosPermission": "Ascensis saves the share images you create, such as a workout card, to your photo library when you save them.",
+          "granularPermissions": []
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Ascensis lets you choose photos from your library for your profile picture and to attach to your activities. Only the photos you pick are used.",
@@ -93,6 +108,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/notification-icon.png",
           "color": "#D9B76A"
         }
       ],
@@ -122,7 +138,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance and workout routes so your training counts toward your character without typing it in.",
+          "NSHealthShareUsageDescription": "Ascensis reads your workouts, steps, sleep, water, heart rate, distance, active energy and workout routes so your training counts toward your character without typing it in.",
           "NSHealthUpdateUsageDescription": "Ascensis saves the workouts you record with its Apple Watch app to Health. Nothing else is written.",
           "background": false
         }

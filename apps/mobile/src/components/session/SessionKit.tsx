@@ -8,6 +8,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, SvgXml } from 'rea
 import { monoEmblemXml } from '@/components/art/ascensisMonoXml';
 import { sportHeader } from '@/components/art/sportHeaders';
 import { RouteOutline } from '@/components/game/RouteMap';
+import { rowSplit, showsRate } from '@/components/share/logic';
 import { Button, Icon, Row, T, Text } from '@/components/ui';
 import { formatClock } from '@/lib/format';
 import { tr } from '@/lib/i18n';
@@ -84,7 +85,7 @@ export function SessionHeader({
           )}
         </Pressable>
         <View style={styles.brand} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <SvgXml xml={monoEmblemXml(colors.gold)} width={22} height={22} />
+          <SvgXml xml={monoEmblemXml(colors.text)} width={22} height={22} />
           <Text style={styles.brandWord}>ASCENSIS</Text>
         </View>
         <View style={styles.headerEnd}>
@@ -303,6 +304,13 @@ export function splitUnit(text: string | null | undefined): { value: string; uni
   return at > 0 ? { value: text.slice(0, at), unit: text.slice(at + 1) } : { value: text };
 }
 
+/** The rate tile of a distance session: speed for rides, time per 500 m for rows, else pace. */
+export function sessionRate(typeKey: string, km: number, seconds: number, units: UnitPrefs): { value: string; unit?: string } {
+  if (!(km > 0 && seconds > 0)) return splitUnit(null);
+  if (typeKey === 'rowing') return { value: rowSplit(km, seconds), unit: '/500 m' };
+  return splitUnit(SPEED_TYPES.includes(typeKey) ? formatSpeedIn(km, seconds, units.distance) : formatPaceIn(km, seconds, units.distance));
+}
+
 export type SessionNumbers = {
   typeKey: string;
   durationSec?: number | null;
@@ -330,12 +338,8 @@ export function sessionMetrics(n: SessionNumbers, units: UnitPrefs, opts: { dist
   const duration = n.durationSec ?? 0;
   const km = n.distanceKm ?? 0;
   if (opts.distanceSport) {
-    const swim = n.typeKey === 'swimming';
-    const rides = SPEED_TYPES.includes(n.typeKey);
-    if (!swim) {
-      const rate = km > 0 && duration > 0 ? (rides ? formatSpeedIn(km, duration, units.distance) : formatPaceIn(km, duration, units.distance)) : null;
-      items.push({ key: 'rate', label: tr(rides ? 'AVERAGE SPEED' : 'AVERAGE PACE'), ...splitUnit(rate), tone: colors.gold });
-    }
+    const swim = n.typeKey === 'swimming' || n.typeKey === 'para_swimming';
+    if (showsRate(n.typeKey)) items.push({ key: 'rate', label: tr(SPEED_TYPES.includes(n.typeKey) ? 'AVERAGE SPEED' : 'AVERAGE PACE'), ...sessionRate(n.typeKey, km, duration, units), tone: colors.gold });
     items.push({ key: 'distance', label: tr('DISTANCE'), ...splitUnit(km > 0 ? (swim ? formatSwim(km * 1000, units.swim) : formatDistance(km, units.distance, 2)) : null) });
     if (show('elevation', !!n.elevationGainM)) items.push({ key: 'elevation', label: tr('CLIMB'), ...(n.elevationGainM ? { value: String(Math.round(n.elevationGainM)), unit: 'm' } : { value: '—' }) });
   }
@@ -460,7 +464,7 @@ const styles = StyleSheet.create({
   headerEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 44, justifyContent: 'flex-end' },
   roundGlass: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: isDark ? 'rgba(11,13,20,0.55)' : 'rgba(245,243,247,0.7)', alignItems: 'center', justifyContent: 'center' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandWord: { fontSize: 11, fontWeight: '600', letterSpacing: 4, color: colors.gold },
+  brandWord: { fontSize: 11, fontWeight: '600', letterSpacing: 4, color: colors.text },
   statusPill: { height: 26, borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, backgroundColor: isDark ? 'rgba(11,13,20,0.55)' : 'rgba(245,243,247,0.7)' },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusText: { fontSize: 9, fontWeight: '600', letterSpacing: 1.5 },

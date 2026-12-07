@@ -11,7 +11,8 @@ import { useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
 import { loadRecordOn, saveRecordOn, type RecordOn } from '@/lib/recordOn';
 import { adjustRest, SetsEditor, type RestState } from '@/components/game/SetsEditor';
 import { LiveSession, type LiveStatus } from '@/components/live/LiveSession';
-import { MetricGrid, RouteTraceCard, SplitsCard, splitUnit, ZoneCard, type RingProgress } from '@/components/session/SessionKit';
+import { showsRate } from '@/components/share/logic';
+import { MetricGrid, RouteTraceCard, sessionRate, SplitsCard, splitUnit, ZoneCard, type RingProgress } from '@/components/session/SessionKit';
 import { TemplateBar } from '@/components/game/TemplateBar';
 import { StartCountdown } from '@/components/game/StartCountdown';
 import { RouteOutline } from '@/components/game/RouteMap';
@@ -19,7 +20,7 @@ import { activeSeconds, SPEED_TYPES, STALE_SESSION_MS, tracksPhoneGps, useLiveAc
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '@/services/liveActivity';
 import { resumeRunTrackingIfPossible, startRunTracking, stopRunTracking } from '@/services/runTracking';
 import { colors, isDark, space } from '@/theme';
-import { formatDistance, formatElevation, formatPaceIn, formatSpeedIn, parseDistance, useUnits, type DistanceUnit } from '@/lib/units';
+import { formatDistance, formatElevation, parseDistance, useUnits, type DistanceUnit } from '@/lib/units';
 import { useSavedRoutes } from '@/api/routes';
 import { useActivities } from '@/api/hooks';
 import { isTimedType, lastSessionOf, noRouteLabel, recentFirst, recentSportKeys, TIMED_TYPES } from '@/lib/recentSports';
@@ -294,7 +295,12 @@ export default function StartActivity() {
   const gpsDistanceKm = tracksPhoneGps(typeKey) ? distanceM / 1000 : 0;
   // Rides (bike and handbike) read as speed; runs, walks and pushes as pace.
   const rides = SPEED_TYPES.includes(typeKey);
-  const rate = (km: number) => (rides ? formatSpeedIn(km, elapsed, units.distance) : formatPaceIn(km, elapsed, units.distance));
+  // A watch may record other distance sports: rows read per 500 m; swims, ski days and games show no rate.
+  const rate = (km: number) => {
+    if (!showsRate(typeKey) || !(km > 0 && elapsed > 0)) return null;
+    const r = sessionRate(typeKey, km, elapsed, units);
+    return r.unit ? `${r.value} ${r.unit}` : r.value;
+  };
   const rateLabel = rides ? 'AVERAGE SPEED' : 'AVERAGE PACE';
   const livePace = tracksPhoneGps(typeKey) ? rate(gpsDistanceKm) : null;
   // Redrawing the outline on every fix is wasted work: refresh it every 10 points, from a simplified track.
@@ -544,7 +550,7 @@ export default function StartActivity() {
         ) : distanceSession ? (
           <>
             <MetricGrid items={[
-              { label: tr(rateLabel), ...splitUnit(pace), tone: colors.gold },
+              ...(showsRate(typeKey) ? [{ label: tr(rateLabel), ...sessionRate(typeKey, liveDistanceKm, elapsed, units), tone: colors.gold }] : []),
               { label: tr('DISTANCE'), ...splitUnit(distanceText) },
               { label: tr('HEART RATE'), ...(heartRate > 0 ? { value: String(Math.round(heartRate)), unit: 'bpm' } : { value: '—' }) },
               { label: tr('ENERGY'), ...(energyKcal > 0 ? { value: String(Math.round(energyKcal)), unit: 'kcal' } : { value: '—' }) },

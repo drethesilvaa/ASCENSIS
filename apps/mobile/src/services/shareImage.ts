@@ -57,11 +57,41 @@ export async function shareViewAsSticker(ref: RefObject<HostInstance | null>, si
   return 'shared';
 }
 
-/** Snapshot a view at the format's full resolution and open the system share sheet. */
-export async function shareViewAsImage(ref: RefObject<HostInstance | null>, format: ShareFormat, message: string): Promise<'shared' | 'dismissed'> {
+/** Saving straight to the photo library needs a module that arrived in a later build, so it is checked like the others. */
+export const canSaveImages: boolean = canShareImages && !!requireOptionalNativeModule('ExpoMediaLibraryNext');
+
+/**
+ * Add a captured image to the photo library. Only permission to add is ever
+ * asked: iOS has its own prompt for that, and Android needs none from version
+ * 11, so the app never asks to read the athlete's photos.
+ */
+async function saveFile(uri: string): Promise<'saved' | 'denied'> {
+  const Library = await import('expo-media-library');
+  if (Platform.OS === 'ios' || Number(Platform.Version) < 30) {
+    const permission = await Library.requestPermissionsAsync(true);
+    if (!permission.granted) return 'denied';
+  }
+  await Library.Asset.create(uri.startsWith('file://') ? uri : `file://${uri}`);
+  return 'saved';
+}
+
+export async function saveViewAsSticker(ref: RefObject<HostInstance | null>, size: { width: number; height: number }): Promise<'saved' | 'denied'> {
+  return saveFile(await captureSticker(ref, size, 'tmpfile'));
+}
+
+export async function saveViewAsImage(ref: RefObject<HostInstance | null>, format: ShareFormat): Promise<'saved' | 'denied'> {
+  return saveFile(await captureCard(ref, format));
+}
+
+async function captureCard(ref: RefObject<HostInstance | null>, format: ShareFormat) {
   const { captureRef } = await import('react-native-view-shot');
   const { width, height } = SHARE_FORMATS[format];
-  const uri = await captureRef(ref, { format: 'jpg', quality: 0.92, result: 'tmpfile', width, height });
+  return captureRef(ref, { format: 'jpg', quality: 0.92, result: 'tmpfile', width, height });
+}
+
+/** Snapshot a view at the format's full resolution and open the system share sheet. */
+export async function shareViewAsImage(ref: RefObject<HostInstance | null>, format: ShareFormat, message: string): Promise<'shared' | 'dismissed'> {
+  const uri = await captureCard(ref, format);
   const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
 
   if (Platform.OS === 'ios') {

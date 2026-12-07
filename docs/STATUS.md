@@ -4,6 +4,108 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Rowing and ski pace on session screens (2026-12-05)
+
+**Changed.** The session screens now follow the shared images. Rowing shows its average pace per 500 m instead of per km; skiing and snowboarding show no pace, only distance and climb. Para swimming no longer gets a per-km pace and reads its distance like swimming. This covers the activity screen, a friend's session, the manual log form and the live screen when a watch records one of these sports. Distance for rowing stays in the athlete's units on these screens (metres only on images, feed and photos). JavaScript only.
+
+**Verified.** `pnpm typecheck`, `pnpm test` (engine 353, API unit 63, mobile 116), `pnpm lint` (0 errors, 38 warnings). On web against the local API: the activity screen of a row and of a ski day.
+
+**Not verified.** The friend's session screen, the log form, the live screen with a watch, para swimming on screen, simulator or phone.
+
+**Then, the same day.** Session screens now give a pace or speed only to the sports images do: running, walking and wheelchair racing (pace), cycling and handcycling (speed), rowing (per 500 m). Surfing, team and racket sports and other activities show distance without a pace. Checked on web: the activity screen of a football session (no pace) and of a run (pace kept); typecheck, tests (mobile 116) and lint as above.
+
+**Then, last.** The result card of a sent coach workout (coaching, sent) now uses each sport's own distance and rate too: speed for rides, per 100 for swims, per 500 m for rows. Same code as the images, whose tests cover it; typecheck, tests and lint pass. The screen itself was not opened (it sits behind the coach plan), so it has not been seen.
+
+## Share: water and snow (2026-12-05)
+
+**Changed.** Item 6, the last of [plan/share-per-sport.md](plan/share-per-sport.md). Swims in metres or yards with /100 and rows with /500 m were already in place from the unit fixes; rowing distance is now in metres too ("8,000 m", imperial athletes included), with pace and power beside it. A ski or snowboard day with elevation logged now leads with **Total vertical** (m or ft), then distance and time. These are the same numbers the feed and profile photos use, so those change too. JavaScript only.
+
+**Verified.** `pnpm typecheck`, `pnpm test` (engine 353, API unit 63, mobile 115), `pnpm lint` (0 errors, 38 warnings). On web against the local API, with the share buttons switched on temporarily: a ski day as story and stickers (story also in Portuguese) and a row with power as story and stickers.
+
+**Not verified.** Simulator or phone, the captured PNG, post and map cards for these two, imperial units on screen, an imported ski day or row, the feed and profile photos on screen.
+
+The activity screens were brought in line the same day (next entry up).
+
+## Share: the name and sport sticker (2026-12-05)
+
+**Changed.** Item 5 of [plan/share-per-sport.md](plan/share-per-sport.md). New sticker **Name and sport**: the sport's icon large, the session's own name over it when it has one ("6b+ boulder"), the main number, up to two other numbers, XP, any record or highlight, and the date. Offered for every logged activity, not for test results. The sheet opens on it when a session has nothing beyond its time, calories and heart rate and no record or design of its own. JavaScript only.
+
+**Verified.** `pnpm typecheck`, `pnpm test` (engine 353, API unit 63, mobile 113), `pnpm lint` (0 errors, 38 warnings). On web against the local API, with the share buttons switched on temporarily: a named climbing session in English, wheelchair basketball in Portuguese (long sport name on two lines), and a BJJ competition with XP.
+
+**Not verified.** Simulator or phone, the captured PNG, a photo behind the sticker, imported calories or the heart rate switch on this design, a very long session name. Ball sports show the app's existing star icon, which looks plain at this size.
+
+## Share: fight designs (2026-12-05)
+
+**Changed.** Item 4 of [plan/share-per-sport.md](plan/share-per-sport.md). New stickers: **Roll tape** (BJJ: kind and gi, tape, rolls, subs, time, favourite finish, belt), **Competition** (medal or "Competed", match record, event, division), **Belt** (the belt worn, with stripes and grade), **Technique** (technique of the day) and **Round tally** (judo, wrestling, karate, martial arts: rounds and marks in fives, up to 40). Each is offered only when the session logged its data, and the sheet opens on the competition, tape or tally design. In the four non-BJJ fight sports rounds now lead the images, with time beside. Story and post cards draw the BJJ belt and the round tally; the story card also prints the technique. To fit the belt, the BJJ number is smaller and the tape shorter. JavaScript only; no API or engine rule change.
+
+**Verified.** `pnpm typecheck`, `pnpm test` (engine 353, API unit 63, mobile 111), `pnpm lint` (0 errors, 38 warnings). On web against the local API, with the share buttons switched on temporarily: a BJJ class, a BJJ competition and a judo session as story, post and sticker; a named karate session (story, sticker) and the BJJ class (story, sticker) in Portuguese.
+
+**Not verified.** Simulator or phone, the captured PNG, a photo behind these stickers, map cards. Not on screen: a competition without a medal or without matches, no-gi on the tape sticker, a dark or kids' belt, more than 20 rounds, a very long technique or event name, wrestling and martial arts sessions.
+
+## Share: the record sticker — 2026-12-05
+
+Item 3 of [plan/share-per-sport.md](plan/share-per-sport.md). Sessions that set a record get a "Record" sticker: the exercise or distance large, the value in the athlete's units, up to three more records under it ("+N more" beyond that), the sport and date. It is the default sticker when the session has no splits, lift sheet or board. With "Show weights" off, load records keep their names and drop their values. Only the activity screen and session recap have records; a share from a profile photo does not. No API change.
+
+Verified: typecheck, engine 353, API unit 63 and mobile 108 tests, lint (warnings only). Web at phone width against a local API: a strength session with four load records, in English and Portuguese, and with weights off.
+
+Not verified: any simulator or phone; the captured PNG; a time or distance record on screen (covered by tests of the value splitting only); the sticker as the default; more than four records.
+
+## Share: cut-off sticker numbers — 2026-12-05
+
+Two causes. On web only, one line of text is capped at its parent's width, including the room left for the sticker shadow, so numbers lost their ends in columns that hug their text; `shaded` now widens that cap on web. Image sharing is switched off on web, so only web previews showed it. On every platform, a long number such as "17,950 kg" was wider than a third of the "One line" and "Route and numbers" rows: it is now set smaller, and the gap between thirds scales with the sticker.
+
+Verified: typecheck, engine 353, API unit 63 and mobile 105 tests, lint (warnings only). iOS 27 simulator (debug build, local API), before the second change: a WOD's story card and stickers showed no cut-off numbers, which confirms the first cause is web-only; this is also the first device look at the WOD board. Web at phone width after both changes: Fran and a long CrossFit session's first four stickers, all numbers whole.
+
+Not verified: the "One line" and "Route and numbers" size change on a device; the captured PNG.
+
+## Share: the WOD board — 2026-12-05
+
+Item 2 of [plan/share-per-sport.md](plan/share-per-sport.md), for WOD, CrossFit and HIIT sessions. A new "Whiteboard" sticker (the default for these): the workout's name large, time and rounds, then each movement with its rep scheme ("21-15-9", "5 × 10") and load, up to 9 lines then "+N more". The poster story and post cards carry the same name and list. The clock leads instead of volume, written to the second ("4:12"), with rounds first among the tiles. The "Bold" sticker prints the workout's name instead of the sport. "Show weights" removes loads and volume. The time shown is the session's length: Ascensis still records no separate score, extra reps or Rx/scaled. No API change.
+
+Verified: typecheck, engine 353, API unit 63 and mobile 105 tests, lint (warnings only). Web at phone width against a local API: Fran on story, post and sticker; a long CrossFit session with a long name in Portuguese on story, post and sticker, with weights off; a HIIT session with only time and rounds on story and sticker.
+
+Not verified: any simulator or phone; the captured PNG; map cards; a board from a profile photo (builder shared, not opened). Web sticker previews of other designs still cut numbers off ("4…" in the small columns of "Bold", in "Column" and, for some values, "One line"); check on a device.
+
+## Share: fixes per sport and the lift sheet — 2026-12-05
+
+Items 0 and 1 of [plan/share-per-sport.md](plan/share-per-sport.md). **Fixes:** handcycling shows speed; swims read metres (or yards) and pace per 100; rowing reads pace per 500 m; ski, surf, team, racket and other sports no longer show a pace (this also applies to the feed and profile photos). Share images use the athlete's units; the splits sticker is still per km. Narrow card tiles shorten "Avg speed" and "Avg power" and tighten long labels. A BJJ share from a profile photo shows rolls, subs and the favourite finish. Logs with no number, route or photo have no Share button. **Lift sheet** (strength, bodyweight, seated strength, core): a new sticker, the default for these sessions, and the same list on the poster story and post cards: one line per exercise, warm-ups left out, the best set marked when sets differ, "+N more" when they do not fit. A "Show weights" switch (on by default, remembered on the device) removes loads and volume. Effort per set is never shown. No API change.
+
+Verified: typecheck, engine 353, API unit 63 and mobile 101 tests, lint (warnings only). Web at phone width against a local API: lift sheet on story, post and sticker, weights off, Portuguese lift sheet, cycling and swim cards, no Share on a habit. Imperial units and the BJJ photo share checked by running the data builders only.
+
+Not verified: any simulator or phone; the captured PNG; the map cards' labels; the final five-line limit of a post card without a record. Seen on web, in stickers this change did not edit: numbers in "Bold", "Column" and "One line" previews are cut off ("1h …") on a strength session; check on a device.
+
+## Share: calories, town sticker, map images, Save to photos — 2026-12-04
+
+Phases 2 to 4 of [plan/share-designs.md](plan/share-designs.md), without the replay video and the public activity link. **Calories:** new optional `metrics.caloriesKcal` (shown, never scored), read from Apple Health and Health Connect, filled in once on sessions imported earlier, shown on the activity screen and stickers. **Town sticker:** the town for one point of the trimmed route, asked of Apple or Google by the device; Android offers a button when location permission is missing. **Map images:** full map and map card for sessions with a route, drawn from a dark native map snapshot. **Save to photos** for cards and stickers (`expo-media-library`, add-only). Sticker text shadows no longer show a faint box around each line. The privacy policy (EN, pt-PT) mentions calories and the town lookup. New patch: `patches/react-native-maps@1.29.11.patch`, so the iOS snapshot follows the map's dark look and hidden points of interest.
+
+Release: deploy the API first (an older one drops calories). Needs a new store build (new module, Android permission `READ_ACTIVE_CALORIES_BURNED`, maps patch), and the Health Connect declaration in Play Console must list active calories.
+
+Verified: typecheck, engine 353, API unit 63 and mobile 91 tests, lint (warnings only). API integration tests 367 of 368; the failure (`sports.e2e-spec.ts`, running and hybrid views) depends on the day of the month. iOS Simulator against a local API: calories on the activity screen and stickers, town sticker, both map designs, story and post map, Save to photos with its permission prompt.
+
+Not verified: any physical phone; anything on Android (map snapshot, town lookup, saving, calories); calories from real Apple Health data; Portuguese on a device. The activity screen's own map still shows shop names: `RouteMap.tsx` passes `showsPointsOfInterest`, while iOS reads `showsPointsOfInterests`.
+
+## Share stickers: 15 new designs — 2026-12-04
+
+Phases 0 and 1 of [plan/share-designs.md](plan/share-designs.md). Share code moved to `components/share/` (data, rules, one template per design). The sticker mode is now a two-column grid with 16 designs for a run with a route and splits: Splits, Bold, route with numbers, big numbers, route only, one line, grid, column, capsules, side numbers, route with side numbers, route with table, table, route behind numbers, start time and ticket. Each shows only when the session has its data, and all carry the new mark. Average heart rate can be added to stickers with a switch, off by default and remembered on the device; the story and post cards still never show it. Cards now show climb as the third number, numbers in their tiles no longer cut off, and splits include the part kilometre when its pace is believable. `activity_shared` records the design. No API change.
+
+Verified: engine and mobile typecheck, engine and mobile tests (new `share-designs.test.ts`), lint on the share files; every design on web (phone width) in English and the Portuguese labels, heart rate switch, selecting a design. Web needed a temporary switch to show the sheet.
+
+Not verified: any phone. Transparency of the copied PNG, pasting into Instagram, the rotated side numbers and fonts in the capture, grid scrolling speed, and light theme.
+
+## New logo everywhere — 2026-12-04
+
+The summit path mark replaces the old runner in the welcome screen, Home and session headers, live-session banner, share cards, Apple Watch and Wear OS sport picker, and `assets/brand/ascensis-logo.svg`. It is now a single flat shape tinted where drawn: white on photos, theme text colour elsewhere (the header wordmark too, no longer gold). Android notifications (live session and push) got their own small icon from the same shape. The old full-colour XML is deleted.
+
+Verified: mobile typecheck, lint (warnings only), 81 tests; Android drawables compile with aapt2; welcome, Home header, session header and live banner on web against the local API.
+
+Not verified: share cards, light theme, any native build (watch, Wear, Android notifications). Native pieces need a new store build; the changed native files also mean an update published from this code will not reach builds iOS 30 / Android 32. The iOS Live Activity still uses the system mountain symbol (file images are unreliable there). The Play Console listing icon is uploaded by hand.
+
+## Social tab: a way to all guilds — 2026-12-04
+
+- **Changed (app only):** the guild list on the Social tab has an **All guilds** link, so members of a guild can reach the others and found another. Before, the shortcut disappeared on joining.
+- **Verified:** mobile typecheck, and the link on Expo web against a local API.
+- **Not checked:** iOS or Android. Not in builds iOS 30 / Android 32.
+
 ## New full-screen introduction with a connect-your-workouts step — 2026-12-04
 
 - **Changed (app only):** the 13-step tour in a small card is now a full-screen introduction: welcome, the + button, overall power, progress, training with others, **bring your workouts in** (Android: pick a watch brand or no watch, setup steps, open the app, check the connection; iPhone: Apple Health only; omitted on web) and a last page with the first-run choices and where to find it again (Settings → Help). The full tour text moved to Settings → Help → How Ascensis works (`settings/guide`). On a first run it replaces the separate permissions sheet.
