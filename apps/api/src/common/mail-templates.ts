@@ -24,9 +24,10 @@ export interface EmailContent {
   /** Recipient's display name, if known. */
   name?: string | null;
   paragraphs: string[];
-  action: { label: string; url: string };
+  /** Button. Security notices have none: they ask the person to act in the app. */
+  action?: { label: string; url: string };
   /** For example "This link expires in 1 hour." */
-  expiry: string;
+  expiry?: string;
   /** Why they got it, and what to do if it was not them. */
   footnote: string;
   product: string;
@@ -41,7 +42,7 @@ const COLORS = { bg: '#F5F3F7', card: '#FCFBFD', text: '#1B1A24', muted: '#5E586
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 export function renderEmail(content: EmailContent): RenderedEmail {
-  if (!/^https:\/\/|^http:\/\/localhost/.test(content.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
+  if (content.action && !/^https:\/\/|^http:\/\/localhost/.test(content.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
   const lang = content.lang ?? 'en';
   const t = (text: string) => trFor(lang, text);
   const c = {
@@ -50,14 +51,14 @@ export function renderEmail(content: EmailContent): RenderedEmail {
     preheader: t(content.preheader),
     heading: t(content.heading),
     paragraphs: content.paragraphs.map(t),
-    action: { ...content.action, label: t(content.action.label) },
-    expiry: t(content.expiry),
+    action: content.action && { ...content.action, label: t(content.action.label) },
+    expiry: content.expiry && t(content.expiry),
     footnote: t(content.footnote),
   };
   const greeting = t(c.name?.trim() ? `Hi ${c.name.trim()},` : 'Hi,');
   const fallback = t('If the button does not work, copy this link into your browser:');
   const e = escapeHtml;
-  const url = e(c.action.url);
+  const url = c.action ? e(c.action.url) : '';
 
   const html = `<!doctype html>
 <html lang="${lang === 'pt' ? 'pt-PT' : 'en'}">
@@ -76,14 +77,14 @@ export function renderEmail(content: EmailContent): RenderedEmail {
 <tr><td style="padding:8px 28px 0;font-family:${FONT};font-size:22px;line-height:28px;color:${COLORS.text};font-weight:700;">${e(c.heading)}</td></tr>
 <tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:15px;line-height:22px;color:${COLORS.text};">${e(greeting)}</td></tr>
 ${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:15px;line-height:22px;color:${COLORS.text};">${e(p)}</td></tr>`).join('\n')}
-<tr><td style="padding:24px 28px 0;">
+${c.action ? `<tr><td style="padding:24px 28px 0;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:10px;background:${COLORS.gold};">
 <a href="${url}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px;">${e(c.action.label)}</a>
 </td></tr></table>
 </td></tr>
-<tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(c.expiry)}</td></tr>
+<tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(c.expiry ?? "")}</td></tr>
 <tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(fallback)}<br><a href="${url}" target="_blank" style="color:${COLORS.gold};word-break:break-all;">${url}</a></td></tr>
-<tr><td style="padding:24px 28px 0;"><div style="border-top:1px solid ${COLORS.line};font-size:0;line-height:0;">&nbsp;</div></td></tr>
+` : ''}<tr><td style="padding:24px 28px 0;"><div style="border-top:1px solid ${COLORS.line};font-size:0;line-height:0;">&nbsp;</div></td></tr>
 <tr><td style="padding:16px 28px 28px;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.faint};">${e(c.footnote)}</td></tr>
 </table>
 </td></tr>
@@ -97,10 +98,8 @@ ${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT
     greeting,
     '',
     ...c.paragraphs.flatMap((p) => [p, '']),
-    `${c.action.label}: ${c.action.url}`,
-    '',
-    c.expiry,
-    '',
+    ...(c.action ? [`${c.action.label}: ${c.action.url}`, ''] : []),
+    ...(c.expiry ? [c.expiry, ''] : []),
     '--',
     c.footnote,
     c.product,
@@ -151,5 +150,64 @@ export function coachInviteMessage(p: { product: string; name?: string | null; c
     action: { label: 'Review invitation', url: p.url },
     expiry: 'This invitation expires in 7 days.',
     footnote: 'If you do not know this coach, ignore this email and nothing will change.',
+  });
+}
+
+const PLATFORMS: Record<string, string> = { ios: 'iPhone or iPad', android: 'Android', web: 'Web browser' };
+
+/** "8 Dec 2026, 14:02 UTC": the same in both languages, so it needs no translation. */
+const when = (at: Date): string => `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`;
+
+/** Sent after every sign-in with a password. Sessions last weeks, so this is rare for the owner. */
+export function newSignInMessage(p: { product: string; name?: string | null; platform?: string; at: Date; lang?: Lang }): RenderedEmail {
+  const device = p.platform ? PLATFORMS[p.platform] : undefined;
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    subject: `New sign-in to your ${p.product} account`,
+    preheader: 'If this was you, there is nothing to do.',
+    heading: 'New sign-in',
+    name: p.name,
+    paragraphs: [
+      'Your account was just signed in to with your password.',
+      ...(device ? [`Device: ${device}`] : []),
+      `When: ${when(p.at)}`,
+      'If this was you, there is nothing to do. If it was not, reset your password from the sign-in screen now. That signs out every device.',
+    ],
+    footnote: `You receive this security notice for every new sign-in to your ${p.product} account.`,
+  });
+}
+
+export function passwordChangedMessage(p: { product: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    subject: `Your ${p.product} password was changed`,
+    preheader: 'Every device was signed out.',
+    heading: 'Your password was changed',
+    name: p.name,
+    paragraphs: [
+      `When: ${when(p.at)}`,
+      'Every device was signed out, so sign in again with the new password.',
+      'If you did not do this, reset your password from the sign-in screen now.',
+    ],
+    footnote: `You receive this security notice whenever the password of your ${p.product} account changes.`,
+  });
+}
+
+export function failedSignInsMessage(p: { product: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    subject: `Several wrong passwords on your ${p.product} account`,
+    preheader: 'Sign-in is paused for a few minutes.',
+    heading: 'Someone tried to sign in',
+    name: p.name,
+    paragraphs: [
+      `When: ${when(p.at)}`,
+      'Several wrong passwords were entered for your account, so we paused sign-in for a few minutes. Your account is safe and nobody got in.',
+      'If it was you, wait a few minutes or reset your password. If it was not, consider a longer password that you do not use anywhere else.',
+    ],
+    footnote: `You receive this security notice at most once a day, when your ${p.product} account sees several wrong passwords in a row.`,
   });
 }

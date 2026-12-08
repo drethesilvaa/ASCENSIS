@@ -1,6 +1,6 @@
+import { verifyPassword } from '../../common/argon.js';
 import { DISCIPLINES, getDiscipline } from '@ascensis/engine';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, UnauthorizedException } from '@nestjs/common';
-import { verify } from '@node-rs/argon2';
 import { z } from 'zod';
 import { AllowUnverified, type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -183,7 +183,7 @@ export class UsersController {
   @Delete()
   async remove(@CurrentUser() user: AuthUser, @Body(new ZodPipe(deleteSchema)) body: z.infer<typeof deleteSchema>): Promise<void> {
     const account = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-    if (!(await verify(account.passwordHash, body.password).catch(() => false))) throw new UnauthorizedException('Your password is incorrect.');
+    if (!(await verifyPassword(account.passwordHash, body.password))) throw new UnauthorizedException('Your password is incorrect.');
     await deleteAccount(this.prisma, user.id, this.storage);
   }
 

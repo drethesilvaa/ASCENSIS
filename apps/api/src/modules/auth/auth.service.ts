@@ -1,22 +1,23 @@
 import { BadRequestException, ConflictException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { hash, verify } from '@node-rs/argon2';
+import { DUMMY_HASH, hashPassword, verifyPassword } from '../../common/argon.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service.js';
 import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
 import { type Lang, toLang } from '../../common/i18n.js';
-import { resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
+import { failedSignInsMessage, newSignInMessage, passwordChangedMessage, type RenderedEmail, resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { findActiveInfluencer, findInviter, markReferral } from '../referrals/codes.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
+import { LoginThrottleService } from './login-throttle.service.js';
 
-// OWASP-recommended Argon2id parameters (m = 19 MiB, t = 2, p = 1).
-// `algorithm: 2` is Argon2id (the enum is a const enum, unusable under isolatedModules).
-const ARGON2 = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
+/** Kept for older imports; the hash now lives with the other Argon2 helpers. */
+export { DUMMY_HASH };
 
-// Verified against when the email is unknown, so sign-in takes the same time either way.
-/** Checked when an email is unknown, so a wrong email takes as long as a wrong password. */
-export const DUMMY_HASH = await hash('ascensis-timing-equaliser', ARGON2);
+/** Reset and verification emails per account per hour; more are not sent. */
+const MAIL_PER_HOUR = 3;
+/** A sign-in this soon after sign-up is the same person finishing it: no notice. */
+const NEW_ACCOUNT_MS = 10 * 60_000;
 
 export interface SessionUser {
   id: string;
@@ -66,6 +67,7 @@ export class AuthService {
     private readonly tokens: TokensService,
     private readonly mail: MailService,
     private readonly links: AppLinks,
+    private readonly throttle: LoginThrottleService,
   ) {}
 
   async register(dto: RegisterDto, userAgent?: string, language: Lang = 'en'): Promise<RegisterResult> {
@@ -79,7 +81,7 @@ export class AuthService {
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
-        passwordHash: await hash(dto.password, ARGON2),
+        passwordHash: await hashPassword(dto.password),
         emailVerificationRequired: true,
         ...(inviter ? { invitedBy: { create: { inviterId: inviter.userId } } } : {}),
         ...(influencer ? { referral: { create: { influencerId: influencer.id, accountCreatedAt: new Date() } } } : {}),
@@ -93,10 +95,21 @@ export class AuthService {
     return { ...pair, user: await this.sessionUser(user.id), verificationEmailSent };
   }
 
-  async login(dto: LoginDto, userAgent?: string): Promise<AuthResult> {
+  async login(dto: LoginDto, userAgent?: string, client: ClientInfo = {}, ip?: string): Promise<AuthResult> {
+    // Paused after repeated failures: answer before spending a hash on it.
+    // Without an address (never expected behind the proxy) every such client shares one count.
+    await this.throttle.assertAllowed(dto.email, ip);
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    const ok = await verify(user?.passwordHash ?? DUMMY_HASH, dto.password).catch(() => false);
-    if (!user || !ok) throw new UnauthorizedException('Email or password is incorrect.');
+    const ok = await verifyPassword(user?.passwordHash ?? DUMMY_HASH, dto.password);
+    if (!user || !ok) {
+      const alert = await this.throttle.recordFailure(dto.email, ip);
+      if (alert && user) this.notify(user.id, (p) => failedSignInsMessage({ ...p, at: new Date() }));
+      throw new UnauthorizedException('Email or password is incorrect.');
+    }
+    await this.throttle.recordSuccess(dto.email, ip);
+    if (Date.now() - user.createdAt.getTime() > NEW_ACCOUNT_MS) {
+      this.notify(user.id, (p) => newSignInMessage({ ...p, platform: client.platform, at: new Date() }));
+    }
     const pair = await this.tokens.issue(user, { userAgent });
     return { ...pair, user: await this.sessionUser(user.id) };
   }
@@ -115,12 +128,13 @@ export class AuthService {
 
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await verify(user.passwordHash, currentPassword).catch(() => false))) {
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
       throw new UnauthorizedException('Your current password is incorrect.');
     }
-    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hash(newPassword, ARGON2) } });
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(newPassword) } });
     // Changing the password ends every other session.
     await this.tokens.revokeAll(userId);
+    this.notify(userId, (p) => passwordChangedMessage({ ...p, at: new Date() }));
   }
 
   async requestPasswordReset(email: string): Promise<void> {
@@ -136,6 +150,7 @@ export class AuthService {
 
   /** False when delivery failed. Also used by scripts/send-email.ts. */
   private async sendPasswordReset(userId: string, email: string, name: string | undefined, lang: Lang): Promise<boolean> {
+    if (await this.mailCapReached('passwordResetToken', userId)) return false;
     const raw = await this.issueToken('passwordResetToken', userId, 60 * 60 * 1000);
     const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw, lang), lang });
     return this.mail.send({ to: email, ...message });
@@ -145,11 +160,17 @@ export class AuthService {
     const tokenHash = this.hashToken(rawToken);
     const row = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash } });
     if (!row || row.consumedAt || row.expiresAt <= new Date()) throw new UnauthorizedException('That reset link is invalid or has expired.');
+    // Hashed before the transaction, so no database transaction waits for a hashing slot.
+    const passwordHash = await hashPassword(newPassword);
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: row.userId }, data: { passwordHash: await hash(newPassword, ARGON2) } });
+      await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
       await tx.passwordResetToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
       await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
+    // A reset also clears any sign-in pause, so the owner can get straight back in.
+    const owner = await this.prisma.user.findUnique({ where: { id: row.userId }, select: { email: true } });
+    if (owner) await this.throttle.clear(owner.email);
+    this.notify(row.userId, (p) => passwordChangedMessage({ ...p, at: new Date() }));
   }
 
   async verifyEmail(rawToken: string): Promise<void> {
@@ -172,9 +193,13 @@ export class AuthService {
   }
 
   /** Send a new verification email. `sent` is false when delivery failed, so the app can say so. */
-  async resendVerification(userId: string): Promise<{ sent: boolean; alreadyVerified: boolean }> {
+  async resendVerification(userId: string): Promise<{ sent: boolean; alreadyVerified: boolean; limited?: true }> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
     if (user.emailVerifiedAt) return { sent: false, alreadyVerified: true };
+    if (await this.mailCapReached('emailVerificationToken', userId)) {
+      // The app says why; old builds show their generic "try again later".
+      return { sent: false, alreadyVerified: false, limited: true };
+    }
     return { sent: await this.issueVerificationEmail(userId, user.email), alreadyVerified: false };
   }
 
@@ -204,6 +229,25 @@ export class AuthService {
       emailVerified: !!user.emailVerifiedAt,
       mustVerifyEmail: user.emailVerificationRequired && !user.emailVerifiedAt,
     };
+  }
+
+  /** True once this account was sent MAIL_PER_HOUR emails of this kind in the last hour. Stops mail bombing and spam relaying. */
+  private async mailCapReached(model: 'emailVerificationToken' | 'passwordResetToken', userId: string): Promise<boolean> {
+    const where = { userId, createdAt: { gt: new Date(Date.now() - 60 * 60_000) } };
+    const sent = model === 'emailVerificationToken' ? await this.prisma.emailVerificationToken.count({ where }) : await this.prisma.passwordResetToken.count({ where });
+    return sent >= MAIL_PER_HOUR;
+  }
+
+  /**
+   * Security notice to the account's owner, off the response path. Only to verified
+   * addresses: an unverified one may not belong to whoever created the account.
+   */
+  private notify(userId: string, build: (p: { product: string; name?: string; lang: Lang }) => RenderedEmail): void {
+    void (async () => {
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true, profile: { select: { displayName: true, language: true } } } });
+      if (!user?.emailVerifiedAt) return;
+      await this.mail.send({ to: user.email, ...build({ product: this.links.product, name: user.profile?.displayName, lang: toLang(user.profile?.language) }) });
+    })().catch((error: unknown) => this.logger.warn(`Security notice could not be sent: ${error instanceof Error ? error.name : 'unknown error'}`));
   }
 
   private hashToken(token: string): string { return createHash('sha256').update(token).digest('hex'); }

@@ -10,6 +10,7 @@
  * (or apps/api/.env). Point them at production to email a real user:
  * PUBLIC_API_URL must be the live https address or the link will not open.
  */
+import { LoginThrottleService } from '../src/modules/auth/login-throttle.service.js';
 import 'dotenv/config';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -43,7 +44,7 @@ const config = { get: (key: string) => process.env[key] || defaults[key] } as un
 const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url);
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, ...(local ? {} : { ssl: true }) }) });
 // Sending these emails never touches sessions, so the tokens service is not needed.
-const auth = new AuthService(prisma as unknown as PrismaService, null as unknown as TokensService, new MailService(config), new AppLinks(config));
+const auth = new AuthService(prisma as unknown as PrismaService, null as unknown as TokensService, new MailService(config), new AppLinks(config), new LoginThrottleService(prisma as unknown as PrismaService));
 
 try {
   const user = await prisma.user.findFirst({

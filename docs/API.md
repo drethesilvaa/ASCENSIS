@@ -43,7 +43,7 @@ Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution
 | Method | Path | Notes |
 | --- | --- | --- |
 | POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone?, referralCode?, joinCreatorClub? }` → tokens + user. An unknown `referralCode` → 400 `REFERRAL_CODE_NOT_FOUND`. `joinCreatorClub: true` also joins that creator's club; it defaults to false (opt-in). New accounts must verify their email: until then every route except `/auth/session`, `/auth/resend-verification` and `DELETE /me` answers 403 `EMAIL_NOT_VERIFIED` (refresh the token after verifying). |
-| POST | `/auth/login` | **public** |
+| POST | `/auth/login` | **public**. After 5 wrong passwords for an email from one IP within an hour, answers that IP 429 `LOGIN_THROTTLED` (with `Retry-After`) for 1, 5, then 15 minutes, even for the right password; after 50 from any IPs, answers everyone for 15 minutes. Same for emails with no account. |
 | POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. |
 | POST | `/auth/logout` | **public**. `{ refreshToken }` |
 | POST | `/auth/change-password` | `{ currentPassword, newPassword }`. Ends all sessions. |

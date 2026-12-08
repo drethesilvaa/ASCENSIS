@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Ip, Post } from '@nestjs/common';
 import { Feature } from '../../common/features.js';
 import { Throttle } from '@nestjs/throttler';
 import { AllowUnverified, type AuthUser, CurrentUser, Public } from '../../common/auth.js';
@@ -36,9 +36,11 @@ export class AuthController {
   @Throttle(AUTH_LIMIT)
   @HttpCode(200)
   @Post('login')
-  async login(@Body(new ZodPipe(loginSchema)) body: LoginDto, @Headers('user-agent') userAgent?: string, @Headers('x-app-platform') platform?: string, @Headers('x-app-version') appVersion?: string) {
-    const result = await this.auth.login(body, userAgent);
-    this.auth.recordClient(result.user.id, clientInfo(platform, appVersion));
+  async login(@Body(new ZodPipe(loginSchema)) body: LoginDto, @Ip() ip: string | undefined, @Headers('user-agent') userAgent?: string, @Headers('x-app-platform') platform?: string, @Headers('x-app-version') appVersion?: string) {
+    const client = clientInfo(platform, appVersion);
+    // `ip` is the client's address: `trust proxy` reads it from the proxy's X-Forwarded-For.
+    const result = await this.auth.login(body, userAgent, client, ip);
+    this.auth.recordClient(result.user.id, client);
     return result;
   }
 
@@ -99,7 +101,7 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(200)
   @Post('resend-verification')
-  resendVerification(@CurrentUser() user: AuthUser): Promise<{ sent: boolean; alreadyVerified: boolean }> {
+  resendVerification(@CurrentUser() user: AuthUser): ReturnType<AuthService['resendVerification']> {
     return this.auth.resendVerification(user.id);
   }
 }

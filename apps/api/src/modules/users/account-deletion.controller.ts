@@ -1,7 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
-import { verify } from '@node-rs/argon2';
 import type { Request, Response } from 'express';
 import { AppLinks } from '../../common/app-links.js';
 import { Public } from '../../common/auth.js';
@@ -12,7 +11,7 @@ import { type Lang, requestLang } from '../../common/i18n.js';
 import type { Env } from '../../config/env.js';
 import { accountDeletedPt, accountDeletionPt } from './pages.pt.js';
 import { email as emailSchema } from '../auth/auth.schemas.js';
-import { DUMMY_HASH } from '../auth/auth.service.js';
+import { DUMMY_HASH, verifyPassword } from '../../common/argon.js';
 import { deleteAccount } from './delete-account.js';
 
 type Form = { email?: unknown; password?: unknown; confirm?: unknown };
@@ -51,7 +50,7 @@ export class AccountDeletionController {
     if (!parsed.success || !password || password.length > 128) return this.render(res, 400, { error: pt ? 'Introduz o email e a palavra-passe da tua conta.' : 'Enter the email and password of your account.', email: typedEmail }, lang);
 
     const user = await this.prisma.user.findUnique({ where: { email: parsed.data }, select: { id: true, passwordHash: true } });
-    const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
+    const ok = await verifyPassword(user?.passwordHash ?? DUMMY_HASH, password);
     if (!user || !ok) return this.render(res, 401, { error: pt ? 'O email ou a palavra-passe estão incorretos.' : 'Email or password is incorrect.', email: typedEmail }, lang);
 
     await deleteAccount(this.prisma, user.id, this.storage);

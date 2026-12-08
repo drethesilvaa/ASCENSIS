@@ -6,12 +6,13 @@ import { TokensService } from './tokens.service.js';
 import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
 import { LinksController } from './links.controller.js';
+import { LoginThrottleService } from './login-throttle.service.js';
 
 @Global()
 @Module({
   imports: [JwtModule.register({})],
   controllers: [AuthController, LinksController],
-  providers: [AuthService, TokensService, MailService, AppLinks],
+  providers: [AuthService, TokensService, LoginThrottleService, MailService, AppLinks],
   exports: [AuthService, TokensService, MailService, AppLinks, JwtModule],
 })
 export class AuthModule {}

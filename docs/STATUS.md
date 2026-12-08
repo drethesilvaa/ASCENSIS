@@ -4,6 +4,18 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Sign-in hardening (2026-12-08)
+
+From the auth audit ([plan/auth-security-audit.md](plan/auth-security-audit.md), steps 0 and 1).
+- Argon2 hashing is capped at 4 at once per instance (64 may wait; past that 503 `AUTH_BUSY` with `Retry-After`), so a burst of sign-ins cannot use gigabytes of memory. `src/common/argon.ts`.
+- Sign-in slow-down (new `LoginThrottle` table, additive migration), answering 429 `LOGIN_THROTTLED` without checking the password: 5 wrong passwords for an email from one IP pause that email from that IP for 1, 5, then 15 minutes; 50 wrong passwords for an email from any mix of IPs pause it everywhere for 15 minutes. Counting per email + IP means an attacker cannot cheaply lock the owner out; IPv6 is counted per /64. Residual risk: someone with several IPs can still pause an email everywhere with ~200 wrong passwords an hour; people already signed in are not affected, and a reset clears it. Unknown emails are counted the same way. A correct password ends that IP's streak; a password reset clears all of them. Never a hard lock.
+- Security emails to verified addresses (EN + pt-PT): every password sign-in (except within 10 min of sign-up), password changed or reset, and "several wrong passwords" (at most once a day).
+- Reset and verification emails capped at 3 per account per hour. `resend-verification` then answers `limited: true`; the app says to wait an hour (old builds show their generic "try again" text).
+- `TRUST_PROXY_HOPS=1` (the default) matches DEPLOYMENT.md (Traefik only). The value set in Coolify was not checked.
+- Verified: typecheck, lint, engine / API / mobile unit tests, API e2e suite (new auth tests for the pause, unknown emails and both mail caps); migration matches the schema. `sports.e2e-spec` "builds running and hybrid views" fails with and without this change.
+- Known gaps: the mail cap counts tokens already created, so simultaneous reset requests can slip past it by one or two. `scripts/send-email.ts` reset emails also count toward the cap.
+- Not verified: real email delivery and how the new emails look in mail clients; behaviour under real load; on a device. "New sign-in" can't tell devices apart (no device id), so it fires on every password sign-in; sessions last 30 days, so that should be rare.
+
 ## Trophy room sport sections and profile count (2026-12-08)
 
 - The trophy room splits sport trophies (practice and signature ladders) out of "Craft" into Endurance, Strength and conditioning, Combat sports, Team sports, Racket sports, Outdoor and board sports, Dance and mobility, Multi-sport (`SPORT_SECTIONS`, `sportSectionOf` in the engine). The shelf sticker and detail pill use the same sections. pt-PT added.

@@ -2273,3 +2273,21 @@ model FriendInvite {
 
   @@index([inviterId])
 }
+
+/// Failed sign-ins, counted twice: per normalised email + client IP (`key` = "<ip> <email>"),
+/// and per email alone (`key` = the email) as a high backstop against guessing spread over
+/// many IPs. Unknown emails are counted too, so answers never reveal which emails have accounts.
+model LoginThrottle {
+  key           String    @id
+  email         String
+  /// Failures in the current streak; the streak restarts after an hour without one.
+  failures      Int       @default(0)
+  lastFailedAt  DateTime
+  /// While in the future, sign-in for this key answers 429 without checking the password.
+  nextAllowedAt DateTime?
+  /// Last "someone is trying to sign in" email (on the email-only row), at most one a day.
+  alertedAt     DateTime?
+
+  @@index([email])
+  @@index([lastFailedAt])
+}

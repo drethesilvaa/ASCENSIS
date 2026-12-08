@@ -15,9 +15,9 @@ export function EmailVerificationNotice() {
   const resend = async () => {
     setState({ kind: 'sending' });
     try {
-      const result = await api<{ sent: boolean; alreadyVerified: boolean }>('/auth/resend-verification', { method: 'POST' });
+      const result = await api<{ sent: boolean; alreadyVerified: boolean; limited?: boolean }>('/auth/resend-verification', { method: 'POST' });
       if (result.alreadyVerified) { await refreshSession(); return; }
-      setState(result.sent ? { kind: 'sent' } : { kind: 'failed', message: 'We could not send the email right now. Please try again in a few minutes.' });
+      setState(result.sent ? { kind: 'sent' } : { kind: 'failed', message: result.limited ? 'You asked for several emails in a short time. Wait an hour and try again.' : 'We could not send the email right now. Please try again in a few minutes.' });
     } catch (e) {
       setState({ kind: 'failed', message: errorMessage(e) });
     }

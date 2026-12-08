@@ -175,4 +175,65 @@ describe('authentication', () => {
       await t.api().get('/api/v1/me').set({ Authorization: `Bearer ${login.body.accessToken}` }).expect(200);
     });
   });
+
+  it('pauses sign-in for an email from one IP after 5 wrong passwords, without locking the owner out elsewhere', async () => {
+    const a = await registerAthlete(t, 'Stuffed');
+    // `trust proxy` is 1 hop, so X-Forwarded-For stands in for different clients.
+    const login = (email: string, password: string, ip: string) => t.api().post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email, password });
+
+    // A correct password before the pause resets that IP's count.
+    for (let i = 0; i < 4; i++) await login(a.email, 'wrong-password-123', '203.0.113.1').expect(401);
+    await login(a.email, a.password, '203.0.113.1').expect(200);
+    expect(await t.prisma.loginThrottle.count({ where: { key: `203.0.113.1 ${a.email}` } })).toBe(0);
+
+    for (let i = 0; i < 5; i++) await login(a.email, 'wrong-password-123', '203.0.113.2').expect(401);
+    // Paused for that IP: even the right password is refused, at once, with a time to come back.
+    const paused = await login(a.email, a.password, '203.0.113.2').expect(429);
+    expect(paused.body.code).toBe('LOGIN_THROTTLED');
+    expect(Number(paused.headers['retry-after'])).toBeGreaterThan(0);
+    // The owner, from anywhere else, still gets in.
+    await login(a.email, a.password, '198.51.100.7').expect(200);
+    // The owner was told (5 failures in a streak, from any IP).
+    expect((await t.prisma.loginThrottle.findUniqueOrThrow({ where: { key: a.email } })).alertedAt).not.toBeNull();
+
+    // Unknown emails get the same answers, so the pause does not reveal which emails have accounts.
+    const ghost = `ghost-${Date.now()}@example.test`;
+    for (let i = 0; i < 5; i++) await login(ghost, 'wrong-password-123', '203.0.113.3').expect(401);
+    expect((await login(ghost, 'wrong-password-123', '203.0.113.3').expect(429)).body.code).toBe('LOGIN_THROTTLED');
+  });
+
+  it('pauses an email everywhere after 50 wrong passwords spread over many IPs, and a reset clears it', async () => {
+    const a = await registerAthlete(t, 'Sprayed');
+    const login = (password: string, ip: string) => t.api().post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email: a.email, password });
+    for (let i = 0; i < 50; i++) await login('wrong-password-123', `192.0.2.${i + 1}`).expect(401);
+    expect((await login(a.password, '198.51.100.9').expect(429)).body.code).toBe('LOGIN_THROTTLED');
+
+    // A password reset ends every pause for the email.
+    const token = 'reset-token-for-throttle-test-long-enough';
+    await t.prisma.passwordResetToken.create({ data: { userId: a.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } });
+    await t.api().post('/api/v1/auth/reset-password').send({ token, password: 'a-brand-new-password' }).expect(204);
+    expect(await t.prisma.loginThrottle.count({ where: { email: a.email } })).toBe(0);
+    await login('a-brand-new-password', '198.51.100.9').expect(200);
+  });
+
+  it('caps verification emails at 3 an hour per account', async () => {
+    const a = await registerUnverified(t, 'Capped');
+    // Sign-up sent the first; two more are allowed.
+    for (let i = 0; i < 2; i++) expect((await t.api().post('/api/v1/auth/resend-verification').set(a.auth).expect(200)).body.limited).toBeUndefined();
+    const capped = await t.api().post('/api/v1/auth/resend-verification').set(a.auth).expect(200);
+    expect(capped.body).toMatchObject({ sent: false, alreadyVerified: false, limited: true });
+    expect(await t.prisma.emailVerificationToken.count({ where: { userId: a.id } })).toBe(3);
+  });
+
+  it('caps password reset emails at 3 an hour per account', async () => {
+    const a = await registerAthlete(t, 'ResetCap');
+    // Requests are spaced out because the token is created off the response path.
+    for (let i = 0; i < 5; i++) {
+      await t.api().post('/api/v1/auth/request-password-reset').send({ email: a.email }).expect(204);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    await vi.waitFor(async () => expect(await t.prisma.passwordResetToken.count({ where: { userId: a.id } })).toBe(3));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await t.prisma.passwordResetToken.count({ where: { userId: a.id } })).toBe(3);
+  });
 });

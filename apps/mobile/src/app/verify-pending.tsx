@@ -41,11 +41,11 @@ export default function VerifyPending() {
   const resend = async () => {
     setSending(true);
     try {
-      const result = await api<{ sent: boolean; alreadyVerified: boolean }>('/auth/resend-verification', { method: 'POST' });
+      const result = await api<{ sent: boolean; alreadyVerified: boolean; limited?: boolean }>('/auth/resend-verification', { method: 'POST' });
       if (result.alreadyVerified) { await refreshSession(); return; }
       setNotice(result.sent
         ? { tone: 'success', text: `A new link is on its way to ${user?.email ?? 'your email'}. It can take a minute, and may land in spam.` }
-        : { tone: 'danger', text: 'We could not send the email right now. Please try again in a few minutes.' });
+        : { tone: 'danger', text: result.limited ? 'You asked for several emails in a short time. Wait an hour and try again.' : 'We could not send the email right now. Please try again in a few minutes.' });
     } catch (e) {
       setNotice({ tone: 'danger', text: errorMessage(e) });
     } finally {

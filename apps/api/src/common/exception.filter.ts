@@ -64,6 +64,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       body.message = trFor(lang, body.message);
       if (Array.isArray(body.issues)) body.issues = body.issues.map((i: unknown) => (i && typeof i === 'object' && typeof (i as { message?: unknown }).message === 'string' ? { ...i, message: trFor(lang, (i as { message: string }).message) } : i));
     }
+    // Throttled and busy answers say when to come back.
+    if (typeof body.retryAfter === 'number') response.setHeader('Retry-After', String(body.retryAfter));
     response.status(body.statusCode).json(body);
   }
 }
