@@ -37,6 +37,11 @@ export class AppLinks {
     return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}${lang === 'pt' ? '&lang=pt' : ''}`;
   }
 
+  /** The emblem at the top of every email (BrandController). */
+  get emailLogoUrl(): string {
+    return `${this.apiBase}/api/v1/brand/email-logo.png`;
+  }
+
   /** A creator's private report page. The token is the only key to it. */
   creatorReportLink(token: string): string {
     const base = this.apiBase;

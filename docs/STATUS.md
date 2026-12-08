@@ -4,6 +4,13 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Ascensis look for emails (2026-12-08)
+
+- All six account emails (verify, reset, coach invite, new sign-in, password changed, wrong passwords) now use the app's night palette: night-navy ground and card, the gold emblem over the spaced ASCENSIS wordmark, a short gold trail mark, a gold label above the heading (Account / Security notice / Coach), a gold button, and "When / Device" shown as a panel instead of loose lines. Declared dark-only (`color-scheme: dark`) so clients that recolour light emails leave it alone. Same plain-text version, same content; one new pt-PT string ("Security notice").
+- The emblem is a 112 px gold PNG (mail clients don't show SVG), kept in `common/brand-assets.ts` and served at `GET /api/v1/brand/email-logo.png` (public, cached a week, `Cross-Origin-Resource-Policy: cross-origin`). If images are blocked, the wordmark still shows. Additive: old app builds are unaffected.
+- Verified: typecheck, lint (no new warnings), API and engine unit tests (new template tests), auth and coach e2e (new logo endpoint test); all six emails rendered in EN and pt-PT and checked in a browser at desktop and 375 px.
+- Not verified: real delivery and how Gmail, Outlook and Apple Mail draw it (Outlook desktop ignores rounded corners; Gmail's dark mode may still shift colours slightly); the logo loading from the production URL.
+
 ## Cycle tracking (2026-12-08, engine 1.9.0)
 
 From [plan/cycle-tracking.md](plan/cycle-tracking.md), phases 1–6. Opt-in, for anyone, never part of onboarding.

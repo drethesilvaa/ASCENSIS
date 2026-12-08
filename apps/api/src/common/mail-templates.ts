@@ -20,10 +20,14 @@ export interface EmailContent {
   subject: string;
   /** Short line mail clients show next to the subject. */
   preheader: string;
+  /** Small gold label above the heading: what kind of message this is. */
+  eyebrow?: string;
   heading: string;
   /** Recipient's display name, if known. */
   name?: string | null;
   paragraphs: string[];
+  /** Facts shown as a panel of label / value rows, e.g. when and on what device. Values are translated too. */
+  details?: { label: string; value: string }[];
   /** Button. Security notices have none: they ask the person to act in the app. */
   action?: { label: string; url: string };
   /** For example "This link expires in 1 hour." */
@@ -31,6 +35,8 @@ export interface EmailContent {
   /** Why they got it, and what to do if it was not them. */
   footnote: string;
   product: string;
+  /** Absolute https address of the emblem (AppLinks.emailLogoUrl). Without it the header is the wordmark alone. */
+  logoUrl?: string;
   /** Recipient's language; English when unknown. */
   lang?: Lang;
 }
@@ -38,19 +44,41 @@ export interface EmailContent {
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const COLORS = { bg: '#F5F3F7', card: '#FCFBFD', text: '#1B1A24', muted: '#5E586C', faint: '#5E586C', gold: '#7E5A1C', line: '#DAD4E2' };
-const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+/**
+ * Ascensis night palette (apps/mobile/src/theme, dark): the logo's own ground,
+ * ring gold as the one accent. Every text colour meets WCAG AA on the card.
+ * The design is dark on purpose, so it is declared dark-only and mail clients
+ * that recolour light emails in dark mode leave it alone.
+ */
+const C = {
+  ground: '#07090E',
+  card: '#15141D',
+  raised: '#1E1C28',
+  line: '#2A2735',
+  text: '#EEEAF2',
+  muted: '#B1A9BD',
+  faint: '#8A8398',
+  gold: '#F2C97F',
+  onGold: '#0B0D14',
+};
+const FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+/** Keeps the start of the body out of the inbox preview after the preheader. */
+const PREHEADER_PAD = '&#847;&zwnj;&nbsp;'.repeat(60);
+
+const isWebUrl = (url: string) => /^https:\/\/|^http:\/\/localhost/.test(url);
 
 export function renderEmail(content: EmailContent): RenderedEmail {
-  if (content.action && !/^https:\/\/|^http:\/\/localhost/.test(content.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
+  if (content.action && !isWebUrl(content.action.url)) throw new Error('Email links must be http(s) so mail clients keep them.');
   const lang = content.lang ?? 'en';
   const t = (text: string) => trFor(lang, text);
   const c = {
     ...content,
     subject: t(content.subject),
     preheader: t(content.preheader),
+    eyebrow: content.eyebrow && t(content.eyebrow),
     heading: t(content.heading),
     paragraphs: content.paragraphs.map(t),
+    details: (content.details ?? []).map((d) => ({ label: t(d.label), value: t(d.value) })),
     action: content.action && { ...content.action, label: t(content.action.label) },
     expiry: content.expiry && t(content.expiry),
     footnote: t(content.footnote),
@@ -59,33 +87,58 @@ export function renderEmail(content: EmailContent): RenderedEmail {
   const fallback = t('If the button does not work, copy this link into your browser:');
   const e = escapeHtml;
   const url = c.action ? e(c.action.url) : '';
+  const logo = c.logoUrl && isWebUrl(c.logoUrl) ? e(c.logoUrl) : '';
+  const pad = 'padding-left:32px;padding-right:32px;';
+  const cell = (style: string, html: string) => `<tr><td class="px" style="${pad}${style}">${html}</td></tr>`;
+
+  const details = c.details.length
+    ? cell('padding-top:20px;', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.raised};border-radius:12px;">
+${c.details.map((d, i) => `<tr><td style="padding:${i ? '0' : '14px'} 16px ${i === c.details.length - 1 ? '14px' : '10px'};font-family:${FONT};font-size:13px;line-height:18px;color:${C.faint};white-space:nowrap;" valign="top">${e(d.label)}</td><td style="padding:${i ? '0' : '14px'} 16px ${i === c.details.length - 1 ? '14px' : '10px'} 0;font-family:${FONT};font-size:14px;line-height:18px;color:${C.text};font-weight:600;font-variant-numeric:tabular-nums;" align="right" valign="top">${e(d.value)}</td></tr>`).join('\n')}
+</table>`)
+    : '';
+
+  const action = c.action
+    ? cell('padding-top:28px;', `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:12px;background:${C.gold};" bgcolor="${C.gold}">
+<a href="${url}" target="_blank" style="display:inline-block;padding:15px 30px;font-family:${FONT};font-size:15px;line-height:18px;font-weight:700;letter-spacing:0.2px;color:${C.onGold};text-decoration:none;border-radius:12px;">${e(c.action.label)}</a>
+</td></tr></table>`) +
+      (c.expiry ? '\n' + cell(`padding-top:16px;font-family:${FONT};font-size:13px;line-height:19px;color:${C.muted};`, e(c.expiry)) : '') +
+      '\n' + cell(`padding-top:16px;font-family:${FONT};font-size:12px;line-height:18px;color:${C.faint};`, `${e(fallback)}<br><a href="${url}" target="_blank" style="color:${C.gold};word-break:break-all;text-decoration:underline;">${url}</a>`)
+    : '';
 
   const html = `<!doctype html>
 <html lang="${lang === 'pt' ? 'pt-PT' : 'en'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light only">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
 <title>${e(c.subject)}</title>
+<style>
+:root { color-scheme: dark; supported-color-schemes: dark; }
+@media (max-width: 480px) { .px { padding-left: 22px !important; padding-right: 22px !important; } .h1 { font-size: 23px !important; line-height: 29px !important; } }
+</style>
 </head>
-<body style="margin:0;padding:0;background:${COLORS.bg};">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${e(c.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.bg};">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:${COLORS.card};border-radius:14px;">
-<tr><td style="padding:32px 28px 8px;font-family:${FONT};font-size:13px;letter-spacing:2px;text-transform:uppercase;color:${COLORS.gold};font-weight:700;">${e(c.product)}</td></tr>
-<tr><td style="padding:8px 28px 0;font-family:${FONT};font-size:22px;line-height:28px;color:${COLORS.text};font-weight:700;">${e(c.heading)}</td></tr>
-<tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:15px;line-height:22px;color:${COLORS.text};">${e(greeting)}</td></tr>
-${c.paragraphs.map((p) => `<tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:15px;line-height:22px;color:${COLORS.text};">${e(p)}</td></tr>`).join('\n')}
-${c.action ? `<tr><td style="padding:24px 28px 0;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:10px;background:${COLORS.gold};">
-<a href="${url}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px;">${e(c.action.label)}</a>
-</td></tr></table>
+<body style="margin:0;padding:0;background:${C.ground};" bgcolor="${C.ground}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${e(c.preheader)}${PREHEADER_PAD}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.ground};" bgcolor="${C.ground}">
+<tr><td align="center" style="padding:40px 12px 48px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr><td align="center" style="padding:0 0 24px;">
+${logo ? `<img src="${logo}" width="56" height="56" alt="" style="display:block;width:56px;height:56px;border:0;outline:none;margin:0 auto 14px;">\n` : ''}<div style="font-family:${FONT};font-size:13px;line-height:16px;letter-spacing:5px;text-transform:uppercase;font-weight:700;color:${C.text};padding-left:5px;">${e(c.product)}</div>
 </td></tr>
-<tr><td style="padding:16px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(c.expiry ?? "")}</td></tr>
-<tr><td style="padding:12px 28px 0;font-family:${FONT};font-size:13px;line-height:19px;color:${COLORS.muted};">${e(fallback)}<br><a href="${url}" target="_blank" style="color:${COLORS.gold};word-break:break-all;">${url}</a></td></tr>
-` : ''}<tr><td style="padding:24px 28px 0;"><div style="border-top:1px solid ${COLORS.line};font-size:0;line-height:0;">&nbsp;</div></td></tr>
-<tr><td style="padding:16px 28px 28px;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.faint};">${e(c.footnote)}</td></tr>
+<tr><td style="background:${C.card};border-radius:20px;" bgcolor="${C.card}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${cell('padding-top:36px;', `<div style="width:32px;height:3px;line-height:3px;font-size:0;background:${C.gold};border-radius:2px;">&nbsp;</div>`)}
+${c.eyebrow ? cell(`padding-top:16px;font-family:${FONT};font-size:11px;line-height:14px;letter-spacing:1.6px;text-transform:uppercase;font-weight:600;color:${C.gold};`, e(c.eyebrow)) : ''}
+${cell(`padding-top:${c.eyebrow ? '8' : '16'}px;font-family:${FONT};font-size:26px;line-height:32px;letter-spacing:-0.4px;font-weight:700;color:${C.text};`, `<span class="h1">${e(c.heading)}</span>`)}
+${cell(`padding-top:20px;font-family:${FONT};font-size:15px;line-height:24px;color:${C.text};`, e(greeting))}
+${c.paragraphs.map((p) => cell(`padding-top:12px;font-family:${FONT};font-size:15px;line-height:24px;color:${C.muted};`, e(p))).join('\n')}
+${details}
+${action}
+${cell('padding-top:28px;', `<div style="border-top:1px solid ${C.line};font-size:0;line-height:0;">&nbsp;</div>`)}
+${cell(`padding-top:12px;padding-bottom:32px;font-family:${FONT};font-size:12px;line-height:18px;color:${C.faint};`, e(c.footnote))}
+</table>
+</td></tr>
 </table>
 </td></tr>
 </table>
@@ -98,6 +151,7 @@ ${c.action ? `<tr><td style="padding:24px 28px 0;">
     greeting,
     '',
     ...c.paragraphs.flatMap((p) => [p, '']),
+    ...(c.details.length ? [...c.details.map((d) => `${d.label}: ${d.value}`), ''] : []),
     ...(c.action ? [`${c.action.label}: ${c.action.url}`, ''] : []),
     ...(c.expiry ? [c.expiry, ''] : []),
     '--',
@@ -108,12 +162,14 @@ ${c.action ? `<tr><td style="padding:24px 28px 0;">
   return { subject: c.subject, html, text };
 }
 
-export function verifyEmailMessage(p: { product: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
+export function verifyEmailMessage(p: { product: string; logoUrl?: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `Verify your ${p.product} email`,
     preheader: 'Confirm your email address to finish setting up your account.',
+    eyebrow: 'Account',
     heading: 'Confirm your email',
     name: p.name,
     paragraphs: [`Welcome to ${p.product}. Confirm this is your email address so you can recover your account if you ever lose access.`],
@@ -123,12 +179,14 @@ export function verifyEmailMessage(p: { product: string; name?: string | null; u
   });
 }
 
-export function resetPasswordMessage(p: { product: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
+export function resetPasswordMessage(p: { product: string; logoUrl?: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `Reset your ${p.product} password`,
     preheader: 'Choose a new password for your account.',
+    eyebrow: 'Account',
     heading: 'Reset your password',
     name: p.name,
     paragraphs: ['We received a request to reset your password. Open the link on the phone where the app is installed and choose a new one.'],
@@ -138,12 +196,14 @@ export function resetPasswordMessage(p: { product: string; name?: string | null;
   });
 }
 
-export function coachInviteMessage(p: { product: string; name?: string | null; coachName: string; discipline: string; url: string; lang?: Lang }): RenderedEmail {
+export function coachInviteMessage(p: { product: string; logoUrl?: string; name?: string | null; coachName: string; discipline: string; url: string; lang?: Lang }): RenderedEmail {
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `${p.coachName} invited you to be your ${p.discipline} coach`,
     preheader: 'Accept to let your coach attest your results.',
+    eyebrow: 'Coach',
     heading: 'You have a coach invitation',
     name: p.name,
     paragraphs: [`${p.coachName} wants to be your ${p.discipline} coach in ${p.product}. Once you accept, they can attest results you record.`],
@@ -159,35 +219,38 @@ const PLATFORMS: Record<string, string> = { ios: 'iPhone or iPad', android: 'And
 const when = (at: Date): string => `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`;
 
 /** Sent after every sign-in with a password. Sessions last weeks, so this is rare for the owner. */
-export function newSignInMessage(p: { product: string; name?: string | null; platform?: string; at: Date; lang?: Lang }): RenderedEmail {
+export function newSignInMessage(p: { product: string; logoUrl?: string; name?: string | null; platform?: string; at: Date; lang?: Lang }): RenderedEmail {
   const device = p.platform ? PLATFORMS[p.platform] : undefined;
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `New sign-in to your ${p.product} account`,
     preheader: 'If this was you, there is nothing to do.',
+    eyebrow: 'Security notice',
     heading: 'New sign-in',
     name: p.name,
     paragraphs: [
       'Your account was just signed in to with your password.',
-      ...(device ? [`Device: ${device}`] : []),
-      `When: ${when(p.at)}`,
       'If this was you, there is nothing to do. If it was not, reset your password from the sign-in screen now. That signs out every device.',
     ],
+    details: [{ label: 'When', value: when(p.at) }, ...(device ? [{ label: 'Device', value: device }] : [])],
     footnote: `You receive this security notice for every new sign-in to your ${p.product} account.`,
   });
 }
 
-export function passwordChangedMessage(p: { product: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
+export function passwordChangedMessage(p: { product: string; logoUrl?: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `Your ${p.product} password was changed`,
     preheader: 'Every device was signed out.',
+    eyebrow: 'Security notice',
     heading: 'Your password was changed',
     name: p.name,
+    details: [{ label: 'When', value: when(p.at) }],
     paragraphs: [
-      `When: ${when(p.at)}`,
       'Every device was signed out, so sign in again with the new password.',
       'If you did not do this, reset your password from the sign-in screen now.',
     ],
@@ -195,16 +258,18 @@ export function passwordChangedMessage(p: { product: string; name?: string | nul
   });
 }
 
-export function failedSignInsMessage(p: { product: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
+export function failedSignInsMessage(p: { product: string; logoUrl?: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
   return renderEmail({
     lang: p.lang,
     product: p.product,
+    logoUrl: p.logoUrl,
     subject: `Several wrong passwords on your ${p.product} account`,
     preheader: 'Sign-in is paused for a few minutes.',
+    eyebrow: 'Security notice',
     heading: 'Someone tried to sign in',
     name: p.name,
+    details: [{ label: 'When', value: when(p.at) }],
     paragraphs: [
-      `When: ${when(p.at)}`,
       'Several wrong passwords were entered for your account, so we paused sign-in for a few minutes. Your account is safe and nobody got in.',
       'If it was you, wait a few minutes or reset your password. If it was not, consider a longer password that you do not use anywhere else.',
     ],

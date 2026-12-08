@@ -64,6 +64,13 @@ describe('authentication', () => {
     await t.api().get('/api/v1/links/reset-password?token=%3Cscript%3E').expect(404);
   });
 
+  it('serves the email emblem to anyone, loadable from webmail', async () => {
+    const logo = await t.api().get('/api/v1/brand/email-logo.png').expect(200);
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(logo.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect((logo.body as Buffer).subarray(1, 4).toString()).toBe('PNG');
+  });
+
   it('rejects weak passwords, bad emails and duplicate accounts', async () => {
     const weak = await t.api().post('/api/v1/auth/register').send({ email: 'weak@example.test', password: 'short', displayName: 'Weak' }).expect(400);
     expect(weak.body.issues.map((i: { field: string }) => i.field)).toContain('password');

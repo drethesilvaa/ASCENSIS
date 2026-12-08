@@ -152,7 +152,7 @@ export class AuthService {
   private async sendPasswordReset(userId: string, email: string, name: string | undefined, lang: Lang): Promise<boolean> {
     if (await this.mailCapReached('passwordResetToken', userId)) return false;
     const raw = await this.issueToken('passwordResetToken', userId, 60 * 60 * 1000);
-    const message = resetPasswordMessage({ product: this.links.product, name, url: this.links.emailLink('reset-password', raw, lang), lang });
+    const message = resetPasswordMessage({ product: this.links.product, logoUrl: this.links.emailLogoUrl, name, url: this.links.emailLink('reset-password', raw, lang), lang });
     return this.mail.send({ to: email, ...message });
   }
 
@@ -242,11 +242,11 @@ export class AuthService {
    * Security notice to the account's owner, off the response path. Only to verified
    * addresses: an unverified one may not belong to whoever created the account.
    */
-  private notify(userId: string, build: (p: { product: string; name?: string; lang: Lang }) => RenderedEmail): void {
+  private notify(userId: string, build: (p: { product: string; logoUrl: string; name?: string; lang: Lang }) => RenderedEmail): void {
     void (async () => {
       const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true, profile: { select: { displayName: true, language: true } } } });
       if (!user?.emailVerifiedAt) return;
-      await this.mail.send({ to: user.email, ...build({ product: this.links.product, name: user.profile?.displayName, lang: toLang(user.profile?.language) }) });
+      await this.mail.send({ to: user.email, ...build({ product: this.links.product, logoUrl: this.links.emailLogoUrl, name: user.profile?.displayName, lang: toLang(user.profile?.language) }) });
     })().catch((error: unknown) => this.logger.warn(`Security notice could not be sent: ${error instanceof Error ? error.name : 'unknown error'}`));
   }
 
@@ -264,7 +264,7 @@ export class AuthService {
     const raw = await this.issueToken('emailVerificationToken', userId, 24 * 60 * 60 * 1000);
     const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { displayName: true, language: true } });
     const lang = toLang(profile?.language);
-    const message = verifyEmailMessage({ product: this.links.product, name: profile?.displayName, url: this.links.emailLink('verify-email', raw, lang), lang });
+    const message = verifyEmailMessage({ product: this.links.product, logoUrl: this.links.emailLogoUrl, name: profile?.displayName, url: this.links.emailLink('verify-email', raw, lang), lang });
     return this.mail.send({ to: email, ...message });
   }
 }

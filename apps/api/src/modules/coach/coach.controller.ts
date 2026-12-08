@@ -66,7 +66,7 @@ export class CoachController {
     const url = this.links.emailLink('coach-invite', raw, athleteLang);
     const emailed = await this.mail.send({
       to: athlete.email,
-      ...coachInviteMessage({ product: this.links.product, name: athlete.profile?.displayName, coachName: coachProfile?.displayName ?? 'A coach', discipline: getDiscipline(body.disciplineKey)?.name ?? body.disciplineKey, url, lang: athleteLang }),
+      ...coachInviteMessage({ product: this.links.product, logoUrl: this.links.emailLogoUrl, name: athlete.profile?.displayName, coachName: coachProfile?.displayName ?? 'A coach', discipline: getDiscipline(body.disciplineKey)?.name ?? body.disciplineKey, url, lang: athleteLang }),
     });
     // In the inbox and on the lock screen too: the athlete can answer from the Coaching screen without the email.
     const push = await this.notifications.create([{

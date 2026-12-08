@@ -4436,6 +4436,7 @@ export const PT: Record<string, string> = {
   '{0} invited you to be your {1} coach': '{0} convidou-te para ser teu treinador de {1}',
   '{0} wants to be your {1} coach in {2}. Once you accept, they can attest results you record.': '{0} quer ser o teu treinador de {1} no {2}. Assim que aceitares, pode atestar os resultados que registas.',
   'If the button does not work, copy this link into your browser:': 'Se o botão não funcionar, copia este link para o teu navegador:',
+  'Security notice': 'Aviso de segurança',
   'Link not valid': 'Link inválido',
   'This link is incomplete or not valid. Open the most recent email we sent you, or request a new one from the app.': 'Este link está incompleto ou não é válido. Abre o email mais recente que te enviámos, ou pede um novo na app.',
   'Verify here instead': 'Verificar aqui',
