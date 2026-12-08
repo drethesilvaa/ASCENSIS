@@ -12,6 +12,7 @@ import { ActivityRow, EvolutionCard, QuestCard } from '@/components/game';
 import { MindCards, MindRow } from '@/components/game/MindCards';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { WellbeingCard } from '@/components/game/WellbeingCard';
+import { CycleTodayCard } from '@/components/cycle/CycleCards';
 import { BeltReminderCard } from '@/components/game/BeltReminderCard';
 import { BaselineCard } from '@/components/game/BaselineCard';
 import { CoachWorkoutCard } from '@/components/coach/CoachWorkoutCard';
@@ -143,6 +144,7 @@ export default function Dashboard() {
               <CoachWorkoutCard />
               {checkIns.data?.hasCoach && !checkIns.data.current ? <Card onPress={() => router.push('/coaching/check-in')} label="Weekly check-in"><T variant="bodyStrong">Weekly check-in</T><T variant="small" style={{ marginTop: 2 }}>Tell your coach how the week went.</T></Card> : null}
               <WellbeingCard />
+              <CycleTodayCard />
               <BeltReminderCard />
             </>
           );

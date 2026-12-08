@@ -11,6 +11,8 @@ import { useConnectivity } from '@/stores/connectivity';
  * state with no connection. Stale on arrival: everything refetches as soon as
  * the server can be reached. Tied to the account and wiped on sign-out.
  */
+// Never add `cycle` (or any cycle query key) here: cycle tracking is health data that must not be
+// written to the device (docs/plan/cycle-tracking.md). It stays in memory and leaves on sign-out.
 const PERSISTED = new Set(['me', 'overview', 'quests', 'activities', 'daily', 'records', 'power', 'achievements', 'assessment-catalog', 'milestones', 'training-preferences', 'wellbeing', 'pause', 'templates', 'bodyweight', 'attribute']);
 const KEY = 'ascensis.offline-cache';
 const file = () => new File(Paths.document, 'ascensis-offline-cache.json');

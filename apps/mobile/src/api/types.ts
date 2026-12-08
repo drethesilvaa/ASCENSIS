@@ -321,6 +321,8 @@ export interface CollectiveQuest {
 export interface QuestBoard {
   today: string;
   daily: Quest[];
+  /** Optional gentle movement, only on a day the athlete asked for it. Not part of the daily set. Optional for older APIs. */
+  gentle?: Quest[];
   weekly: Quest[];
   monthly: Quest[];
   milestones: Quest[];

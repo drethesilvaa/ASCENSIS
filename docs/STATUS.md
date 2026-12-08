@@ -4,6 +4,25 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Cycle tracking (2026-12-08, engine 1.9.0)
+
+From [plan/cycle-tracking.md](plan/cycle-tracking.md), phases 1–6. Opt-in, for anyone, never part of onboarding.
+- **Engine** (`cycle/cycle.ts`, `lifestyle/protected.ts`): periods, cycle lengths, next-period estimate with confidence, check-in, gentle-quest choice, personal insight, cycle-gap note. A generic `protectedDates` input: protected days count as rest for Recovery Habits and lower `active_days` quest targets in proportion (windows of 7+ days). New `gentle` quest category (4 quests, 0 XP). PROGRESSION.md updated.
+- **API** (`modules/cycle`): `CycleSettings` and `CycleDay` tables (additive migration, cascade on account delete), endpoints in API.md, versioned consent (`consent.ts`), export includes cycle data. Leak prevention: cycle routes log the route pattern rather than the path, Sentry drops cycle breadcrumbs and transactions and scrubs cycle events, errors become a generic `cycle_error` (only the error class and Prisma code are logged), no analytics events. Friends never see gentle quests; protected days look like ordinary rest days. Privacy policy (EN + PT) updated.
+- **App**: consent screen, month calendar with day sheet (flow, symptoms, note), estimate and insight, settings (context, reminder, turn off with keep-or-delete, delete all), today card with "How are you feeling today?" on period and symptom days, gentle quest above the daily set, one local reminder at 09:00 on the estimate window start (cancelled on sign-out). Cycle data is never persisted to the offline cache and never mentioned in Sentry breadcrumbs or analytics. EN + pt-PT.
+- **Phase 6** (cycle-gap note) is built but off: `CYCLE_GAP_NOTE_ENABLED=false` by default. Its wording needs André's sign-off (and ideally a doctor's) before turning it on in Coolify.
+- Decisions (plan defaults unless stated):
+  - Added a `checkIn` column to `CycleDay` for phase 4 (not in the plan's schema).
+  - Recalculations from cycle writes use a new trigger, `rest_days_updated` (labelled in History without saying why).
+  - The check-in card is hidden after a choice until the next period that starts more than 7 days later, and for at most 35 days.
+  - The `active_days` adjustment is proportional and only for windows of 7 days or more; daily quests are unchanged.
+  - Protection only prevents a loss in Recovery Habits: it never adds recovery credit. The plan's principle 3 ("never punish") is met; nothing is rewarded for being on a period.
+  - Gentle quests come in a new `gentle` field of `GET /quests`. Old app builds ignore it, so they never show a gentle quest (they do get the protection).
+  - "Today" for the API uses the profile's `utcOffsetMinutes`, as elsewhere.
+  - Gentle quests are completed automatically (0 XP, no event or push) and are excluded from reminders and friends' "who finished" lists.
+- Verified: typecheck, lint (mobile: 38 warnings, unchanged), unit tests (engine 422 incl. 24 new cycle tests, API 66, app 139), API integration tests incl. 11 new in `cycle.e2e-spec.ts` (off by default, consent and outdated consent, strict validation and empty-row cleanup, per-athlete isolation, turn off keep or delete, wipe and export, timezone and calendar days, estimate after edits, gentle quest kept private and out of the daily set, neutral recalculation label with nothing visible to a friend). The log and Sentry scrubbing is checked by reading the code, not by a test; full integration suite 391/392, the one failure being the known sport hub hybrid view (the known evening-reminder failure passed this run). The migration matches the schema. On the web build against a local API: consent, calendar, logging a period, the dashed estimate window, check-in card, gentle quest shown apart from the daily set ("0 of 3").
+- Not verified: iOS and Android UI, local reminders on a device, notification tap opening the calendar, the gap-note copy (flag off), the Coolify env value, pt-PT on screen. Engine 1.9.0 recalculates every athlete on their next visit; with no cycle data the numbers don't change.
+
 ## Sign-in hardening (2026-12-08)
 
 From the auth audit ([plan/auth-security-audit.md](plan/auth-security-audit.md), steps 0 and 1).

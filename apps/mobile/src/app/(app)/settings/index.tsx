@@ -45,6 +45,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'units', title: 'Units', where: 'Training preferences', icon: 'ruler', keywords: 'metric imperial kg lb kilograms pounds km miles metres yards pool length distance weight', go: go('/training-preferences') },
     { id: 'sleep', title: 'Sleep target', where: 'Training preferences', icon: 'moon', keywords: 'hours night shift work', go: go('/training-preferences') },
     { id: 'bodyweight', title: 'Hide bodyweight views', where: 'Training preferences', icon: 'ruler', keywords: 'weight scale weigh-in history', go: go('/training-preferences') },
+    { id: 'cycle', title: 'Cycle tracking', where: 'Training preferences', icon: 'leaf', keywords: 'cycle period menstruation pms symptoms cramps ciclo menstruação', go: go('/training-preferences') },
     { id: 'pause', title: 'Pause', where: 'Training preferences', icon: 'anchor', keywords: 'time out injury illness pregnancy postpartum holiday break hold progress', go: go('/pause') },
     { id: 'adaptive', title: 'Adaptive athlete', where: 'Training preferences', icon: 'ruler', keywords: 'wheelchair seated para disability handcycling boccia', go: go('/training-preferences') },
     { id: 'age', title: 'Age grading', where: 'Training preferences', icon: 'ruler', keywords: 'age masters veteran older', go: go('/training-preferences') },

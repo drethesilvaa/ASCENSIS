@@ -52,8 +52,19 @@ Discipline, Sleep Consistency, Recovery Habits, Nutrition Consistency. These mea
 | --- | --- |
 | Discipline | Per 7-day window: `min(1, activeDays / 3)`. Training a fourth or seventh day adds nothing; three sessions and four rest days is a perfect week. Only windows since the first logged session count. |
 | Sleep Consistency | Half duration score (1.0 inside 7–9 h, falling to 0 at 4 h and at 12 h), half bedtime regularity (circular SD of bedtimes: 30 min = full, 120 min = none). |
-| Recovery Habits | Per week: half for taking a rest day and never exceeding six consecutive training days, half for deliberate recovery sessions (saturates at two). |
+| Recovery Habits | Per week: half for taking a rest day and never exceeding six consecutive training days, half for deliberate recovery sessions (saturates at two). Protected days (below) count as rest days and break a run of training days. |
 | Nutrition Consistency | Per week: 60% logging meals on five days, 40% reaching the water target (30 ml/kg, or 2 L) on five days. **Calories are never scored.** |
+
+#### Protected days — `lifestyle/protected.ts` (engine 1.9.0)
+
+`ProgressionInput.protectedDates` is a map of calendar days to a source (today only `'cycle'`: logged period days and logged symptom days, from opt-in cycle tracking, looked back 70 days). The rules are generic and never name the source:
+
+- Recovery Habits treats a protected day as a rest day even if a session was logged on it, so a hard week around a period never costs the rest-day half or lengthens the training run. Protection only prevents a loss: it never adds recovery sessions.
+- Quests with an `active_days` objective and a window of at least 7 days (`PROTECTED_MIN_WINDOW_DAYS`) lower their target in proportion to the protected days without training in the window: `max(1, min(target, ceil(target × (days − protected) / days)))`. A 4-of-7 weekly quest with 3 protected rest days needs 3.
+- Discipline is unchanged (three active days a week is already the ceiling, so rest days are never punished).
+- Retroactive: logging a period day later recalculates the athlete (`rest_days_updated`). Protected days look like ordinary rest days everywhere a friend can see.
+
+The cycle rules themselves (periods, next-period estimate, check-in, insight, cycle-gap note) live in `cycle/cycle.ts` (`CYCLE_RULES`): spotting alone is neither a period day nor a symptom day; bleeding days at most 2 days apart are one period; the estimate uses the last 6 cycle lengths between 21 and 45 days (2–3 preliminary, 4–6 established; spread over 9 days is "irregular" with a shortest-to-longest window, otherwise ±3 days); no estimate unless the athlete's context is `none` (hormonal contraception, pregnancy, perimenopause or other).
 
 ## 3. Evidence — `config/assessments.ts`, `assessments/score.ts`
 
@@ -264,6 +275,8 @@ Every definition — built-in or written by staff — must pass guardrails befor
 | Reward | 60 XP | 200 XP | 500 XP |
 
 The vocabulary has no way to express "eat less" or "sleep less"; there are quests for rest days and for sleeping enough. Athlete-created challenges go through the same check.
+
+**Gentle quests** (category `gentle`, engine 1.9.0): `gentle_walk`, `gentle_yoga`, `gentle_mobility`, `gentle_swim`, 10 minutes, **0 XP** (the activity earns its normal XP; there is no bonus and no failure state). One is offered for today only when the athlete, on a period or symptom day, answers "How are you feeling today?" with "Gentle movement"; it is completed quietly (no celebration or push), never counted in the daily set, never sent as a reminder, and never shown to friends.
 
 ## 12. Fair comparison — `fairness/compare.ts`
 

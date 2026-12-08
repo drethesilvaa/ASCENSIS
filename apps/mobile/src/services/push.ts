@@ -199,3 +199,33 @@ export async function remindLocallyAt(date: Date, title: string, body: string, d
     return false;
   }
 }
+
+/**
+ * Schedule a local notification and return its id (null where it cannot be
+ * scheduled), so the caller can cancel exactly what it scheduled.
+ */
+export async function scheduleLocalAt(date: Date, title: string, body: string, data: Record<string, unknown>): Promise<string | null> {
+  if (Platform.OS === 'web' || IS_EXPO_GO) return null;
+  try {
+    const Notifications = await loadNotifications();
+    if (!(await Notifications.getPermissionsAsync()).granted) return null;
+    return await Notifications.scheduleNotificationAsync({
+      content: { title, body, data },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'reminders' } : {}) },
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Cancel local notifications scheduled by `scheduleLocalAt`. */
+export async function cancelLocal(ids: readonly string[]): Promise<void> {
+  if (Platform.OS === 'web' || IS_EXPO_GO || ids.length === 0) return;
+  try {
+    const Notifications = await loadNotifications();
+    await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
+  } catch {
+    // Nothing scheduled can be reached: nothing to cancel.
+  }
+}
+

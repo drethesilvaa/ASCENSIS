@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { cancelCycleReminders } from '@/services/cycleReminders';
 import { cachedSession, stopOfflineCache } from '@/services/offlineCache';
 import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, refreshTokens, saveTokens, setSessionLostHandler } from '@/api/client';
 import type { AuthResult, SessionUser } from '@/api/types';
@@ -36,6 +37,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   /** Restore the session from the keychain on launch. */
   async bootstrap() {
     setSessionLostHandler(() => {
+      void cancelCycleReminders();
       queryClient.clear();
       void stopOfflineCache();
       set({ status: 'signedOut', user: null });
@@ -88,6 +90,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       await api('/auth/logout', { method: 'POST', body: { refreshToken: token }, anonymous: true }).catch(() => undefined);
     }
     await clearTokens();
+    // Cycle reminders belong to this account: none may fire after it signs out.
+    await cancelCycleReminders();
     queryClient.clear();
     await stopOfflineCache();
     track('signed_out');

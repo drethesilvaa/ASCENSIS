@@ -11,13 +11,13 @@ import { trMaybe } from '@/lib/i18n';
 const TRIGGER: Record<string, string> = {
   character_created: 'Character created', activity_created: 'Activity logged', activity_updated: 'Activity edited', activity_deleted: 'Activity deleted', assessment_recorded: 'Assessment recorded',
   assessment_deleted: 'Result removed', milestone_recorded: 'Milestone recorded', quest_claimed: 'Quest claimed', daily_refresh: 'New day', health_sync: 'Health data synced',
-  profile_updated: 'Profile updated', engine_upgraded: 'Rules updated', evolved: copy.historyEvolved, guild_joined: 'Joined a guild', rivalry_due: 'Rivalry settled',
+  profile_updated: 'Profile updated', engine_upgraded: 'Rules updated', rest_days_updated: 'Rest days updated', evolved: copy.historyEvolved, guild_joined: 'Joined a guild', rivalry_due: 'Rivalry settled',
 };
 
 const TRIGGER_ICON: Record<string, IconName> = {
   activity_created: 'run', activity_updated: 'edit', activity_deleted: 'trash', assessment_recorded: 'ruler', assessment_deleted: 'trash',
   milestone_recorded: 'flag', quest_claimed: 'scroll', daily_refresh: 'sun', health_sync: 'heart', profile_updated: 'edit',
-  engine_upgraded: 'gear', evolved: 'sparkle', guild_joined: 'users', rivalry_due: 'swords', character_created: 'star',
+  engine_upgraded: 'gear', rest_days_updated: 'moon', evolved: 'sparkle', guild_joined: 'users', rivalry_due: 'swords', character_created: 'star',
 };
 
 type Change = CalculationRun['changes'][number];

@@ -1,4 +1,5 @@
 import { aEn, aPt, aRealityEn, aRealityPt } from './track-a';
+import { cycleEn, cyclePt } from './cycle';
 
 /** English is the default; European Portuguese (pt-PT) is the other supported language. */
 export type Locale = 'en' | 'pt';
@@ -9,8 +10,8 @@ const auth = {
 
 /** Every locale has the complete key set. */
 export const catalogs = {
-  en: { ...aEn, ...auth.en },
-  pt: { ...aPt, ...auth.pt },
+  en: { ...aEn, ...auth.en, ...cycleEn },
+  pt: { ...aPt, ...auth.pt, ...cyclePt },
 } as const;
 export type TranslationKey = keyof typeof catalogs.en;
 

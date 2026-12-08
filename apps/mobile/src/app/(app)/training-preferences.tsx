@@ -1,5 +1,7 @@
 import { CORE_ATTRIBUTES, MIN_APPLICABLE_CORE } from '@ascensis/engine';
 import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
+import { useCycleSettings, useUpdateCycleSettings } from '@/api/cycle';
+import { confirmTurnOff } from '@/components/cycle/CycleCards';
 import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 import { Async, Button, Card, Chip, ListItem, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
@@ -14,6 +16,8 @@ export default function TrainingPreferencesScreen() {
   const prefs = useTrainingPreferences();
   const save = useUpdateTrainingPreferences();
   const wellbeing = useWellbeing();
+  const cycle = useCycleSettings();
+  const updateCycle = useUpdateCycleSettings();
   const { t } = useT();
 
   return (
@@ -61,6 +65,20 @@ export default function TrainingPreferencesScreen() {
                   value={p.hideBodyweightViews}
                   onChange={(v) => save.mutate({ hideBodyweightViews: v })}
                 />
+              </Card>
+            </Section>
+
+            <Section title={t('c.prefs.section')}>
+              <Card>
+                {updateCycle.error ? <Notice tone="danger">{errorMessage(updateCycle.error)}</Notice> : null}
+                <Toggle
+                  label={t('c.prefs.toggle')}
+                  description={t('c.prefs.detail')}
+                  value={cycle.data?.enabled ?? false}
+                  // On: the consent screen first. Off: keep the history or delete everything.
+                  onChange={(on) => (on ? router.push('/cycle/consent') : confirmTurnOff(t, (change, after) => updateCycle.mutate(change, { onSuccess: after })))}
+                />
+                {cycle.data?.enabled ? <ListItem icon="leaf" title={t('c.prefs.open')} detail={t('c.prefs.openDetail')} onPress={() => router.push('/cycle')} /> : null}
               </Card>
             </Section>
 

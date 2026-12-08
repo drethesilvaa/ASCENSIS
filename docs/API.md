@@ -134,7 +134,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/quests` | `daily, weekly, monthly, milestones, events, collective` |
+| GET | `/quests` | `daily, gentle, weekly, monthly, milestones, events, collective`. `gentle` (new, 0 XP, completed automatically) holds today's gentle quest when cycle tracking offered one; older apps ignore it and never see it in `daily`. |
 | POST | `/quests/:id/claim` | Pays a completed quest once |
 | POST | `/quests/claim-all` | Pays every completed quest in one recalculation; 409 when nothing is ready |
 | GET | `/me/profile-stats` | Profile tab: 12-week chart (top 3 sports), ~6-month calendar, 4-week body map, closest trophies, shared puzzle streaks. `body.muscles` gives working sets per muscle (12 muscles: a full set for each muscle an exercise mainly works, half for helpers). `body.sets` (4 regions) stays for older apps. |
@@ -190,6 +190,24 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 | GET | `/universes` | Realms with membership |
 | GET | `/heroes` | Hero benchmarks compared with the athlete's attributes |
 | GET | `/lore` | Codex; locked entries list title and requirements only |
+
+## Cycle tracking
+
+Opt-in, GDPR Art. 9 data. Everything except `GET/PUT /cycle/settings` and `DELETE /cycle` answers 403 `cycle_disabled` while the feature is off, and 403 `consent_outdated` when the consent version the athlete accepted is no longer valid. Days are calendar days (`YYYY-MM-DD`); "today" uses the profile's UTC offset. Writes reject future days and days more than 2 years back. Any write that changes protected days recalculates the athlete (`rest_days_updated`). Request paths are never logged or sent to Sentry for these routes (the route pattern is logged instead), and there is no analytics event.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/cycle/settings` | `{ enabled, context, remindersOn, consentAt, consentVersion, consent: { status: none\|current\|notice\|outdated, currentVersion } }` |
+| PUT | `/cycle/settings` | `{ enabled?, consent?, consentVersion?, context?, remindersOn? }`. Turning on needs `consent: true` with the current version. Turning off keeps the data (use `DELETE /cycle` to wipe). `context`: `none, hormonal_contraception, pregnancy, perimenopause, other` (no estimate unless `none`). |
+| GET | `/cycle/days?from&to` | Logged days in a range (at most 800 days) |
+| PUT | `/cycle/days/:date` | `{ flow?, symptoms?, note? }`; `flow` is `none, spotting, light, medium, heavy`; note up to 280 characters. A body with nothing logged deletes the day. |
+| DELETE | `/cycle/days/:date` | Removes one day |
+| PUT | `/cycle/check-in` | `{ choice: gentle\|rest\|none }` for today; `gentle` adds a 0 XP gentle quest |
+| POST | `/cycle/gap-dismiss` | Hides the cycle-gap note until the next period |
+| GET | `/cycle/summary` | `today, context, currentPeriod, estimate (windowStart, windowEnd, confidence: preliminary\|established\|irregular), cycleLengths, insight, gapNote, checkIn, consentNotice`. `gapNote` is always null unless `CYCLE_GAP_NOTE_ENABLED=true`. |
+| DELETE | `/cycle` | Deletes all cycle data and settings, recalculates |
+
+`GET /me/export` includes `cycle: { settings, days }`. Deleting the account deletes the cycle rows (cascade).
 
 ## Notifications
 

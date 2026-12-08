@@ -8,6 +8,8 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
   const d = data ?? {};
   switch (d.screen) {
     case 'quests': return '/quests';
+    // A local cycle reminder: neutral name on purpose.
+    case 'checkin': return '/cycle';
     case 'games': return '/games';
     case 'report': return typeof d.period === 'string' ? { pathname: '/report', params: { period: d.period } } : '/report';
     case 'power': return '/power';

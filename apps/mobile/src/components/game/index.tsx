@@ -222,7 +222,8 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style, c
         </View>
         {/* Keyed on the status so the pill pops when the reward is claimed. */}
         <Animated.View key={claimed ? 'claimed' : 'open'} entering={justClaimed ? motion.pop : undefined}>
-          <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
+          {/* A quest with no reward of its own (gentle movement) shows none: it is optional, not a prize. */}
+          {quest.reward.xp > 0 ? <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} /> : claimed ? <Pill label="Done" color={colors.textFaint} icon="check" /> : null}
         </Animated.View>
       </Row>
       </Pressable>

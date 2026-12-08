@@ -1,6 +1,6 @@
 # Cycle tracking: period and PMS support
 
-Status: **planned** (2026-12-08, revised the same day after two external reviews). Nothing built yet.
+Status: **phases 1–6 built** (2026-12-08; phase 6 behind `CYCLE_GAP_NOTE_ENABLED`, off by default, copy awaiting sign-off). Phase 7 is backlog. See STATUS.md.
 
 Origin: female athletes asked for a feature around their period and PMS. This plan tells the executing agent **what, where, in what order and how to verify**. Follow it end to end; for open decisions (section 9) use the stated default and record it.
 

@@ -107,6 +107,8 @@ export default function Quests() {
 
                 {tab === 'daily' ? (
                   <>
+                    {/* Gentle movement the athlete asked for: optional, outside the daily set, no reward of its own. */}
+                    {(q.gentle ?? []).map((quest) => <QuestCard compact key={quest.id} quest={quest} onClaim={() => undefined} claiming={false} />)}
                     {todays.length > 0 ? <TodayHeader done={doneToday} total={todays.length} set={q.bonus?.set ?? null} onClaim={onClaim} claiming={claiming(q.bonus?.set?.id)} /> : null}
                     {list.length === 0 ? (
                       <EmptyState icon="scroll" title="Nothing here right now" body={copy.questsEmpty} />

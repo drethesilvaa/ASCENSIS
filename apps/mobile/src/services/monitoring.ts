@@ -35,6 +35,11 @@ const ANALYTICS_KEY = 'ascensis.analytics-consent.v1';
 const edition = (Constants.expoConfig?.extra as { edition?: string } | undefined)?.edition ?? 'fantasy';
 const enabled = Platform.OS !== 'web' && !__DEV__;
 
+/** True for a URL, route or message about cycle tracking: never sent to Sentry or analytics. */
+function mentionsCycle(value: unknown): boolean {
+  return typeof value === 'string' && /(^|\/)cycle(\/|\?|$)/.test(value);
+}
+
 // ───────────────────────── Sentry ─────────────────────────
 
 export const sentryEnabled = enabled && !!SENTRY_DSN;
@@ -61,6 +66,8 @@ if (sentryEnabled) {
       return event;
     },
     beforeBreadcrumb(crumb) {
+      // Cycle tracking is health data: not even a visit to its screen or a call to its API is recorded.
+      if (mentionsCycle(crumb.data?.url) || mentionsCycle(crumb.data?.to) || mentionsCycle(crumb.data?.from) || mentionsCycle(crumb.message)) return null;
       // Keep the route of API calls, drop query strings (they can carry dates and ids).
       if ((crumb.category === 'fetch' || crumb.category === 'xhr') && typeof crumb.data?.url === 'string') {
         crumb.data = { ...crumb.data, url: crumb.data.url.split('?')[0] };
@@ -225,7 +232,7 @@ export function track(event: AnalyticsEvent, properties?: Props) {
 
 /** "/activities/3f2a…" → "/activities/[id]" so screens group together and ids never leave the device. */
 export function trackScreen(pathname: string) {
-  if (!posthog) return;
+  if (!posthog || mentionsCycle(pathname)) return;
   const name = pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]').replace(/\/\d+(?=\/|$)/g, '/[n]') || '/';
   posthog.screen(name);
 }
@@ -291,7 +298,7 @@ const WRITES: { method: string; path: RegExp; event: AnalyticsEvent; props?: (bo
 
 /** Map a successful API write to an analytics event. Only the kind of write is sent, never its body. */
 export function trackWrite(method: string | undefined, path: string, body?: unknown) {
-  if (!posthog || !method) return;
+  if (!posthog || !method || mentionsCycle(path)) return;
   for (const w of WRITES) {
     if (w.method !== method) continue;
     const match = path.match(w.path);
