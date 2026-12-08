@@ -4,6 +4,23 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Faster health sync on opening the app (2026-12-08)
+
+- Opening the app now syncs Apple Health / Health Connect when the last sync is over 2 minutes old (was 30). Support tickets: a workout started with the watch's own app did not show when the athlete opened Ascensis right after. The 12-hour background task is unchanged. JS only.
+- Verified: mobile typecheck and tests. Not verified on a device; cause inferred from code, not from a ticket's logs.
+
+## Troubleshoot screen (2026-12-08)
+
+- New Settings → Help → "Something not working?" (`/settings/troubleshoot`, also in settings search). Sections: missing workouts (connection status, last sync and error, workouts waiting for review, "Sync now", a 30-day "Check what's there", links to the Android watch helper and result reviews), unsaved changes (outbox with send and discard), notification and location permissions, and "Still stuck?" (copies app version, build, update id, device, account id, health and outbox state for support; opens the support page).
+- Apple Health now has `check()` (last 30 days of workouts and their sources). HealthKit never reports read access, so an empty result says "none, or access is off".
+- pt-PT strings added to `packages/engine/src/i18n/pt.ts`.
+- Verified: mobile typecheck, lint (no new warnings) and tests, engine tests. Not verified on a device: the screen layout, the iOS check, clipboard and update id.
+
+## Health Connect settings crash fix (2026-12-08)
+
+- Fixes Sentry ASCENSIS-MOBILE-6: `ActivityNotFoundException` for `ACTION_HEALTH_CONNECT_SETTINGS` (Android 13, Health Connect app not installed). `healthProvider.openSettings()` now checks `getSdkStatus()` first and opens the Health Connect Play Store page when it is not available, instead of crashing. Covers every "Open Health Connect" / "Review access" button. JS only, so it can ship over the air.
+- Verified: mobile typecheck and tests pass. Not verified on a device without Health Connect.
+
 ## Trophy room sport sections and profile count (2026-12-08)
 
 - The trophy room splits sport trophies (practice and signature ladders) out of "Craft" into Endurance, Strength and conditioning, Combat sports, Team sports, Racket sports, Outdoor and board sports, Dance and mobility, Multi-sport (`SPORT_SECTIONS`, `sportSectionOf` in the engine). The shelf sticker and detail pill use the same sections. pt-PT added.

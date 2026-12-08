@@ -78,7 +78,7 @@ export interface HealthProvider {
    * tells an app whether read access was granted.
    */
   routeAccess?(): Promise<'granted' | 'denied' | 'unknown'>;
-  /** Look at what is there without importing it. Health Connect only. */
+  /** Look at what is there without importing it (last 30 days of workouts). */
   check?(): Promise<HealthCheck>;
 }
 

@@ -148,6 +148,8 @@ type AnalyticsEvent =
   | 'permissions_prompt_answered'
   | 'health_connected'
   | 'health_checked'
+  | 'troubleshoot_health_checked'
+  | 'troubleshoot_details_copied'
   | 'import_completed'
   // Training
   | 'activity_logged'

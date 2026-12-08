@@ -104,6 +104,25 @@ export const healthProvider: HealthProvider = {
     return (await hk.getRequestStatusForAuthorization({ toRead: READ })) === 1;
   },
 
+  async check() {
+    const hk = load();
+    if (!hk) throw new Error(NOT_IN_BUILD);
+    // HealthKit never says whether read access was granted: with access off it returns no workouts,
+    // so `exerciseAllowed` stays true here and an empty result means "none, or access is off".
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const proxies = await hk.queryWorkoutSamples({ limit: 0, ascending: false, filter: { date: { startDate: since } } });
+    const sources = new Set<string>();
+    let newest: string | undefined;
+    for (const proxy of proxies) {
+      const w = proxy.toJSON();
+      const name = w.sourceRevision?.source?.name;
+      if (name) sources.add(name);
+      const start = new Date(w.startDate).toISOString();
+      if (!newest || start > newest) newest = start;
+    }
+    return { exerciseAllowed: true, workouts: proxies.length, sources: [...sources], newest };
+  },
+
   async read(since: Date): Promise<HealthReadResult> {
     const hk = load();
     if (!hk) return { workouts: [], samples: [] };
