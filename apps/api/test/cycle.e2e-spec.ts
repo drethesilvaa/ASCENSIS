@@ -1,11 +1,17 @@
 import { localDateFor } from '@ascensis/engine';
 import { CYCLE_CONSENT } from '../src/modules/cycle/consent.js';
-import { createAthlete, createTestApp, localDay, registerAthlete, resetData, type Athlete, type TestApp } from './helpers.js';
+import { createAthlete as createAnyAthlete, createTestApp, localDay, registerAthlete, resetData, type Athlete, type TestApp } from './helpers.js';
 
 const CONSENT = { consent: true, consentVersion: CYCLE_CONSENT.current };
 
 describe('cycle tracking', () => {
   let t: TestApp;
+  // Test athletes onboard as male, and cycle tracking is not offered to a male profile.
+  const createAthlete = async (app: TestApp, name: string) => {
+    const a = await createAnyAthlete(app, name);
+    await app.prisma.profile.update({ where: { userId: a.id }, data: { sex: 'female' } });
+    return a;
+  };
   const turnOn = (a: Athlete) => t.api().put('/api/v1/cycle/settings').set(a.auth).send({ enabled: true, ...CONSENT }).expect(200);
   const put = (a: Athlete, date: string, body: Record<string, unknown>, expected = 200) => t.api().put(`/api/v1/cycle/days/${date}`).set(a.auth).send(body).expect(expected);
   const days = async (a: Athlete, from = localDay(60), to = localDay(0)) => (await t.api().get('/api/v1/cycle/days').query({ from, to }).set(a.auth).expect(200)).body.days as { date: string; flow: string | null; symptoms: string[] }[];
@@ -39,6 +45,21 @@ describe('cycle tracking', () => {
     const on = (await turnOn(a)).body;
     expect(on).toMatchObject({ enabled: true, consentVersion: CYCLE_CONSENT.current, consent: { status: 'current' } });
     expect(on.consentAt).toBeTruthy();
+  });
+
+  it('cannot be turned on by a profile set to male, but can always be turned off or wiped', async () => {
+    const a = await createAthlete(t, 'Male');
+    await t.prisma.profile.update({ where: { userId: a.id }, data: { sex: 'male' } });
+    const refused = await t.api().put('/api/v1/cycle/settings').set(a.auth).send({ enabled: true, ...CONSENT }).expect(403);
+    expect(refused.body.code).toBe('cycle_not_offered');
+    expect((await t.api().get('/api/v1/cycle/settings').set(a.auth).expect(200)).body.enabled).toBe(false);
+    // Already on before the profile changed: turning off and deleting still work.
+    await t.prisma.profile.update({ where: { userId: a.id }, data: { sex: 'unspecified' } });
+    await turnOn(a);
+    await t.prisma.profile.update({ where: { userId: a.id }, data: { sex: 'male' } });
+    await t.api().put('/api/v1/cycle/settings').set(a.auth).send({ enabled: false, keepData: true }).expect(200);
+    await t.api().put('/api/v1/cycle/settings').set(a.auth).send({ enabled: true }).expect(403);
+    await t.api().delete('/api/v1/cycle').set(a.auth).expect(200);
   });
 
   it('logs days, validates them strictly, and deletes a day emptied to nothing', async () => {
@@ -195,6 +216,10 @@ describe('cycle tracking', () => {
     // Not part of the daily set.
     const board = (await t.api().get('/api/v1/quests').set(a.auth).expect(200)).body as { daily: { key: string }[] };
     expect(board.daily.some((q) => q.key.startsWith('gentle_'))).toBe(false);
+
+    // Changing the answer to rest takes the unfinished gentle quest away.
+    await t.api().put('/api/v1/cycle/check-in').set(a.auth).send({ choice: 'rest' }).expect(200);
+    expect(await gentleKeys()).toEqual([]);
 
     // "No suggestions" hides the card.
     await t.api().put('/api/v1/cycle/check-in').set(a.auth).send({ choice: 'none' }).expect(200);

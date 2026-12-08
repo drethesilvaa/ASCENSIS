@@ -97,6 +97,12 @@ export class CycleService {
       }
       const consentNow = body.consent ? { consentAt: this.clock.now(), consentVersion: CYCLE_CONSENT.current } : {};
       const turningOn = body.enabled === true && !before?.enabled;
+      if (turningOn) {
+        // Not offered to a profile set to male, so it can't be switched on by mistake.
+        // Turning it off and deleting stay open to everyone.
+        const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { sex: true } });
+        if (profile?.sex === 'male') throw new ForbiddenException({ message: 'Cycle tracking is not available for this profile.', code: 'cycle_not_offered' });
+      }
       if (turningOn && !body.consent && consentStatus(before) !== 'current' && consentStatus(before) !== 'notice') {
         throw new BadRequestException({ message: 'Read and accept the current consent text first.', code: 'consent_required' });
       }

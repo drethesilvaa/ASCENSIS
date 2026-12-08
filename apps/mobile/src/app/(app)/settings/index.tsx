@@ -8,6 +8,7 @@ import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { useStaffCounts } from '@/api/staff';
 import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
+import { cycleOffered } from '@/components/cycle/CycleCards';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useTutorial } from '@/stores/tutorial';
@@ -133,7 +134,7 @@ export default function Settings() {
   }), [signOut, showTutorial]);
   const staffCounts = useStaffCounts(me.data?.role === 'ADMIN');
   const searching = query.trim().length > 0;
-  const results = searchSettings(index.filter((e) => !e.staff || me.data?.role === 'ADMIN'), query);
+  const results = searchSettings(index.filter((e) => (!e.staff || me.data?.role === 'ADMIN') && (e.id !== 'cycle' || cycleOffered(me.data?.profile.sex))), query);
 
   const deleteAccount = async () => {
     setDeleteError(null);

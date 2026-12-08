@@ -139,7 +139,11 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
 
   // One gentle quest, only on a day the athlete chose "Gentle movement". It sits beside the
   // dailies, even after a session, and nothing about it expires with a penalty.
-  if (input.gentleToday && !existing.some((e) => e.periodKey === today && definitions.some((d) => d.key === e.questKey && isGentleCategory(d.category)))) {
+  if (!input.gentleToday) {
+    // The athlete changed their answer (or the day is no longer a symptom day): an unfinished gentle quest goes.
+    const gentleKeys = definitions.filter((d) => isGentleCategory(d.category)).map((d) => d.key);
+    if (gentleKeys.length > 0) await tx.userQuest.deleteMany({ where: { userId, periodKey: today, status: 'active', questKey: { in: gentleKeys } } });
+  } else if (!existing.some((e) => e.periodKey === today && definitions.some((d) => d.key === e.questKey && isGentleCategory(d.category)))) {
     const gentle = definitions.filter((d) => isGentleCategory(d.category) && allowed(d) && (d.minLevel ?? 1) <= input.level);
     toAssign.push(...seededPick(gentle, 1, `${userId}:${today}:gentle`));
   }
@@ -231,8 +235,8 @@ export async function applyEvaluation(
 ): Promise<void> {
   const { tx } = ctx;
   const own = quest.userId === ctx.userId;
-  if (quest.status === 'active' && completed && def.reward.xp === 0) {
-    // Nothing to claim (a gentle quest): done quietly, no celebration, no push.
+  if (quest.status === 'active' && completed && isGentleCategory(def.category)) {
+    // A gentle quest has nothing to claim: done quietly, no celebration, no push.
     await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'claimed', completedAt: ctx.now, claimedAt: ctx.now } });
   } else if (quest.status === 'active' && completed) {
     await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'completed', completedAt: ctx.now } });

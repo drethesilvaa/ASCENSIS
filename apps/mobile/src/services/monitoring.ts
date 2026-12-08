@@ -4,6 +4,7 @@ import PostHog from 'posthog-react-native';
 import type { ComponentType } from 'react';
 import { Platform } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
+import { mentionsCycle, scrubCycleEvent } from '@/lib/cyclePrivacy';
 
 /**
  * Crash reporting (Sentry) and product analytics (PostHog).
@@ -35,11 +36,6 @@ const ANALYTICS_KEY = 'ascensis.analytics-consent.v1';
 const edition = (Constants.expoConfig?.extra as { edition?: string } | undefined)?.edition ?? 'fantasy';
 const enabled = Platform.OS !== 'web' && !__DEV__;
 
-/** True for a URL, route or message about cycle tracking: never sent to Sentry or analytics. */
-function mentionsCycle(value: unknown): boolean {
-  return typeof value === 'string' && /(^|\/)cycle(\/|\?|$)/.test(value);
-}
-
 // ───────────────────────── Sentry ─────────────────────────
 
 export const sentryEnabled = enabled && !!SENTRY_DSN;
@@ -63,6 +59,12 @@ if (sentryEnabled) {
         delete event.request.headers;
       }
       if (event.user) event.user = { id: event.user.id };
+      return scrubCycleEvent(event);
+    },
+    beforeSendTransaction(event) {
+      // Cycle tracking is health data: no trace of its screens, and no span that names its API (dates are in the URL).
+      if (mentionsCycle(event.transaction)) return null;
+      if (event.spans) event.spans = event.spans.filter((span) => !mentionsCycle(span.description) && !mentionsCycle(span.data?.url) && !mentionsCycle(span.data?.['http.url']));
       return event;
     },
     beforeBreadcrumb(crumb) {

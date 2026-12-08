@@ -21,6 +21,8 @@ export interface CycleDayRow {
 export const toLog = (row: CycleDayRow): CycleDayLog => ({ date: dbToDay(row.date), flow: row.flow, symptoms: row.symptoms, checkIn: row.checkIn });
 
 export const PROTECTION_LOOKBACK_DAYS = 70;
+/** The longest quest window (a month) before the earliest re-evaluated day. */
+const SINCE_WINDOW_DAYS = 31;
 
 /**
  * What the progression run needs from the cycle: protected rest days and whether
@@ -28,11 +30,16 @@ export const PROTECTION_LOOKBACK_DAYS = 70;
  * consent, so turning it off (data kept) stops every use at once. The source
  * never leaves the engine; nothing here is returned to any client.
  */
-export async function loadCycleProtection(tx: Tx, userId: string, today: string): Promise<{ protectedDates?: ProtectedDates; gentleToday: boolean }> {
+export async function loadCycleProtection(tx: Tx, userId: string, today: string, since: string = today): Promise<{ protectedDates?: ProtectedDates; gentleToday: boolean }> {
   const settings = await tx.cycleSettings.findUnique({ where: { userId } });
   if (!cycleActive(settings)) return { gentleToday: false };
-  // Quest windows (a month plus the claim grace) and Recovery Habits (four weeks) look back less than this.
-  const rows = await tx.cycleDay.findMany({ where: { userId, date: { gte: dayToDb(addDays(today, -PROTECTION_LOOKBACK_DAYS)) } }, select: { date: true, flow: true, symptoms: true, note: true, checkIn: true } });
+  // Quest windows (a month plus the claim grace) and Recovery Habits (four weeks) look back less than
+  // 70 days. A change to an older day re-evaluates the quests around it, back to the start of their
+  // window (a month at most), so those days must be protected exactly as when the quest was completed.
+  const recent = addDays(today, -PROTECTION_LOOKBACK_DAYS);
+  const older = addDays(since, -SINCE_WINDOW_DAYS);
+  const from = older < recent ? older : recent;
+  const rows = await tx.cycleDay.findMany({ where: { userId, date: { gte: dayToDb(from) } }, select: { date: true, flow: true, symptoms: true, note: true, checkIn: true } });
   const logs = rows.map(toLog);
   return { protectedDates: cycleProtectedDates(logs), gentleToday: gentleQuestToday(logs, today) };
 }

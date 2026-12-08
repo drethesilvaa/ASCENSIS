@@ -198,7 +198,7 @@ Opt-in, GDPR Art. 9 data. Everything except `GET/PUT /cycle/settings` and `DELET
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/cycle/settings` | `{ enabled, context, remindersOn, consentAt, consentVersion, consent: { status: none\|current\|notice\|outdated, currentVersion } }` |
-| PUT | `/cycle/settings` | `{ enabled?, consent?, consentVersion?, context?, remindersOn? }`. Turning on needs `consent: true` with the current version. Turning off keeps the data (use `DELETE /cycle` to wipe). `context`: `none, hormonal_contraception, pregnancy, perimenopause, other` (no estimate unless `none`). |
+| PUT | `/cycle/settings` | `{ enabled?, consent?, consentVersion?, context?, remindersOn? }`. Turning on needs `consent: true` with the current version. A profile set to `male` cannot turn it on (403 `cycle_not_offered`); turning off and `DELETE /cycle` always work. Turning off keeps the data (use `DELETE /cycle` to wipe). `context`: `none, hormonal_contraception, pregnancy, perimenopause, other` (no estimate unless `none`). |
 | GET | `/cycle/days?from&to` | Logged days in a range (at most 800 days) |
 | PUT | `/cycle/days/:date` | `{ flow?, symptoms?, note? }`; `flow` is `none, spotting, light, medium, heavy`; note up to 280 characters. A body with nothing logged deletes the day. |
 | DELETE | `/cycle/days/:date` | Removes one day |

@@ -1,6 +1,6 @@
 import { WELLBEING_RESOURCE } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, View } from 'react-native';
 import {
   forgetCycleQueries,
@@ -13,13 +13,36 @@ import {
   type SettingsChange,
 } from '@/api/cycle';
 import { errorMessage } from '@/api/client';
+import { useMe } from '@/api/hooks';
+import { getSecret, setSecret } from '@/api/storage';
 import { Appear, Button, Card, Icon, Notice, Row, T } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { cancelCycleReminders, syncCycleReminders } from '@/services/cycleReminders';
 import { colors, space } from '@/theme';
+import { Blossom, cyclePalette as P } from './Blossom';
 
 /** On, with a consent that still holds: the data routes will answer. */
 export const cycleUsable = (s: CycleSettings | undefined): boolean => !!s?.enabled && (s.consent.status === 'current' || s.consent.status === 'notice');
+
+type Sex = 'male' | 'female' | 'unspecified';
+
+/**
+ * Cycle tracking is offered to every profile except one set to male: no invite,
+ * no Home card, no + shortcut, no Settings entry. Unknown (still loading) counts
+ * as not offered so nothing flashes in and out.
+ */
+export const cycleOffered = (sex: Sex | undefined): boolean => sex !== undefined && sex !== 'male';
+
+/**
+ * True when the cycle screens must not open: a male profile that never turned the
+ * feature on (a stray link, an old shortcut). The API refuses to turn it on too.
+ * A male profile that already has it on can still open it, to turn it off or delete it.
+ */
+export function useCycleBlocked(): boolean {
+  const sex = useMe().data?.profile.sex;
+  const settings = useCycleSettings().data;
+  return sex === 'male' && !!settings && !settings.enabled;
+}
 
 /** Keep the local reminder in step with the settings and the estimate. */
 export function useCycleReminderSync(settings: CycleSettings | undefined, summary: CycleSummary | undefined) {
@@ -57,17 +80,22 @@ export function confirmTurnOff(t: ReturnType<typeof useT>['t'], update: (change:
   ]);
 }
 
-/** "How are you feeling today?" on a symptom day. Ignoring it is the same as "Rest today". */
-export function CheckInCard({ summary }: { summary: CycleSummary }) {
+/**
+ * "How are you feeling today?" on a symptom day. Ignoring it is the same as "Rest today".
+ * `rose` inside the cycle screens; Home keeps the neutral look so a glance at the phone says nothing.
+ */
+export function CheckInCard({ summary, tone = 'neutral' }: { summary: CycleSummary; tone?: 'neutral' | 'rose' }) {
   const checkIn = useCycleCheckIn();
   const { t } = useT();
   if (!summary.checkIn.ask) return null;
   const choice = summary.checkIn.choice;
+  const rose = tone === 'rose';
+  const soft = rose ? { backgroundColor: P.roseSoft } : undefined;
   return (
     <Appear>
-      <Card accent={colors.lume} style={{ marginTop: space.md }} label={t('c.checkin.title')}>
+      <Card accent={rose ? P.rose : colors.lume} style={{ marginTop: rose ? 0 : space.md }} label={t('c.checkin.title')}>
         <Row align="flex-start">
-          <Icon name="leaf" color={colors.lume} />
+          {rose ? <Blossom size={24} /> : <Icon name="leaf" color={colors.lume} />}
           <View style={{ flex: 1 }}>
             <T variant="heading">{t('c.checkin.title')}</T>
             {choice === 'gentle' ? (
@@ -79,8 +107,8 @@ export function CheckInCard({ summary }: { summary: CycleSummary }) {
             )}
             {checkIn.error ? <Notice tone="danger">{errorMessage(checkIn.error)}</Notice> : null}
             <Row gap={space.sm} style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
-              {choice !== 'gentle' ? <Button label={t('c.checkin.gentle')} variant="secondary" small onPress={() => checkIn.mutate('gentle')} loading={checkIn.isPending && checkIn.variables === 'gentle'} /> : null}
-              {choice !== 'rest' ? <Button label={t('c.checkin.rest')} variant="secondary" small onPress={() => checkIn.mutate('rest')} loading={checkIn.isPending && checkIn.variables === 'rest'} /> : null}
+              {choice !== 'gentle' ? <Button label={t('c.checkin.gentle')} variant="secondary" small style={soft} onPress={() => checkIn.mutate('gentle')} loading={checkIn.isPending && checkIn.variables === 'gentle'} /> : null}
+              {choice !== 'rest' ? <Button label={t('c.checkin.rest')} variant="secondary" small style={soft} onPress={() => checkIn.mutate('rest')} loading={checkIn.isPending && checkIn.variables === 'rest'} /> : null}
               <Button label={t('c.checkin.none')} variant="ghost" small onPress={() => checkIn.mutate('none')} loading={checkIn.isPending && checkIn.variables === 'none'} />
             </Row>
           </View>
@@ -120,17 +148,57 @@ export function GapNoteCard({ summary }: { summary: CycleSummary }) {
  * The dashboard's cycle cards: the check-in on a symptom day and the gap note.
  * Nothing at all unless the athlete turned cycle tracking on.
  */
-export function CycleTodayCard() {
+export function CycleTodayCard({ sex }: { sex?: Sex }) {
   const settings = useCycleSettings();
   const usable = cycleUsable(settings.data);
   const summary = useCycleSummary(usable);
   useCycleReminderSync(settings.data, summary.data);
+  if (!cycleOffered(sex)) return null;
+  if (settings.data && !settings.data.enabled) return <CycleInviteCard />;
   if (!usable || !summary.data) return null;
   return (
     <>
       <CheckInCard summary={summary.data} />
       <GapNoteCard summary={summary.data} />
     </>
+  );
+}
+
+const INVITE_KEY = 'ascensis.cycle-invite-dismissed.v1';
+
+/**
+ * Discovery: a one-time, dismissible invitation on Home for athletes who have not
+ * turned cycle tracking on. Only reached for profiles the feature is offered to
+ * (see `cycleOffered`).
+ * It names the feature only, never anything about the athlete.
+ */
+function CycleInviteCard() {
+  const { t } = useT();
+  const [dismissed, setDismissed] = useState<boolean | null>(null);
+  useEffect(() => {
+    void getSecret(INVITE_KEY).then((v) => setDismissed(!!v)).catch(() => setDismissed(true));
+  }, []);
+  if (dismissed !== false) return null;
+  const close = () => {
+    setDismissed(true);
+    void setSecret(INVITE_KEY, new Date().toISOString()).catch(() => undefined);
+  };
+  return (
+    <Appear>
+      <Card accent={P.rose} style={{ marginTop: space.md, backgroundColor: P.blush }}>
+        <Row align="flex-start">
+          <Blossom size={24} />
+          <View style={{ flex: 1 }}>
+            <T variant="bodyStrong" color={P.title}>{t('c.invite.title')}</T>
+            <T variant="small" style={{ marginTop: 2 }}>{t('c.invite.body')}</T>
+            <Row gap={space.sm} style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
+              <Button label={t('c.invite.go')} small style={{ backgroundColor: P.rose }} onPress={() => { close(); router.push('/cycle/consent'); }} />
+              <Button label={t('c.invite.later')} variant="ghost" small onPress={close} />
+            </Row>
+          </View>
+        </Row>
+      </Card>
+    </Appear>
   );
 }
 

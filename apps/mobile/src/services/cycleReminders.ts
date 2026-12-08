@@ -36,12 +36,20 @@ export async function cancelCycleReminders(): Promise<void> {
 /**
  * Bring the scheduled reminder in line with the settings and the estimate:
  * one reminder at 09:00 on the first day of the estimated window, if that is
- * still ahead. Anything else cancels.
+ * still ahead. Off, or no estimate, cancels; an unknown estimate (summary not
+ * loaded) leaves the schedule as it is.
  */
 export async function syncCycleReminders(input: { enabled: boolean; remindersOn: boolean; summary: CycleSummary | undefined }): Promise<void> {
   const { enabled, remindersOn, summary } = input;
-  const start = summary?.estimate?.windowStart ?? null;
-  if (!enabled || !remindersOn || !summary || summary.context !== 'none' || !start) {
+  if (!enabled || !remindersOn) {
+    await cancelCycleReminders();
+    return;
+  }
+  // Not loaded yet, offline or an error: the estimate is unknown, so keep what is scheduled.
+  // The summary is never cached on disk, so it is always missing for a moment at launch.
+  if (!summary) return;
+  const start = summary.estimate?.windowStart ?? null;
+  if (summary.context !== 'none' || !start) {
     await cancelCycleReminders();
     return;
   }

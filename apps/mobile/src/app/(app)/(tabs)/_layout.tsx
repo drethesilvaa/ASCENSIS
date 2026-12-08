@@ -10,7 +10,11 @@ import { Icon, motion, type IconName, Text } from '@/components/ui';
 import { colors, scheme, space } from '@/theme';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { copy } from '@/edition';
-import { trMaybe } from '@/lib/i18n';
+import { trMaybe, useT } from '@/lib/i18n';
+import { useCycleSettings } from '@/api/cycle';
+import { cycleOffered, cycleUsable } from '@/components/cycle/CycleCards';
+import { useMe } from '@/api/hooks';
+import { cyclePalette } from '@/components/cycle/Blossom';
 
 /** One line of the 10 pt label; it folds to 0 when the bar shrinks. */
 const LABEL_HEIGHT = 13;
@@ -50,6 +54,10 @@ function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const liveActivity = useLiveActivity((s) => s.startedAt !== null);
   const [actionOpen, setActionOpen] = useState(false);
+  const { t } = useT();
+  // The cycle shortcut appears in the + menu only for athletes who turned the feature on (never for a male profile).
+  const cycleSettings = useCycleSettings().data;
+  const cycleOn = cycleOffered(useMe().data?.profile.sex) && cycleUsable(cycleSettings);
   const [actionProgress] = useState(() => new Animated.Value(0));
   const attention = useTabAttention();
 
@@ -109,7 +117,7 @@ function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
       {floatingGlassBar ? <GlassView glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.glass} /> : null}
       {!liveActivity ? (
         <Animated.View pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ scale: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }, { translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
-          <View style={styles.actionRow}>
+          <View style={[styles.actionRow, cycleOn ? { width: 264 } : null]}>
           <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Start a live activity')} onPress={() => { setActionOpen(false); router.push('/start'); }} style={styles.actionChoice}>
             <Text style={styles.actionTitle}>Start live</Text>
             <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={22} color={colors.textInverse} /></View>
@@ -118,6 +126,13 @@ function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
             <Text style={styles.actionTitle}>Log</Text>
             <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={22} color={colors.textInverse} /></View>
           </Pressable>
+          {cycleOn ? (
+            // With cycle tracking on, logging a day is one tap from anywhere, beside logging a session.
+            <Pressable accessibilityRole="button" accessibilityLabel={t('c.screen.title')} onPress={() => { setActionOpen(false); router.push('/cycle'); }} style={styles.actionChoice}>
+              <Text style={styles.actionTitle}>{t('c.screen.title')}</Text>
+              <View style={[styles.actionBubble, { backgroundColor: cyclePalette.rose }]}><Icon name="leaf" size={22} color={cyclePalette.onRose} /></View>
+            </Pressable>
+          ) : null}
           </View>
         </Animated.View>
       ) : null}

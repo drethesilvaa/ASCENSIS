@@ -6093,5 +6093,6 @@ export const PT: Record<string, string> = {
   'Next month': 'Mês seguinte',
   'Time for your check-in': 'Hora do teu registo',
   'A quick note on how you feel today.': 'Uma nota rápida sobre como te sentes hoje.',
+  'Cycle tracking is not available for this profile.': 'O registo do ciclo não está disponível para este perfil.',
   'Your cycle log could not be saved or loaded. Nothing else was affected. Try again.': 'Não foi possível guardar ou carregar o registo do ciclo. Nada mais foi afetado. Tenta de novo.',
 };

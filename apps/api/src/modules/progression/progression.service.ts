@@ -310,7 +310,7 @@ export class ProgressionService {
     const since = dates.length > 0 ? [...dates].sort()[0]! : today;
     const pause = await pausesFor(tx, userId, now);
     // Protected rest days (cycle symptom days, only while the feature is on). Used inside the engine only.
-    const cycle = await loadCycleProtection(tx, userId, today);
+    const cycle = await loadCycleProtection(tx, userId, today, since);
     const notApplicable = (await tx.profile.findUniqueOrThrow({ where: { userId }, select: { notApplicableAttributes: true } })).notApplicableAttributes;
     const recordRows = await tx.recordEntry.findMany({ where: { userId, isRecord: true, activity: { deletedAt: null, status: 'accepted' } }, select: { key: true, localDate: true } });
     await syncQuests(ctx, {
@@ -599,7 +599,8 @@ export class ProgressionService {
       evolutionStage: getRace(raceKey)?.stage ?? 0,
       standardizedAssessments: assessed.filter((a) => getAssessmentType(a.typeKey)?.standardized).length,
       personalRecords: await tx.recordEntry.count({ where: { userId, isRecord: true, activity: { deletedAt: null, status: 'accepted' } } }),
-      questsCompleted: await tx.userQuest.count({ where: { userId, status: 'claimed' } }),
+      // Gentle quests complete on their own after a cycle check-in: they never count toward an achievement.
+      questsCompleted: await tx.userQuest.count({ where: { userId, status: 'claimed', quest: { category: { not: 'gentle' } } } }),
       disciplinesPractised: result.disciplineMastery.filter((d) => d.hours > 0).length,
       maxDisciplineMasteryHours: result.disciplineMastery[0]?.hours ?? 0,
       establishedAttributes: result.attributes.filter((a) => measurable(a) && a.confidenceLevel === 'established').length,

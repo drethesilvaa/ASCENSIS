@@ -1,7 +1,7 @@
-import { addDays, CYCLE_CONTEXTS, CYCLE_FLOWS, CYCLE_SYMPTOMS, periods, weekStart, type CycleFlow, type CycleSymptom } from '@ascensis/engine';
+import { addDays, CYCLE_FLOWS, CYCLE_SYMPTOMS, periods, weekStart, type CycleFlow, type CycleSymptom } from '@ascensis/engine';
 import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import {
   useCycleDays,
   useCycleSettings,
@@ -9,16 +9,15 @@ import {
   useDeleteCycleDay,
   useSaveCycleDay,
   useUpdateCycleSettings,
-  useWipeCycle,
   type CycleDay,
   type CycleSummary,
 } from '@/api/cycle';
 import { errorMessage } from '@/api/client';
-import { CheckInCard, confirmTurnOff, cycleUsable, GapNoteCard, useCycleReminderSync } from '@/components/cycle/CycleCards';
-import { Async, Button, Card, Chip, EmptyState, Field, IconButton, ListItem, Notice, Row, Screen, Section, T, Toggle } from '@/components/ui';
+import { Blossom, cyclePalette as P, CycleHero, Heart } from '@/components/cycle/Blossom';
+import { CheckInCard, cycleUsable, GapNoteCard, useCycleBlocked, useCycleReminderSync } from '@/components/cycle/CycleCards';
+import { Async, Button, Card, Chip, EmptyState, Field, Icon, IconButton, Notice, Row, Screen, T } from '@/components/ui';
 import { formatDate, formatMonth } from '@/lib/format';
 import { getLocale, useT } from '@/lib/i18n';
-import { cancelCycleReminders } from '@/services/cycleReminders';
 import { colors, radius, space } from '@/theme';
 
 const monthOf = (day: string) => day.slice(0, 7);
@@ -44,12 +43,18 @@ function monthGrid(month: string): string[] {
  */
 export default function CycleScreen() {
   const settings = useCycleSettings();
+  const blocked = useCycleBlocked();
   const { t } = useT();
   const s = settings.data;
+  if (blocked) return <Redirect href="/" />;
   // Data kept but consent outdated: the consent screen again (the history is still there).
   if (s?.enabled && s.consent.status === 'outdated') return <Redirect href="/cycle/consent" />;
   return (
-    <Screen title={t('c.screen.title')} back>
+    <Screen
+      title={t('c.screen.title')}
+      back
+      right={s?.enabled ? <IconButton name="gear" label={t('c.settingsLabel')} onPress={() => router.push('/cycle/settings')} /> : undefined}
+    >
       <Async query={settings}>
         {(current) =>
           current.enabled ? (
@@ -75,11 +80,24 @@ function CycleBody() {
   );
 }
 
+/** The one line that matters most, in the banner: the current period, the next estimate, or what unlocks it. */
+function statusLine(summary: CycleSummary, t: ReturnType<typeof useT>['t']): string {
+  const est = summary.estimate;
+  if (summary.currentPeriod) return t('c.current', { date: formatDate(summary.currentPeriod.start, false) });
+  if (est === null) return t('c.estimate.off');
+  if (est.confidence === 'none' || !est.windowStart || !est.windowEnd) return t('c.estimate.none');
+  return t('c.hero.next', { start: formatDate(est.windowStart, false), end: formatDate(est.windowEnd, false) });
+}
+
+/**
+ * One screen, one job: see the month and log a day. The banner answers "what's next";
+ * the check-in shows only on a hard day; details and the pattern fold away; settings
+ * live behind the gear.
+ */
 function CycleContent({ summary }: { summary: CycleSummary }) {
   const { t } = useT();
   const settings = useCycleSettings();
   const update = useUpdateCycleSettings();
-  const wipe = useWipeCycle();
   const [month, setMonth] = useState(monthOf(summary.today));
   const [editing, setEditing] = useState<string | null>(null);
   const grid = useMemo(() => monthGrid(month), [month]);
@@ -95,36 +113,7 @@ function CycleContent({ summary }: { summary: CycleSummary }) {
   }, [days.data]);
   const est = summary.estimate;
   const s = settings.data!;
-  const error = update.error ?? wipe.error;
-
   const acceptNotice = () => update.mutate({ consent: true, consentVersion: s.consent.currentVersion });
-  const turnOff = () =>
-    confirmTurnOff(t, (change, after) =>
-      update.mutate(change, {
-        onSuccess: () => {
-          after();
-          router.back();
-        },
-      }),
-    );
-  const deleteAll = () => {
-    const go = () =>
-      wipe.mutate(undefined, {
-        onSuccess: () => {
-          void cancelCycleReminders();
-          router.back();
-        },
-      });
-    if (Platform.OS === 'web') {
-      if (globalThis.confirm?.(t('c.deleteAllConfirm'))) go();
-      return;
-    }
-    Alert.alert(t('c.deleteAll'), t('c.deleteAllConfirm'), [
-      { text: t('c.cancel'), style: 'cancel' },
-      { text: t('c.delete'), style: 'destructive', onPress: go },
-    ]);
-  };
-
   const weekdays = getLocale() === 'pt' ? ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   return (
@@ -135,9 +124,10 @@ function CycleContent({ summary }: { summary: CycleSummary }) {
         </Notice>
       ) : null}
       {summary.consentNotice ? <Button label={t('c.consent.noticeOk')} variant="ghost" small onPress={acceptNotice} style={{ alignSelf: 'flex-start', marginBottom: space.md }} /> : null}
-      {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      {update.error ? <Notice tone="danger">{errorMessage(update.error)}</Notice> : null}
 
-      <CheckInCard summary={summary} />
+      <CycleHero title={t('c.hero.title')} body={statusLine(summary, t)} />
+      <CheckInCard summary={summary} tone="rose" />
       <GapNoteCard summary={summary} />
 
       <Card style={{ marginTop: space.md }}>
@@ -166,80 +156,70 @@ function CycleContent({ summary }: { summary: CycleSummary }) {
           ))}
         </View>
         <Row gap={space.md} style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
-          <Legend swatch={<View style={[styles.swatch, { backgroundColor: colors.lume }]} />} label={t('c.legend.period')} />
-          <Legend swatch={<View style={[styles.dot, { backgroundColor: colors.gold }]} />} label={t('c.legend.symptoms')} />
+          <Legend swatch={<View style={[styles.swatch, { backgroundColor: P.rose }]} />} label={t('c.legend.period')} />
+          <Legend swatch={<Blossom size={12} color={P.petalDeep} center={P.rose} />} label={t('c.legend.symptoms')} />
           <Legend swatch={<View style={[styles.swatch, styles.dashed]} />} label={t('c.legend.estimate')} />
         </Row>
-        <Button label={t('c.logToday')} icon="plus" onPress={() => setEditing(summary.today)} style={{ marginTop: space.md }} />
+        <Button label={t('c.logToday')} icon="plus" onPress={() => setEditing(summary.today)} style={{ marginTop: space.md, backgroundColor: P.rose }} />
       </Card>
 
-      <Section title={t('c.estimate.title')}>
-        <Card>
-          {summary.currentPeriod ? <T variant="bodyStrong" style={{ marginBottom: space.xs }}>{t('c.current', { date: formatDate(summary.currentPeriod.start, false) })}</T> : null}
-          {est === null ? (
-            <T variant="small">{t('c.estimate.off')}</T>
-          ) : est.confidence === 'none' || !est.windowStart || !est.windowEnd ? (
-            <T variant="small">{t('c.estimate.none')}</T>
+      <Details summary={summary} />
+
+      {editing ? <DaySheet date={editing} today={summary.today} onClose={() => setEditing(null)} /> : null}
+    </>
+  );
+}
+
+/** Progressive disclosure: how the estimate is made, recent lengths and the personal pattern, one tap away. */
+function Details({ summary }: { summary: CycleSummary }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const est = summary.estimate;
+  const hasEstimate = !!est && est.confidence !== 'none' && !!est.windowStart;
+  return (
+    <Card style={{ marginTop: space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={t('c.details')}
+        onPress={() => setOpen((o) => !o)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}
+      >
+        <Blossom size={16} />
+        <T variant="bodyStrong" style={{ flex: 1 }}>{t('c.details')}</T>
+        <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+          <Icon name="chevronDown" size={18} color={colors.textMuted} />
+        </View>
+      </Pressable>
+      {open ? (
+        <View style={{ marginTop: space.xs }}>
+          {hasEstimate ? (
+            <T variant="small">
+              {est.confidence === 'irregular' ? t('c.estimate.varied') : est.confidence === 'preliminary' ? t('c.estimate.preliminary') : ''} {t('c.estimate.basedOn', { count: est.basedOn })}
+            </T>
           ) : (
-            <>
-              <T variant="body">{t('c.estimate.window', { start: formatDate(est.windowStart, false), end: formatDate(est.windowEnd, false) })}</T>
-              <T variant="small" style={{ marginTop: space.xs }}>
-                {est.confidence === 'irregular' ? t('c.estimate.varied') : est.confidence === 'preliminary' ? t('c.estimate.preliminary') : ''} {t('c.estimate.basedOn', { count: est.basedOn })}
-              </T>
-            </>
+            <T variant="small">{est === null ? t('c.estimate.off') : t('c.estimate.none')}</T>
           )}
           {summary.cycleLengths.length > 0 ? <T variant="tiny" style={{ marginTop: space.sm }}>{t('c.lengths', { lengths: summary.cycleLengths.join(', ') })}</T> : null}
-          <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.sm }}>{t('c.rest')}</T>
-        </Card>
-      </Section>
-
-      {summary.insight ? (
-        <Section title={t('c.insight.title')}>
-          <Card>
-            <T variant="body">
-              {t('c.insight.body', {
-                cycles: summary.insight.cycles,
-                period: summary.insight.periodSessions,
-                other: summary.insight.otherSessions,
-                periodMin: summary.insight.periodAvgMin,
-                otherMin: summary.insight.otherAvgMin,
-              })}
-            </T>
-            <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('c.insight.note')}</T>
-          </Card>
-        </Section>
-      ) : null}
-
-      <Section title={t('c.settings')}>
-        <Card>
-          <T variant="label" style={{ marginBottom: space.sm }}>{t('c.context')}</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-            {CYCLE_CONTEXTS.map((c) => (
-              <Chip
-                key={c}
-                label={t(`c.context.${c}`)}
-                selected={s.context === c}
-                onPress={() =>
-                  update.mutate({ context: c }, { onSuccess: () => { if (c !== 'none') void cancelCycleReminders(); } })
-                }
-              />
-            ))}
-          </View>
-          <T variant="tiny" style={{ marginTop: space.sm }}>{t('c.contextNote')}</T>
-          {s.context === 'none' ? (
+          {summary.insight ? (
             <View style={{ marginTop: space.md }}>
-              <Toggle label={t('c.reminders')} description={t('c.remindersDetail')} value={s.remindersOn} onChange={(v) => update.mutate({ remindersOn: v }, { onSuccess: () => { if (!v) void cancelCycleReminders(); } })} />
+              <T variant="label">{t('c.insight.title')}</T>
+              <T variant="small" style={{ marginTop: space.xs }}>
+                {t('c.insight.body', {
+                  cycles: summary.insight.cycles,
+                  period: summary.insight.periodSessions,
+                  other: summary.insight.otherSessions,
+                  periodMin: summary.insight.periodAvgMin,
+                  otherMin: summary.insight.otherAvgMin,
+                })}
+              </T>
+              <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.xs }}>{t('c.insight.note')}</T>
             </View>
           ) : null}
-        </Card>
-        <Card style={{ marginTop: space.sm }}>
-          <ListItem icon="close" title={t('c.turnOff')} onPress={turnOff} />
-          <ListItem icon="trash" title={t('c.deleteAll')} onPress={deleteAll} destructive />
-        </Card>
-      </Section>
-
-      {editing ? <DaySheet date={editing} today={summary.today} day={byDate.get(editing)} onClose={() => setEditing(null)} /> : null}
-    </>
+          <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.sm }}>{t('c.rest')}</T>
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
@@ -266,28 +246,54 @@ function DayCell({ date, inMonth, today, day, period, estimated, onPress }: { da
       <View
         style={[
           styles.cell,
-          period && { backgroundColor: colors.lume },
+          period && { backgroundColor: P.rose },
           estimated && !period && styles.dashed,
-          date === today && { borderWidth: 2, borderColor: colors.gold, borderStyle: 'solid' },
+          date === today && { borderWidth: 2, borderColor: P.rose, borderStyle: 'solid' },
         ]}
       >
-        <T variant="small" color={period ? colors.textInverse : future || !inMonth ? colors.textFaint : colors.text} style={{ opacity: inMonth ? 1 : 0.5 }}>
+        <T variant="small" color={period ? P.onRose : future || !inMonth ? colors.textFaint : colors.text} style={{ opacity: inMonth ? 1 : 0.5 }}>
           {Number(date.slice(8))}
         </T>
-        {symptoms ? <View style={[styles.dot, { backgroundColor: period ? colors.textInverse : colors.gold, marginTop: 2 }]} /> : null}
+        {symptoms ? (period ? <Heart size={8} color={P.onRose} style={{ marginTop: 1 }} /> : <Blossom size={10} color={P.petalDeep} center={P.rose} style={{ marginTop: 1 }} />) : null}
       </View>
     </Pressable>
   );
 }
 
-/** Quick log for one day. Symptoms never need a flow. */
-function DaySheet({ date, today, day, onClose }: { date: string; today: string; day: CycleDay | undefined; onClose: () => void }) {
+/**
+ * Quick log for one day. Saving replaces the whole day, so the form opens only once that
+ * day's saved log has loaded: never blank over a day that already has one (the month on
+ * screen may still be loading, or not contain the day at all).
+ */
+function DaySheet({ date, today, onClose }: { date: string; today: string; onClose: () => void }) {
+  const query = useCycleDays(date, date, true);
+  const { t } = useT();
+  if (!query.data) {
+    return (
+      <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay }}>
+          <View style={styles.sheet}>
+            <Row style={{ justifyContent: 'flex-end' }}>
+              <IconButton name="close" label={t('c.close')} onPress={onClose} />
+            </Row>
+            {query.error ? <Notice tone="danger">{errorMessage(query.error)}</Notice> : <ActivityIndicator color={P.rose} style={{ marginVertical: space.xl }} />}
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+  return <DayForm date={date} today={today} day={query.data.days.find((d) => d.date === date)} onClose={onClose} />;
+}
+
+function DayForm({ date, today, day, onClose }: { date: string; today: string; day: CycleDay | undefined; onClose: () => void }) {
   const { t } = useT();
   const save = useSaveCycleDay();
   const remove = useDeleteCycleDay();
   const [flow, setFlow] = useState<CycleFlow | null>(day?.flow ?? null);
   const [symptoms, setSymptoms] = useState<CycleSymptom[]>(day?.symptoms ?? []);
   const [note, setNote] = useState(day?.note ?? '');
+  // The note is optional: folded until asked for, open when one exists.
+  const [noteOpen, setNoteOpen] = useState(!!day?.note);
   const error = save.error ?? remove.error;
   const toggle = (k: CycleSymptom) => setSymptoms((list) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]));
   const title = date === today ? t('c.logToday') : day ? t('c.editDay', { date: formatDate(date, false) }) : t('c.logDay', { date: formatDate(date, false) });
@@ -298,23 +304,30 @@ function DaySheet({ date, today, day, onClose }: { date: string; today: string; 
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
             <Row style={{ justifyContent: 'space-between', marginBottom: space.md }}>
-              <T variant="heading">{title}</T>
+              <Row gap={space.xs} style={{ flex: 1 }}>
+                <Blossom size={20} />
+                <T variant="heading" style={{ flex: 1 }}>{title}</T>
+              </Row>
               <IconButton name="close" label={t('c.close')} onPress={onClose} />
             </Row>
             <T variant="label" style={{ marginBottom: space.sm }}>{t('c.flow')}</T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-              {CYCLE_FLOWS.map((f) => <Chip key={f} label={t(`c.flow.${f}`)} selected={flow === f} onPress={() => setFlow(flow === f ? null : f)} />)}
+              {CYCLE_FLOWS.map((f) => <Chip key={f} label={t(`c.flow.${f}`)} selected={flow === f} color={P.rose} onPress={() => setFlow(flow === f ? null : f)} />)}
             </View>
             <T variant="label" style={{ marginTop: space.lg, marginBottom: space.xs }}>{t('c.symptoms')}</T>
             <T variant="tiny" color={colors.textMuted} style={{ marginBottom: space.sm }}>{t('c.symptomsHint')}</T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-              {CYCLE_SYMPTOMS.map((k) => <Chip key={k} label={t(`c.sym.${k}`)} selected={symptoms.includes(k)} onPress={() => toggle(k)} />)}
+              {CYCLE_SYMPTOMS.map((k) => <Chip key={k} label={t(`c.sym.${k}`)} selected={symptoms.includes(k)} color={P.rose} onPress={() => toggle(k)} />)}
             </View>
-            <View style={{ marginTop: space.lg }}>
-              <Field label={t('c.note')} value={note} onChangeText={setNote} maxLength={280} multiline />
-            </View>
+            {noteOpen ? (
+              <View style={{ marginTop: space.lg }}>
+                <Field label={t('c.note')} value={note} onChangeText={setNote} maxLength={280} multiline />
+              </View>
+            ) : (
+              <Button label={t('c.note.add')} icon="edit" variant="ghost" small onPress={() => setNoteOpen(true)} style={{ alignSelf: 'flex-start', marginTop: space.md }} />
+            )}
             {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
-            <Button label={t('c.save')} onPress={() => save.mutate({ date, flow, symptoms, note: note.trim() || null }, { onSuccess: onClose })} loading={save.isPending} />
+            <Button label={t('c.save')} style={{ marginTop: space.md, backgroundColor: P.rose }} onPress={() => save.mutate({ date, flow, symptoms, note: note.trim() || null }, { onSuccess: onClose })} loading={save.isPending} />
             {day ? <Button label={t('c.clear')} variant="ghost" onPress={() => remove.mutate(date, { onSuccess: onClose })} loading={remove.isPending} style={{ marginTop: space.sm }} /> : null}
           </ScrollView>
         </View>
@@ -325,7 +338,7 @@ function DaySheet({ date, today, day, onClose }: { date: string; today: string; 
 
 const styles = {
   cell: { flex: 1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  dashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.lume },
+  dashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: P.rose },
   swatch: { width: 14, height: 14, borderRadius: 4 },
   dot: { width: 5, height: 5, borderRadius: 3 },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, maxHeight: '90%' },

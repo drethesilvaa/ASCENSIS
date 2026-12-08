@@ -1,7 +1,8 @@
 import { CORE_ATTRIBUTES, MIN_APPLICABLE_CORE } from '@ascensis/engine';
 import { useTrainingPreferences, useUpdateTrainingPreferences, useWellbeing } from '@/api/training';
 import { useCycleSettings, useUpdateCycleSettings } from '@/api/cycle';
-import { confirmTurnOff } from '@/components/cycle/CycleCards';
+import { confirmTurnOff, cycleOffered } from '@/components/cycle/CycleCards';
+import { useMe } from '@/api/hooks';
 import { router } from 'expo-router';
 import { Linking, View } from 'react-native';
 import { Async, Button, Card, Chip, ListItem, Notice, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
@@ -18,6 +19,9 @@ export default function TrainingPreferencesScreen() {
   const wellbeing = useWellbeing();
   const cycle = useCycleSettings();
   const updateCycle = useUpdateCycleSettings();
+  const sex = useMe().data?.profile.sex;
+  // Hidden for a male profile, unless it was already turned on: then it stays so it can be turned off or deleted.
+  const showCycle = cycleOffered(sex) || !!cycle.data?.enabled;
   const { t } = useT();
 
   return (
@@ -68,7 +72,7 @@ export default function TrainingPreferencesScreen() {
               </Card>
             </Section>
 
-            <Section title={t('c.prefs.section')}>
+            {showCycle ? <Section title={t('c.prefs.section')}>
               <Card>
                 {updateCycle.error ? <Notice tone="danger">{errorMessage(updateCycle.error)}</Notice> : null}
                 <Toggle
@@ -80,7 +84,7 @@ export default function TrainingPreferencesScreen() {
                 />
                 {cycle.data?.enabled ? <ListItem icon="leaf" title={t('c.prefs.open')} detail={t('c.prefs.openDetail')} onPress={() => router.push('/cycle')} /> : null}
               </Card>
-            </Section>
+            </Section> : null}
 
             <Section title={t('a.prefs.timeOut')}>
               <Card>

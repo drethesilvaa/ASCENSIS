@@ -144,7 +144,7 @@ export default function Dashboard() {
               <CoachWorkoutCard />
               {checkIns.data?.hasCoach && !checkIns.data.current ? <Card onPress={() => router.push('/coaching/check-in')} label="Weekly check-in"><T variant="bodyStrong">Weekly check-in</T><T variant="small" style={{ marginTop: 2 }}>Tell your coach how the week went.</T></Card> : null}
               <WellbeingCard />
-              <CycleTodayCard />
+              <CycleTodayCard sex={me.data?.profile.sex} />
               <BeltReminderCard />
             </>
           );

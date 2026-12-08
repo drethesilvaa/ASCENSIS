@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { ApiError } from '@/api/client';
 import { queryClient } from '@/api/query';
 import { useConnectivity } from '@/stores/connectivity';
+import { withoutCycleData } from '@/lib/cyclePrivacy';
 
 /**
  * Offline copy of the screens an athlete opens most (A13, report F24/I14):
@@ -67,7 +68,7 @@ function snapshot(): Snapshot | null {
     .getQueryCache()
     .getAll()
     .filter((q) => PERSISTED.has(String(q.queryKey[0])) && q.state.status === 'success' && q.state.data !== undefined)
-    .map((q) => ({ key: [...q.queryKey], data: q.state.data, updatedAt: q.state.dataUpdatedAt }));
+    .map((q) => ({ key: [...q.queryKey], data: withoutCycleData(q.queryKey[0], q.state.data), updatedAt: q.state.dataUpdatedAt }));
   return { userId: currentUser, session: currentSession, savedAt: Date.now(), entries };
 }
 
