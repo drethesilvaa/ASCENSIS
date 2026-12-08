@@ -110,6 +110,8 @@ model User {
 
   emailVerificationTokens     EmailVerificationToken[]
   passwordResetTokens         PasswordResetToken[]
+  cycleSettings               CycleSettings?
+  cycleDays                   CycleDay[]
   blocksGiven                 Block[]                    @relation("Blocker")
   blocksReceived              Block[]                    @relation("Blocked")
   mutesGiven                  Mute[]                     @relation("Muter")
@@ -2290,4 +2292,45 @@ model LoginThrottle {
 
   @@index([email])
   @@index([lastFailedAt])
+}
+
+/// Cycle tracking (docs/plan/cycle-tracking.md). GDPR Art. 9 health data: off by
+/// default, explicit versioned consent, visible to its owner only. Nothing about the
+/// cycle lives on User or Profile, so no other query can return it by accident.
+model CycleSettings {
+  userId         String    @id @db.Uuid
+  enabled        Boolean   @default(false)
+  /// Explicit Art. 9 consent. Kept when the feature is turned off with data kept;
+  /// cleared only by the full wipe.
+  consentAt      DateTime?
+  /// Version of the consent text accepted (CYCLE_CONSENT in src/modules/cycle/consent.ts).
+  consentVersion String?
+  /// none | hormonal_contraception | pregnancy | perimenopause | other. Anything but
+  /// none turns off the estimate and the cycle-gap note. Validated by zod on write.
+  context        String    @default("none")
+  remindersOn    Boolean   @default(false)
+  /// Last time the cycle-gap note was dismissed (compared as a calendar day).
+  gapDismissedAt DateTime?
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One logged calendar day. Periods are derived from these rows, never stored.
+model CycleDay {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  /// Calendar day in the athlete's timezone.
+  date      DateTime @db.Date
+  /// none | spotting | light | medium | heavy (validated by zod on write).
+  flow      String?
+  /// cramps | fatigue | low_mood | irritability | bloating | headache | breast_tenderness | poor_sleep
+  symptoms  String[]
+  note      String?  @db.VarChar(280)
+  /// Answer to "How are you feeling today?" on that day: gentle | rest | none.
+  checkIn   String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Also serves as the lookup index.
+  @@unique([userId, date])
 }

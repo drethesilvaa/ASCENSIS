@@ -35,6 +35,7 @@ import { RoutesModule } from './modules/routes/routes.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { CycleModule } from './modules/cycle/cycle.module.js';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { UsersModule } from './modules/users/users.module.js';
     StaffModule,
     OrgsModule,
     ProgressionModule,
+    CycleModule,
     ProfileModule,
     CatalogModule,
     UsersModule,

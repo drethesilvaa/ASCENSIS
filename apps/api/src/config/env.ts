@@ -50,6 +50,11 @@ export const envSchema = z
     SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().optional()),
     ANDROID_PACKAGE: z.string().default('com.ascensis.reality'),
     PUSH_ENABLED: bool(false),
+    /**
+     * The cycle-gap health note (docs/plan/cycle-tracking.md, phase 6). Off until its wording
+     * has been reviewed and signed off; turning it on needs no app build.
+     */
+    CYCLE_GAP_NOTE_ENABLED: bool(false),
     EXPO_ACCESS_TOKEN: optional,
     PUSH_DAILY_LIMIT: z.coerce.number().int().min(0).max(50).default(4),
     /** External OAuth imports stay off until provider credentials and callback URLs exist. */

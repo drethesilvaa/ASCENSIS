@@ -38,7 +38,8 @@ export class QuestsController {
     const open = rows
       // Milestones already claimed are history, not open quests.
       .filter((q) => !(q.quest.category === 'milestone' && q.status === 'claimed'));
-    const friendsDone = await this.friendsWhoFinished(user.id, open);
+    // Gentle quests are private: never matched against friends' quests, in either direction.
+    const friendsDone = await this.friendsWhoFinished(user.id, open.filter((q) => q.quest.category !== 'gentle'));
     const view = open
       .map((q) => {
         const def = toEngineQuest(q.quest);
@@ -135,7 +136,9 @@ export class QuestsController {
     // Easiest first: a quick first win starts the day.
     const daily = of('daily').sort((a, b) => (a.reward as { xp: number }).xp - (b.reward as { xp: number }).xp);
     return {
-      today, daily, weekly: of('weekly', 'friends'), monthly: of('monthly'), milestones: of('milestone'), events: of('event'), collective,
+      // Gentle quests sit beside the dailies in their own list: never counted in the daily set.
+      // Older app builds ignore this field and do not show them (they cannot ask for one either).
+      today, daily, gentle: of('gentle'), weekly: of('weekly', 'friends'), monthly: of('monthly'), milestones: of('milestone'), events: of('event'), collective,
       bonus: { set, stamps },
       dailySwap: { left: Math.max(0, QUEST_SLOTS.dailySwaps - swapsUsed) },
       friendQuest,
@@ -164,7 +167,7 @@ export class QuestsController {
     const finished = await this.prisma.userQuest.findMany({
       where: {
         userId: { in: visible },
-        questKey: { in: [...new Set(quests.map((q) => q.questKey))] },
+        questKey: { in: [...new Set(quests.map((q) => q.questKey))].filter((k) => !k.startsWith('gentle_')) },
         periodKey: { in: [...new Set(quests.map((q) => q.periodKey))] },
         completedAt: { not: null },
       },

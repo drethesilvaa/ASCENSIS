@@ -3,7 +3,7 @@
  * text in privacy-policy.controller.ts: same sections, same substance.
  * `product`, `who` and `contact` arrive already escaped.
  */
-export const PRIVACY_UPDATED_PT = '23 de novembro de 2026';
+export const PRIVACY_UPDATED_PT = '8 de dezembro de 2026';
 
 export function privacyPolicyPt(p: { product: string; who: string; contact: string }): string {
   const { product, who, contact } = p;
@@ -24,6 +24,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Conta:</b> endereço de email, palavra-passe (guardada apenas como hash seguro), nome de apresentação e um ID de conta.</li>
   <li><b>Perfil:</b> sexo, ano de nascimento, altura, peso corporal, fuso horário, unidades, língua da app e os desportos que praticas. O sexo, o ano de nascimento, a altura e o peso são opcionais; tornam as pontuações justas entre idades e tamanhos corporais.</li>
   <li><b>Treino:</b> as atividades, treinos, séries, distâncias, durações, recordes pessoais, avaliações e notas que registas ou importas.</li>
+  <li><b>Registo do ciclo</b>, só se o ativares: os dias em que registas a menstruação (fluxo), sintomas e notas curtas, e as tuas definições da funcionalidade. Está desativado por omissão.</li>
   <li><b>Dados de saúde</b>, só se o permitires no Apple Health ou no Health Connect: treinos, distância, frequência cardíaca, frequência cardíaca em repouso, variabilidade da frequência cardíaca, sono, água e calorias gastas. Apenas lemos; nunca escrevemos no Apple Health nem no Health Connect.</li>
   <li><b>Localização:</b> o percurso GPS de um treino, quando o Apple Health ou o Health Connect o tem e permites o acesso aos percursos. A app não acompanha a tua localização em segundo plano. Quando partilhas uma sessão como autocolante, o teu telemóvel pode perguntar à Apple ou à Google em que localidade fica um ponto do percurso já aparado.</li>
   <li><b>Fotos:</b> a tua foto de perfil e as fotos que associas às atividades. A app só recebe as fotos que escolhes.</li>
@@ -37,6 +38,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <ul>
   <li><b>Para fazer funcionar a app</b> (execução do nosso contrato contigo): a tua conta, pontuações, níveis, missões, amigos, classificações e notificações.</li>
   <li><b>Os dados de saúde</b> são usados apenas para contar o teu treino e recuperação para o teu progresso, com base no teu consentimento explícito, que dás no Apple Health ou no Health Connect e podes retirar lá a qualquer momento.</li>
+  <li><b>Os dados do registo do ciclo</b> são dados de saúde (RGPD, art. 9.º). Tratamo-los porque usas uma funcionalidade que pediste (art. 6.º, n.º 1, alínea b)) e apenas com o teu consentimento explícito (art. 9.º, n.º 2, alínea a)), dado na app quando a ativas. São usados apenas para te mostrar o teu calendário e a estimativa, proteger os teus dias de descanso e sugerir movimento leve opcional. Nunca alteram pontuações, XP, Power ou rank, e nunca são mostrados a amigos, guildas, treinadores, organizações ou à nossa equipa, nem enviados para estatísticas de utilização ou relatórios de falhas, nem partilhados. Podes retirar o consentimento a qualquer momento desativando a funcionalidade, guardando ou apagando o teu histórico.</li>
   <li><b>Para manter a app segura e a funcionar</b> (o nosso interesse legítimo): prevenir abusos e batota, rever conteúdo denunciado e corrigir falhas.</li>
   <li><b>Para te enviar emails</b> sobre a tua conta: verificação, reposição da palavra-passe e convites. Não enviamos emails de marketing.</li>
 </ul>
@@ -66,6 +68,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <ul>
   <li>Os teus dados são guardados enquanto tiveres conta. Quando eliminas a conta, são eliminados de imediato.</li>
   <li>Os registos do servidor e as cópias de segurança são removidos no prazo de 30 dias, e os relatórios de falhas no prazo de 90 dias.</li>
+  <li>Os dados do registo do ciclo ficam guardados até os apagares: um dia, tudo de uma vez (Definições → Preferências de treino → Ciclo) ou com a tua conta. Os dados apagados saem das nossas cópias de segurança à medida que estas expiram, no prazo de 30 dias.</li>
   <li>Se te registaste com um código de criador, é guardado um registo anónimo de que alguém usou esse código, para que o criador possa ser pago.</li>
 </ul>
 
@@ -75,6 +78,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Retificação:</b> edita o teu perfil e as tuas atividades na app.</li>
   <li><b>Eliminação:</b> Definições → Eliminar conta, ou <a href="account-deletion?lang=pt">na web</a>.</li>
   <li><b>Dados de saúde:</b> desativa o acesso no Apple Health ou no Health Connect, ou em Definições → Dados de saúde.</li>
+  <li><b>Registo do ciclo:</b> desativa-o, ou apaga tudo, em Definições → Preferências de treino → Ciclo. A tua exportação inclui-o.</li>
   <li><b>Visibilidade:</b> Definições → Privacidade. <b>Notificações:</b> Definições → Notificações.</li>
 </ul>
 <p>Nos termos do RGPD, tens também o direito de te opores ao tratamento ou de o limitar, e o direito à portabilidade dos dados. Para exerceres qualquer um destes direitos, contacta-nos através de ${contact}. Podes também apresentar reclamação à autoridade de proteção de dados do teu país (em Portugal, a Comissão Nacional de Proteção de Dados, <a href="https://www.cnpd.pt">cnpd.pt</a>).</p>

@@ -20,6 +20,11 @@ if (!process.env.SENTRY_DSN && process.env.NODE_ENV !== 'production') {
 }
 
 const dsn = process.env.SENTRY_DSN;
+
+/** True for any URL or transaction name under the cycle routes. */
+function isCycleUrl(value: unknown): boolean {
+  return typeof value === 'string' && /\/cycle(\/|\?|$|\s)/.test(value);
+}
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 
 if (dsn && nodeEnv !== 'test') {
@@ -40,5 +45,19 @@ if (dsn && nodeEnv !== 'test') {
       genAI: { inputs: false, outputs: false },
     },
     initialScope: { tags: { edition: process.env.EDITION ?? 'fantasy' } },
+    // Cycle tracking is GDPR Art. 9 data: not even the fact that a request was made, or its
+    // date in the URL, goes to Sentry. Errors keep the route pattern only.
+    beforeBreadcrumb: (crumb) => (isCycleUrl(crumb.data?.url) || isCycleUrl(crumb.message) ? null : crumb),
+    beforeSendTransaction: (event) => (isCycleUrl(event.transaction) || isCycleUrl(event.request?.url) ? null : event),
+    beforeSend: (event) => {
+      if (isCycleUrl(event.request?.url) || isCycleUrl(event.transaction)) {
+        if (event.request) event.request = { method: event.request.method, url: '/api/v1/cycle' };
+        event.transaction = 'cycle';
+        event.breadcrumbs = [];
+        // An error message could quote a stored value: keep the error type only.
+        for (const value of event.exception?.values ?? []) value.value = value.type ?? 'Error';
+      }
+      return event;
+    },
   });
 }

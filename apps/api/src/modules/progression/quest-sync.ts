@@ -16,6 +16,7 @@ import {
   type QuestDefinition as EngineQuest,
   type QuestObjective,
   type QuestReward,
+  type ProtectedDates,
 } from '@ascensis/engine';
 import type { Prisma, QuestDefinition } from '../../generated/prisma/client.js';
 import type { SyncContext } from './types.js';
@@ -61,7 +62,14 @@ export interface QuestSyncInput {
   since: string;
   /** Paused (A10): only gentle quests are offered. */
   paused?: boolean;
+  /** Protected rest days for the athlete's own personal quests (never shared ones). */
+  protectedDates?: ProtectedDates;
+  /** The athlete asked for gentle movement today (a symptom day): offer one gentle quest. */
+  gentleToday?: boolean;
 }
+
+/** Gentle quests have no reward of their own and are never shown to anyone else. */
+export const isGentleCategory = (category: string): boolean => category === 'gentle';
 
 /**
  * Assign the period's quests, then re-evaluate every open quest from the
@@ -73,7 +81,7 @@ export interface QuestSyncInput {
  */
 export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promise<void> {
   const { tx, userId, today } = ctx;
-  const definitions = (await tx.questDefinition.findMany({ where: { active: true, category: { in: ['daily', 'weekly', 'monthly', 'milestone', 'event'] } } }))
+  const definitions = (await tx.questDefinition.findMany({ where: { active: true, category: { in: ['daily', 'weekly', 'monthly', 'milestone', 'event', 'gentle'] } } }))
     .map(toEngineQuest)
     // Defence in depth: content that fails the safety guardrails is never offered.
     .filter((d) => questSafetyIssues(d).length === 0)
@@ -129,6 +137,13 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
     if (!has(d.key, questWindow(d, today).periodKey)) toAssign.push(d);
   }
 
+  // One gentle quest, only on a day the athlete chose "Gentle movement". It sits beside the
+  // dailies, even after a session, and nothing about it expires with a penalty.
+  if (input.gentleToday && !existing.some((e) => e.periodKey === today && definitions.some((d) => d.key === e.questKey && isGentleCategory(d.category)))) {
+    const gentle = definitions.filter((d) => isGentleCategory(d.category) && allowed(d) && (d.minLevel ?? 1) <= input.level);
+    toAssign.push(...seededPick(gentle, 1, `${userId}:${today}:gentle`));
+  }
+
   for (const d of toAssign) {
     const window = questWindow(d, today);
     if (has(d.key, window.periodKey)) continue;
@@ -149,7 +164,8 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
   const open = await tx.userQuest.findMany({
     where: { userId, status: { in: ['active', 'completed', 'claimed'] }, windowEnd: { gte: input.since < today ? input.since : today } },
   });
-  const questCtx = { activities: ctx.activities, assessments: input.assessments, records: input.records, profile: ctx.profile };
+  // Only these personal quests see protected days; friend, guild and community quests are evaluated elsewhere without them.
+  const questCtx = { activities: ctx.activities, assessments: input.assessments, records: input.records, profile: ctx.profile, protectedDates: input.protectedDates };
 
   // Regular quests first: bonus quests are earned by finishing them.
   const bonus: typeof open = [];
@@ -160,7 +176,9 @@ export async function syncQuests(ctx: SyncContext, input: QuestSyncInput): Promi
       bonus.push(quest);
       continue;
     }
-    const { progress, completed } = evaluateObjective(withParams(def.objective, quest.params as QuestParams | null), { start: quest.windowStart, end: quest.windowEnd }, questCtx);
+    const { progress, completed, target } = evaluateObjective(withParams(def.objective, quest.params as QuestParams | null), { start: quest.windowStart, end: quest.windowEnd }, questCtx);
+    // Protected rest days can lower an active-days target (and lifting the protection restores it).
+    if (target !== quest.target && def.objective.kind === 'active_days') await tx.userQuest.update({ where: { id: quest.id }, data: { target } });
     await applyEvaluation(ctx, quest, def, progress, completed);
   }
 
@@ -213,7 +231,10 @@ export async function applyEvaluation(
 ): Promise<void> {
   const { tx } = ctx;
   const own = quest.userId === ctx.userId;
-  if (quest.status === 'active' && completed) {
+  if (quest.status === 'active' && completed && def.reward.xp === 0) {
+    // Nothing to claim (a gentle quest): done quietly, no celebration, no push.
+    await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'claimed', completedAt: ctx.now, claimedAt: ctx.now } });
+  } else if (quest.status === 'active' && completed) {
     await tx.userQuest.update({ where: { id: quest.id }, data: { progress, status: 'completed', completedAt: ctx.now } });
     if (own) ctx.events.push({ type: 'quest_completed', payload: { questId: quest.id, questKey: def.key, title: def.title, category: def.category, xp: def.reward.xp } });
     ctx.notifications.push({ userId: quest.userId, category: 'quest', title: 'Quest complete', body: `${def.title}: claim ${def.reward.xp} XP.`, data: { screen: 'quests', questId: quest.id } });

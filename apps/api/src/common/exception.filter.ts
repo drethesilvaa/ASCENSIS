@@ -40,8 +40,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       body = { ...extra, statusCode: status, error: HttpStatus[status] ?? 'ERROR', message };
       // A kill switch's 503 is deliberate: not logged as a failure, not sent to Sentry.
       if (status >= 500 && extra.code !== FEATURE_DISABLED) {
-        this.logger.error(`${request.method} ${request.path} → ${status} ${message} [${requestIdOf(request) ?? '-'}]`, exception.stack);
-        reportServerError(exception, { method: request.method, path: request.path, userId: (request as Request & { user?: { id?: string } }).user?.id });
+        this.logger.error(`${request.method} ${loggedPath(request)} → ${status} ${message} [${requestIdOf(request) ?? '-'}]`, exception.stack);
+        reportServerError(exception, { method: request.method, path: loggedPath(request), userId: (request as Request & { user?: { id?: string } }).user?.id });
       }
     } else {
       const err = exception as { code?: string; message?: string; stack?: string };
@@ -51,7 +51,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       } else if (err?.code === 'P2025') {
         body = { statusCode: 404, error: 'NOT_FOUND', message: 'Not found.' };
       } else {
-        this.logger.error(`${request.method} ${request.path} → unhandled: ${err?.message ?? exception} [${requestIdOf(request) ?? '-'}]`, err?.stack);
+        // Cycle routes: the message of an unexpected error could quote a note or symptoms.
+        const cycle = isCycleRequest(request);
+        this.logger.error(`${request.method} ${loggedPath(request)} → unhandled: ${cycle ? (err as Error | undefined)?.name ?? 'Error' : (err?.message ?? exception)} [${requestIdOf(request) ?? '-'}]`, cycle ? undefined : err?.stack);
         body = { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Something went wrong on our side. Nothing was lost. Try again.' };
         // Quoting this id in a support message finds the matching log line and Sentry event.
         const requestId = requestIdOf(request);
@@ -68,4 +70,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (typeof body.retryAfter === 'number') response.setHeader('Retry-After', String(body.retryAfter));
     response.status(body.statusCode).json(body);
   }
+}
+
+const isCycleRequest = (request: Request): boolean => /\/cycle(\/|$)/.test(request.path);
+
+/** The path for logs and Sentry: cycle routes give their pattern only, never the date in the URL. */
+function loggedPath(request: Request): string {
+  if (!isCycleRequest(request)) return request.path;
+  return (request.route as { path?: string } | undefined)?.path ?? '/cycle';
 }

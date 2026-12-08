@@ -28,6 +28,8 @@ export async function deleteAccount(prisma: PrismaService, userId: string, stora
     await tx.guildLog.deleteMany({ where: { actorId: userId } });
     // The creator keeps the credit for this sign-up: the Referral row stays, without the account.
     await tx.referral.updateMany({ where: { userId }, data: { accountDeletedAt: new Date() } });
+    // Cycle tracking (CycleSettings, CycleDay) is owned by the account only and cascades with it;
+    // nothing about the cycle is copied anywhere else, so there is nothing more to remove.
     await tx.user.delete({ where: { id: userId } }); // cascades to every owned row; Referral.userId becomes null
   });
   // Photos kept in R2 sit under the account's (or the dissolved guild's) own prefix.

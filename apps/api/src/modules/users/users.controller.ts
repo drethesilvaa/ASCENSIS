@@ -141,6 +141,11 @@ export class UsersController {
       this.prisma.coachComment.findMany({ where: { authorId: user.id }, orderBy: { createdAt: 'asc' } }),
     ]);
     const progressPhotos = await this.prisma.progressPhoto.findMany({ where: { athleteId: user.id }, orderBy: { createdAt: 'asc' }, include: { shares: true } });
+    // Cycle tracking: exported whether the feature is on or off (the owner's data either way).
+    const [cycleSettings, cycleDays] = await Promise.all([
+      this.prisma.cycleSettings.findUnique({ where, omit: { userId: true } }),
+      this.prisma.cycleDay.findMany({ where, orderBy: { date: 'asc' }, select: { date: true, flow: true, symptoms: true, note: true, checkIn: true, createdAt: true } }),
+    ]);
     const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
     const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
       this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
@@ -162,6 +167,7 @@ export class UsersController {
       coachCheckIns,
       coachMealPlans,
       coachComments,
+      cycle: { settings: cycleSettings, days: cycleDays.map((d) => ({ ...d, date: d.date.toISOString().slice(0, 10) })) },
       progressPhotos: await Promise.all(progressPhotos.map(async (row) => ({ id: row.id, takenOn: row.takenOn, label: row.label, mimeType: row.mimeType, byteSize: row.byteSize, createdAt: row.createdAt, shares: row.shares.map((share) => share.coachId), base64: (await this.storage.load(row))?.toString('base64') ?? null }))),
     };
   }

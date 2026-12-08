@@ -31,6 +31,7 @@ import {
   type ProgressionResult,
 } from '@ascensis/engine';
 import { pausesFor } from './pause.js';
+import { loadCycleProtection } from '../cycle/cycle-data.js';
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Clock, todayFor } from '../../common/dates.js';
@@ -308,6 +309,8 @@ export class ProgressionService {
     // ── 3. quests, challenges, collective goals, rivalries ──
     const since = dates.length > 0 ? [...dates].sort()[0]! : today;
     const pause = await pausesFor(tx, userId, now);
+    // Protected rest days (cycle symptom days, only while the feature is on). Used inside the engine only.
+    const cycle = await loadCycleProtection(tx, userId, today);
     const notApplicable = (await tx.profile.findUniqueOrThrow({ where: { userId }, select: { notApplicableAttributes: true } })).notApplicableAttributes;
     const recordRows = await tx.recordEntry.findMany({ where: { userId, isRecord: true, activity: { deletedAt: null, status: 'accepted' } }, select: { key: true, localDate: true } });
     await syncQuests(ctx, {
@@ -318,6 +321,8 @@ export class ProgressionService {
       records: recordRows,
       since,
       paused: pause.paused,
+      protectedDates: cycle.protectedDates,
+      gentleToday: cycle.gentleToday,
     });
     await syncFriendQuest(ctx, { paused: pause.paused });
     await syncChallenges(ctx, since);
@@ -332,6 +337,7 @@ export class ProgressionService {
         now: now.toISOString(),
         today,
         pauses: pause.intervals,
+        protectedDates: cycle.protectedDates,
         notApplicable: notApplicable,
         profile: ctx.profile,
         disciplines,

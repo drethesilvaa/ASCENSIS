@@ -9,7 +9,7 @@ import type { Env } from '../../config/env.js';
 import { privacyPolicyPt } from './privacy-policy.pt.js';
 
 /** Bump when the text below changes in substance. */
-const UPDATED = '23 November 2026';
+const UPDATED = '8 December 2026';
 
 /**
  * The public privacy policy (the link in the App Store and Google Play listings and in
@@ -64,6 +64,7 @@ export class PrivacyPolicyController {
   <li><b>Profile:</b> sex, birth year, height, bodyweight, timezone, units and the sports you practise. Sex, birth year, height and weight are optional; they make scores fair across ages and body sizes.</li>
   <li><b>Training:</b> the activities, workouts, sets, distances, durations, personal records, assessments and notes you log or import.</li>
   <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, heart rate, resting heart rate, heart rate variability, sleep, water and calories burned. We only read; we never write to Apple Health or Health Connect.</li>
+  <li><b>Cycle tracking</b>, only if you turn it on: the days you log your period (flow), symptoms and short notes, and your settings for the feature. It is off by default.</li>
   <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. The app does not track your location in the background. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
   <li><b>Photos:</b> your profile picture and the photos you attach to activities. The app only receives the photos you pick.</li>
   <li><b>Social activity:</b> friends, guilds, challenges, reactions, tags, blocks and reports you make.</li>
@@ -76,6 +77,7 @@ export class PrivacyPolicyController {
 <ul>
   <li><b>To run the app</b> (performing our agreement with you): your account, scores, levels, quests, friends, leaderboards and notifications.</li>
   <li><b>Health data</b> is used only to count your training and recovery toward your progress, on the basis of your explicit consent, which you give in Apple Health or Health Connect and can withdraw there at any time.</li>
+  <li><b>Cycle tracking data</b> is health data (GDPR Art. 9). We process it because you use a feature you asked for (Art. 6(1)(b)) and only with your explicit consent (Art. 9(2)(a)), given in the app when you turn it on. It is used only to show you your own calendar and estimate, to protect your rest days and to offer optional gentle movement. It never changes a score, XP, Power or rank, and it is never shown to friends, guilds, coaches, organisations or our staff, never sent to analytics or crash reports, and never shared. You can withdraw consent at any time by turning the feature off, keeping or deleting your history.</li>
   <li><b>To keep the app safe and working</b> (our legitimate interest): preventing abuse and cheating, reviewing reported content and fixing crashes.</li>
   <li><b>To email you</b> about your account: verification, password resets and invitations. We do not send marketing email.</li>
 </ul>
@@ -105,6 +107,7 @@ export class PrivacyPolicyController {
 <ul>
   <li>Your data is kept while you have an account. When you delete your account, it is deleted immediately.</li>
   <li>Server logs and backups are removed within 30 days, and crash reports within 90 days.</li>
+  <li>Cycle tracking data is kept until you delete it: one day, everything at once (Settings → Training preferences → Cycle), or with your account. Deleted data leaves our backups as they expire, within 30 days.</li>
   <li>If you signed up with a creator code, an anonymous record that someone used that code is kept so the creator can be paid.</li>
 </ul>
 
@@ -114,6 +117,7 @@ export class PrivacyPolicyController {
   <li><b>Correct:</b> edit your profile and activities in the app.</li>
   <li><b>Delete:</b> Settings → Delete account, or <a href="account-deletion">on the web</a>.</li>
   <li><b>Health data:</b> turn access off in Apple Health or Health Connect, or in Settings → Health data.</li>
+  <li><b>Cycle tracking:</b> turn it off, or delete all of it, in Settings → Training preferences → Cycle. Your export includes it.</li>
   <li><b>Visibility:</b> Settings → Privacy. <b>Notifications:</b> Settings → Notifications.</li>
 </ul>
 <p>Depending on where you live (for example under the GDPR), you also have the right to object to or restrict processing and to data portability. To use any of these rights, contact us at ${contact}. You can also complain to the data protection authority in your country.</p>
