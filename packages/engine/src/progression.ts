@@ -40,7 +40,7 @@ export function computeProgression(input: ProgressionInput): ProgressionResult {
   const specialization = DISCIPLINES.flatMap((d) =>
     d.attributes.map((def) => real(computeAttribute(def, frozen.evidence, input.now, mastery.byDiscipline[d.key]?.hours ?? 0))),
   );
-  const lifestyle = computeLifestyle(input.activities, input.today, input.profile, input.now);
+  const lifestyle = computeLifestyle(input.activities, input.today, input.profile, input.now, input.protectedDates);
   // Mind is reported beside the others. It can unlock a mind class, but never reaches power, rank or evolution.
   const mind = computeMind(input.gameResults ?? [], input.today, input.now);
   const attributes = [...core, ...specialization, ...lifestyle.attributes, ...mind];

@@ -69,6 +69,34 @@ export const DEFAULT_QUESTS: readonly QuestDefinition[] = [
     reward: { xp: 120 },
   },
 
+  // ───────────── Gentle (one day, only when asked for on a hard day) ─────────────
+  // No reward of their own: the session earns its usual XP and nothing more. Titles and
+  // descriptions never say why the quest was offered.
+  {
+    key: 'gentle_walk', category: 'gentle', title: 'Easy walk',
+    description: 'A 10 to 20 minute walk at an easy pace. Skipping it costs nothing.',
+    objective: { kind: 'activity_minutes', filter: { typeKeys: ['walking'] }, target: 10 },
+    reward: { xp: 0 },
+  },
+  {
+    key: 'gentle_yoga', category: 'gentle', title: 'Gentle yoga',
+    description: 'A short, gentle yoga session of 10 minutes or more. Skipping it costs nothing.',
+    objective: { kind: 'activity_minutes', filter: { typeKeys: ['yoga'] }, target: 10 },
+    reward: { xp: 0 },
+  },
+  {
+    key: 'gentle_mobility', category: 'gentle', title: 'Easy mobility',
+    description: '10 minutes of mobility or stretching, as light as feels good. Skipping it costs nothing.',
+    objective: { kind: 'activity_minutes', filter: { typeKeys: ['mobility', 'stretching'] }, target: 10 },
+    reward: { xp: 0 },
+  },
+  {
+    key: 'gentle_swim', category: 'gentle', title: 'Easy swim',
+    description: 'An easy swim of 10 minutes or more. Skipping it costs nothing.',
+    objective: { kind: 'activity_minutes', filter: { typeKeys: ['swimming'] }, target: 10 },
+    reward: { xp: 0 },
+  },
+
   // ───────────── Weekly ─────────────
   {
     key: 'weekly_three_sessions', category: 'weekly', title: 'Three ascents',

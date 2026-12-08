@@ -1,12 +1,17 @@
 import { getActivityType } from '../config/activities.js';
 import { hydrationTargetMl, sleepBand, sleepDurationScore } from '../lifestyle/compute.js';
+import { protectedRestDays, type ProtectedDates } from '../lifestyle/protected.js';
 import type { ActivityCategory, ActivityRecord, AthleteProfile, ValidationIssue } from '../types.js';
-import { addDays, circularStdMinutes, isoWeekKey, monthKey, round, toMs, weekStart } from '../util/math.js';
+import { localDateToMs, DAY_MS, addDays, circularStdMinutes, isoWeekKey, monthKey, round, toMs, weekStart } from '../util/math.js';
 
 // ───────────────────────── Definitions ─────────────────────────
 
-/** `friends`: a weekly quest two paired friends complete together. */
-export type QuestCategory = 'daily' | 'weekly' | 'monthly' | 'milestone' | 'event' | 'guild' | 'community' | 'friends';
+/**
+ * `friends`: a weekly quest two paired friends complete together.
+ * `gentle`: optional light movement for one day, offered only when the athlete asks
+ * for it on a hard day. Never drawn into the daily pool, no reward of its own.
+ */
+export type QuestCategory = 'daily' | 'weekly' | 'monthly' | 'milestone' | 'event' | 'guild' | 'community' | 'friends' | 'gentle';
 
 export interface ActivityFilter {
   categories?: ActivityCategory[];
@@ -120,6 +125,7 @@ export function questWindow(def: Pick<QuestDefinition, 'category' | 'startsOn' |
   if (def.startsOn && def.endsOn) return { periodKey: `${def.startsOn}_${def.endsOn}`, start: def.startsOn, end: def.endsOn };
   switch (def.category) {
     case 'daily':
+    case 'gentle':
       return { periodKey: today, start: today, end: today };
     case 'weekly':
     case 'guild':
@@ -152,6 +158,26 @@ export interface QuestContext {
   profile: AthleteProfile;
   /** Per local day: regular daily quests offered and finished. Needed only by bonus objectives. */
   dailyCompletions?: readonly { date: string; done: number; total: number }[];
+  /**
+   * Protected days (intentional rest). Pass them only for the athlete's own personal
+   * quests, never for shared ones (friends, guild, community), whose totals others see.
+   */
+  protectedDates?: ProtectedDates;
+}
+
+/** Windows shorter than this are not adjusted for protected days (a daily quest has no penalty to remove). */
+export const PROTECTED_MIN_WINDOW_DAYS = 7;
+
+/**
+ * An active-days target with protected rest days taken out of the window:
+ * the share of days asked for stays the same, the days counted shrink.
+ * At least 1, never more than the original target.
+ */
+export function protectedActiveDaysTarget(target: number, window: Pick<QuestWindow, 'start' | 'end'>, protectedRest: number): number {
+  if (protectedRest <= 0) return target;
+  const days = Math.round((localDateToMs(window.end) - localDateToMs(window.start)) / DAY_MS) + 1;
+  if (days < PROTECTED_MIN_WINDOW_DAYS) return target;
+  return Math.max(1, Math.min(target, Math.ceil((target * (days - protectedRest)) / days)));
 }
 
 export interface QuestProgress {
@@ -209,10 +235,13 @@ export function evaluateObjective(objective: QuestObjective, window: Pick<QuestW
       target = objective.target;
       progress = acts.filter((a) => matches(a, objective.filter)).reduce((s, a) => s + (a.metrics.distanceKm ?? 0), 0);
       break;
-    case 'active_days':
-      target = objective.target;
-      progress = new Set(acts.filter((a) => matches(a, objective.filter ?? { trainingOnly: true })).map((a) => a.localDate)).size;
+    case 'active_days': {
+      const active = new Set(acts.filter((a) => matches(a, objective.filter ?? { trainingOnly: true })).map((a) => a.localDate));
+      // Protected days the athlete rested on are taken out of the window, not counted as done.
+      target = protectedActiveDaysTarget(objective.target, window, protectedRestDays(ctx.protectedDates, window.start, window.end, active));
+      progress = active.size;
       break;
+    }
     case 'rest_days': {
       // A rest day is a day in the window, already past or today, with no training session.
       target = objective.target;
@@ -287,7 +316,7 @@ export const QUEST_SAFETY = {
   maxDailyRunKm: 25,
   maxWeeklyRunKm: 80,
   maxMonthlyRunKm: 300,
-  maxXp: { daily: 60, weekly: 200, monthly: 500, milestone: 400, event: 500, guild: 300, community: 500, friends: 200 } satisfies Record<QuestCategory, number>,
+  maxXp: { daily: 60, weekly: 200, monthly: 500, milestone: 400, event: 500, guild: 300, community: 500, friends: 200, gentle: 0 } satisfies Record<QuestCategory, number>,
 } as const;
 
 /**
@@ -303,7 +332,7 @@ export function questSafetyIssues(def: QuestDefinition): ValidationIssue[] {
   const err = (code: string, message: string) => issues.push({ code, severity: 'error', message });
   const o = def.objective;
   const S = QUEST_SAFETY;
-  const span = def.category === 'daily' ? 'daily' : def.category === 'weekly' || def.category === 'guild' || def.category === 'friends' ? 'weekly' : 'monthly';
+  const span = def.category === 'daily' || def.category === 'gentle' ? 'daily' : def.category === 'weekly' || def.category === 'guild' || def.category === 'friends' ? 'weekly' : 'monthly';
   // Shared quests add up several athletes, so per-person volume limits do not apply to their totals.
   const personal = def.category !== 'guild' && def.category !== 'community' && def.category !== 'friends';
 

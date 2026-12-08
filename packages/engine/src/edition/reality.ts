@@ -52,6 +52,10 @@ export const REALITY_TEXT: EditionText = {
   quests: {
     daily_move: { title: 'Move today', lore: 'A little every day beats a lot once a week.' },
     daily_walk: { title: 'Get your steps in' },
+    gentle_walk: { title: 'Easy walk' },
+    gentle_yoga: { title: 'Gentle yoga' },
+    gentle_mobility: { title: 'Easy mobility' },
+    gentle_swim: { title: 'Easy swim' },
     daily_mobility: { title: 'Mobility session' },
     daily_water: { title: 'Stay hydrated' },
     daily_sleep: { title: 'A full night', lore: 'Recovery starts the night before. Most training plans fail in bed, not in the gym.' },

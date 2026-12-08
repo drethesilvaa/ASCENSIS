@@ -51,6 +51,8 @@ export * from './config/adaptive.js';
 export * from './attributes/compute.js';
 export * from './attributes/mastery.js';
 export * from './lifestyle/compute.js';
+export * from './lifestyle/protected.js';
+export * from './cycle/cycle.js';
 export * from './games/mind.js';
 export * from './games/sudoku.js';
 export * from './games/sudoku-grade.js';

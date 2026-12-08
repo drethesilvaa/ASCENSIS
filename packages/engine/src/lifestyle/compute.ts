@@ -2,6 +2,7 @@ import { getActivityType } from '../config/activities.js';
 import { LIFESTYLE_ATTRIBUTES, LIFESTYLE_CONFIG as C, masteryTier } from '../config/attributes.js';
 import { confidenceLevel } from '../config/confidence.js';
 import type { ActivityRecord, AthleteProfile, AttributeResult } from '../types.js';
+import type { ProtectedDates } from './protected.js';
 import { addDays, circularStdMinutes, clamp, localDateToMs, mean, round, toMs, DAY_MS } from '../util/math.js';
 
 const counted = (a: ActivityRecord): boolean => a.validationStatus === 'accepted' || a.validationStatus === 'flagged';
@@ -120,10 +121,14 @@ function sleepConsistency(activities: readonly ActivityRecord[], today: string, 
  * together more than six hard days, half for deliberate recovery sessions
  * (mobility, stretching, recovery), saturating at two a week.
  */
-function recoveryHabits(activities: readonly ActivityRecord[], today: string): LifestyleValue {
+function recoveryHabits(activities: readonly ActivityRecord[], today: string, protectedDates?: ProtectedDates): LifestyleValue {
   const start = addDays(today, -(C.windowDays - 1));
   const recent = activities.filter((a) => counted(a) && inRange(a.localDate, start, today));
+  // A protected day is an intentional rest day, even with a light session logged on it:
+  // it never counts as a hard day in a run of hard days. It only ever prevents a loss;
+  // it scores exactly like an ordinary rest day and is never a reason for extra points.
   const trainingDates = new Set(recent.filter((a) => getActivityType(a.typeKey)?.isTraining).map((a) => a.localDate));
+  const hardDates = new Set([...trainingDates].filter((d) => !protectedDates?.has(d)));
   const recoverySessions = recent.filter((a) => getActivityType(a.typeKey)?.isRecovery);
   const allRecovery = activities.filter((a) => counted(a) && getActivityType(a.typeKey)?.isRecovery);
   if (trainingDates.size === 0 && recoverySessions.length === 0) {
@@ -134,7 +139,7 @@ function recoveryHabits(activities: readonly ActivityRecord[], today: string): L
   let longest = 0;
   let run = 0;
   for (let i = C.windowDays - 1; i >= 0; i--) {
-    if (trainingDates.has(addDays(today, -i))) {
+    if (hardDates.has(addDays(today, -i))) {
       run++;
       longest = Math.max(longest, run);
     } else run = 0;
@@ -143,7 +148,7 @@ function recoveryHabits(activities: readonly ActivityRecord[], today: string): L
 
   const scores = windows(today, 4).map((w) => {
     let trainingDays = 0;
-    for (const d of trainingDates) if (inRange(d, w.start, w.end)) trainingDays++;
+    for (const d of hardDates) if (inRange(d, w.start, w.end)) trainingDays++;
     const rest = trainingDays <= 6 && streakOk ? 1 : 0;
     const sessions = recoverySessions.filter((a) => inRange(a.localDate, w.start, w.end)).length;
     return 0.5 * rest + 0.5 * Math.min(1, sessions / C.recoverySessionsPerWeek);
@@ -195,11 +200,11 @@ export interface LifestyleResult {
  * Lifestyle attributes describe consistency of habits. They are reported
  * separately from physical attributes and never feed one.
  */
-export function computeLifestyle(activities: readonly ActivityRecord[], today: string, profile: AthleteProfile, now: string): LifestyleResult {
+export function computeLifestyle(activities: readonly ActivityRecord[], today: string, profile: AthleteProfile, now: string, protectedDates?: ProtectedDates): LifestyleResult {
   const values: Record<string, LifestyleValue> = {
     discipline: discipline(activities, today),
     sleep_consistency: sleepConsistency(activities, today, sleepBand(profile)),
-    recovery_habits: recoveryHabits(activities, today),
+    recovery_habits: recoveryHabits(activities, today, protectedDates),
     nutrition_consistency: nutritionConsistency(activities, today, profile),
   };
 

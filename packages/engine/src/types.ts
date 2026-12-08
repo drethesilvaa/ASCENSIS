@@ -1,4 +1,5 @@
 import type { BjjSession } from './bjj/bjj.js';
+import type { ProtectedDates } from './lifestyle/protected.js';
 
 /**
  * Shared domain types for the Ascensis progression engine.
@@ -420,6 +421,11 @@ export interface ProgressionInput {
   notApplicable?: string[];
   /** Puzzles solved in the app; they feed the Mind layer only. */
   gameResults?: GameResultRecord[];
+  /**
+   * Protected days (`YYYY-MM-DD`): intentional rest for Recovery Habits. Discipline is
+   * unchanged. Never shown or returned; results look like those of ordinary rest days.
+   */
+  protectedDates?: ProtectedDates;
 }
 
 export interface LevelInfo {
