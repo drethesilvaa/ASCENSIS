@@ -1,19 +1,19 @@
 import { getActivityType } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { type HostInstance, Image, Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import { type HostInstance, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import { activityPhotoUri, useActivityPhoto, useInvite } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
-import type { ShareCardData } from '@/components/share/data';
+import { medalEyebrow, trophyChoices, type ShareCardData } from '@/components/share/data';
 import { fitHero, fitStat, heroOf } from '@/components/share/hero';
 import { accentFor, BASE, INK } from '@/components/share/ink';
 import { availableStickers, defaultSticker, fitLabel, hasRoundTally, hasWeights, tileLabel, withHeartRate, withWeights, type StickerId } from '@/components/share/logic';
 import { canDrawMaps, MapShot } from '@/components/share/MapShot';
-import { LiftList, Medal, RollTape, RoundTally, WodList } from '@/components/share/parts';
+import { LiftList, Medal, RollTape, RoundTally, TrophyArt, WodList } from '@/components/share/parts';
 import { usePlace } from '@/components/share/place';
 import { Sticker } from '@/components/share/registry';
 import { StickerGrid } from '@/components/share/StickerGrid';
@@ -28,11 +28,12 @@ import { colors, fonts, radius, space } from '@/theme';
 import { Belt } from './Belt';
 import { RouteOutline } from './RouteMap';
 
-export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromDetail, shareDataFromPhoto, type ShareCardData } from '@/components/share/data';
+export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromDetail, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
 
-/** `activity_shared`, or `assessment_shared` for a test result. */
+/** `activity_shared`, `assessment_shared` for a test result, or `trophy_shared` for a trophy card. */
 function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string }) {
-  if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
+  if (data.kind === 'trophy') track('trophy_shared', { format: props.format, key: data.trophies?.[0]?.key ?? '' });
+  else if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
   else track('activity_shared', { ...props, type: data.typeKey });
 }
 
@@ -88,6 +89,7 @@ function Rise({ live, delay, children, style }: { live: boolean; delay: number; 
  */
 export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate = false }: { data: ShareCardData; format: ShareFormat; width: number; photoUri: string | null; onPhotoLoad?: () => void; animate?: boolean }) {
   const reduceMotion = useReducedMotion();
+  if (data.kind === 'trophy') return <TrophyCard data={data} format={format} width={width} />;
   const live = animate && !reduceMotion;
   const u = width / BASE;
   const { width: pw, height: ph } = SHARE_FORMATS[format];
@@ -115,6 +117,10 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
   const board = poster ? data.wod ?? null : null;
   // On the board the name is written large above the clock, not again with the details.
   const boardName = board?.name ?? null;
+  // A trophy the session unlocked: a line with a small medal above the details, on a story as on a post.
+  const trophy = data.trophies?.[0] ?? null;
+  // The trophy line already says it; the highlight stays only for a record.
+  const highlight = trophy && !data.records?.length ? null : data.highlight;
 
   return (
     <View style={{ width, height, backgroundColor: INK.bg, overflow: 'hidden' }}>
@@ -191,11 +197,24 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
         <View>
           {customTitle && !boardName ? <Text allowFontScaling={false} numberOfLines={2} style={{ fontFamily: fonts.display, fontSize: 22 * u, lineHeight: 26 * u, letterSpacing: -0.4 * u, color: INK.text, marginBottom: 8 * u }}>{customTitle}</Text> : null}
           {data.caption && story ? <Text allowFontScaling={false} numberOfLines={2} style={{ fontFamily: fonts.lore, fontSize: 13.5 * u, lineHeight: 18 * u, color: INK.muted, marginBottom: 10 * u }}>{data.caption}</Text> : null}
-          {data.highlight ? (
+          {trophy ? (
+            <Rise live={live} delay={1150}>
+              <Row gap={9 * u} align="center" style={{ marginBottom: 12 * u }}>
+                <TrophyArt trophy={trophy} size={(story ? 52 : 40) * u} />
+                <View style={{ flex: 1 }}>
+                  <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 10 * u, letterSpacing: 1.6 * u, color: INK.gold }}>{tr('Trophy unlocked').toUpperCase()}</Text>
+                  <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodySemiBold, fontSize: 13.5 * u, color: INK.text }}>
+                    {`${trMaybe(trophy.title)}${(data.trophies?.length ?? 0) > 1 ? ` ${tr('+{0} more', { 0: data.trophies!.length - 1 })}` : ''}`}
+                  </Text>
+                </View>
+              </Row>
+            </Rise>
+          ) : null}
+          {highlight ? (
             <Rise live={live} delay={1250}>
               <Row gap={7 * u} align="center" style={{ marginBottom: 12 * u }}>
                 <Text allowFontScaling={false} style={{ fontSize: 13 * u, color: accent }}>✦</Text>
-                <Text allowFontScaling={false} numberOfLines={1} style={{ flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 13.5 * u, color: INK.text }}>{data.highlight}</Text>
+                <Text allowFontScaling={false} numberOfLines={1} style={{ flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 13.5 * u, color: INK.text }}>{highlight}</Text>
               </Row>
             </Rise>
           ) : null}
@@ -230,6 +249,54 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
             ) : null}
           </Row>
         </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A trophy's own story or post: the painted medal large on the dark ground,
+ * "Trophy unlocked", its name, what it took and the day it was earned, with
+ * the athlete and the brand like every card.
+ */
+function TrophyCard({ data, format, width }: { data: ShareCardData; format: ShareFormat; width: number }) {
+  const trophy = data.trophies?.[0];
+  const u = width / BASE;
+  const { width: pw, height: ph } = SHARE_FORMATS[format];
+  const height = Math.round(width * (ph / pw));
+  const story = format === 'story';
+  const pad = 24 * u;
+  const title = trophy ? trMaybe(trophy.title) : data.title;
+  return (
+    <View style={{ width, height, backgroundColor: INK.bg, overflow: 'hidden' }}>
+      {/* A soft gold glow behind the medal. */}
+      <Svg width={width} height={height} style={{ position: 'absolute' }}>
+        <Defs>
+          <RadialGradient id="trophyGlow" cx="50%" cy={story ? '42%' : '40%'} r="55%">
+            <Stop offset="0" stopColor={INK.gold} stopOpacity={0.22} />
+            <Stop offset="1" stopColor={INK.bg} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x={0} y={0} width={width} height={height} fill="url(#trophyGlow)" />
+      </Svg>
+      <View style={{ flex: 1, paddingTop: (story ? 54 : 22) * u, paddingBottom: (story ? 62 : 22) * u, paddingHorizontal: pad }}>
+        <Row gap={7 * u} align="center">
+          <AscensisLogo size={22 * u} color="#FFFFFF" />
+          <Text allowFontScaling={false} style={{ flex: 1, fontFamily: fonts.wordmark, fontSize: 11 * u, letterSpacing: 2.8 * u, color: INK.text }}>ASCENSIS</Text>
+          <Text allowFontScaling={false} style={{ fontFamily: fonts.bodySemiBold, fontSize: 10.5 * u, letterSpacing: 1.4 * u, color: INK.muted }}>{formatDate(data.startedAt, false).toUpperCase()}</Text>
+        </Row>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          {trophy ? <TrophyArt trophy={trophy} size={(story ? 250 : 170) * u} /> : null}
+          <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 12 * u, letterSpacing: 2.4 * u, color: INK.gold, marginTop: (story ? 26 : 14) * u }}>{`✦ ${tr(trophy ? medalEyebrow(trophy) : 'Trophy unlocked').toUpperCase()}`}</Text>
+          <Text allowFontScaling={false} numberOfLines={2} style={{ fontFamily: fonts.poster, fontSize: fitHero(title, '', (story ? 44 : 34) * u, width - pad * 2), color: INK.text, textAlign: 'center', marginTop: 6 * u }}>{title}</Text>
+          {trophy ? <Text allowFontScaling={false} numberOfLines={3} style={{ fontFamily: fonts.bodySemiBold, fontSize: 14 * u, lineHeight: 19 * u, color: INK.muted, textAlign: 'center', marginTop: 8 * u }}>{trMaybe(trophy.description)}</Text> : null}
+        </View>
+        <Row gap={10 * u} align="center" style={{ paddingTop: 12 * u, borderTopWidth: 1, borderTopColor: INK.line }}>
+          <View style={{ flex: 1 }}>
+            <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodySemiBold, fontSize: 13 * u, color: INK.text }}>{data.athlete?.name ?? tr('Join me in Ascensis')}</Text>
+            <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 10.5 * u, color: INK.muted, marginTop: 1 * u }}>{data.athlete?.rank ?? tr('Train. Level up. Ascend.')}</Text>
+          </View>
+        </Row>
       </View>
     </View>
   );
@@ -345,7 +412,9 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   const weighted = hasWeights(data);
   const cardData = withWeights(data, weights);
   const { place, needsPermission, allow } = usePlace(data.route, sticker);
-  const stickerData = { ...withHeartRate(cardData, heartRate), place };
+  const [pickKey, setPickKey] = useState<string | null>(null);
+  const choices = trophyChoices(data);
+  const stickerData = { ...withHeartRate(cardData, heartRate), place, pick: pickKey ?? data.trophies?.[0]?.key ?? null };
   const designs = availableStickers(stickerData);
   // The sheet of splits or lifts, the board or a record leads when the session has one: it is the sticker people post.
   const [picked, setPicked] = useState<StickerId>(() => defaultSticker(data));
@@ -394,7 +463,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
 
   const ratio = SHARE_FORMATS[format].height / SHARE_FORMATS[format].width;
   const controlsH = 210 + (hasMaps ? 40 : 0) + (weighted ? 44 : 0) + (canSaveImages ? 44 : 0);
-  const availH = sh - insets.top - insets.bottom - controlsH - 56;
+  const availH = sh - insets.top - insets.bottom - controlsH - 56 - space.lg * 2;
   const previewW = Math.floor(Math.min(sw - space.xl * 2, availH / ratio));
 
   const copySticker = async () => {
@@ -473,14 +542,14 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
 
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>
         <Row style={{ paddingHorizontal: space.lg, height: 56 }}>
-          <T variant="heading" style={{ flex: 1 }}>Share your session</T>
+          <T variant="heading" style={{ flex: 1 }}>{data.kind === 'trophy' ? 'Share your trophy' : 'Share your session'}</T>
           <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close')} hitSlop={12} onPress={onClose} style={{ padding: space.xs }}>
             <Icon name="close" size={24} />
           </Pressable>
         </Row>
 
         {/* The grid fills the width; the card preview is centred. */}
-        <View style={{ flex: 1, alignItems: sticker ? 'stretch' : 'center', justifyContent: 'center' }}>
+        <View style={{ flex: 1, alignItems: sticker ? 'stretch' : 'center', justifyContent: 'center', paddingVertical: space.lg }}>
           {sticker ? (
             <StickerGrid data={stickerData} options={designs} selected={design} onSelect={(s) => { setPicked(s); setCopied(false); setSaved(null); }} />
           ) : (
@@ -509,6 +578,22 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
               <Notice tone="danger">The map could not be drawn. Check your connection and try again.</Notice>
               <Button label="Try again" icon="refresh" variant="ghost" small onPress={() => { setShot(null); setMapTry((n) => n + 1); }} />
             </>
+          ) : null}
+          {sticker && design === 'pick' && choices.length > 1 ? (
+            <View style={{ gap: space.xs }}>
+              <T variant="label">Choose the trophy</T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+                {choices.map((t) => {
+                  const on = t.key === stickerData.pick;
+                  return (
+                    <Pressable key={t.key} accessibilityRole="button" accessibilityLabel={trMaybe(t.title)} accessibilityState={{ selected: on }} onPress={() => { setPickKey(t.key); setCopied(false); setSaved(null); }}
+                      style={{ padding: 3, borderRadius: 40, borderWidth: 2, borderColor: on ? colors.gold : 'transparent' }}>
+                      <TrophyArt trophy={t} size={52} />
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
           ) : null}
           {sticker && data.heartRate ? <Toggle label="Show average heart rate" value={heartRate} onChange={chooseHeartRate} /> : null}
           {weighted ? <Toggle label="Show weights" value={weights} onChange={chooseWeights} /> : null}

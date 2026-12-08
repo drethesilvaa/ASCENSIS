@@ -172,6 +172,7 @@ type AnalyticsEvent =
   | 'retest_reminder_opened'
   // A test result shared as an image (R9)
   | 'assessment_shared'
+  | 'trophy_shared'
   // A test duel: the duel screen opened from a test, a duel sent (R9)
   | 'test_duel_opened'
   | 'test_duel_sent'

@@ -81,8 +81,9 @@ export class ProfileController {
         })
         // Closest first; ties go to the smaller goal.
         .sort((a, b) => b.current / b.target - a.current / a.target || a.target - b.target)
-        // Practice trophies are many and close (10 days): at most one, so they do not crowd out the other goals.
+        // Practice and signature trophies are many: at most one of each, so they do not crowd out the other goals.
         .filter((t, i, all) => !t.key.startsWith('practice_') || all.findIndex((x) => x.key.startsWith('practice_')) === i)
+        .filter((t, i, all) => !t.key.startsWith('sig_') || all.findIndex((x) => x.key.startsWith('sig_')) === i)
         .slice(0, NEXT_TROPHIES)
       : [];
 

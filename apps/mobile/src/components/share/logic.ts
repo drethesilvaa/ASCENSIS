@@ -220,6 +220,7 @@ export function tallyGroups(rounds: number): number[] {
 }
 
 export const STICKER_NAMES = {
+  trophy: 'Trophy',
   wod: 'Whiteboard',
   lifts: 'Lift sheet',
   splits: 'Splits',
@@ -246,17 +247,28 @@ export const STICKER_NAMES = {
   startTime: 'Start time',
   place: 'Town',
   receipt: 'Ticket',
+  // Extra trophy designs come last: the session's own stickers lead.
+  shelf: 'Trophy shelf',
+  pick: 'One medal',
 } as const;
 export type StickerId = keyof typeof STICKER_NAMES;
 
-type Shareable = { kind?: 'activity' | 'assessment'; stats: Stat[]; route?: string | null; splits?: number[] | null; place?: Place | null; lifts?: LiftExercise[] | null; wod?: Wod | null; records?: RecordLine[] | null; typeKey?: string; bjj?: { strip: unknown[]; belt: unknown; technique: string | null; competition: unknown } | null };
+type Shareable = { kind?: 'activity' | 'assessment' | 'trophy'; trophies?: unknown[] | null; shelf?: { trophies: unknown[] } | null; stats: Stat[]; route?: string | null; splits?: number[] | null; place?: Place | null; lifts?: LiftExercise[] | null; wod?: Wod | null; records?: RecordLine[] | null; typeKey?: string; bjj?: { strip: unknown[]; belt: unknown; technique: string | null; competition: unknown } | null };
 
 /** Which designs a session has the data for. A design that would be empty or repeat another is left out. */
 export function availableStickers(data: Shareable): StickerId[] {
+  // A shelf needs two medals; the one-medal sticker needs a choice to make.
+  const shelf = (data.shelf?.trophies.length ?? data.trophies?.length ?? 0) > 1;
+  const choices = Math.max(data.shelf?.trophies.length ?? 0, data.trophies?.length ?? 0);
+  // A trophy card has no session numbers: only the medal stickers.
+  if (data.kind === 'trophy') return ['trophy', ...(shelf ? ['shelf' as const] : []), ...(choices > 1 ? ['pick' as const] : [])];
   const n = data.stats.length;
   const route = !!data.route;
   const activity = data.kind !== 'assessment';
   const has: Record<StickerId, boolean> = {
+    trophy: !!data.trophies?.length,
+    shelf,
+    pick: choices > 1,
     // A board needs more than the time: a name, movements or rounds.
     wod: !!data.wod && (!!data.wod.name || data.wod.movements.length > 0 || data.stats.some((s) => s.label === 'Rounds')),
     lifts: !!data.lifts?.length,
@@ -302,5 +314,6 @@ const TIME_ONLY = ['Time', 'Calories', 'Avg heart rate'];
  */
 export function defaultSticker(data: Shareable): StickerId {
   const has = availableStickers(data);
-  return (['splits', 'lifts', 'wod', 'podium', 'tape', 'rounds', 'record'] as const).find((id) => has.includes(id)) ?? (has.includes('sport') && data.stats.every((s) => TIME_ONLY.includes(s.label)) ? 'sport' : 'bold');
+  // A trophy the session unlocked is the biggest news on it, so it leads.
+  return (['trophy', 'splits', 'lifts', 'wod', 'podium', 'tape', 'rounds', 'record'] as const).find((id) => has.includes(id)) ?? (has.includes('sport') && data.stats.every((s) => TIME_ONLY.includes(s.label)) ? 'sport' : 'bold');
 }

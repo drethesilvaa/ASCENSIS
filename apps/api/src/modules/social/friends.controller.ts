@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { attributesForAssessment, getAssessmentType, type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { earnedTrophyTiles, trophyTileTotal } from './trophyCounts.js';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -503,9 +504,10 @@ export class FriendsController {
       this.prisma.attributeState.findMany({ where: { userId, layer: { in: ['core', 'lifestyle', 'mind'] } }, select: { attributeKey: true, current: true } }),
       visibility.recognition ? this.prisma.userAchievement.findMany({ where: { userId, achievement: { active: true } }, orderBy: { unlockedAt: 'desc' }, take: 8, select: { key: true, unlockedAt: true, achievement: { select: { title: true, category: true, icon: true } } } }) : Promise.resolve([]),
       visibility.recognition ? this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, take: 8, select: { challengeId: true, completedAt: true, challenge: { select: { title: true, objective: true } } } }) : Promise.resolve([]),
-      visibility.recognition ? this.prisma.userAchievement.count({ where: { userId, achievement: { active: true } } }) : Promise.resolve(0),
+      // Earned trophies counted as the trophy room shows them: a tiered ladder is one, from its first tier.
+      visibility.recognition ? earnedTrophyTiles(this.prisma, userId) : Promise.resolve(0),
       visibility.recognition ? this.prisma.challengeParticipant.count({ where: { userId, status: 'completed', completedAt: { not: null } } }) : Promise.resolve(0),
-      visibility.recognition ? this.prisma.achievementDefinition.count({ where: { active: true } }) : Promise.resolve(0),
+      visibility.recognition ? trophyTileTotal(this.prisma) : Promise.resolve(0),
       // Recent events, newest first. Notes and imported raw data are never selected.
       visibility.recentActivities ? this.prisma.activity.findMany({
         where: { userId, status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } },

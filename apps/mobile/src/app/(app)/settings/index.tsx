@@ -79,6 +79,8 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'staff-verification', title: 'Result verification', where: 'Staff', icon: 'check', staff: true, go: go('/staff/verification') },
     { id: 'staff-content', title: 'World content', where: 'Staff', icon: 'scroll', keywords: 'quests lore heroes realms', staff: true, go: go('/staff/content') },
     { id: 'staff-challenges', title: 'Community challenge', where: 'Staff', icon: 'trophy', staff: true, go: go('/staff/challenges') },
+    { id: 'staff-features', title: 'Feature switches', where: 'Staff', icon: 'warning', keywords: 'disable coaching organisations kill switch maintenance', staff: true, go: go('/staff/features') },
+    { id: 'staff-organisations', title: 'Organisations', where: 'Staff', icon: 'crest', keywords: 'delete club organisation', staff: true, go: go('/staff/organisations') },
     { id: 'staff-scheduler', title: 'Scheduler', where: 'Staff', icon: 'refresh', staff: true, go: go('/staff/scheduler') },
     { id: 'staff-subscriptions', title: 'Subscriptions', where: 'Staff', icon: 'crest', keywords: 'coach organisations paid billing subscribers', staff: true, go: go('/staff/subscriptions') },
     { id: 'staff-creators', title: 'Creators', where: 'Staff', icon: 'star', keywords: 'influencer codes', staff: true, go: go('/staff/creators') },
@@ -158,7 +160,7 @@ export default function Settings() {
           returnKeyType="search"
           onSubmitEditing={() => { const first = results[0]; if (first && first.id !== 'sign-out' && first.id !== 'delete') first.go(); }}
           clearButtonMode="never"
-          style={{ flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm }}
+          style={{ flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm, textAlignVertical: 'center' }}
         />
         {query ? (
           <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={trMaybe('Clear search')} hitSlop={12}>
@@ -200,6 +202,8 @@ export default function Settings() {
             <ListItem icon="flag" title="Reports" detail="Users reported by other users" right={<Waiting count={staffCounts.data?.reports} />} onPress={() => router.push('/staff/reports')} />
             <ListItem icon="scroll" title="World content" detail="Quests, lore, heroes and realms" onPress={() => router.push('/staff/content')} />
             <ListItem icon="trophy" title="Community challenge" detail="Create an event open to everyone" onPress={() => router.push('/staff/challenges')} />
+            <ListItem icon="warning" title="Feature switches" detail="Pause Coaching, Organisations and more for everyone" onPress={() => router.push('/staff/features')} />
+            <ListItem icon="crest" title="Organisations" detail="Review and delete clubs and organisations" onPress={() => router.push('/staff/organisations')} />
             <ListItem icon="refresh" title="Scheduler" detail="Refresh all progression now" onPress={() => router.push('/staff/scheduler')} />
             <ListItem icon="crest" title="Subscriptions" detail="Who pays for Coach and Organisations" onPress={() => router.push('/staff/subscriptions')} />
             <ListItem icon="star" title="Creators" detail="Influencer codes, results and report links" onPress={() => router.push('/staff/creators')} />

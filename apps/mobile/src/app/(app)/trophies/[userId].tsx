@@ -1,4 +1,4 @@
-import { CLASSES, CORE_ATTRIBUTES, getRace, getRank, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, RACES, type ClassDef, type RaceDef } from '@ascensis/engine';
+import { CLASSES, CORE_ATTRIBUTES, getRace, getRank, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, RACES, SPORT_SECTIONS, sportSectionOf, type ClassDef, type RaceDef } from '@ascensis/engine';
 import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
@@ -6,12 +6,22 @@ import { usePlayer, useTrophyRoom } from '@/api/hooks';
 import type { TrophyAchievement, TrophyBadges, TrophyChallenge, TrophyRoom as TrophyRoomData } from '@/api/types';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
-import { Async, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type ScreenRow } from '@/components/ui';
+import { ladderOf } from '@/components/art/practiceArt';
+import { Async, Button, Card, EmptyState, Icon, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type ScreenRow } from '@/components/ui';
 import { formatDate, formatMonth } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { ShareActivitySheet, shareDataFromTrophy, type ShareCardData } from '@/components/game/ShareCard';
+import type { ShareTrophy } from '@/components/share/data';
+import { rankName } from '@/lib/names';
+import { canShareImages } from '@/services/shareImage';
 
 const CATEGORY: Record<string, string> = { journey: 'The journey', craft: 'Craft', measure: 'Measure', fellowship: 'Fellowship', legacy: 'Legacy', mind: 'Mind' };
+// Sport trophies (practice and signature ladders) get a section per kind of sport instead of one long "Craft" list.
+for (const s of SPORT_SECTIONS) CATEGORY[s.key] = s.title;
+/** Section order: the journey, craft, then the sport sections, then the rest. */
+const SECTION_ORDER = ['journey', 'craft', ...SPORT_SECTIONS.map((s) => s.key), 'measure', 'fellowship', 'legacy', 'mind'];
+const sectionOf = (a: { key: string; category: string }) => sportSectionOf(a.key) ?? a.category;
 const COLUMNS = 3;
 
 type Tab = 'all' | 'badges' | 'challenges' | 'achievements';
@@ -77,6 +87,13 @@ export default function TrophyRoom() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const isMe = player.data?.isMe ?? false;
   const name = player.data?.player.name;
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
+  const p = player.data?.player;
+  const athlete = p ? { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` } : null;
+  // Your own earned trophies only. The detail closes first: iOS cannot show the share sheet over another modal.
+  const share = isMe && canShareImages
+    ? (sel: Selected) => { const data = room.data?.visible ? shareOf(sel, room.data, athlete) : null; setSelected(null); if (data) setSharing(data); }
+    : undefined;
   const rows = room.data?.visible ? trophyRows(room.data, tab, isMe, setSelected) : [];
 
   return (
@@ -87,7 +104,10 @@ export default function TrophyRoom() {
             if (!data.visible) {
               return <EmptyState icon="lock" title="Trophies are private" body={`${name ?? 'This climber'} keeps their recognition to themselves.`} />;
             }
-            const earned = data.achievements.filter((a) => a.unlockedAt);
+            // Counted as the room shows them: a tiered trophy is one tile, earned from its first tier.
+            const tiles = new Map<string, boolean>();
+            for (const a of data.achievements) { const id = ladderOf(a.key) ?? a.key; tiles.set(id, (tiles.get(id) ?? false) || !!a.unlockedAt); }
+            const earned = [...tiles.values()].filter(Boolean);
             const badges = data.badges ? badgeItems(data.badges) : null;
             const badgesEarned = badges ? [...badges.profiles, ...badges.classes].filter((b) => b.earnedAt).length : 0;
             return (
@@ -100,8 +120,8 @@ export default function TrophyRoom() {
                     <Total value={earned.length} label="Achievements" />
                   </Row>
                   <View style={{ marginTop: space.md }}>
-                    <ProgressBar value={earned.length} max={data.achievements.length} />
-                    <T variant="tiny" style={{ marginTop: space.xs }}>{earned.length} of {data.achievements.length} achievements unlocked</T>
+                    <ProgressBar value={earned.length} max={tiles.size} />
+                    <T variant="tiny" style={{ marginTop: space.xs }}>{earned.length} of {tiles.size} achievements unlocked</T>
                   </View>
                 </Card>
 
@@ -113,7 +133,8 @@ export default function TrophyRoom() {
           }}
         </Async>
       </Screen>
-      <TrophyDetail selected={selected} isMe={isMe} name={name} onClose={() => setSelected(null)} />
+      <TrophyDetail selected={selected} isMe={isMe} name={name} onClose={() => setSelected(null)} onShare={share} />
+      <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
     </>
   );
 }
@@ -148,16 +169,28 @@ function trophyRows(data: Extract<TrophyRoomData, { visible: true }>, tab: Tab, 
   }
 
   if (tab === 'all' || tab === 'achievements') {
-    for (const category of Object.keys(CATEGORY)) {
+    for (const category of SECTION_ORDER) {
+      // The four practice trophies of a sport are one tile: its highest tier earned (or the first, locked), with "2/4" under it.
+      const tiers = new Map<string, typeof data.achievements>();
+      const singles: typeof data.achievements = [];
+      for (const a of data.achievements.filter((x) => sectionOf(x) === category)) {
+        const ladder = ladderOf(a.key);
+        if (!ladder) { singles.push(a); continue; }
+        tiers.set(ladder, [...(tiers.get(ladder) ?? []), a]);
+      }
+      const ladders = [...tiers.values()].map((g) => {
+        const sorted = [...g].sort((x, y) => x.key.localeCompare(y.key));
+        const earned = sorted.filter((t) => t.unlockedAt);
+        return { item: earned[earned.length - 1] ?? sorted[0]!, earned: earned.length, of: sorted.length };
+      });
       // Earned first, newest first; locked ones after, in catalogue order.
-      const list = data.achievements
-        .filter((a) => a.category === category)
-        .sort((a, b) => (b.unlockedAt ? Date.parse(b.unlockedAt) : 0) - (a.unlockedAt ? Date.parse(a.unlockedAt) : 0));
+      const list = [...singles.map((item) => ({ item, earned: item.unlockedAt ? 1 : 0, of: 0 })), ...ladders]
+        .sort((a, b) => (b.item.unlockedAt ? Date.parse(b.item.unlockedAt) : 0) - (a.item.unlockedAt ? Date.parse(a.item.unlockedAt) : 0));
       if (list.length === 0) continue;
-      const got = list.filter((a) => a.unlockedAt).length;
+      const got = list.filter((e) => e.earned > 0).length;
       rows.push(heading(category, `${CATEGORY[category]} · ${got}/${list.length}`));
-      rows.push(...gridRows(category, list, (a) => (
-        <Tile key={a.key} title={a.title} caption={a.unlockedAt ? formatMonth(a.unlockedAt) : 'Locked'} dim={!a.unlockedAt} onPress={() => open({ kind: 'achievement', item: a })}>
+      rows.push(...gridRows(category, list, ({ item: a, earned, of }) => (
+        <Tile key={a.key} title={a.title} caption={of ? `${earned}/${of}` : a.unlockedAt ? formatMonth(a.unlockedAt) : 'Locked'} dim={!a.unlockedAt} onPress={() => open({ kind: 'achievement', item: a })}>
           <TrophyMedal kind="achievement" category={a.category} icon={a.icon} size={84} locked={!a.unlockedAt} label={a.title} artKey={a.key} />
         </Tile>
       )));
@@ -165,6 +198,47 @@ function trophyRows(data: Extract<TrophyRoomData, { visible: true }>, tab: Tab, 
   }
 
   return rows;
+}
+
+/** The share card for an earned medal of any kind, with its section for the shelf sticker. */
+function shareOf(sel: Selected, room: Extract<TrophyRoomData, { visible: true }>, athlete: ShareCardData['athlete']): ShareCardData | null {
+  if (sel.kind === 'achievement') {
+    if (!sel.item.unlockedAt) return null;
+    return shareDataFromTrophy({ ...sel.item, unlockedAt: sel.item.unlockedAt }, athlete, shelfOf(room.achievements, sel.item));
+  }
+  if (sel.kind === 'challenge') {
+    const medal = (c: TrophyChallenge): ShareTrophy => ({ key: c.id, title: c.title, description: c.description, category: c.kind, icon: 'flag', medal: 'challenge' });
+    const others = room.challenges.filter((c) => c.id !== sel.item.id).sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+    return shareDataFromTrophy({ ...medal(sel.item), unlockedAt: sel.item.completedAt }, athlete, { title: 'Challenge medals', trophies: [sel.item, ...others].map(medal), of: room.challenges.length });
+  }
+  if (!sel.item.earnedAt || !room.badges) return null;
+  const all = badgeItems(room.badges)[sel.item.kind === 'profile' ? 'profiles' : 'classes'];
+  const badge = (b: BadgeItem): ShareTrophy => ({ key: b.key, title: b.name, description: b.tagline, category: b.kind, icon: 'medal', medal: b.kind });
+  const earned = all.filter((b) => b.earnedAt && b.key !== sel.item.key);
+  return shareDataFromTrophy({ ...badge(sel.item), unlockedAt: sel.item.earnedAt }, athlete,
+    { title: sel.item.kind === 'profile' ? 'Athlete profiles' : 'Classes', trophies: [sel.item, ...earned].map(badge), of: all.length });
+}
+
+/**
+ * The shared trophy's section for the shelf sticker: its earned trophies, a tiered
+ * one as its highest tier (as the room shows it), the shared one first, then newest first.
+ */
+function shelfOf(all: readonly TrophyAchievement[], shared: TrophyAchievement) {
+  const best = new Map<string, TrophyAchievement>();
+  let total = 0;
+  const seen = new Set<string>();
+  for (const a of all.filter((x) => sectionOf(x) === sectionOf(shared))) {
+    const id = ladderOf(a.key) ?? a.key;
+    if (!seen.has(id)) { seen.add(id); total += 1; }
+    if (!a.unlockedAt) continue;
+    const had = best.get(id);
+    if (!had || a.key.localeCompare(had.key) > 0) best.set(id, a);
+  }
+  const mine = ladderOf(shared.key) ?? shared.key;
+  best.set(mine, shared);
+  const list = [...best.values()].sort((a, b) => (a.key === shared.key ? -1 : b.key === shared.key ? 1 : Date.parse(b.unlockedAt!) - Date.parse(a.unlockedAt!)));
+  const pick = ({ key, title, description, category, icon }: TrophyAchievement) => ({ key, title, description, category, icon });
+  return { title: CATEGORY[sectionOf(shared)] ?? shared.category, trophies: list.map(pick), of: total };
 }
 
 function heading(key: string, title: string): ScreenRow {
@@ -217,7 +291,7 @@ function Tile({ title, caption, dim, onPress, children }: { title: string; capti
   );
 }
 
-function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | null; isMe: boolean; name?: string; onClose: () => void }) {
+function TrophyDetail({ selected, isMe, name, onClose, onShare }: { selected: Selected | null; isMe: boolean; name?: string; onClose: () => void; onShare?: (sel: Selected) => void }) {
   const locked = selected?.kind === 'achievement' && !selected.item.unlockedAt;
   return (
     <Modal visible={!!selected} transparent animationType="fade" onRequestClose={onClose}>
@@ -239,6 +313,9 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
                     : isMe ? 'Not reached yet' : `${name ?? 'They'} ${name ? 'has' : 'have'} not reached this yet`}
                 </T>
                 {selected.item.earnedAt ? null : <T variant="tiny" center style={{ marginTop: space.xs }}>{selected.item.unlock}</T>}
+                {onShare && selected.item.earnedAt ? (
+                  <Button label="Share" icon="share" variant="secondary" onPress={() => onShare(selected)} style={{ marginTop: space.lg, alignSelf: 'stretch' }} />
+                ) : null}
               </>
             ) : selected.kind === 'challenge' ? (
               <>
@@ -250,6 +327,9 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
                   <T variant="small" color={colors.success}>Completed {formatDate(selected.item.completedAt, false)}</T>
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.xs }}>Challenge ran {formatDate(selected.item.startsOn, false)} – {formatDate(selected.item.endsOn, false)}</T>
+                {onShare && true ? (
+                  <Button label="Share" icon="share" variant="secondary" onPress={() => onShare(selected)} style={{ marginTop: space.lg, alignSelf: 'stretch' }} />
+                ) : null}
               </>
             ) : (
               <>
@@ -257,7 +337,7 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
                 <T variant="heading" center style={{ marginTop: space.lg }}>{selected.item.title}</T>
                 <T variant="small" center style={{ marginTop: space.xs }}>{selected.item.description}</T>
                 <Row gap={space.xs} style={{ marginTop: space.md }}>
-                  <Pill label={CATEGORY[selected.item.category] ?? selected.item.category} color={colors.textMuted} />
+                  <Pill label={CATEGORY[sectionOf(selected.item)] ?? selected.item.category} color={colors.textMuted} />
                   {selected.item.xp > 0 ? <Pill label={`${selected.item.xp} XP`} color={colors.gold} /> : null}
                 </Row>
                 <T variant="small" color={locked ? colors.textMuted : colors.success} style={{ marginTop: space.md }}>
@@ -265,6 +345,9 @@ function TrophyDetail({ selected, isMe, name, onClose }: { selected: Selected | 
                     ? `Unlocked ${formatDate(selected.item.unlockedAt, false)}`
                     : isMe ? 'Not yet unlocked' : `${name ?? 'They'} ${name ? 'has' : 'have'} not unlocked this yet`}
                 </T>
+                {onShare && selected.item.unlockedAt ? (
+                  <Button label="Share" icon="share" variant="secondary" onPress={() => onShare(selected)} style={{ marginTop: space.lg, alignSelf: 'stretch' }} />
+                ) : null}
               </>
             )}
           </Pressable>

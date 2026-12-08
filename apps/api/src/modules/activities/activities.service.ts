@@ -20,6 +20,8 @@ import {
   type XpExplanation,
   decodePolyline,
   submittedRouteProblem,
+  topTiers,
+  trophyWeight,
 } from '@ascensis/engine';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
@@ -563,7 +565,23 @@ export class ActivitiesService {
       assessments: activity.assessments.map((a) => ({ ...a, typeName: getAssessmentType(a.typeKey)?.name ?? a.typeKey })),
       xp: entries.reduce((s, e) => s + e.amount, 0),
       xpEntries: entries,
+      trophies: await this.trophiesEarnedBy(userId, id),
     };
+  }
+
+  /**
+   * Trophies the recalculation after logging or editing this session unlocked,
+   * still held, for the share card. Sessions logged before runs recorded them get none.
+   */
+  private async trophiesEarnedBy(userId: string, activityId: string): Promise<{ key: string; title: string; description: string; category: string; icon: string }[]> {
+    const runs = await this.prisma.calculationRun.findMany({ where: { userId, triggerRef: activityId, trigger: { in: ['activity_created', 'activity_updated'] } }, select: { changes: true } });
+    const keys = [...new Set(runs.flatMap((r) => (Array.isArray(r.changes) ? r.changes : [])
+      .flatMap((c) => (c && typeof c === 'object' && (c as { kind?: unknown }).kind === 'achievement' ? [String((c as { key?: unknown }).key)] : []))))];
+    if (keys.length === 0) return [];
+    const held = await this.prisma.userAchievement.findMany({ where: { userId, key: { in: keys }, achievement: { active: true } }, select: { achievement: { select: { key: true, title: true, description: true, category: true, icon: true } } } });
+    // The biggest first: it leads the share card.
+    // Two tiers of one ladder at once (Bronze and Silver): only the top one shows.
+    return topTiers(held.map((h) => h.achievement)).sort((a, b) => trophyWeight(b.key) - trophyWeight(a.key));
   }
 
   /** Per-day totals for the last `days` days: the dashboard's daily progression strip. */

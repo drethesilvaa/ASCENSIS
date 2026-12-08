@@ -7,6 +7,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 import Svg, { Line } from 'react-native-svg';
 import type { GameEvent } from '@/api/types';
 import { ACHIEVEMENT_ART } from '@/components/art/achievementArt';
+import { practiceArt } from '@/components/art/practiceArt';
 import { RankBadge } from '@/components/art/Crest';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { Portrait } from '@/components/art/Portrait';
@@ -49,7 +50,8 @@ function scene(event: GameEvent): Scene {
       return { eyebrow: 'Level up', title: `Level ${p.to}`, body: copy.levelUpBody, color: colors.gold, art: <T variant="display" color={colors.gold} style={{ fontSize: 72, lineHeight: 82 }}>{String(p.to)}</T> };
     case 'achievement_unlocked': {
       const icon = hasIcon(String(p.icon)) ? (String(p.icon) as IconName) : 'trophy';
-      const art = ACHIEVEMENT_ART[String(p.key)]
+      // Painted medals, and tiered trophies drawn from a rim and an emblem.
+      const art = ACHIEVEMENT_ART[String(p.key)] || practiceArt(String(p.key))
         ? <TrophyMedal kind="achievement" category="journey" icon={icon} size={170} label={String(p.title)} artKey={String(p.key)} />
         : <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} />;
       return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art };

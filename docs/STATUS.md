@@ -4,6 +4,101 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Trophy room sport sections and profile count (2026-12-08)
+
+- The trophy room splits sport trophies (practice and signature ladders) out of "Craft" into Endurance, Strength and conditioning, Combat sports, Team sports, Racket sports, Outdoor and board sports, Dance and mobility, Multi-sport (`SPORT_SECTIONS`, `sportSectionOf` in the engine). The shelf sticker and detail pill use the same sections. pt-PT added.
+- The profile's "N trophies earned" (and the total) now counts as the room does: every earned trophy, a tiered ladder once. Before it left out all practice and signature trophies (showed 4 where the room showed 13).
+- Performance: the earned count is one `COUNT(DISTINCT …)` in Postgres on the `UserAchievement` primary key (no key list loaded); the catalogue total is cached in memory for 10 minutes (`social/trophyCounts.ts`).
+- Hours trophies wear a small gold clock mark so they read apart from the practice ladder of the same sport (same emblem).
+- `achievementsTotal` in the journey summary now counts tiles (~135, was 47 without sport trophies). The app does not display it.
+- Verified in the simulator: Team sports section with Pitch Hours, profile shows 13 (from the SQL count), clock mark on Mat Flow and Wall Hours. Typecheck, lint, unit tests (engine 398 incl. new `sportSectionOf` tests, API 63, app 139) pass; API integration 374/376, the same two failures as before (reminders, sport hub hybrid view).
+- Verified after: a friend sees the same count and total (new integration test in `signature-trophies.e2e-spec.ts`); pt-PT on screen ("13 troféus conquistados", "Desportos coletivos", "Horas de Dojo: Bronze").
+
+## Hours ladders for every sport (2026-12-08, engine 1.8.0)
+
+- 19 new signature ladders (`sig_T1`…`sig_Q1`, 10/50/150/400 hours) for the sport families that had no sport trophy: team, racket, karate and striking, climbing, surfing, snow, dance, mobility and yoga, seated strength, and the para team sports. Art reuses each sport's emblem on the tier rim. Backfilled quietly by the upgrade recalculation.
+- Verified: engine tests (55 IDs, hours counting), typecheck, lint, app tests.
+- Not verified: on-screen art in the trophy room; production seed (runs on deploy).
+
+## Per-sport trophy check and WOD fixes (2026-12-08, engine 1.7.0)
+
+- WODs logged under a benchmark name (Fran, Murph…) now count toward H2 Benchmark Hunter. New H3 "WOD Logbook" ladder (10/50/150/400 WODs). A session card shows only the top tier of each ladder (`topTiers`).
+- Verified: a first-session mock of every activity type through the API. Sport trophies on a first session: wod, crossfit, strength, bodyweight, running, cycling, swimming, wheelchair racing, handcycling, para swimming. Every other sport (team, racket, combat, climbing, snow/water, dance, yoga, para team sports, walking, rowing under 100 km, core, HIIT, mobility) only gets "First Step": no trophy ladder of its own exists yet.
+- Not verified: seated_strength, sleep, nutrition and hydration (the mock payloads were invalid; these give no sport trophies by design).
+
+## Trophies on share cards and stickers (2026-12-08)
+
+- A session that unlocked trophies shows the top one on its share card: as a line with a small medal above the details, on both story and post (a large medal under the number pushed the number into the header). Order follows `trophyWeight`.
+- Three trophy stickers: **Trophy** (the medal, name and what it took), **Trophy shelf** (the earned trophies of the shared trophy's trophy-room section, or every trophy the session unlocked, up to nine, with `got/of`), **One medal** (just the medal and its name; a "Choose the trophy" row on the share sheet picks which).
+- The trophy room's detail has Share on your own earned trophies: a trophy card (story/post) plus the three stickers. The sheet title reads "Share your trophy".
+- API: sport trophies that the history before the triggering session already met are granted quietly and not credited to that session (before, the first run after the upgrade claimed all of them, e.g. "First Half Marathon +29 more").
+- Celebration popup: tiered trophies (Road Miles: Bronze, Quick Five: Bronze…) now show their rim-and-emblem medal instead of the plain cup icon.
+- Verified: typecheck, lint (0 errors), engine 393, API 63, mobile 139 tests; in the simulator, story/post/sticker for a 21.2 km run, trophy room share with shelf and one-medal stickers and the picker; the quiet re-grant against the local API (6 trophies regranted, none credited to the new run).
+- Review follow-ups (same day): e2e test `signature-trophies.e2e-spec.ts` (a session's trophies, biggest first; history-met trophies granted quietly and not credited). `Character.trophyKey` (additive migration `20261208120000_character_trophy_key`) holds the best sport trophy, set on every recalculation; player cards read it instead of loading every trophy (null until the athlete's next recalculation, so the trophy badge falls back to the profile badge until then). Earned challenge medals and badges can be shared too (card eyebrow "Challenge completed" / "Badge earned", shelf of that section). The trophy room counts a tiered trophy as one tile, as the sections show it. Not verified on screen: a challenge medal share (the demo athlete has none) and the celebration popup's tiered art.
+- Not verified: pasting a copied sticker into Instagram; pt-PT rendering of the new strings. E2E: 374/376; the 2 failures (reminders, sport hub hybrid view) were already failing before this work. Sessions logged before this change keep whatever trophies their run stored.
+
+## Signature sport trophies and the trophy badge (2026-12-08)
+
+- **Changed.** The 35 signature trophies painted on 4 December are now real trophies (engine 1.5.0 → 1.6.0, `content/signature.ts`, `docs/PROGRESSION.md` section 11c): 123 achievements (`sig_<ID>` and `sig_<ID>_<tier>`), 0 XP, backfilled quietly. The API computes the metrics from logged sessions plus benchmark tests. The app draws R1–R4 as complete medals and the rest as emblem on tier rim, and groups each ladder into one card or tile (`ladderOf` in `practiceArt.ts`). pt-PT is generated with the definitions.
+- **Profile badges.** The app now uses the medal-style re-renders in `assets/badges/profile/` (all except Strategist, which has none). New badge kind `trophy`: the athlete's best signature trophy (API `trophyKey` on the player card) can be chosen as the badge on their photo. Older app builds receive `featuredBadge: 'trophy'` and fall back to the profile badge.
+- **Verified.** Engine tests (new `signature.test.ts`, 393 pass), API and app unit tests, typecheck, lint (no errors). API e2e: 372/374; the two failures (reminders, sport hub hybrid view) predate this change.
+- **Not verified:** nothing was looked at on a device or simulator: the medals, ladder cards, the trophy badge picker and the backfill on real data. The seed was not run against production (run it on deploy so the definitions exist). No e2e test covers the trophy badge or a signature unlock. Signature unlocks outside a backfill get the generic celebration (`Celebration.tsx` only knows single-image art, so only R1–R4 show their medal there). There is no per-sport trophy shelf inside sport hubs yet.
+
+## Goals tab: shorter, "More" removed (2026-12-08)
+
+- Removed the world banner and the "More" section. Achievements were already on the Character tab (Trophy room, next trophies), so their tile was dropped. Challenges now show as a one-line row near the top when any are active or invited, otherwise as a row in "Together".
+- Active events now sit at the top, above the switcher. "Claim all" is now a single row instead of a card. The weekly stamp card moved from Daily to Weekly. Claimed dailies fold into one tappable "N claimed today" line. "With a friend" and "Shared goals" are now one "Together" section, and "Join a guild" is a one-line row.
+- Not done: Lifetime milestones still have their own tab (merging them into Achievements needs claim handling on that screen). The guild invite still shows on every visit.
+- Compact goal cards (`compact` prop on `QuestCard` and `CollectiveQuestCard`, used only on this tab): each card shows its title, XP, progress and main action. Tapping the title row shows the description, objective, quote and Swap. Friends who finished the goal stay visible on the collapsed card. The weekly carousel and Home keep the full cards.
+- App only, no API change. New pt-PT strings are in `packages/engine/src/i18n/pt.ts`. Verified: mobile typecheck and lint (0 errors), engine tests 388 and mobile tests 138 pass, engine rebuilt. Checked in the iOS Simulator against the local API: the 3 dailies fit on one screen, the whole Daily view takes about one swipe, and tap-to-expand works. Not seen: the Weekly tab, claimed-goal folding, Claim all, and pinned events (none existed on the test account).
+
+## Social tab: Today card and Friends / Compete / Play (2026-12-08)
+
+- The Social tab was 8 stacked blocks. It now opens with one **Today** card (the most pressing thing: a friend request, rivalry or challenge invite, tagged workout, a friend's puzzle dare, then softer prompts: a rival ahead of you, a friend's session to give kudos on), above a **Friends / Compete / Play** switcher. The card is a single line (what it is, one action, "+N" more waiting; tapping it opens the segment that lists it). A red dot on a segment means news or something waiting there: Friends (a request, a tagged workout, or a friend session you have not seen; clears when the Friends segment is shown), Compete (an invite or a rival ahead), Play (a friend's puzzle dare only). "N more waiting" jumps to the segment holding the next item.
+- Friends: friends strip, requests and tagged workouts, the 3-post feed. Compete: invites, active rivalries and challenges, guilds, and a "More" list (challenges, rivalries, leaderboards, organisations, coaching, heroes, codex). Play: the puzzle dare, today's puzzles, Games. The world banner is gone from this tab.
+- App only, no API change. The ranking, what the card says and does, and the dot rules are pure and tested (`lib/socialToday.ts`, `test/social-today.test.ts`, 138 mobile tests). UI: `components/game/SocialToday.tsx`, `app/(app)/(tabs)/realm.tsx`; the open segment is kept for the session in `stores/socialSegment.ts`. The card shows whatever has loaded and says "All caught up" only when friends, rivalries, challenges, tags and games all loaded, so a failed request never claims it. The screen's own React wiring is not rendered in a test (no React Native test renderer in the app).
+- Verified: mobile typecheck, lint, tests, engine rebuilt. Seen once on a device before the one-line card, the dots and these fixes; not re-seen since.
+
+## "New" dot on the Social tab for friends' activity (2026-12-08)
+
+- The Social (realm) tab now shows its existing attention dot when a friend has logged a session newer than the last one you saw. `stores/feedSeen.ts` keeps, per account and on the device only, the start time of the newest friend session seen; opening the Social tab marks what is on screen as seen. The first open on a device counts what is already there as seen. No API change; it reads the same `/feed` the tab already loads. Only friends' sessions count (not dailies, tests or your own).
+- Verified: mobile typecheck and lint. Not verified: on a device. The feed only refreshes on the usual query refetch, so the dot can lag until the app refocuses. Uses `startedAt`, so a backdated log by a friend may not trigger it.
+
+## Shorter Reality Home (2026-12-08)
+
+- Under the rings, one line on what today is worth (`todayLine`): the next rank at 80% or more, then training XP still open with no session yet, then rest & fuel XP still open, then "maxed". Display only, from `/overview` numbers.
+- The goal row says how many other open quests there are ("Next goal · 3 more").
+- This week is one card: weekly streak (weeks in a row with a session, counted on the device from `/activities/daily?days=56`, shown as "8+" at most), the 7-day bars, and the last session (or "Log your first session"). Today's XP number left the card: the ring shows it.
+- Spacing pass: rings 16pt below the name, 16pt below the today line, 12pt between the goal row and the buttons; the captions under the rings ("Nothing logged yet", "of 300 XP") are read by screen readers only, since the today line says the same.
+- The three rings fill from empty when Home opens, 80 ms apart left to right (Reduce Motion: no animation).
+- Removed from Reality Home: the Quests section and the Recent activity list (the Goals tab and History have both). Fantasy Home unchanged.
+- Verified: typecheck, lint, the streak count on six sample weeks. Not verified: on a device; the streak has no API equivalent yet, so it can disagree with any future server-side streak.
+
+## Denser Home header (2026-12-08)
+
+- `HomeHero`: photo cut from 196 to 128pt and the name from 34 to 26pt. The single 200pt "XP today" ring is now three 84pt rings: XP today (against both caps), Training (`xpDay.activity`) and Rest & fuel (`xpDay.lifestyle`). Older APIs without `xpDay` show "–" in the last two. Follow-up the same day: rings down to 72pt with bolder numbers and a faint track in each ring's colour (`Arc` takes an optional `track`); "Start …" and "Log a workout" are now two small buttons side by side; the hero's level pill is gone, since the Level row in the card below already shows it.
+- New pt-PT strings: "XP today", "of {cap} XP", "Rest & fuel".
+- Verified: mobile typecheck, engine build and tests. Not verified: how it looks on a device or simulator.
+
+- Second follow-up the same day: Home's four-row card (rank, power, level, athlete profile) is now three tiles: rank (wider, 22pt badge, 5pt bar, still opens the rank test when tests block the next rank), power and level (3pt bar). The athlete-profile row is gone: the kicker above the name opens `/evolution` and shows a gold dot when a new profile is ready. The next goal is a one-line card between the rings and the buttons (claim button when complete). New mobile keys `a.dash.tileRank`, `a.dash.tilePower` (en, pt). Verified: typecheck, lint on the changed files. Not verified on a device.
+- Third follow-up: Home's baseline card is one line (ruler, title, "10 min · unlocks 6 attributes", small Start/Resume, × for "not now"); the tiles sit 24pt below the buttons so "today" and "you" read as two groups; the rank tile shows its % beside the bar and "Next: {name}" on one line; "Log a workout" is outlined. New keys `a.base.cardShort`, `a.base.cardResumeShort`, `a.base.startShort`, `a.base.resumeShort`, `a.dash.nextName` (en, pt). Verified: typecheck, lint. Not verified on a device.
+- Review fixes: the fantasy level card's bar is back to its old height; the baseline card and the next-goal row are no longer one big button, so VoiceOver reaches their Start, × and Claim buttons; the kicker's label reads "Ready: {name}" when a new athlete profile is ready.
+- The friends section is no longer on the Reality Home (still under Social → Friends), and Reality Home no longer fetches `/friends`. The kicker shortens instead of pushing its chevron off screen, and is hidden when empty.
+
+## Sport practice trophies (2026-12-07)
+
+**Changed.** Why sport badges were missing on profiles: the 33 painted sport emblems existed in `apps/mobile/assets/badges/sports/` but no trophy used them. Added the practice ladder: 132 achievements (`practice_<sport>_<1-4>`, 10/50/150/400 days practised per sport, 0 XP; new `sport_days` condition and `sportDays` fact, `config/sportFamilies.ts`). The app draws each as a tier rim (bronze to platinum) with the sport emblem on top (`practiceArt.ts`, `TrophyMedal`), in the trophy list, the profile shelf, the trophy room and "next trophies". pt-PT in `i18n/pt-practice.ts`. Engine 1.4.0 to 1.5.0: the upgrade recalculation grants earned trophies quietly (no celebration or notification). See `docs/PROGRESSION.md` section 11b.
+
+Later the same day: the achievements screen and the trophy room show one entry per sport (four tier medals, "Next: …" with a day count from `GET /achievements` `progress`); the profile trophy count and "next trophies" leave practice trophies out or cap them at one.
+
+**Verified.** Engine tests (new `practice-ladder.test.ts`; 386 pass), API and app tests, typechecks, and on the iOS simulator against a local API: the quiet backfill for a demo athlete, the achievements screen and the trophy room. **Not verified:** the profile trophy shelf; the e2e tests and the seed were not run against a database (the new definitions reach production through the seed, so run it on deploy); signature trophies (First 5K and so on) and the sport shelf inside each sport hub are not built; the profile avatar badge is still race or class only.
+
+## Admin switches and deleting organisations (2026-12-07)
+
+**Changed.** Staff get two screens in Settings > Staff: **Feature switches** (the existing `/admin/features` kill switches, now with a UI; Coaching and Organisations first) and **Organisations** (search, delete). New API: `DELETE /organisations/:id` (owner only; also in the app on the club/organisation page) and `GET/DELETE /staff/organisations`. Additive, no migration; deleting cascades members, posts, invitations, templates and the photo, while launched challenges and guilds stay, detached.
+
+**Verified.** Typechecks; new e2e `org-delete.e2e-spec.ts` (owner/staff delete, permissions, global pause); full e2e run 372/374, the two failures (reminders, sports hybrid) are in code this change does not touch. Also run on the iOS simulator against a local API: both Staff screens load, a switch turns Organisations off (athletes got 503) and back on, staff deleted a club, and an owner deleted their own club from its page. **Not verified:** launched challenges keep running for their participants after the club is gone (not tested). Turning Organisations off also blocks an owner from deleting (the whole controller is under that switch); staff can still delete.
+
 ## Recruiter badge (2026-12-07)
 
 **Changed.** A code-drawn badge (a banner on a pole, one to three stars, bronze, silver or gold) for athletes holding a recruiting trophy. The tier is the highest trophy earned (`recruiterTier()` in the engine). It joins the existing picker for the badge on the profile photo, next to the athlete and class badges. `PATCH /character` accepts `featuredBadge: 'recruiter'` only once a trophy is earned (400 before); player cards gain `recruiterTier` and show `featuredBadge: 'recruiter'` only while it is still earned. pt-PT: "Recrutador" in `pt-share.ts`. Additive; older app builds show the profile badge instead.

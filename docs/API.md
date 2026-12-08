@@ -226,6 +226,9 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 | POST | `/admin/creators/:id/report-link` | New `reportUrl`; the old link stops working |
 | GET | `/admin/features` | Every kill switch with its state and default message |
 | PUT | `/admin/features/:key` | `{ enabled, message? }`. Keys: `maintenance`, `read_only`, `registration`, `quest_claims`, `leaderboards`, `guilds`, `rivalries`, `challenges`, `games`, `imports`, `health_sync`, `coach`, `organisations`, `photo_uploads`. Takes effect within 15 s. Staff accounts, public routes and `/auth/*` are never blocked. |
+| DELETE | `/organisations/:id` | Owner only: deletes the organisation for good (members, posts, invitations, templates, photo). Challenges it launched stay, detached. 403 for other members, 404 otherwise. |
+| GET | `/staff/organisations?q=` | Staff: every organisation with owner email and counts |
+| DELETE | `/staff/organisations/:id` | Staff: delete any organisation |
 | POST | `/admin/creators/:id/club` | `{ userId, name? }` → the creator's club (`kind: creator`), owned by that account, with the Organisations plan given free. One per creator. |
 
 ## Public

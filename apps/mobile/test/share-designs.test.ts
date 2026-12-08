@@ -8,8 +8,16 @@ const heartRate = { label: 'Avg heart rate', value: '181 bpm' };
 
 describe('share designs', () => {
   it('offers a session with every kind of data every design', () => {
-    const ids = availableStickers({ stats: [...stats, { label: 'Elevation', value: '12 m' }, { label: 'Rounds', value: '8' }], route: 'abc', splits: [440, 430], lifts: [{ exerciseKey: 'back_squat', sets: [{ reps: 5, weightKg: 100 }] }], wod: { name: 'Fran', movements: [] }, records: [{ label: 'Longest run', value: '10 km', weight: false }], typeKey: 'judo', bjj: { strip: [{}], belt: {}, technique: 'Knee slice', competition: {} }, place: { town: 'Seixal', area: 'Setúbal' } });
+    const ids = availableStickers({ stats: [...stats, { label: 'Elevation', value: '12 m' }, { label: 'Rounds', value: '8' }], route: 'abc', splits: [440, 430], lifts: [{ exerciseKey: 'back_squat', sets: [{ reps: 5, weightKg: 100 }] }], wod: { name: 'Fran', movements: [] }, records: [{ label: 'Longest run', value: '10 km', weight: false }], typeKey: 'judo', bjj: { strip: [{}], belt: {}, technique: 'Knee slice', competition: {} }, place: { town: 'Seixal', area: 'Setúbal' }, trophies: [{}, {}] });
     expect(ids).toEqual(Object.keys(STICKER_NAMES));
+  });
+
+  it('leads with a trophy the session unlocked, and a trophy card has only its medal', () => {
+    expect(defaultSticker({ stats, records: [{ label: 'Longest run', value: '10 km', weight: false }], trophies: [{}] })).toBe('trophy');
+    expect(availableStickers({ stats })).not.toContain('trophy');
+    expect(availableStickers({ kind: 'trophy', stats: [], trophies: [{}] })).toEqual(['trophy']);
+    expect(availableStickers({ kind: 'trophy', stats: [], trophies: [{}], shelf: { trophies: [{}, {}] } })).toEqual(['trophy', 'shelf', 'pick']);
+    expect(availableStickers({ stats, trophies: [{}] })).not.toContain('shelf');
   });
 
   it('leaves out route, splits and grid designs when the session has no data for them', () => {

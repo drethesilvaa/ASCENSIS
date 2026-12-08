@@ -175,7 +175,7 @@ export default function Assessments() {
 
 const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, paddingHorizontal: space.md, minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised },
-  searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm },
+  searchInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm, textAlignVertical: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, minHeight: 56 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   score: { minWidth: 28, textAlign: 'right' },

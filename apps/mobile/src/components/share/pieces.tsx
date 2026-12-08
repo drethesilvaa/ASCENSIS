@@ -15,9 +15,9 @@ export type StickerProps = { data: ShareCardData; width: number };
 export const sportName = (data: ShareCardData) => tr(getActivityType(data.typeKey)?.name ?? data.title);
 
 /** White text with a soft shadow, for a clear background. Never scales with the system's text size: it is part of an image. */
-export function Ink({ u, size, font = fonts.bodyBold, spacing = 0, children, style }: { u: number; size: number; font?: string; spacing?: number; children: string | number; style?: object }) {
+export function Ink({ u, size, font = fonts.bodyBold, spacing = 0, lines = 1, children, style }: { u: number; size: number; font?: string; spacing?: number; lines?: number; children: string | number; style?: object }) {
   return (
-    <Text allowFontScaling={false} numberOfLines={1} style={shaded(u, { fontFamily: font, fontSize: size * u, letterSpacing: spacing * u, color: '#FFFFFF', fontVariant: ['tabular-nums' as const], ...style })}>
+    <Text allowFontScaling={false} numberOfLines={lines} style={shaded(u, { fontFamily: font, fontSize: size * u, letterSpacing: spacing * u, color: '#FFFFFF', fontVariant: ['tabular-nums' as const], ...style })}>
       {children}
     </Text>
   );

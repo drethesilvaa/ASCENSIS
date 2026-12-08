@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { cardsFor } from '../social/players.js';
+import { deleteOrganisation } from '../orgs/org-access.js';
 import { STAFF_KINDS, type StaffKind, StaffService } from './staff.service.js';
 
 const snoozeSchema = z.object({ kind: z.enum(STAFF_KINDS), itemId: z.uuid(), days: z.union([z.literal(1), z.literal(3), z.literal(7)]) });
@@ -18,6 +19,25 @@ const removePhotoSchema = z.object({ note: z.string().trim().max(1000).optional(
 @Roles('ADMIN')
 export class StaffController {
   constructor(private readonly prisma: PrismaService, private readonly staff: StaffService, private readonly notifications: NotificationsService, private readonly storage: PhotoStorage) {}
+
+  /** Every organisation, newest first, for staff to review or remove. */
+  @Get('organisations')
+  async organisations(@Query('q') q?: string) {
+    const term = q?.trim().slice(0, 100);
+    const rows = await this.prisma.organisation.findMany({
+      where: term ? { name: { contains: term, mode: 'insensitive' } } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, name: true, kind: true, createdAt: true, influencerId: true, owner: { select: { email: true } }, _count: { select: { members: true, challenges: true } } },
+    });
+    return rows.map(({ owner, _count, influencerId, ...o }) => ({ ...o, creatorClub: !!influencerId, ownerEmail: owner.email, members: _count.members, challenges: _count.challenges }));
+  }
+
+  @HttpCode(204)
+  @Delete('organisations/:id')
+  async deleteOrganisation(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    if (!(await deleteOrganisation(this.prisma, this.storage, id))) throw new NotFoundException('Organisation not found.');
+  }
 
   @Get('counts')
   counts() { return this.staff.counts(); }

@@ -139,8 +139,8 @@ export const useGuildEvents = (id: string | undefined, enabled = true) => get<Gu
 export const useGuildGoalOptions = (id: string | undefined, enabled = true) => get<{ perWeek: number; options: GuildGoalOption[] }>(['guild', id, 'goal-options'], `/guilds/${id}/goal-options`, undefined, { enabled: !!id && enabled });
 export const useMyGuilds = () => get<{ guilds: MyGuild[]; limit: number }>(['guild', 'mine'], '/guilds/mine');
 export const useGuild = (id: string | undefined) => get<GuildDetail>(['guild', id], `/guilds/${id}`, undefined, { enabled: !!id });
-export const useFriends = () =>
-  get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends');
+export const useFriends = (enabled = true) =>
+  get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends', undefined, { enabled });
 export const usePlayerSearch = (q: string) => get<{ players: PlayerCard[] }>(['players', q], '/players/search', { q }, { enabled: q.trim().length >= 2 });
 export const usePlayer = (id: string | undefined) =>
   get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null; joinedWith?: { code: string; name: string } | null; organisations?: { id: string; name: string; kind: string }[] }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
@@ -226,7 +226,7 @@ export const useLogActivity = () => useApiMutation<Record<string, unknown>, Acti
 export const useUpdateActivity = (id: string) => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: `/activities/${id}`, method: 'PATCH', body }));
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
 export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
-export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class' | 'recruiter'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
+export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class' | 'recruiter' | 'trophy'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));
 /**
  * The profile banner. It heads both the profile (player card) and Home (overview), so both
  * caches are patched straight away and then refetched; null follows the main sport again.

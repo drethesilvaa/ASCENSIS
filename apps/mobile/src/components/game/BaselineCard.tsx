@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useId } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { useDaily, useMe, useOverview } from '@/api/hooks';
 import { Button, Card, Icon, Row, T } from '@/components/ui';
 import { BASELINE_UNTIL, baselineHref, trackPromptTap, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
@@ -49,22 +49,22 @@ export function BaselineCard() {
   if (!show) return null;
 
   const open = () => { trackPromptTap('home_card', 'baseline'); router.push(baselineHref('home_card')); };
+  const dismiss = () => state.setCard(dismissCard(state.card, new Date()));
+  // One line, like Home's next-goal row: the same weight as what sits around it.
   return (
-    <Card accent={colors.gold} style={{ marginTop: space.md }}>
-      <Pressable accessibilityRole="button" onPress={open}>
-        <Row gap={space.sm} align="flex-start">
-          <Icon name="ruler" color={colors.gold} />
-          <View style={{ flex: 1 }}>
-            <T variant="heading">{resumable ? t('a.base.cardResume') : t('a.base.cardTitle')}</T>
-            <T variant="small">
-              {resumable ? t('a.base.cardResumeBody', { done: totals(resumable).done, count: resumable.battery.length }) : t('a.base.cardBody')}
-            </T>
-          </View>
-        </Row>
-      </Pressable>
-      <Row gap={space.sm} style={{ marginTop: space.md }}>
-        <View style={{ flex: 1 }}><Button label={resumable ? t('a.base.resume', { done: totals(resumable).done, count: resumable.battery.length }) : t('a.base.start')} small onPress={open} /></View>
-        <Button label={t('a.base.notNow')} small variant="ghost" onPress={() => state.setCard(dismissCard(state.card, new Date()))} />
+    <Card accent={colors.gold} style={{ marginTop: space.sm, paddingVertical: 10 }}>
+      <Row gap={space.sm}>
+        <Icon name="ruler" size={18} color={colors.gold} />
+        <Pressable accessibilityRole="button" onPress={open} style={{ flex: 1 }}>
+          <T variant="bodyStrong" numberOfLines={1}>{resumable ? t('a.base.cardResume') : t('a.base.cardTitle')}</T>
+          <T variant="tiny" numberOfLines={1}>
+            {resumable ? t('a.base.cardResumeShort', { done: totals(resumable).done, count: resumable.battery.length }) : t('a.base.cardShort')}
+          </T>
+        </Pressable>
+        <Button label={resumable ? t('a.base.resumeShort') : t('a.base.startShort')} small onPress={open} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('a.base.notNow')} hitSlop={10} onPress={dismiss}>
+          <Icon name="close" size={16} color={colors.textFaint} />
+        </Pressable>
       </Row>
     </Card>
   );

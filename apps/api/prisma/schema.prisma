@@ -810,6 +810,8 @@ model Character {
   // ── cached engine output ──
   /// Achievement facts from the last recalculation: how far each trophy is (see conditionProgress).
   achievementFacts Json?
+  /// The best signature trophy held (bestSignatureTrophy): draws the "trophy" badge without loading every trophy.
+  trophyKey        String?
   level            Int       @default(1)
   totalXp          Int       @default(0)
   rankKey          String    @default("dormant")

@@ -14,7 +14,9 @@ export interface PlayerCard {
   classKey: string | null;
   className: string | null;
   /** The badge the athlete chose to show on their photo; falls back to the profile badge without a class. */
-  featuredBadge: 'profile' | 'class' | 'recruiter';
+  featuredBadge: 'profile' | 'class' | 'recruiter' | 'trophy';
+  /** The athlete's best signature trophy (draws the trophy badge), or null when they hold none. */
+  trophyKey: string | null;
   /** 0 to 3: how far the athlete's recruiting trophies go (see recruiterTier). Draws the recruiter badge. */
   recruiterTier: number;
   /** The sport photo the athlete chose for their profile; null follows their main sport. */
@@ -43,6 +45,7 @@ export const cardSelect = {
   rankKey: true,
   classKey: true,
   featuredBadge: true,
+  trophyKey: true,
   bannerKey: true,
   level: true,
   overallPower: true,
@@ -59,6 +62,7 @@ export const cardSelect = {
 } as const;
 
 type CardRow = {
+  trophyKey?: string | null;
   userId: string;
   name: string;
   title: string | null;
@@ -82,6 +86,8 @@ type CardRow = {
 /** The public face of a character: game identity only, never health data. */
 export function toCard(row: CardRow): PlayerCard {
   const rank = getRank(row.rankKey);
+  const held = row.user.achievements.map((a) => a.key);
+  const trophyKey = row.trophyKey ?? null;
   return {
     userId: row.userId,
     name: row.name,
@@ -93,8 +99,11 @@ export function toCard(row: CardRow): PlayerCard {
     rankColor: rank?.color ?? '#7B8794',
     classKey: row.classKey,
     className: row.classKey ? (getClass(row.classKey)?.name ?? null) : null,
-    featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class' : row.featuredBadge === 'recruiter' && recruiterTier(row.user.achievements.map((a) => a.key)) > 0 ? 'recruiter' : 'profile',
-    recruiterTier: recruiterTier(row.user.achievements.map((a) => a.key)),
+    featuredBadge: row.featuredBadge === 'class' && row.classKey ? 'class'
+      : row.featuredBadge === 'recruiter' && recruiterTier(held) > 0 ? 'recruiter'
+        : row.featuredBadge === 'trophy' && trophyKey ? 'trophy' : 'profile',
+    trophyKey,
+    recruiterTier: recruiterTier(held),
     bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,
     overallPower: isRankable(row.powerConfidence as ConfidenceLevel) ? row.overallPower : null,

@@ -51,4 +51,9 @@ export const ACHIEVEMENT_ART: Record<string, ImageSourcePropType> = {
   rank_cragsworn: require('../../../assets/art/ranks/cragsworn.webp'),
   rank_highwarden: require('../../../assets/art/ranks/highwarden.webp'),
   wakened: require('../../../assets/badges/trained-athlete.webp'),
+  // Signature running firsts are complete medals; the other signature trophies are layered (practiceArt.ts).
+  sig_R1: require('../../../assets/badges/signature/R1.webp'),
+  sig_R2: require('../../../assets/badges/signature/R2.webp'),
+  sig_R3: require('../../../assets/badges/signature/R3.webp'),
+  sig_R4: require('../../../assets/badges/signature/R4.webp'),
 };

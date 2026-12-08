@@ -30,6 +30,8 @@ export * from './config/appearance.js';
 export * from './config/profile.js';
 export * from './config/banners.js';
 export * from './config/pace.js';
+export * from './config/sportFamilies.js';
+export * from './content/signature.js';
 export * from './config/games.js';
 
 export * from './activities/validate.js';

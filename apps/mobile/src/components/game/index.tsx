@@ -1,5 +1,6 @@
 import { getActivityType, getRace, getRank, type AttributeResult, type EvolutionOption, type LevelInfo, type RequirementCheck } from '@ascensis/engine';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { Activity, CollectiveQuest, PlayerCard, Quest } from '@/api/types';
@@ -191,7 +192,7 @@ function timeLeftLabel(quest: Quest): string {
   return left <= 1 ? 'Ends tomorrow' : `${left} days left`;
 }
 
-export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }: {
+export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style, compact }: {
   quest: Quest;
   onClaim?: () => void;
   claiming?: boolean;
@@ -199,44 +200,53 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style }:
   onSwap?: () => void;
   swapping?: boolean;
   style?: Parameters<typeof Card>[0]['style'];
+  /** Title, reward, progress and the main action; tap the card for the rest. */
+  compact?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const done = quest.status === 'completed';
   const claimed = quest.status === 'claimed';
   const justClaimed = useJustBecame(claimed);
   const testTarget = useTestTarget();
   const action = quest.status === 'active' ? objectiveAction(quest.objective, testTarget) : null;
+  const details = !compact || open;
+  const runAction = action ? () => { if (quest.objective?.kind === 'assessment_completed') trackPromptTap('quest', testTarget === 'baseline' ? 'baseline' : testTarget ? 'test' : 'catalogue'); router.push(action.href as never); } : undefined;
   return (
-    <Card accent={done ? colors.gold : undefined} style={[{ marginBottom: space.md }, style]}>
-      <Row align="flex-start">
+    <Card accent={done ? colors.gold : undefined} style={[{ marginBottom: compact ? space.sm : space.md }, style]}>
+      {/* Only the title row toggles details, so the buttons below stay separate for VoiceOver. */}
+      <Pressable disabled={!compact} onPress={() => setOpen((v) => !v)} accessibilityRole={compact ? 'button' : undefined} accessibilityState={compact ? { expanded: open } : undefined} accessibilityHint={compact ? trMaybe('Shows the details') : undefined}>
+      <Row align={compact ? 'center' : 'flex-start'}>
         <View style={{ flex: 1 }}>
-          <T variant="heading" color={claimed ? colors.textMuted : colors.text}>{quest.title}</T>
-          <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
+          <T variant={compact ? 'bodyStrong' : 'heading'} color={claimed ? colors.textMuted : colors.text} numberOfLines={details ? undefined : 1}>{quest.title}</T>
+          {details ? <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T> : null}
         </View>
         {/* Keyed on the status so the pill pops when the reward is claimed. */}
         <Animated.View key={claimed ? 'claimed' : 'open'} entering={justClaimed ? motion.pop : undefined}>
           <Pill label={`${quest.reward.xp} XP`} color={claimed ? colors.textFaint : colors.gold} icon={claimed ? 'check' : undefined} />
         </Animated.View>
       </Row>
-      {quest.objective ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.sm }}>{describeObjective(quest.objective)}</T> : null}
-      {quest.lore && !claimed ? <T variant="lore" style={{ fontSize: 15, lineHeight: 21, marginTop: space.sm }}>{quest.lore}</T> : null}
-      <View style={{ marginTop: space.md }}>
+      </Pressable>
+      {details && quest.objective ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.sm }}>{describeObjective(quest.objective)}</T> : null}
+      {details && quest.lore && !claimed ? <T variant="lore" style={{ fontSize: 15, lineHeight: 21, marginTop: space.sm }}>{quest.lore}</T> : null}
+      <View style={{ marginTop: compact ? space.sm : space.md }}>
         <ProgressBar value={quest.progress} max={quest.target} color={claimed ? colors.textFaint : done ? colors.gold : colors.lume} />
         <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
           <T variant="tiny">{formatProgress(quest.progress)} / {formatProgress(quest.target)}</T>
           <T variant="tiny">{timeLeftLabel(quest)}</T>
         </Row>
-        {quest.adaptive ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.xs }}>Set from your last two weeks</T> : null}
+        {details && quest.adaptive ? <T variant="tiny" color={colors.lume} style={{ marginTop: space.xs }}>Set from your last two weeks</T> : null}
       </View>
+      {/* Friends who finished it stay visible even when collapsed: it is the nudge. */}
       {quest.friendsDone?.total ? <FriendsDone players={quest.friendsDone.players} total={quest.friendsDone.total} /> : null}
       {done && onClaim ? (
         <Animated.View exiting={motion.exit}>
-          <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: space.md }} />
+          <Button label={`Claim ${quest.reward.xp} XP`} onPress={onClaim} loading={claiming} small style={{ marginTop: compact ? space.sm : space.md }} />
         </Animated.View>
       ) : null}
-      {action || onSwap ? (
-        <Row gap={space.sm} style={{ marginTop: space.md }}>
-          {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={() => { if (quest.objective?.kind === 'assessment_completed') trackPromptTap('quest', testTarget === 'baseline' ? 'baseline' : testTarget ? 'test' : 'catalogue'); router.push(action.href as never); }} style={{ flex: 1 }} /> : null}
-          {onSwap ? <Button label="Swap" icon="refresh" variant="ghost" small onPress={onSwap} loading={swapping} /> : null}
+      {action || (onSwap && details) ? (
+        <Row gap={space.sm} style={{ marginTop: compact ? space.sm : space.md }}>
+          {action ? <Button label={action.label} icon="plus" variant="secondary" small onPress={runAction!} style={{ flex: 1 }} /> : null}
+          {onSwap && details ? <Button label="Swap" icon="refresh" variant="ghost" small onPress={onSwap} loading={swapping} /> : null}
         </Row>
       ) : null}
     </Card>
@@ -272,18 +282,22 @@ function FriendsDone({ players, total }: { players: PlayerCard[]; total: number 
   );
 }
 
-export function CollectiveQuestCard({ quest }: { quest: CollectiveQuest }) {
+export function CollectiveQuestCard({ quest, compact }: { quest: CollectiveQuest; compact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const details = !compact || open;
   return (
-    <Card style={{ marginBottom: space.md }} accent={quest.completed ? colors.gold : undefined}>
+    <Card style={{ marginBottom: compact ? space.sm : space.md }} accent={quest.completed ? colors.gold : undefined}>
+      <Pressable disabled={!compact} onPress={() => setOpen((v) => !v)} accessibilityRole={compact ? 'button' : undefined} accessibilityState={compact ? { expanded: open } : undefined} accessibilityHint={compact ? trMaybe('Shows the details') : undefined}>
       <Row align="flex-start">
         <View style={{ flex: 1 }}>
           <Row gap={space.xs}><Icon name={quest.scope === 'guild' ? 'banner' : 'users'} size={14} color={colors.lume} /><T variant="label" color={colors.lume} numberOfLines={1} style={{ flexShrink: 1 }}>{quest.scope === 'guild' ? (quest.guild ? `Guild quest · ${quest.guild.name}` : 'Guild quest') : 'Realm event'}</T></Row>
-          <T variant="heading" style={{ marginTop: 2 }}>{quest.title}</T>
-          <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T>
+          <T variant={compact ? 'bodyStrong' : 'heading'} style={{ marginTop: 2 }} numberOfLines={details ? undefined : 1}>{quest.title}</T>
+          {details ? <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T> : null}
         </View>
         <Pill label={`${quest.reward.xp} XP`} color={colors.gold} />
       </Row>
-      <View style={{ marginTop: space.md }}>
+      </Pressable>
+      <View style={{ marginTop: compact ? space.sm : space.md }}>
         <ProgressBar value={quest.progress} max={quest.target} color={quest.completed ? colors.gold : colors.lume} />
         <Row style={{ justifyContent: 'space-between', marginTop: space.xs }}>
           <T variant="tiny">{formatNumber(Math.round(quest.progress))} / {formatNumber(quest.target)} · {quest.contributors} contributing</T>

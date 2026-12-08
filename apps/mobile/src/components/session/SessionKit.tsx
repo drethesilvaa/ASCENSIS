@@ -179,7 +179,7 @@ export function SessionCard({ children, tone = 'raised', style }: { children: Re
 export type RingProgress = { share: number; tone?: string };
 
 /** The gold arc: eases to each new share (or jumps, with reduce motion on). */
-export function Arc({ size, stroke, share, tone }: { size: number; stroke: number; share: number; tone: string }) {
+export function Arc({ size, stroke, share, tone, track = colors.lumeSoft }: { size: number; stroke: number; share: number; tone: string; /** The unfilled ring's colour. */ track?: string }) {
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   const reduced = useReducedMotion();
@@ -191,7 +191,7 @@ export function Arc({ size, stroke, share, tone }: { size: number; stroke: numbe
   const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: circumference * (1 - Math.max(0, Math.min(1, progress.value))) }));
   return (
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.lumeSoft} strokeWidth={stroke} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
       <AnimatedCircle
         cx={size / 2}
         cy={size / 2}

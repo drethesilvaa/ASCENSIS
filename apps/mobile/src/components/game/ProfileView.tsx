@@ -1,4 +1,4 @@
-import { getActivityType, sourceAppName, testLogistics } from '@ascensis/engine';
+import { getActivityType, SIGNATURE_TROPHIES, sourceAppName, testLogistics } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -223,7 +223,7 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
   );
 }
 
-type BadgeKind = 'profile' | 'class' | 'recruiter';
+type BadgeKind = 'profile' | 'class' | 'recruiter' | 'trophy';
 type BadgeOption = { kind: BadgeKind; key: string; name: string };
 
 function badgeOptions(p: PlayerCard): BadgeOption[] {
@@ -231,6 +231,8 @@ function badgeOptions(p: PlayerCard): BadgeOption[] {
   if (p.classKey && p.className) options.push({ kind: 'class', key: p.classKey, name: className(p.classKey, p.className) ?? p.className });
   // Earned by bringing friends in: the key is the tier, which sets the metal.
   if ((p.recruiterTier ?? 0) > 0) options.push({ kind: 'recruiter', key: String(p.recruiterTier), name: 'Recruiter' });
+  // The best signature sport trophy they hold (picked by the API).
+  if (p.trophyKey) options.push({ kind: 'trophy', key: p.trophyKey, name: signatureTitle(p.trophyKey) });
   return options;
 }
 
@@ -269,7 +271,7 @@ function BadgePreview({ open, badges, featured, canChoose, onClose }: { open: bo
           <Icon name="close" size={24} color={colors.text} />
         </Pressable>
         <ProgressionBadge kind={current.kind} badgeKey={current.key} size={240} label={current.name} />
-        <T variant="tiny" color={colors.gold} style={{ marginTop: space.lg }}>{current.kind === 'profile' ? 'ATHLETE PROFILE' : current.kind === 'recruiter' ? 'RECRUITER' : 'CLASS'}</T>
+        <T variant="tiny" color={colors.gold} style={{ marginTop: space.lg }}>{current.kind === 'profile' ? 'ATHLETE PROFILE' : current.kind === 'recruiter' ? 'RECRUITER' : current.kind === 'trophy' ? 'SPORT TROPHY' : 'CLASS'}</T>
         <T variant="display" center style={{ marginTop: space.xs }}>{current.name}</T>
 
         {choosing ? (
@@ -699,4 +701,9 @@ function MyAttributeRing({ attribute: a }: { attribute: NonNullable<PublicJourne
       onPress={() => { trackPromptTap('profile_ring', 'test', a.key); router.push(testHref(test, 'profile_ring')); }}
     />
   );
+}
+
+/** A signature trophy's English title (translated where shown); the key itself if this build does not know it. */
+function signatureTitle(key: string): string {
+  return SIGNATURE_TROPHIES.find((t) => t.key === key)?.title ?? key;
 }

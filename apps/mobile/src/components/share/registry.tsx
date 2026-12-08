@@ -4,6 +4,7 @@ import type { StickerProps } from './pieces';
 import { LiftsSticker } from './templates/lifts';
 import { BeltSticker, PodiumSticker, RoundsSticker, TapeSticker, TechniqueSticker } from './templates/fight';
 import { RecordSticker } from './templates/record';
+import { PickSticker, ShelfSticker, TrophySticker } from './templates/trophy';
 import { SportSticker } from './templates/sport';
 import { WodSticker } from './templates/wod';
 import { BigSticker, BoldSticker, SplitsSticker } from './templates/classic';
@@ -12,6 +13,9 @@ import { PlaceSticker, ReceiptSticker, StartTimeSticker } from './templates/mome
 import { RouteSideSticker, RouteStackSticker, RouteTableSticker, SideSticker, TableSticker } from './templates/tables';
 
 const DESIGNS: Record<StickerId, ComponentType<StickerProps>> = {
+  trophy: TrophySticker,
+  shelf: ShelfSticker,
+  pick: PickSticker,
   wod: WodSticker,
   lifts: LiftsSticker,
   splits: SplitsSticker,

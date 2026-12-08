@@ -198,6 +198,8 @@ export interface Assessment {
 }
 
 export interface ActivityDetail extends Activity {
+  /** Trophies logging this session unlocked (absent on older API builds). */
+  trophies?: { key: string; title: string; description: string; category: string; icon: string }[];
   /** On your own session: the friends you tagged and their answer. */
   taggedFriends?: { player: PlayerCard; status: 'pending' | 'accepted' | 'declined' }[];
   /** On your copy of a friend's session: who tagged you. */
@@ -338,6 +340,8 @@ export interface Achievement {
   xp: number;
   icon: string;
   unlockedAt: string | null;
+  /** Absent from older API versions; null for conditions that are not a count. */
+  progress?: { current: number; target: number } | null;
 }
 
 export interface PlayerCard {
@@ -352,7 +356,9 @@ export interface PlayerCard {
   classKey: string | null;
   className: string | null;
   /** Which badge the athlete shows on their photo. */
-  featuredBadge?: 'profile' | 'class' | 'recruiter';
+  featuredBadge?: 'profile' | 'class' | 'recruiter' | 'trophy';
+  /** The athlete's best signature sport trophy key; null or absent (older API) shows no trophy badge. */
+  trophyKey?: string | null;
   /** 0 to 3: how many recruiting trophies the athlete holds; 0 or absent shows no recruiter badge (older API builds omit it). */
   recruiterTier?: number;
   /** The sport photo heading their profile; null (or absent on an older API) follows their main sport. */

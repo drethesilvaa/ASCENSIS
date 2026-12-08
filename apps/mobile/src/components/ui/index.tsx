@@ -536,7 +536,7 @@ export function Field({ label, error, hint, style, accessory, below, ...rest }: 
           placeholder={trMaybe(rest.placeholder)}
           onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); rest.onBlur?.(e); }}
-          style={[styles.input, accessory ? { paddingRight: 52 } : null, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
+          style={[styles.input, rest.multiline ? { textAlignVertical: 'top' } : null, accessory ? { paddingRight: 52 } : null, focused ? { borderColor: colors.goldDeep, borderWidth: 2, backgroundColor: colors.surface } : null, error ? { borderColor: colors.danger } : null, style]}
         />
         {accessory ? <View style={styles.fieldAccessory}>{accessory}</View> : null}
       </View>
@@ -1081,7 +1081,7 @@ const styles = StyleSheet.create({
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, flexShrink: 1 },
   buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
   fieldAccessory: { position: 'absolute', right: space.sm, top: 0, bottom: 0, justifyContent: 'center' },
-  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, color: colors.text, fontSize: 16 },
+  input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, paddingVertical: space.sm, color: colors.text, fontSize: 16, textAlignVertical: 'center' },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field },
   chipLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '500' },
   segmented: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, padding: SEGMENT_PAD },

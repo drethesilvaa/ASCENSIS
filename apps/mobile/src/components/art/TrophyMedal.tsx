@@ -4,6 +4,7 @@ import { hasIcon, Icon } from '@/components/ui';
 import { colors } from '@/theme';
 import { ACHIEVEMENT_ART } from './achievementArt';
 import { CHALLENGE_ART } from './challengeArt';
+import { practiceArt } from './practiceArt';
 import { trMaybe } from '@/lib/i18n';
 
 type Shape = 'scallop' | 'hexagon' | 'burst' | 'octagon' | 'sun';
@@ -82,6 +83,25 @@ export function TrophyMedal({ kind, category, icon, size, locked = false, label,
   /** The achievement key: when it has painted art, the medal shows that instead of the vector shape. Challenges find theirs by `category`. */
   artKey?: string;
 }) {
+  const layers = kind === 'achievement' ? practiceArt(artKey) : undefined;
+  if (layers) {
+    return (
+      <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(locked ? `${label}, locked` : label)} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={layers.rim} style={{ position: 'absolute', width: size, height: size, opacity: locked ? 0.4 : 1 }} accessibilityIgnoresInvertColors />
+        <Image source={layers.emblem} style={{ width: size * 0.64, height: size * 0.64, opacity: locked ? 0.4 : 1 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        {layers.mark === 'hours' ? (
+          <View style={{ position: 'absolute', left: 0, top: 0, width: size * 0.3, height: size * 0.3, borderRadius: size * 0.15, backgroundColor: colors.surfaceRaised, borderWidth: Math.max(1, size * 0.02), borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.5 : 1 }}>
+            <Icon name="clock" size={size * 0.17} color={colors.gold} />
+          </View>
+        ) : null}
+        {locked ? (
+          <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.32, height: size * 0.32, borderRadius: size * 0.16, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="lock" size={size * 0.17} color={colors.textMuted} />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
   const art = kind === 'challenge' ? (CHALLENGE_ART[category] ?? CHALLENGE_ART.challenge) : artKey ? ACHIEVEMENT_ART[artKey] : undefined;
   if (art) {
     return (

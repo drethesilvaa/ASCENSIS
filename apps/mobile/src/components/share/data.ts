@@ -9,8 +9,8 @@ import { groupSets, hasLiftSheet, hasWodBoard, lastPartSplit, type LastPart, typ
 
 /** What goes on a share card. Built from your own session only. */
 export interface ShareCardData {
-  /** `assessment`: a test result (R9); `typeKey` is then the test's key. */
-  kind?: 'activity' | 'assessment';
+  /** `assessment`: a test result (R9); `typeKey` is then the test's key. `trophy`: one trophy on its own (`trophies[0]`). */
+  kind?: 'activity' | 'assessment' | 'trophy';
   typeKey: string;
   title: string;
   startedAt: string;
@@ -41,9 +41,54 @@ export interface ShareCardData {
   wod?: Wod | null;
   /** Records this session set, for the record sticker. */
   records?: RecordLine[] | null;
+  /** Trophies this session unlocked, or the one trophy of a trophy card. Painted medals where the app has art. */
+  trophies?: ShareTrophy[] | null;
+  /** The trophy's section in the trophy room (earned ones), for the shelf sticker: on a session, the trophies it unlocked. */
+  shelf?: { title: string; trophies: ShareTrophy[]; of: number } | null;
+  /** Which trophy the one-medal sticker shows, as a key from `shelf` or `trophies`. */
+  pick?: string | null;
   weightUnit?: WeightUnit;
   /** Weights switched off on the share sheet (see withWeights). */
   hideWeights?: boolean;
+}
+
+/** A trophy as a card draws it: the key finds its painted medal. */
+/** A trophy on a share card. `medal` says what it is: an achievement (absent), a challenge medal or a progression badge. */
+export interface ShareTrophy { key: string; title: string; description: string; category: string; icon: string; medal?: 'challenge' | 'profile' | 'class' }
+
+/** The line over a shared medal: what kind of win it was. */
+export function medalEyebrow(t: Pick<ShareTrophy, 'medal'>): string {
+  return t.medal === 'challenge' ? 'Challenge completed' : t.medal === 'profile' || t.medal === 'class' ? 'Badge earned' : 'Trophy unlocked';
+}
+
+/**
+ * A trophy's own card: the medal large, its name and what it took, dated the
+ * day it was earned. `typeKey` is a placeholder (no sport) so the shared
+ * helpers keep working.
+ */
+export function shareDataFromTrophy(t: ShareTrophy & { unlockedAt: string }, athlete?: ShareCardData['athlete'], shelf?: ShareCardData['shelf']): ShareCardData {
+  return {
+    kind: 'trophy',
+    typeKey: 'trophy',
+    title: t.title,
+    startedAt: t.unlockedAt,
+    stats: [],
+    trophies: [{ key: t.key, title: t.title, description: t.description, category: t.category, icon: t.icon, ...(t.medal ? { medal: t.medal } : {}) }],
+    athlete: athlete ?? null,
+    shelf: shelf ?? null,
+  };
+}
+
+/** The trophies the one-medal sticker can show: the section's, else the session's. */
+export function trophyChoices(data: Pick<ShareCardData, 'shelf' | 'trophies'>): ShareTrophy[] {
+  return data.shelf?.trophies.length ? data.shelf.trophies : data.trophies ?? [];
+}
+
+/** The line of pride for a session that unlocked trophies: the first, and how many more. */
+function trophyHighlight(trophies: ShareTrophy[]): string | null {
+  const [first, ...rest] = trophies;
+  if (!first) return null;
+  return `${tr('Trophy unlocked')} · ${trMaybe(first.title)}${rest.length ? ` ${tr('+{0} more', { 0: rest.length })}` : ''}`;
 }
 
 /** Never on a card: they describe the athlete's body, not the session. */
@@ -132,6 +177,7 @@ export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['
   const records = a.records.filter((r) => r.isRecord).map((r) => ({ label: r.label, value: localDecimal(formatAssessmentValue(r.value, r.unit, units)), weight: r.unit === 'kg' }));
   const record = records[0];
   const bjj = a.typeKey === 'bjj' ? publicBjj(m.bjj) : null;
+  const trophies = a.trophies ?? [];
   return {
     typeKey: a.typeKey,
     title: m.label ?? getActivityType(a.typeKey)?.name ?? a.typeKey,
@@ -144,7 +190,9 @@ export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['
     route: friendVisibleRoute(a.route),
     records: records.length ? records : null,
     xp: a.xp ?? null,
-    highlight: record ? `${tr('New record')} · ${record.label}` : bjjHighlight(bjj),
+    // A record says the most about the session; else a trophy it unlocked; else the BJJ line.
+    highlight: record ? `${tr('New record')} · ${record.label}` : trophyHighlight(trophies) ?? bjjHighlight(bjj),
+    trophies: trophies.length ? trophies : null,
     athlete,
     durationSec: a.durationSec,
     bjj,

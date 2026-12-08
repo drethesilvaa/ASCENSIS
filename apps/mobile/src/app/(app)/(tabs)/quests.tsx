@@ -5,14 +5,13 @@ import { useQueuedMutation } from '@/api/training';
 import { useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useAchievements, useChallenges, useClaimAllQuests, useClaimQuest, useQuests, useSwapQuest } from '@/api/hooks';
+import { useChallenges, useClaimAllQuests, useClaimQuest, useQuests, useSwapQuest } from '@/api/hooks';
 import type { Quest } from '@/api/types';
 import { claimableQuests, isClaimable } from '@/lib/quests';
 import { CollectiveQuestCard, QuestCard } from '@/components/game';
 import { FriendQuestCard, FriendQuestInvite, StampCard, TodayHeader } from '@/components/game/QuestLoop';
-import { WorldBanner } from '@/components/art/WorldBanner';
 import Animated from 'react-native-reanimated';
-import { Appear, Async, Button, Card, EmptyState, Icon, motion, Notice, Row, Screen, Section, Segmented, T } from '@/components/ui';
+import { Appear, Async, Button, Card, EmptyState, Icon, ListItem, motion, Notice, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
 
@@ -24,11 +23,11 @@ export default function Quests() {
   const { t } = useT();
   const quests = useQuests();
   const challenges = useChallenges();
-  const achievements = useAchievements();
   const claim = useQueuedMutation(useClaimQuest(), (id: string) => ({ kind: 'claim', method: 'POST', path: `/quests/${id}/claim`, label: 'Claim a quest reward' }));
   const claimAll = useClaimAllQuests();
   const swap = useSwapQuest();
   const [tab, setTab] = useState<Tab>('daily');
+  const [showDone, setShowDone] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   // One full-width card per carousel page for the longer lists; dailies stack.
   const questCardWidth = Math.min(520, Math.max(280, windowWidth - 64));
@@ -43,7 +42,6 @@ export default function Quests() {
 
   return (
     <Screen title={copy.questsTab} subtitle={copy.questsSubtitle} bottomInset={space.md} refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); void challenges.refetch(); }}>
-      <WorldBanner screen="quests" />
       <OfflineBanner />
       <Async query={quests}>
         {(q) => {
@@ -59,22 +57,35 @@ export default function Quests() {
             milestones: q.milestones.some(ready),
           };
           const list = q[tab];
+          const claimedDailies = q.daily.filter((x) => x.status === 'claimed');
+          const openDailies = q.daily.filter((x) => x.status !== 'claimed');
+          const ch = challenges.data;
+          const challengeLine = ch && (ch.active.length || ch.invitations.length)
+            ? trMaybe(`${ch.active.length} active${ch.invitations.length ? ` · ${ch.invitations.length} invitation${ch.invitations.length === 1 ? '' : 's'}` : ''}`)
+            : null;
           return (
             <>
+              {/* Time-limited first: events expire, so they sit above everything else. */}
+              {q.events.map((quest) => (
+                <QuestCard compact key={quest.id} quest={quest} onClaim={() => onClaim(quest.id)} claiming={claiming(quest.id)} />
+              ))}
               {waiting.length > 1 ? (
                 <Appear>
-                <Card accent={colors.gold} style={{ marginBottom: space.md }}>
-                  <Row>
-                    <Icon name="sparkle" color={colors.gold} />
-                    <View style={{ flex: 1 }}>
-                      <T variant="bodyStrong">{readyXp} XP ready</T>
-                      <T variant="small">{waiting.length} finished {copy.questsWord} waiting to be claimed.</T>
-                    </View>
+                  <Row style={{ marginBottom: space.md, justifyContent: 'space-between' }}>
+                    <Row gap={space.sm} style={{ flex: 1 }}>
+                      <Icon name="sparkle" size={16} color={colors.gold} />
+                      <T variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{readyXp} XP ready</T>
+                      <Pill label={trMaybe(`${waiting.length} to claim`)} />
+                    </Row>
                     <Button label="Claim all" small loading={claimAll.isPending} disabled={claim.isPending} onPress={() => claimAll.mutate()} />
                   </Row>
                   {claimAll.error ? <Notice tone="danger">{errorMessage(claimAll.error)}</Notice> : null}
-                </Card>
                 </Appear>
+              ) : null}
+              {challengeLine ? (
+                <Card style={{ marginBottom: space.md, paddingVertical: space.xs }}>
+                  <ListItem icon="flag" color={colors.gold} title="Challenges" detail={challengeLine} onPress={() => router.push('/challenges')} />
+                </Card>
               ) : null}
               <Segmented<Tab>
                 value={tab}
@@ -88,21 +99,23 @@ export default function Quests() {
               />
               {/* Keyed on the tab so switching tabs cross-fades the list instead of swapping it in one frame. */}
               <Animated.View key={tab} entering={motion.fade} style={{ marginTop: space.lg }}>
+                {/* The weekly stamp card lives with the other weekly goals, not above the dailies. */}
+                {tab === 'weekly' && q.bonus?.stamps ? <StampCard quest={q.bonus.stamps} today={q.today} onClaim={() => onClaim(q.bonus!.stamps!.id)} claiming={claiming(q.bonus.stamps.id)} /> : null}
                 {claim.error ? <Notice tone="danger">{errorMessage(claim.error)}</Notice> : null}
                 {claim.queued ? <Notice tone="warning">{t('a.offline.claimQueued')}</Notice> : null}
                 {swap.error ? <Notice tone="danger">{errorMessage(swap.error)}</Notice> : null}
 
                 {tab === 'daily' ? (
                   <>
-                    {q.bonus?.stamps ? <StampCard quest={q.bonus.stamps} today={q.today} onClaim={() => onClaim(q.bonus!.stamps!.id)} claiming={claiming(q.bonus.stamps.id)} /> : null}
                     {todays.length > 0 ? <TodayHeader done={doneToday} total={todays.length} set={q.bonus?.set ?? null} onClaim={onClaim} claiming={claiming(q.bonus?.set?.id)} /> : null}
                     {list.length === 0 ? (
                       <EmptyState icon="scroll" title="Nothing here right now" body={copy.questsEmpty} />
                     ) : (
-                      list.map((quest, i) => (
+                      openDailies.map((quest, i) => (
                         // A swapped daily leaves and its replacement rises into the same place.
                         <Appear key={quest.id} index={i}>
                           <QuestCard
+                            compact
                             quest={quest}
                             onClaim={() => onClaim(quest.id)}
                             claiming={claiming(quest.id)}
@@ -112,11 +125,17 @@ export default function Quests() {
                         </Appear>
                       ))
                     )}
-                    <T variant="tiny" center>Missed a day? Nothing is taken away. Tomorrow brings a fresh three.</T>
+                    {/* Claimed dailies fold into one line; tap to see them again. */}
+                    {claimedDailies.length > 0 ? (
+                      <>
+                        <ListItem icon="check" color={colors.lume} title={trMaybe(`${claimedDailies.length} claimed today`)} detail={showDone ? undefined : 'Missed a day? Nothing is taken away.'} right={<Icon name={showDone ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textFaint} />} onPress={() => setShowDone((v) => !v)} />
+                        {showDone ? claimedDailies.map((quest) => <QuestCard compact key={quest.id} quest={quest} onClaim={() => onClaim(quest.id)} claiming={false} />) : null}
+                      </>
+                    ) : null}
                   </>
-                ) : list.length === 0 ? (
+                ) : list.length === 0 && !(tab === 'weekly' && q.bonus?.stamps) ? (
                   <EmptyState icon="scroll" title="Nothing here right now" body={tab === 'milestones' ? 'Every milestone on offer is complete.' : copy.questsEmpty} />
-                ) : (
+                ) : list.length === 0 ? null : (
                   <>
                     <ScrollView
                       horizontal
@@ -142,24 +161,14 @@ export default function Quests() {
                 )}
               </Animated.View>
 
-              {q.friendQuest !== undefined ? (
-                <Section title="With a friend">
-                  {q.friendQuest ? <FriendQuestCard friend={q.friendQuest} onClaim={() => onClaim(q.friendQuest!.quest.id)} claiming={claiming(q.friendQuest.quest.id)} /> : <FriendQuestInvite />}
-                </Section>
-              ) : null}
-
-              {q.events.length > 0 ? (
-                <Section title="Events">
-                  {q.events.map((quest) => <QuestCard key={quest.id} quest={quest} onClaim={() => onClaim(quest.id)} claiming={claiming(quest.id)} />)}
-                </Section>
-              ) : null}
-
-              <Section title="Shared goals">
-                {q.collective.map((c) => <CollectiveQuestCard key={`${c.scope}:${c.scopeId ?? ''}:${c.key}`} quest={c} />)}
+              <Section title="Together">
+                {q.friendQuest ? <FriendQuestCard friend={q.friendQuest} onClaim={() => onClaim(q.friendQuest!.quest.id)} claiming={claiming(q.friendQuest.quest.id)} /> : q.friendQuest === null ? <FriendQuestInvite /> : null}
+                {q.collective.map((c) => <CollectiveQuestCard compact key={`${c.scope}:${c.scopeId ?? ''}:${c.key}`} quest={c} />)}
                 {!q.collective.some((c) => c.scope === 'guild') ? (
-                  <Card onPress={() => router.push('/guilds')}>
-                    <Row><Icon name="banner" color={colors.lume} /><View style={{ flex: 1 }}><T variant="heading">Join a guild</T><T variant="small">{copy.guildQuestsBody}</T></View><Icon name="chevronRight" size={16} color={colors.textFaint} /></Row>
-                  </Card>
+                  <ListItem icon="banner" color={colors.lume} title="Join a guild" detail={copy.guildQuestsBody} onPress={() => router.push('/guilds')} />
+                ) : null}
+                {!ch || (!ch.active.length && !ch.invitations.length) ? (
+                  <ListItem icon="flag" color={colors.gold} title="Challenges" detail="Personal challenges" onPress={() => router.push('/challenges')} />
                 ) : null}
               </Section>
             </>
@@ -167,30 +176,6 @@ export default function Quests() {
         }}
       </Async>
 
-      <Section title="More">
-        <Row gap={space.md} align="stretch">
-          <Card onPress={() => router.push('/challenges')} style={{ flex: 1, minHeight: 148, justifyContent: 'space-between' }} label="Challenges">
-            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <Icon name="flag" color={colors.gold} />
-              <Icon name="chevronRight" size={16} color={colors.textFaint} />
-            </Row>
-            <View>
-              <T variant="heading" numberOfLines={1}>Challenges</T>
-              <T variant="small">{challenges.data ? `${challenges.data.active.length} active${challenges.data.invitations.length ? ` · ${challenges.data.invitations.length} invitation${challenges.data.invitations.length === 1 ? '' : 's'}` : ''}` : 'Personal challenges'}</T>
-            </View>
-          </Card>
-          <Card onPress={() => router.push('/achievements')} style={{ flex: 1, minHeight: 148, justifyContent: 'space-between' }} label="Achievements">
-            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <Icon name="trophy" color={colors.gold} />
-              <Icon name="chevronRight" size={16} color={colors.textFaint} />
-            </Row>
-            <View>
-              <T variant="heading" numberOfLines={1}>Achievements</T>
-              <T variant="small">{achievements.data ? `${achievements.data.unlocked} of ${achievements.data.total} unlocked` : 'Marks of the road'}</T>
-            </View>
-          </Card>
-        </Row>
-      </Section>
     </Screen>
   );
 }

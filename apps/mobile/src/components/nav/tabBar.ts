@@ -1,9 +1,11 @@
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Easing, makeMutable, withTiming } from 'react-native-reanimated';
 import { claimableQuests } from '@/lib/quests';
-import { useActivityTags, useChallenges, useFriends, useNotifications, useOverview, useQuests, useRivalries } from '@/api/hooks';
+import { useActivityTags, useChallenges, useFeed, useFriends, useNotifications, useOverview, useQuests, useRivalries } from '@/api/hooks';
+import { newestFriendSession, useFeedSeen } from '@/stores/feedSeen';
+import { useAuth } from '@/stores/auth';
 
 export const TAB_BAR_HEIGHT = 64;
 /** Space between the floating glass bar and the bottom safe-area edge. */
@@ -70,6 +72,16 @@ export function useTabAttention(): Record<TabRoute, boolean> {
   const challenges = useChallenges();
   const tags = useActivityTags();
   const overview = useOverview();
+  const feed = useFeed(3);
+  const userId = useAuth((s) => s.user?.id ?? null);
+  const seenAt = useFeedSeen((s) => s.seenAt);
+  const markSeen = useFeedSeen((s) => s.markSeen);
+
+  useEffect(() => { if (userId) useFeedSeen.getState().load(userId); }, [userId]);
+  // Nothing is "new" on the first open: what is already there counts as seen.
+  const newest = newestFriendSession(feed.data?.pages[0]?.items);
+  useEffect(() => { if (userId && seenAt === null && newest > 0) markSeen(newest); }, [userId, seenAt, newest, markSeen]);
+  const newFriendActivity = seenAt !== null && newest > seenAt;
 
   const claimable = quests.data ? claimableQuests(quests.data).length > 0 : false;
   const waiting =
@@ -81,7 +93,7 @@ export function useTabAttention(): Record<TabRoute, boolean> {
   return {
     index: (notifications.data?.unread ?? 0) > 0,
     quests: claimable,
-    realm: waiting > 0,
+    realm: waiting > 0 || newFriendActivity,
     character: overview.data?.evolutions.some((e) => e.eligible) ?? false,
   };
 }

@@ -1,3 +1,4 @@
+import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import type { ShareCardData } from './data';
 import { capRows, liftRows, tallyGroups, wodRows } from './logic';
 import { View } from 'react-native';
@@ -5,6 +6,7 @@ import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { beltColour, MEDAL_COLOURS, MEDAL_NAMES } from '@/components/game/Bjj';
+import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { Row, Text } from '@/components/ui';
 import { tr, trMaybe } from '@/lib/i18n';
 import { dateLocale } from '@/lib/i18n/state';
@@ -16,7 +18,7 @@ export function BrandMark({ u, size = 1, center = false }: { u: number; size?: n
   return (
     <Row gap={6 * u * size} align="center" style={center ? { alignSelf: 'center' } : { alignSelf: 'flex-start' }}>
       <AscensisLogo size={18 * u * size} color="#FFFFFF" />
-      <Text allowFontScaling={false} style={shaded(u, { fontFamily: fonts.wordmark, fontSize: 10 * u * size, letterSpacing: 2.6 * u * size, color: '#FFFFFF' })}>ASCENSIS</Text>
+      <Text allowFontScaling={false} style={shaded(u, { fontFamily: fonts.wordmark, fontSize: 10 * u * size, letterSpacing: 2.6 * u * size, color: '#FFFFFF', marginRight: -2.6 * u * size, includeFontPadding: false, textAlignVertical: 'center' })}>ASCENSIS</Text>
     </Row>
   );
 }
@@ -123,4 +125,11 @@ export function RoundTally({ rounds, u, color, width, center = false }: { rounds
       ))}
     </View>
   );
+}
+
+/** A trophy's medal: its painted art where the app has it, the drawn medal otherwise. Never locked: only earned trophies are shared. */
+export function TrophyArt({ trophy, size }: { trophy: { key: string; title: string; category: string; icon: string; medal?: 'challenge' | 'profile' | 'class' }; size: number }) {
+  if (trophy.medal === 'challenge') return <TrophyMedal kind="challenge" category={trophy.category} icon="flag" size={size} label={trMaybe(trophy.title)} />;
+  if (trophy.medal === 'profile' || trophy.medal === 'class') return <ProgressionBadge kind={trophy.medal} badgeKey={trophy.key} size={size} label={trMaybe(trophy.title)} />;
+  return <TrophyMedal kind="achievement" category={trophy.category} icon={trophy.icon} size={size} label={trMaybe(trophy.title)} artKey={trophy.key} />;
 }

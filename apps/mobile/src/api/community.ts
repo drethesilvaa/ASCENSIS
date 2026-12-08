@@ -248,6 +248,7 @@ export const useRemoveClubPhoto = (id: string) => useApiMutation<void>(() => ({ 
 export const useInviteMember = (id: string) =>
   useApiMutation<{ userId: string; role: 'member' | 'organiser' }>((body) => ({ path: `/organisations/${id}/members`, method: 'POST', body }));
 export const useRemoveMember = (id: string) => useApiMutation<string>((userId) => ({ path: `/organisations/${id}/members/${userId}`, method: 'DELETE' }));
+export const useDeleteOrganisation = (id: string) => useApiMutation<void>(() => ({ path: `/organisations/${id}`, method: 'DELETE' }));
 export const useCreateTemplate = (id: string) =>
   useApiMutation<{ title: string; description: string; objective: OrganisationObjective; rewardXp: number; prize?: string }>((body) => ({ path: `/organisations/${id}/templates`, method: 'POST', body }));
 export const useRetireTemplate = (id: string) => useApiMutation<string>((templateId) => ({ path: `/organisations/${id}/templates/${templateId}`, method: 'DELETE' }));

@@ -37,4 +37,10 @@ export interface SyncContext {
   activities: ActivityRecord[];
   events: GameEvent[];
   notifications: NewNotification[];
+  /** The record that started the run: sport trophies its history already met are not credited to it. */
+  triggerRef?: string;
+  /** Trophy keys to grant without a celebration (already earned by history before the triggering session). */
+  quietKeys?: Set<string>;
+  /** Set on an engine upgrade: trophies earned retroactively are granted without a celebration or notification. */
+  quiet?: boolean;
 }

@@ -1,5 +1,6 @@
 import { getActivityType } from '@ascensis/engine';
 import { router } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg';
@@ -7,14 +8,15 @@ import { Avatar } from '@/components/art/Avatar';
 import { monoEmblemXml } from '@/components/art/ascensisMonoXml';
 import type { ProfileBanner } from '@ascensis/engine';
 import { sportHeaderArt } from '@/components/art/sportHeaders';
-import { SummaryRing } from '@/components/session/SessionKit';
+import { Arc } from '@/components/session/SessionKit';
+import type { XpDayMeter } from '@/api/training';
 import { Button, Icon, T, Text, type IconName } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import { tr, useT } from '@/lib/i18n';
 import { colors, isDark, space } from '@/theme';
 
 /** Photo height below the status bar: enough for the controls and the name, no more. */
-const PHOTO_HEIGHT = 196;
+const PHOTO_HEIGHT = 128;
 
 /**
  * The athlete's main sport: the training type they log most among recent sessions
@@ -34,16 +36,15 @@ export function mainSport(typeKeys: string[]): string {
 
 /**
  * Reality Home, top of the page, in the same style as the session screens: the main
- * sport's photo with glass controls, the athlete's name, today's XP ring, and the
- * two ways in (start that sport live, or log by hand).
+ * sport's photo with glass controls, the athlete's name, today's three XP rings, the
+ * next goal, and the two ways in (start that sport live, or log by hand).
  */
-export function HomeHero({ typeKey, banner, name, kicker, level, photoUrl, sex, unread, xpToday, xpCap, sessionsToday }: {
+export function HomeHero({ typeKey, banner, name, kicker, photoUrl, sex, unread, xpToday, xpCap, sessionsToday, meter, profileReady, insight, goal }: {
   typeKey: string;
   /** The athlete's banner (useMyBanner), the same photo that heads their profile. */
   banner: ProfileBanner;
   name: string;
   kicker: string;
-  level: number;
   photoUrl?: string | null;
   sex?: 'male' | 'female' | 'unspecified' | null;
   unread?: number;
@@ -51,6 +52,14 @@ export function HomeHero({ typeKey, banner, name, kicker, level, photoUrl, sex, 
   /** Today's training and rest & fuel caps together; the ring fills against it. */
   xpCap: number;
   sessionsToday: number;
+  /** Today's training and rest & fuel XP against their caps (absent on older APIs). */
+  meter?: XpDayMeter;
+  /** The name of a new athlete profile that is ready: the kicker gets a dot and says so to screen readers. */
+  profileReady?: string;
+  /** One line on what today is worth, under the rings (todayLine on Home). */
+  insight?: string | null;
+  /** The next-goal row, between the rings and the buttons. */
+  goal?: ReactNode;
 }) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
@@ -88,29 +97,78 @@ export function HomeHero({ typeKey, banner, name, kicker, level, photoUrl, sex, 
         </View>
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.kicker} numberOfLines={1}>{kicker.toUpperCase()}</Text>
+            {/* The athlete profile: Home's card no longer has its own row for it. */}
+            {kicker ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={profileReady ? `${kicker}, ${t('a.dash.profileReady', { name: profileReady })}` : kicker} hitSlop={8} onPress={() => router.push('/evolution')} style={styles.kickerRow}>
+                <Text style={[styles.kicker, { flexShrink: 1 }]} numberOfLines={1}>{kicker.toUpperCase()}</Text>
+                <Icon name="chevronRight" size={12} color={colors.lume} />
+                {profileReady ? <View style={styles.readyDot} /> : null}
+              </Pressable>
+            ) : null}
             <T style={styles.title} accessibilityRole="header" numberOfLines={1}>{name}</T>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr('Level {level}', { level })} onPress={() => router.push('/progress-log')} style={styles.pill}>
-            <View style={styles.pillDot} />
-            <Text style={styles.pillText}>{tr('LEVEL {level}', { level })}</Text>
-          </Pressable>
         </View>
       </View>
 
-      <View style={styles.ring}>
-        <SummaryRing
-          size={200}
-          progress={xpToday / Math.max(1, xpCap)}
-          label={tr('XP TODAY')}
+      <View style={styles.rings}>
+        <MiniRing
+          label={tr('XP today')}
           value={`+${formatNumber(xpToday)}`}
-          sub={trained ? (sessionsToday === 1 ? tr('1 session') : tr('{count} sessions', { count: sessionsToday })) : tr('Nothing logged yet')}
-          subTone={trained ? colors.success : colors.textMuted}
+          share={xpToday / Math.max(1, xpCap)}
           tone={trained ? colors.success : colors.gold}
+          sub={trained ? (sessionsToday === 1 ? tr('1 session') : tr('{count} sessions', { count: sessionsToday })) : tr('Nothing logged yet')}
+        />
+        <MiniRing
+          delay={80}
+          label={tr('Training')}
+          value={meter ? formatNumber(meter.activity.earned) : '–'}
+          share={meter ? meter.activity.earned / Math.max(1, meter.activity.cap) : 0}
+          tone={colors.lume}
+          sub={meter ? tr('of {cap} XP', { cap: formatNumber(meter.activity.cap) }) : null}
+        />
+        <MiniRing
+          delay={160}
+          label={tr('Rest & fuel')}
+          value={meter ? formatNumber(meter.lifestyle.earned) : '–'}
+          share={meter ? meter.lifestyle.earned / Math.max(1, meter.lifestyle.cap) : 0}
+          tone={colors.success}
+          sub={meter ? tr('of {cap} XP', { cap: formatNumber(meter.lifestyle.cap) }) : null}
         />
       </View>
-      <Button label={tr('Start {sport}', { sport: sport.toLowerCase() })} icon="clock" onPress={() => router.push({ pathname: '/start', params: { type: typeKey } })} />
-      <Button label={t('a.dash.logWorkout')} icon="edit" variant="ghost" onPress={() => router.push('/log')} style={{ marginTop: space.xs }} />
+      {insight ? <Text style={styles.insight} numberOfLines={1}>{insight}</Text> : null}
+      {goal}
+      <View style={styles.actions}>
+        <Button small label={tr('Start {sport}', { sport: sport.toLowerCase() })} icon="clock" onPress={() => router.push({ pathname: '/start', params: { type: typeKey } })} style={{ flex: 1 }} />
+        <Button small label={t('a.dash.logWorkout')} icon="edit" variant="secondary" onPress={() => router.push('/log')} style={styles.outline} />
+      </View>
+    </View>
+  );
+}
+
+const MINI = 72;
+
+/** A 6-digit hex colour at low opacity, for a ring's track. */
+const faint = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}2E` : colors.lumeSoft);
+
+/** One of Home's three small rings: a number inside, what it counts below. `sub` is read by screen readers only. */
+function MiniRing({ label, value, share, tone, sub, delay = 0 }: { label: string; value: string; share: number; tone: string; sub?: string | null; /** ms before the first fill, for a left-to-right cascade. */ delay?: number }) {
+  // Starts empty and fills once mounted, like the session summary ring; later changes animate
+  // from the current value. Arc jumps instead when Reduce Motion is on.
+  const target = Math.max(0, Math.min(1, share));
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(target), 60 + delay);
+    return () => clearTimeout(timer);
+  }, [target, delay]);
+  return (
+    <View style={styles.mini} accessible accessibilityLabel={[label, value, sub].filter(Boolean).join(', ')}>
+      <View style={{ width: MINI, height: MINI }}>
+        <Arc size={MINI} stroke={6} share={shown} tone={tone} track={faint(tone)} />
+        <View style={styles.miniInner}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.miniValue}>{value}</Text>
+        </View>
+      </View>
+      <Text style={styles.miniLabel} numberOfLines={1}>{label}</Text>
     </View>
   );
 }
@@ -138,11 +196,17 @@ const styles = StyleSheet.create({
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...glass },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 10, fontWeight: '700', color: colors.bg },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 4 },
+  kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' },
+  readyDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold, marginLeft: 2 },
   kicker: { fontSize: 11, fontWeight: '600', letterSpacing: 1.8, color: colors.lume },
-  title: { marginTop: 2, fontSize: 34, lineHeight: 40, fontWeight: '300', letterSpacing: -0.8, color: colors.text },
-  pill: { height: 28, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, marginBottom: 6, ...glass, borderColor: colors.lume },
-  pillDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.lume },
-  pillText: { fontSize: 10, fontWeight: '600', letterSpacing: 1.5, color: colors.lume },
-  ring: { alignItems: 'center', marginTop: space.sm, marginBottom: space.md },
+  title: { marginTop: 2, fontSize: 26, lineHeight: 32, fontWeight: '300', letterSpacing: -0.8, color: colors.text },
+  rings: { flexDirection: 'row', justifyContent: 'space-around', marginTop: space.lg, marginBottom: space.md },
+  insight: { textAlign: 'center', fontSize: 13, color: colors.lume, marginBottom: space.lg },
+  actions: { flexDirection: 'row', gap: space.sm },
+  outline: { flex: 1, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.lineStrong },
+  mini: { alignItems: 'center', flex: 1 },
+  miniInner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  miniValue: { fontSize: 19, fontWeight: '600', color: colors.text },
+  miniLabel: { marginTop: 6, fontSize: 11, fontWeight: '600', letterSpacing: 1, color: colors.textMuted, textTransform: 'uppercase' },
 });

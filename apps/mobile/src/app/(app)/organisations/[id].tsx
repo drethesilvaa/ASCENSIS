@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
 import { useMe } from '@/api/hooks';
-import { type OrganisationDetail, useOrganisation, useOrganisationTotals, useRemoveMember } from '@/api/community';
+import { type OrganisationDetail, useDeleteOrganisation, useOrganisation, useOrganisationTotals, useRemoveMember } from '@/api/community';
 import { Stat } from '@/components/game';
 import { ChallengeHero, ClubHero, ClubLeaderboardSection, ClubPosts, clubAccent, featuredChallenge } from '@/components/game/Club';
 import { ClubGuilds, OrgChallenges, OrgInvited, OrgMembers, OrgRoster, OrgTemplates } from '@/components/game/OrgAdmin';
@@ -111,7 +111,22 @@ function OrganisationHome({ org, totals }: { org: OrganisationDetail; totals?: {
 function LeaveButton({ org }: { org: OrganisationDetail }) {
   const remove = useRemoveMember(org.organisation.id);
   const me = useMe();
-  if (org.isOwner) return null;
+  const del = useDeleteOrganisation(org.organisation.id);
+  if (org.isOwner) {
+    const kind = org.creator ? 'club' : 'organisation';
+    return (
+      <Button
+        label={`Delete ${kind}`}
+        variant="ghost"
+        loading={del.isPending}
+        onPress={() => Alert.alert(`Delete ${org.organisation.name}?`, 'Every member is removed, along with its posts, invitations, templates and any coach plans or workouts sent to it. This cannot be undone.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => del.mutate(undefined, { onSuccess: () => router.replace('/organisations') }) },
+        ])}
+        style={{ marginTop: space.xl }}
+      />
+    );
+  }
   return (
     <Button
       label={org.creator ? 'Leave club' : 'Leave organisation'}

@@ -1,4 +1,5 @@
 import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
+import type { PhotoStorage } from '../../common/photo-storage.js';
 import type { PrismaService } from '../../common/prisma.service.js';
 import type { EntitlementsService } from '../billing/entitlements.service.js';
 import { subscriptionRequired } from '../billing/requires-feature.js';
@@ -69,4 +70,17 @@ export async function notifyMembers(
     logger.error(`Could not notify the members of ${organisationId}: ${(error as Error).message}`);
   }
   return sent;
+}
+
+/**
+ * Delete an organisation for good. Members, invitations, templates, posts, photo
+ * and coach plans and workouts sent to it go with it (cascade); challenges and guilds it
+ * launched or hosted stay, detached from it. Returns false if it did not exist.
+ */
+export async function deleteOrganisation(prisma: PrismaService, storage: PhotoStorage, organisationId: string): Promise<boolean> {
+  const photo = await prisma.organisationPhoto.findUnique({ where: { organisationId }, select: { storageKey: true } });
+  const { count } = await prisma.organisation.deleteMany({ where: { id: organisationId } });
+  if (count === 0) return false;
+  await storage.discard(photo?.storageKey);
+  return true;
 }

@@ -2,7 +2,7 @@ import { addDays, currentGrade, DISCIPLINES, getDiscipline, gradeLabel, gradeOut
 import { Feature } from '../../common/features.js';
 import { toGradeRecord } from '../assessments/belts.js';
 import { toEngineActivity } from '../progression/mappers.js';
-import { Body, BadRequestException, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -22,7 +22,8 @@ import { EntitlementsService } from '../billing/entitlements.service.js';
 import { RequiresFeature } from '../billing/requires-feature.js';
 import { codeSchema, findActiveInfluencer } from '../referrals/codes.js';
 import { readLinks } from './club.js';
-import { assertOrgOrganiser, notifyMembers, orgMember } from './org-access.js';
+import { PhotoStorage } from '../../common/photo-storage.js';
+import { assertOrgOrganiser, deleteOrganisation, notifyMembers, orgMember } from './org-access.js';
 
 const organisationSchema = z.object({ name: z.string().trim().min(2).max(100), kind: z.string().trim().min(2).max(40).default('club') });
 const memberSchema = z.object({ userId: z.uuid(), role: z.enum(['member', 'organiser']).default('member') });
@@ -43,7 +44,7 @@ const csv = (value: unknown) => {
 @Feature('organisations')
 @Controller('organisations')
 export class OrgsController {
-  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService, private readonly links: AppLinks) {}
+  constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly entitlements: EntitlementsService, private readonly links: AppLinks, private readonly storage: PhotoStorage) {}
 
   /** Starting an organisation needs the Organisations subscription. Joining one is free. */
   @RequiresFeature('organisations')
@@ -54,6 +55,19 @@ export class OrgsController {
       await tx.organisationMember.create({ data: { organisationId: organisation.id, userId: user.id, role: 'organiser' } });
       return { organisation, myRole: 'organiser' };
     });
+  }
+
+  /** Delete the organisation for good. Only its owner can, and the plan does not need to be active. */
+  @HttpCode(204)
+  @Delete(':id')
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const organisation = await this.prisma.organisation.findUnique({ where: { id }, select: { ownerId: true } });
+    if (!organisation) throw new NotFoundException('Organisation not found.');
+    if (organisation.ownerId !== user.id) {
+      await this.member(id, user.id);
+      throw new ForbiddenException('Only the owner can delete this organisation.');
+    }
+    await deleteOrganisation(this.prisma, this.storage, id);
   }
 
   @Get('mine')

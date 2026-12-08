@@ -79,3 +79,13 @@ export const useRemoveReportedPhoto = () => useApiMutation<{ id: string; note?: 
 export const useReportDecision = () => useApiMutation<{ id: string; status: 'resolved' | 'dismissed'; note?: string }>(({ id, ...body }) => ({ path: `/staff/reports/${id}/decision`, method: 'POST', body }));
 
 export const useRejectCoach = () => useApiMutation<{ id: string; note?: string }>(({ id, note }) => ({ path: `/coach/attestations/${id}/reject`, method: 'POST', body: { note } }));
+
+// ───────────────────────── Global switches and organisations ─────────────────────────
+
+export interface FeatureSwitchRow { key: string; enabled: boolean; message: string | null; defaultMessage: string; updatedAt: string | null }
+export const useFeatureSwitches = () => get<{ features: FeatureSwitchRow[] }>(['staff-features'], '/admin/features');
+export const useSetFeatureSwitch = () => useApiMutation<{ key: string; enabled: boolean }>(({ key, enabled }) => ({ path: `/admin/features/${key}`, method: 'PUT', body: { enabled } }));
+
+export interface StaffOrganisation { id: string; name: string; kind: string; createdAt: string; creatorClub: boolean; ownerEmail: string; members: number; challenges: number }
+export const useStaffOrganisations = (q?: string) => get<StaffOrganisation[]>(['staff-organisations', q ?? ''], '/staff/organisations', { q: q || undefined });
+export const useStaffDeleteOrganisation = () => useApiMutation<string>((id) => ({ path: `/staff/organisations/${id}`, method: 'DELETE' }));

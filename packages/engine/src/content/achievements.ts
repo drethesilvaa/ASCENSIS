@@ -1,3 +1,6 @@
+import { PRACTICE_TIERS, SPORT_FAMILIES } from '../config/sportFamilies.js';
+import { SIGNATURE_TROPHIES } from './signature.js';
+
 /**
  * Achievement definitions and evaluation.
  *
@@ -43,6 +46,10 @@ export type AchievementCondition =
   | { kind: 'belt_promotions'; count: number }
   | { kind: 'belt_mat_hours'; hours: number }
   | { kind: 'belt_verified'; count: number }
+  /** Distinct days with an accepted session in a sport family (config/sportFamilies.ts). */
+  | { kind: 'sport_days'; sport: string; days: number }
+  /** A signature metric (content/signature.ts) at or past a value; at or under it when `lower` (a time). */
+  | { kind: 'sport_metric'; metric: string; value: number; lower?: boolean }
   /** Granted explicitly (e.g. by a quest reward), never by evaluation. */
   | { kind: 'granted' };
 
@@ -91,18 +98,37 @@ export interface AchievementFacts {
   matHoursAtBelt?: number;
   /** Belt entries verified by a coach or staff. */
   verifiedBelts?: number;
+  /** Days practised per sport family. Optional so older callers can omit it. */
+  sportDays?: Record<string, number>;
+  /** Signature metrics (content/signature.ts `signatureMetrics`). Optional so older callers can omit it. */
+  sportMetrics?: Partial<Record<string, number>>;
 }
 
-/** The recruiting trophies, lowest first. The highest one earned sets the tier of the recruiter badge (1 bronze, 2 silver, 3 gold). */
-export const RECRUITER_TROPHIES: readonly string[] = ['first_recruit', 'three_recruits', 'ten_recruits'];
+/** The practice ladder: four trophies per sport family, no XP (a trophy never stands in for training). */
+export const PRACTICE_ACHIEVEMENTS: readonly AchievementDefinition[] = SPORT_FAMILIES.flatMap((f) =>
+  PRACTICE_TIERS.map((t): AchievementDefinition => ({
+    key: `practice_${f.key}_${t.tier}`,
+    title: `${f.name} ${t.label}`,
+    description: `Practised ${f.name.toLowerCase()} on ${t.days} different days.`,
+    category: 'craft',
+    xp: 0,
+    icon: 'medal',
+    condition: { kind: 'sport_days', sport: f.key, days: t.days },
+  })),
+);
 
-/** 0 when none is earned; otherwise 1 to 3. */
-export function recruiterTier(unlockedKeys: Iterable<string>): number {
-  const have = new Set(unlockedKeys);
-  return RECRUITER_TROPHIES.reduce((tier, key, i) => (have.has(key) ? i + 1 : tier), 0);
-}
+/** Signature sport trophies (content/signature.ts), no XP. */
+export const SIGNATURE_ACHIEVEMENTS: readonly AchievementDefinition[] = SIGNATURE_TROPHIES.map((t) => ({
+  key: t.key,
+  title: t.title,
+  description: t.description,
+  category: 'craft',
+  xp: 0,
+  icon: 'medal',
+  condition: { kind: 'sport_metric', metric: t.metric, value: t.value, ...(t.lower ? { lower: true } : {}) },
+}));
 
-export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
+const CORE_ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { key: 'first_step', title: 'The First Step', description: 'Logged your first activity.', category: 'journey', xp: 0, icon: 'footprint', condition: { kind: 'activities_logged', count: 1 } },
   { key: 'first_measure', title: 'First Measure', description: 'Completed your first assessment.', category: 'measure', xp: 0, icon: 'ruler', condition: { kind: 'assessments_completed', count: 1 } },
   { key: 'fifty_ascents', title: 'Fifty Ascents', description: 'Completed fifty training sessions.', category: 'journey', xp: 0, icon: 'mountain', condition: { kind: 'training_sessions', count: 50 } },
@@ -155,6 +181,17 @@ export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { key: 'quick_reckoner', title: 'Quick Reckoner', description: 'Passed twenty-five math sprints.', category: 'mind', xp: 60, icon: 'bolt', condition: { kind: 'sprints_passed', count: 25 } },
 ];
 
+/** The recruiting trophies, lowest first. The highest one earned sets the tier of the recruiter badge (1 bronze, 2 silver, 3 gold). */
+export const RECRUITER_TROPHIES: readonly string[] = ['first_recruit', 'three_recruits', 'ten_recruits'];
+
+/** 0 when none is earned; otherwise 1 to 3. */
+export function recruiterTier(unlockedKeys: Iterable<string>): number {
+  const have = new Set(unlockedKeys);
+  return RECRUITER_TROPHIES.reduce((tier, key, i) => (have.has(key) ? i + 1 : tier), 0);
+}
+
+export const DEFAULT_ACHIEVEMENTS: readonly AchievementDefinition[] = [...CORE_ACHIEVEMENTS, ...PRACTICE_ACHIEVEMENTS, ...SIGNATURE_ACHIEVEMENTS];
+
 export function conditionMet(condition: AchievementCondition, f: AchievementFacts): boolean {
   switch (condition.kind) {
     case 'activities_logged': return f.activitiesLogged >= condition.count;
@@ -184,6 +221,12 @@ export function conditionMet(condition: AchievementCondition, f: AchievementFact
     case 'hard_sudoku_solved': return (f.hardSudokuSolved ?? 0) >= condition.count;
     case 'sprints_passed': return (f.sprintsPassed ?? 0) >= condition.count;
     case 'best_daily_streak': return (f.bestDailyStreak ?? 0) >= condition.days;
+    case 'sport_days': return (f.sportDays?.[condition.sport] ?? 0) >= condition.days;
+    case 'sport_metric': {
+      const v = f.sportMetrics?.[condition.metric];
+      if (v === undefined) return false;
+      return condition.lower ? v > 0 && v < condition.value : v >= condition.value;
+    }
     case 'granted': return false;
   }
 }
@@ -251,6 +294,9 @@ export function conditionProgress(condition: AchievementCondition, f: Achievemen
     case 'hard_sudoku_solved': return of(f.hardSudokuSolved, condition.count);
     case 'sprints_passed': return of(f.sprintsPassed, condition.count);
     case 'best_daily_streak': return of(f.bestDailyStreak, condition.days);
+    case 'sport_days': return of(f.sportDays?.[condition.sport], condition.days);
+    // Times are not a count to fill; distances and loads show whole units.
+    case 'sport_metric': return condition.lower ? null : of(Math.floor(f.sportMetrics?.[condition.metric] ?? 0), condition.value);
     default: return null;
   }
 }

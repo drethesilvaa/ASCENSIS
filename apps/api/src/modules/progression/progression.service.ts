@@ -23,6 +23,10 @@ import {
   XP_RULES_VERSION,
   type AchievementCondition,
   type AchievementFacts,
+  sportFamilyOf,
+  signatureMetrics,
+  bestSignatureTrophy,
+  BENCHMARK_ASSESSMENTS,
   type AttributeResult,
   type ProgressionResult,
 } from '@ascensis/engine';
@@ -238,6 +242,9 @@ export class ProgressionService {
         update: {},
       });
     }
+    // Practice trophies backfilled by an engine upgrade arrive quietly: dozens at once would bury the celebration.
+    if (ctx.quiet && (key.startsWith('practice_') || key.startsWith('sig_'))) return true;
+    if (ctx.quietKeys?.has(key)) return true;
     ctx.events.push({ type: 'achievement_unlocked', payload: { key, title: def.title, description: def.description, icon: def.icon, xp: def.xp } });
     ctx.notifications.push({ userId: ctx.userId, category: 'achievement', title: 'Achievement unlocked', body: def.title, data: { screen: 'achievements', key } });
     return true;
@@ -246,6 +253,8 @@ export class ProgressionService {
   private async run(tx: Tx, userId: string, trigger: RecalcTrigger, pending: PendingPush[], carriedEvents: GameEvent[] = []): Promise<RecalcOutcome> {
     const ctx = await this.loadContext(tx, userId);
     ctx.events.push(...carriedEvents);
+    ctx.quiet = trigger.type === 'engine_upgraded';
+    ctx.triggerRef = trigger.ref;
     const { today, now } = ctx;
 
     const character = await tx.character.findUnique({ where: { userId } });
@@ -505,6 +514,8 @@ export class ProgressionService {
     }
 
     if (xpAfter !== xpBefore) changes.push({ kind: 'xp', from: xpBefore, to: xpAfter });
+    // Trophies this run unlocked with a celebration (quiet backfills have none), so a session can show what it earned.
+    for (const e of events) if (e.type === 'achievement_unlocked') changes.push({ kind: 'achievement', key: e.payload.key });
     const recorded = changes.length > 0;
     if (recorded) {
       await tx.calculationRun.create({ data: { id: run.id, userId, trigger: trigger.type, triggerRef: trigger.ref, engineVersion: ENGINE_VERSION, changes: json(changes) } });
@@ -558,8 +569,19 @@ export class ProgressionService {
       const current = currentGrade(def, records);
       if (current) matHoursAtBelt = Math.max(matHoursAtBelt, matHoursSince(ctx.activities, discipline, current.since));
     }
+    // Days practised per sport family: distinct local dates with an accepted session.
+    const daysBySport = new Map<string, Set<string>>();
+    for (const a of ctx.activities) {
+      if (a.validationStatus !== 'accepted') continue;
+      const family = sportFamilyOf(a.typeKey);
+      if (!family) continue;
+      const days = daysBySport.get(family) ?? new Set<string>();
+      days.add(a.localDate);
+      daysBySport.set(family, days);
+    }
     const measurable = (a: AttributeResult) => a.layer === 'core' || a.layer === 'specialization';
 
+    const benchmarkResults = await tx.assessment.count({ where: { userId, deletedAt: null, status: { in: ['accepted', 'verified'] }, typeKey: { in: [...BENCHMARK_ASSESSMENTS] } } });
     const facts: AchievementFacts = {
       activitiesLogged: ctx.activities.filter((a) => a.validationStatus === 'accepted').length,
       trainingSessions: trainingSessions.length,
@@ -585,6 +607,8 @@ export class ProgressionService {
       gamesCompleted: await tx.gameResult.count({ where: { userId, points: { gt: 0 } } }),
       hardSudokuSolved: await tx.gameResult.count({ where: { userId, gameKey: 'sudoku', level: 'hard' } }),
       sprintsPassed: await tx.gameResult.count({ where: { userId, gameKey: 'math', points: { gt: 0 } } }),
+      sportDays: Object.fromEntries([...daysBySport].map(([k, d]) => [k, d.size])),
+      sportMetrics: signatureMetrics(ctx.activities, { benchmarkResults }),
       beltMarks: beltRows.filter((b) => ((b.data ?? {}) as { stripes?: number }).stripes).length,
       beltPromotions,
       matHoursAtBelt,
@@ -611,8 +635,17 @@ export class ProgressionService {
       }
     }
     const keys = newlyUnlocked(conditions, facts, unlocked);
+    // Sport trophies the history before this session already met (first run after the upgrade, a re-sync)
+    // are granted quietly, so the session's card and celebration only show what it earned itself.
+    if (ctx.triggerRef && ctx.activities.some((a) => a.id === ctx.triggerRef)) {
+      const before = { ...facts, sportMetrics: signatureMetrics(ctx.activities.filter((a) => a.id !== ctx.triggerRef), { benchmarkResults }) };
+      ctx.quietKeys = new Set(newlyUnlocked(conditions.filter((c) => c.key.startsWith('sig_')), before, unlocked));
+    }
     let granted = false;
     for (const key of keys) granted = (await this.grantAchievement(ctx, key)) || granted;
+    // The best sport trophy held, kept on the character for the "trophy" badge on player cards.
+    const sig = (await tx.userAchievement.findMany({ where: { userId, key: { startsWith: 'sig_' } }, select: { key: true } })).map((u) => u.key);
+    await tx.character.update({ where: { userId }, data: { trophyKey: bestSignatureTrophy(sig) } });
     return granted || revoked.length > 0;
   }
 }

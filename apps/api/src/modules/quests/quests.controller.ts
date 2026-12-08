@@ -1,5 +1,5 @@
 import { Throttle } from '@nestjs/throttler';
-import { addDays, BONUS_QUEST_KEYS, isBonusQuest, questWindow, withParams, type AchievementCondition, type QuestParams } from '@ascensis/engine';
+import { addDays, BONUS_QUEST_KEYS, conditionProgress, isBonusQuest, questWindow, withParams, type AchievementCondition, type AchievementFacts, type QuestParams } from '@ascensis/engine';
 import { Feature } from '../../common/features.js';
 import { Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -212,10 +212,12 @@ export class QuestsController {
 
   @Get('achievements')
   async achievements(@CurrentUser() user: AuthUser) {
-    const [definitions, unlocked] = await Promise.all([
+    const [definitions, unlocked, character] = await Promise.all([
       this.prisma.achievementDefinition.findMany({ where: { active: true }, orderBy: [{ category: 'asc' }, { xp: 'asc' }] }),
       this.prisma.userAchievement.findMany({ where: { userId: user.id } }),
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true } }),
     ]);
+    const facts = character?.achievementFacts as unknown as AchievementFacts | null;
     const byKey = new Map(unlocked.map((u) => [u.key, u.unlockedAt]));
     return {
       unlocked: unlocked.length,
@@ -223,6 +225,8 @@ export class QuestsController {
       items: definitions.map((d) => ({
         key: d.key, title: d.title, description: d.description, category: d.category, xp: d.xp, icon: d.icon,
         condition: d.condition as unknown as AchievementCondition, unlockedAt: byKey.get(d.key) ?? null,
+        // Additive: `current` of `target` for counted conditions, so older app versions simply ignore it.
+        progress: facts ? conditionProgress(d.condition as unknown as AchievementCondition, facts) : null,
       })),
     };
   }

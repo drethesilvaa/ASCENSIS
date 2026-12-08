@@ -2,8 +2,9 @@ import { getClass } from '@ascensis/engine';
 import { Image, type ImageSourcePropType, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { trMaybe } from '@/lib/i18n';
+import { TrophyMedal } from './TrophyMedal';
 
-type BadgeKind = 'profile' | 'class' | 'recruiter';
+type BadgeKind = 'profile' | 'class' | 'recruiter' | 'trophy';
 
 /**
  * Painted badges. Every PNG is square with the art centred and the same small
@@ -12,24 +13,24 @@ type BadgeKind = 'profile' | 'class' | 'recruiter';
 type BadgeArt = { source: ImageSourcePropType };
 
 const PROFILE_BADGES: Record<string, BadgeArt> = {
-  human: { source: require('../../../assets/badges/everyday-athlete.webp') },
-  wakened: { source: require('../../../assets/badges/trained-athlete.webp') },
-  stoneblood: { source: require('../../../assets/badges/strength-athlete.webp') },
-  galeborn: { source: require('../../../assets/badges/endurance-athlete.webp') },
-  tidewoven: { source: require('../../../assets/badges/mobility-athlete.webp') },
-  emberheart: { source: require('../../../assets/badges/power-athlete.webp') },
-  duskstrider: { source: require('../../../assets/badges/agility-athlete.webp') },
-  solari: { source: require('../../../assets/badges/complete-athlete.webp') },
-  nocturne: { source: require('../../../assets/badges/specialist.webp') },
+  human: { source: require('../../../assets/badges/profile/everyday-athlete.webp') },
+  wakened: { source: require('../../../assets/badges/profile/trained-athlete.webp') },
+  stoneblood: { source: require('../../../assets/badges/profile/strength-athlete.webp') },
+  galeborn: { source: require('../../../assets/badges/profile/endurance-athlete.webp') },
+  tidewoven: { source: require('../../../assets/badges/profile/mobility-athlete.webp') },
+  emberheart: { source: require('../../../assets/badges/profile/power-athlete.webp') },
+  duskstrider: { source: require('../../../assets/badges/profile/agility-athlete.webp') },
+  solari: { source: require('../../../assets/badges/profile/complete-athlete.webp') },
+  nocturne: { source: require('../../../assets/badges/profile/specialist.webp') },
 };
 
 const CLASS_BADGES: Record<string, BadgeArt> = {
-  vanguard: { source: require('../../../assets/badges/powerhouse.webp') },
-  bulwark: { source: require('../../../assets/badges/workhorse.webp') },
-  shadeblade: { source: require('../../../assets/badges/speedster.webp') },
-  pathfinder: { source: require('../../../assets/badges/distance-specialist.webp') },
-  lumenweaver: { source: require('../../../assets/badges/habit-builder.webp') },
-  stillhand: { source: require('../../../assets/badges/mover.webp') },
+  vanguard: { source: require('../../../assets/badges/profile/powerhouse.webp') },
+  bulwark: { source: require('../../../assets/badges/profile/workhorse.webp') },
+  shadeblade: { source: require('../../../assets/badges/profile/speedster.webp') },
+  pathfinder: { source: require('../../../assets/badges/profile/distance-specialist.webp') },
+  lumenweaver: { source: require('../../../assets/badges/profile/habit-builder.webp') },
+  stillhand: { source: require('../../../assets/badges/profile/mover.webp') },
   seer: { source: require('../../../assets/badges/strategist.webp') },
 };
 
@@ -38,6 +39,8 @@ export const MIND_BADGE: ImageSourcePropType = require('../../../assets/badges/m
 
 export function ProgressionBadge({ kind, badgeKey, size, label }: { kind: BadgeKind; badgeKey: string; size: number; label: string }) {
   if (kind === 'recruiter') return <RecruiterBadge tier={Number(badgeKey)} size={size} label={label} />;
+  // A signature sport trophy (`sig_…`), drawn as its medal.
+  if (kind === 'trophy') return <TrophyMedal kind="achievement" category="craft" icon="medal" size={size} label={label} artKey={badgeKey} />;
   const art = (kind === 'profile' ? PROFILE_BADGES : CLASS_BADGES)[badgeKey];
   if (!art) return kind === 'class' && getClass(badgeKey) ? <DrawnClassBadge classKey={badgeKey} size={size} label={label} /> : null;
   return (
