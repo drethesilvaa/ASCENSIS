@@ -6,14 +6,14 @@ Real-life progression RPG. pnpm monorepo:
 - `apps/api`: NestJS + Prisma + PostgreSQL. Owns all progression; clients never submit XP, level, rank, power or attribute values.
 - `apps/mobile`: Expo / React Native, Expo Router.
 
-Only the **Reality** edition ships. Don't maintain the fantasy edition.
+Ascensis is Reality-only. There used to be a fantasy edition; it is dead and gone. Never mention it, bring it back, branch on it, or use it as a reference point in any new code, docs, or discussion — treat it as if it never existed.
 
 ## Commands
 
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`. For one package: `pnpm --filter @ascensis/<engine|api|mobile> test`
 - `pnpm test:e2e`: API integration tests; needs `pnpm db:up`
 - `pnpm engine:build`: run after engine changes; the API and app import the built engine
-- `pnpm api:reality`: local API on port 3334. `pnpm api:dev` (port 3333) defaults to fantasy.
+- `pnpm api:reality`: local API on port 3334. Use this one; ignore any other `api:*` script.
 
 ## Rules
 

@@ -30,7 +30,7 @@ const QUICK_TYPES = ['strength_training', 'wod', 'crossfit', 'bodyweight_trainin
 /** How many sports the start screen shows before "All sports". */
 const QUICK_SIZE = 7;
 const WATCH_QUIET_MS = 20_000;
-const SET_TYPES = new Set(['strength_training', 'wod', 'bodyweight_training', 'core_training', 'seated_strength']);
+const SET_TYPES = new Set(['strength_training', 'wod', 'crossfit', 'bodyweight_training', 'core_training', 'seated_strength']);
 /** Everything that can be timed live: types with a duration or sets (not sleep, meals, water or habits). */
 
 const ANDROID = Platform.OS === 'android';
@@ -274,7 +274,7 @@ export default function StartActivity() {
       setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
       useLiveActivity.getState().clear();
     }) : Promise.resolve()).then(() => {
-      if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now(), setCount: 0 });
+      if (useLiveActivity.getState().startedAt) void startLiveActivity({ activityName: tr(typeName), startedAt: Date.now() });
     });
   };
   /** The count reached zero (or the athlete tapped to go now). */
@@ -356,16 +356,6 @@ export default function StartActivity() {
     return () => clearInterval(timer);
   }, [startedAt, pausedAt, pausedMs]);
 
-  useEffect(() => {
-    if (!startedAt) return;
-    // The widget counts from a start instant; shift it by the paused time so it shows active time.
-    const push = () => void updateLiveActivity({ activityName: paused ? `${tr(typeName)} (${tr('paused')})` : tr(typeName), startedAt: Date.now() - activeSeconds({ startedAt, pausedAt, pausedMs }) * 1000, setCount: sets.length });
-    push();
-    if (paused) return;
-    const timer = setInterval(push, 1000);
-    return () => clearInterval(timer);
-  }, [sets.length, startedAt, typeName, paused, pausedAt, pausedMs]);
-
   // The live screen's own state: the rest between sets (shown in the ring), rounds, the route being followed.
   const [rest, setRest] = useState<RestState>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -414,6 +404,25 @@ export default function StartActivity() {
     startedAt ? new Date(startedAt).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' }) : null,
     startedAt ? new Date(startedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) : null,
   ].filter(Boolean).join(' · ').replace(/\./g, '').toUpperCase();
+
+  // Sets for strength work, rounds for round-based sports, distance for GPS/watch-tracked ones; nothing for e.g. yoga.
+  const metricLabel = setSession
+    ? `${sets.length} ${tr('SETS')}`
+    : roundsSession
+      ? `${rounds} ${tr('ROUNDS')}`
+      : distanceSession
+        ? formatDistance(liveDistanceKm, units.distance, 1)
+        : undefined;
+
+  useEffect(() => {
+    if (!startedAt) return;
+    // The widget counts from a start instant; shift it by the paused time so it shows active time.
+    const push = () => void updateLiveActivity({ activityName: paused ? `${tr(typeName)} (${tr('paused')})` : tr(typeName), startedAt: Date.now() - activeSeconds({ startedAt, pausedAt, pausedMs }) * 1000, metricLabel });
+    push();
+    if (paused) return;
+    const timer = setInterval(push, 1000);
+    return () => clearInterval(timer);
+  }, [metricLabel, startedAt, typeName, paused, pausedAt, pausedMs]);
 
   const discard = () => {
     // The watch saves what it recorded to Health either way; ending it there stops the recording.

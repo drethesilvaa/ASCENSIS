@@ -4,5 +4,6 @@
   <string name="ascensis_activity_channel_description">Cronómetro persistente de uma sessão Ascensis ativa</string>
   <string name="ascensis_activity_default_name">Atividade</string>
   <string name="ascensis_activity_title">%1$s  •  AO VIVO</string>
-  <string name="ascensis_activity_text">%1$d SÉRIES  •  Voltar à sessão</string>
+  <string name="ascensis_activity_text">%1$s  •  Voltar à sessão</string>
+  <string name="ascensis_activity_return">Voltar à sessão</string>
 </resources>

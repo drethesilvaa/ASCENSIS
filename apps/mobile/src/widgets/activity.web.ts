@@ -1,7 +1,7 @@
 export type ActivityWidgetProps = {
   activityName: string;
   startedAt: number;
-  setCount: number;
+  metricLabel?: string;
   logoUri?: string;
 };
 

@@ -1,15 +1,15 @@
 import { Image, Text, HStack, VStack } from '@expo/ui/swift-ui';
 import { createLiveActivity, type LiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
-import { activityBackgroundTint, containerBackground, font, foregroundStyle, padding } from '@expo/ui/swift-ui/modifiers';
+import { activityBackgroundTint, containerBackground, font, foregroundStyle, frame, padding, resizable } from '@expo/ui/swift-ui/modifiers';
 
 export type ActivityWidgetProps = {
   activityName: string;
   startedAt: number;
-  setCount: number;
   logoUri?: string;
   /** Labels in the app's language: the widget runs in its own process and cannot translate. */
   liveLabel?: string;
-  setsLabel?: string;
+  /** Sport-specific ("3 SETS", "5 ROUNDS", "4.2 km"), already formatted; omitted for sports with no secondary metric (e.g. yoga). */
+  metricLabel?: string;
   progressLabel?: string;
 };
 
@@ -18,9 +18,7 @@ function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnv
   const accent = environment.isLuminanceReduced ? '#F6D69D' : '#F2C97F';
   const text = '#FFFFFF';
   const secondary = '#B1A9BD';
-  // ActivityKit's live renderer cannot reliably load file-backed images from
-  // the shared widget directory. A native symbol avoids the gray error view.
-  const logo = <Image systemName="mountain.2.fill" size={18} color={accent} />;
+  const logo = props.logoUri ? <Image uiImage={props.logoUri} modifiers={[resizable(), frame({ width: 18, height: 18 })]} /> : <Image systemName="mountain.2.fill" size={18} color={accent} />;
   const timer = <Text dateStyle="timer" timerInterval={{ lower: new Date(props.startedAt), upper: new Date(8640000000000000) }} countsDown={false} modifiers={[font({ weight: 'bold', size: 22 }), foregroundStyle(text)]} />;
   const summary = (
     <HStack spacing={8} modifiers={[padding({ horizontal: 12, vertical: 10 }), activityBackgroundTint('#0B0D14')]}>
@@ -34,17 +32,17 @@ function ActivityLayout(props: ActivityWidgetProps, environment: LiveActivityEnv
       </VStack>
     </HStack>
   );
-  const sets = <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle(text)]}>{props.setCount} {props.setsLabel ?? 'SETS'}</Text>;
+  const metric = props.metricLabel ? <Text modifiers={[font({ weight: 'bold', size: 14 }), foregroundStyle(text)]}>{props.metricLabel}</Text> : null;
 
   return {
-    banner: <VStack modifiers={[containerBackground('#0B0D14', 'widget'), padding({ all: 12 })]}>{summary}{sets}</VStack>,
+    banner: <VStack modifiers={[containerBackground('#0B0D14', 'widget'), padding({ all: 12 })]}>{summary}{metric}</VStack>,
     bannerSmall: summary,
     compactLeading: logo,
     compactTrailing: timer,
     minimal: logo,
     expandedLeading: logo,
     expandedTrailing: <VStack alignment="trailing" spacing={2}>{timer}<Text modifiers={[font({ weight: 'bold', size: 10 }), foregroundStyle(accent)]}>{props.liveLabel ?? 'LIVE'}</Text></VStack>,
-    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#0B0D14')]}>{sets}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>{props.progressLabel ?? 'SESSION IN PROGRESS'}</Text></HStack>,
+    expandedBottom: <HStack spacing={8} modifiers={[padding({ top: 8 }), activityBackgroundTint('#0B0D14')]}>{metric}<Text modifiers={[font({ weight: 'medium', size: 11 }), foregroundStyle(secondary)]}>{props.progressLabel ?? 'SESSION IN PROGRESS'}</Text></HStack>,
   };
 }
 

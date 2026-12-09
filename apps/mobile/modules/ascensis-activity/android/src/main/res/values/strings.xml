@@ -4,5 +4,6 @@
   <string name="ascensis_activity_channel_description">Persistent timer for an active Ascensis session</string>
   <string name="ascensis_activity_default_name">Activity</string>
   <string name="ascensis_activity_title">%1$s  •  LIVE</string>
-  <string name="ascensis_activity_text">%1$d SETS  •  Return to session</string>
+  <string name="ascensis_activity_text">%1$s  •  Return to session</string>
+  <string name="ascensis_activity_return">Return to session</string>
 </resources>

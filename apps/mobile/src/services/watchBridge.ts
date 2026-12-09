@@ -31,7 +31,8 @@ export function startWatchBridge(): () => void {
     // A workout started on the watch also gets the lock-screen live activity on the phone.
     if (adopting && store().device === 'watch') {
       const name = ACTIVITY_TYPES.find((t) => t.key === metrics.typeKey)?.name ?? 'Workout';
-      void startLiveActivity({ activityName: tr(name), startedAt: Date.now() - metrics.elapsedSec * 1000, setCount: 0 });
+      // The live screen's own push effect sets metricLabel (sets/rounds/distance) once it mounts.
+      void startLiveActivity({ activityName: tr(name), startedAt: Date.now() - metrics.elapsedSec * 1000 });
     }
   };
 

@@ -1,36 +1,39 @@
 import { Image, Text, Column, Row } from '@expo/ui/jetpack-compose';
 import { createWidget } from 'expo-widgets';
-import { background, cornerRadius, paddingAll, size } from '@expo/ui/jetpack-compose/modifiers';
+import { background, border, cornerRadius, paddingAll, size } from '@expo/ui/jetpack-compose/modifiers';
 export type ActivityWidgetProps = {
   activityName: string;
   startedAt: number;
-  setCount: number;
   logoUri?: string;
-  /** Labels in the app's language: the widget runs in its own process and cannot translate. */
+  /**
+   * Labels in the app's language, pre-formatted outside the widget: it runs in its own
+   * process, cannot translate, and (per 'widget' serialisation) cannot call into app code.
+   */
   liveLabel?: string;
-  setsLabel?: string;
+  /** Sport-specific ("3 SETS", "5 ROUNDS", "4.2 km"), already formatted; omitted for sports with no secondary metric (e.g. yoga). */
+  metricLabel?: string;
+  /** e.g. "Started 14:32" — a snapshot is static, so a live elapsed clock would read as frozen. */
+  startedAtLabel?: string;
 };
 
 const ActivityWidget = (props: ActivityWidgetProps) => {
   'widget';
-  // Colours are pinned: the system's default text colour follows dark mode and would vanish on this light card.
   return (
-    <Column modifiers={[background('#F0EDF4'), cornerRadius(20), paddingAll(16)]}>
+    <Column modifiers={[background('#0B0D14'), border(0.5, '#262A36'), cornerRadius(20), paddingAll(16)]}>
       <Row>
-        {props.logoUri ? <Image source={{ uri: props.logoUri }} modifiers={[size(32, 32)]} contentDescription="Ascensis logo" /> : null}
+        {props.logoUri ? <Image source={{ uri: props.logoUri }} modifiers={[size(26, 26)]} contentDescription="Ascensis logo" /> : null}
         <Column modifiers={[paddingAll(4)]}>
-          <Text color="#1B1A24">{props.activityName.toUpperCase()}</Text>
-          {/* Widget snapshots are static: elapsed time is read when the snapshot is taken. Kept inline because 'widget' functions are serialised on their own. */}
-          {/* eslint-disable-next-line react-hooks/purity */}
-          <Text color="#1B1A24">{Math.floor((Date.now() - props.startedAt) / 1000 / 60)}:{String(Math.floor((Date.now() - props.startedAt) / 1000) % 60).padStart(2, '0')}  {props.liveLabel ?? 'LIVE'}</Text>
+          <Text color="#EEEAF2" style={{ fontWeight: 'bold', fontSize: 12 }}>{props.activityName.toUpperCase()}</Text>
+          <Text color="#F2C97F" style={{ fontWeight: 'bold', fontSize: 14 }}>{props.liveLabel ?? 'LIVE'}</Text>
         </Column>
       </Row>
-      <Text color="#5E586C">{props.setCount} {props.setsLabel ?? 'SETS'}</Text>
+      {props.metricLabel ? <Text color="#EEEAF2" style={{ fontWeight: 'bold', fontSize: 13 }}>{props.metricLabel}</Text> : null}
+      <Text color="#B1A9BD" style={{ fontSize: 11 }}>{props.startedAtLabel ?? ''}</Text>
     </Column>
   );
 };
 
-const Widget = createWidget<ActivityWidgetProps>('AscensisActivityWidget', ActivityWidget, { activityName: 'Activity', startedAt: Date.now(), setCount: 0 });
+const Widget = createWidget<ActivityWidgetProps>('AscensisActivityWidget', ActivityWidget, { activityName: 'Activity', startedAt: Date.now() });
 
 export function startActivityWidget(props: ActivityWidgetProps) {
   Widget.updateSnapshot(props);
@@ -41,5 +44,5 @@ export function updateActivityWidget(props: ActivityWidgetProps) {
 }
 
 export function endActivityWidget() {
-  Widget.updateSnapshot({ activityName: 'Activity', startedAt: Date.now(), setCount: 0 });
+  Widget.updateSnapshot({ activityName: 'Activity', startedAt: Date.now() });
 }

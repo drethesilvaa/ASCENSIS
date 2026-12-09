@@ -7,7 +7,11 @@ import { startAndroidForegroundActivity, updateAndroidForegroundActivity, stopAn
 import { tr } from '@/lib/i18n';
 
 /** Widget text in the app's language (the widget itself cannot translate). */
-const labels = () => ({ liveLabel: tr('LIVE'), setsLabel: tr('SETS') });
+const labels = (startedAt: number) => {
+  const started = new Date(startedAt);
+  const time = `${String(started.getHours()).padStart(2, '0')}:${String(started.getMinutes()).padStart(2, '0')}`;
+  return { liveLabel: tr('LIVE'), startedAtLabel: tr('Started {0}', { '0': time }) };
+};
 
 const logoAsset = require('@/assets/images/icon.png');
 let logoPromise: Promise<string | undefined> | null = null;
@@ -41,23 +45,23 @@ async function ensureActivityRecognition(): Promise<void> {
   }).catch(() => undefined);
 }
 
-export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'setsLabel'>) {
+export async function startLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'startedAtLabel'>) {
   await ensureActivityRecognition();
   // The foreground service does not depend on the home-screen widget, so it starts first.
-  startAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
+  startAndroidForegroundActivity(props.activityName, props.startedAt, props.metricLabel ?? '');
   try {
     const { startActivityWidget } = await import('@/widgets/activity.android');
-    startActivityWidget({ ...props, ...labels(), logoUri: await logoUri() });
+    startActivityWidget({ ...props, ...labels(props.startedAt), logoUri: await logoUri() });
   } catch {
     // Expo Go does not include the widget extension; the in-app banner remains available.
   }
 }
 
-export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'setsLabel'>) {
-  updateAndroidForegroundActivity(props.activityName, props.startedAt, props.setCount);
+export async function updateLiveActivity(props: Omit<ActivityWidgetProps, 'logoUri' | 'liveLabel' | 'startedAtLabel'>) {
+  updateAndroidForegroundActivity(props.activityName, props.startedAt, props.metricLabel ?? '');
   try {
     const { updateActivityWidget } = await import('@/widgets/activity.android');
-    updateActivityWidget({ ...props, ...labels(), logoUri: await logoUri() });
+    updateActivityWidget({ ...props, ...labels(props.startedAt), logoUri: await logoUri() });
   } catch {
     // Expo Go does not include the widget extension.
   }

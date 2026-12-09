@@ -23,7 +23,7 @@ class ActivityForegroundService : Service() {
     private const val NOTIFICATION_ID = 1808
     const val EXTRA_ACTIVITY_NAME = "activityName"
     const val EXTRA_STARTED_AT = "startedAt"
-    const val EXTRA_SET_COUNT = "setCount"
+    const val EXTRA_METRIC_LABEL = "metricLabel"
 
     fun intent(context: Context, action: AscensisActivityModule.Action) = Intent(context, ActivityForegroundService::class.java).apply {
       this.action = action.name
@@ -67,8 +67,9 @@ class ActivityForegroundService : Service() {
     val saved = getSharedPreferences("ascensis_activity", MODE_PRIVATE)
     val activityName = intent?.getStringExtra(EXTRA_ACTIVITY_NAME) ?: saved.getString(EXTRA_ACTIVITY_NAME, getString(R.string.ascensis_activity_default_name)) ?: getString(R.string.ascensis_activity_default_name)
     val startedAt = intent?.getLongExtra(EXTRA_STARTED_AT, saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())) ?: saved.getLong(EXTRA_STARTED_AT, System.currentTimeMillis())
-    val setCount = intent?.getIntExtra(EXTRA_SET_COUNT, saved.getInt(EXTRA_SET_COUNT, 0)) ?: saved.getInt(EXTRA_SET_COUNT, 0)
-    saved.edit().putString(EXTRA_ACTIVITY_NAME, activityName).putLong(EXTRA_STARTED_AT, startedAt).putInt(EXTRA_SET_COUNT, setCount).apply()
+    // Pre-translated and sport-specific ("3 SETS", "5 ROUNDS", "4.2 km"); blank for sports with no secondary metric.
+    val metricLabel = intent?.getStringExtra(EXTRA_METRIC_LABEL) ?: saved.getString(EXTRA_METRIC_LABEL, "") ?: ""
+    saved.edit().putString(EXTRA_ACTIVITY_NAME, activityName).putLong(EXTRA_STARTED_AT, startedAt).putString(EXTRA_METRIC_LABEL, metricLabel).apply()
     // Brings the app back to the front, where the running session is shown.
     val openIntent = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
       flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -78,7 +79,7 @@ class ActivityForegroundService : Service() {
       .setSmallIcon(R.drawable.ascensis_notification)
       .setColor(Color.rgb(168, 121, 69))
       .setContentTitle(getString(R.string.ascensis_activity_title, activityName.uppercase()))
-      .setContentText(getString(R.string.ascensis_activity_text, setCount))
+      .setContentText(if (metricLabel.isBlank()) getString(R.string.ascensis_activity_return) else getString(R.string.ascensis_activity_text, metricLabel))
       .setWhen(startedAt)
       .setUsesChronometer(true)
       .setChronometerCountDown(false)
@@ -86,6 +87,17 @@ class ActivityForegroundService : Service() {
       .setOnlyAlertOnce(true)
       .setCategory(Notification.CATEGORY_SERVICE)
       .setContentIntent(pendingIntent)
+      // Android 16 Live Updates: promotes this to the status-bar chip / lock screen, like an iOS Live Activity.
+      // No-ops below API 36, so this stays safe on minSdk 26.
+      .setRequestPromotedOngoing(true)
+      .apply { if (metricLabel.isNotBlank()) setShortCriticalText(metricLabel) }
+      .setStyle(
+        NotificationCompat.ProgressStyle()
+          // Open-ended session, no fixed target: an indeterminate bar reads better than a fake 0-100%.
+          .setProgressIndeterminate(true)
+          .setStyledByProgress(false)
+          .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100).setColor(Color.rgb(242, 201, 127)))
+      )
       .build()
     try {
       val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0

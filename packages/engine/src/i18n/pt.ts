@@ -4422,6 +4422,8 @@ export const PT: Record<string, string> = {
   'Expired, retest suggested': 'Expirado, sugere-se repetir o teste',
   // mobile/src/widgets/activity.android.tsx
   '{0}:{1} LIVE': '{0}:{1} AO VIVO',
+  // mobile/src/services/liveActivity.android.ts
+  'Started {0}': 'Começou às {0}',
   // mobile/src/widgets/activity.home.ios.tsx
   'LIVE': 'AO VIVO',
   // mobile/src/widgets/activity.ios.tsx
