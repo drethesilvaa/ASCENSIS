@@ -4,6 +4,12 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## Mascot reaction stickers replace the reaction emoji (2026-12-09)
+
+- Six lavender-mountain mascot stickers (`apps/mobile/assets/stickers/reactions/*.webp`, 192px, ~8 KB each, 48 KB total) are drawn in `Kudos.tsx` in place of 👏🔥💪❤️🙌😮: the kudos button, the reaction tray (now 40px) and the stacked reaction count. The API still stores the emoji, so the API is unchanged and old builds keep showing emoji; an unknown emoji falls back to text.
+- Mascot character sheet: Higgsfield job `88404ed9-9794-440e-840d-597ccb0433d1`. Attach it to keep new mascot art on-model.
+- Verified: typecheck, lint, and in the web build against the local API: kudos button, tray and count show the stickers, and a 🔥 reaction saves. Not verified on iOS/Android: the simulator's dev build only loads from Metro on 8081, and that Metro (started with `CI=1`, no file watching) can't see the new sticker files until it is restarted.
+
 ## Local dev env: `ascensis-web` launch config was missing `/api/v1`, reality DB had unapplied migrations (2026-12-09)
 
 - `.claude/launch.json`'s `ascensis-web` config set `EXPO_PUBLIC_API_URL`/`EXPO_PUBLIC_REALITY_API_URL`/`PUBLIC_API_URL` to `http://localhost:3334` with no `/api/v1` suffix. `apps/mobile/src/api/client.ts` always expects the suffix (its own fallback default is `http://localhost:3333/api/v1`), so every request from a web preview started via that config 404'd — sign-up included. Fixed by appending `/api/v1` to all three, matching `apps/mobile/.env`'s convention. This also explains an unrelated session's window that couldn't log in either; it wasn't a stale build, just this.

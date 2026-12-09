@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useFriends, useReact } from '@/api/hooks';
 import type { ReactionSummary } from '@/api/types';
@@ -12,6 +12,26 @@ import { trMaybe } from '@/lib/i18n';
 /** The reactions a friend can give. The first one is plain kudos. Keep in step with the API. */
 export const REACTION_EMOJI = ['👏', '🔥', '💪', '❤️', '🙌', '😮'] as const;
 const KUDOS = REACTION_EMOJI[0];
+
+/**
+ * The mascot sticker drawn for each reaction. The API still stores the emoji,
+ * so older app builds keep showing it; an emoji without a sticker falls back
+ * to text. 192px WebP, about 8 KB each.
+ */
+const STICKERS: Record<string, number> = {
+  '👏': require('../../../assets/stickers/reactions/clap.webp'),
+  '🔥': require('../../../assets/stickers/reactions/fire.webp'),
+  '💪': require('../../../assets/stickers/reactions/flex.webp'),
+  '❤️': require('../../../assets/stickers/reactions/heart.webp'),
+  '🙌': require('../../../assets/stickers/reactions/cheer.webp'),
+  '😮': require('../../../assets/stickers/reactions/wow.webp'),
+};
+
+function Reaction({ emoji, size = 22 }: { emoji: string; size?: number }) {
+  const sticker = STICKERS[emoji];
+  if (!sticker) return <Emoji size={Math.round(size * 0.78)}>{emoji}</Emoji>;
+  return <Image source={sticker} style={{ width: size, height: size }} resizeMode="contain" fadeDuration={0} accessibilityIgnoresInvertColors />;
+}
 
 /**
  * Emoji need their own line box: the body text style's fixed line height is
@@ -34,7 +54,13 @@ export function ReactionCount({ reactions, onPress }: { reactions: ReactionSumma
   return (
     <Pressable accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={trMaybe(label)} disabled={!onPress} onPress={onPress} hitSlop={8}>
       <Row gap={space.xs}>
-        <Emoji>{reactions.counts.slice(0, 3).map((c) => c.emoji).join('')}</Emoji>
+        <Row>
+          {reactions.counts.slice(0, 3).map((c, i) => (
+            <View key={c.emoji} style={{ marginLeft: i === 0 ? 0 : -6, zIndex: 3 - i }}>
+              <Reaction emoji={c.emoji} size={22} />
+            </View>
+          ))}
+        </Row>
         <T variant="small" color={colors.textMuted}>{reactions.total}</T>
       </Row>
     </Pressable>
@@ -74,7 +100,7 @@ export function KudosBar({ activityId, reactions, canReact, onShowWho }: { activ
           onPress={() => send(mine ? null : KUDOS)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: mine ? colors.goldSoft : colors.surfaceRaised, opacity: pressed ? 0.7 : 1 })}
         >
-          <Emoji>{mine ?? KUDOS}</Emoji>
+          <Reaction emoji={mine ?? KUDOS} size={24} />
           <T variant="small" color={mine ? colors.gold : colors.text}>{mine ? 'Sent' : 'Kudos'}</T>
         </Pressable>
         <Pressable
@@ -99,9 +125,9 @@ export function KudosBar({ activityId, reactions, canReact, onShowWho }: { activ
               accessibilityLabel={trMaybe(`React ${emoji}`)}
               accessibilityState={{ selected: mine === emoji }}
               onPress={() => send(mine === emoji ? null : emoji)}
-              style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === emoji ? colors.goldSoft : 'transparent', transform: [{ scale: pressed ? 1.2 : 1 }] })}
+              style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === emoji ? colors.goldSoft : 'transparent', transform: [{ scale: pressed ? 1.2 : 1 }] })}
             >
-              <Emoji size={22}>{emoji}</Emoji>
+              <Reaction emoji={emoji} size={40} />
             </Pressable>
           ))}
         </Row>
