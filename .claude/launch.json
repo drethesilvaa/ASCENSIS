@@ -10,7 +10,7 @@
     {
       "name": "ascensis-web",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd apps/mobile && CI=1 exec node ../../node_modules/expo/bin/cli start --web --port 8081"],
+      "runtimeArgs": ["-c", "cd apps/mobile && CI=1 EXPO_PUBLIC_API_URL=http://localhost:3334/api/v1 EXPO_PUBLIC_REALITY_API_URL=http://localhost:3334/api/v1 PUBLIC_API_URL=http://localhost:3334/api/v1 exec node ../../node_modules/expo/bin/cli start --web --port 8081 --clear"],
       "port": 8081
     }
   ]

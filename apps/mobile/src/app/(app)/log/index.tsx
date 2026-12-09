@@ -1,7 +1,6 @@
-import { ACTIVITY_TYPES, ADAPTIVE_ACTIVITY_TYPES, type ActivityCategory } from '@ascensis/engine';
+import { ACTIVITY_TYPES, ADAPTIVE_ACTIVITY_TYPES } from '@ascensis/engine';
 import { useT } from '@/lib/i18n';
 import { useTrainingPreferences } from '@/api/training';
-import type { TrackAKey } from '@/locales/track-a';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -12,12 +11,7 @@ import { sportHeader } from '@/components/art/sportHeaders';
 import type { IconName } from '@/components/ui';
 import { useLiveActivity } from '@/stores/liveActivity';
 import { isTimedType, recentSportKeys } from '@/lib/recentSports';
-
-const GROUPS: { category: ActivityCategory; title: TrackAKey }[] = [
-  { category: 'fitness', title: 'a.log.group.fitness' },
-  { category: 'sport', title: 'a.log.group.sport' },
-  { category: 'lifestyle', title: 'a.log.group.lifestyle' },
-];
+import { ACTIVITY_GROUPS, matchesQuery } from '@/lib/activityPicker';
 
 function Tile({ typeKey, name }: { typeKey: string; name: string }) {
   const { t } = useT();
@@ -52,7 +46,7 @@ export default function LogPicker() {
   const recent = useActivities();
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
-  const matches = (name: string, key: string) => !needle || `${name} ${key}`.toLowerCase().includes(needle);
+  const matches = (name: string, key: string) => matchesQuery(needle, name, key);
   const recentKeys = [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].slice(0, 4);
   const adaptive = useTrainingPreferences().data?.adaptiveAthlete ?? false;
   const liveType = useLiveActivity((state) => state.typeKey);
@@ -95,7 +89,7 @@ export default function LogPicker() {
           </View>
         </Section>
       ) : null}
-      {GROUPS.map((g, i) => (
+      {ACTIVITY_GROUPS.map((g, i) => (
         <Section key={g.category} title={t(g.title)} style={i === 0 && recentKeys.length === 0 ? { marginTop: 0 } : undefined}>
           <View style={styles.grid}>
             {ACTIVITY_TYPES.filter((t) => t.category === g.category && matches(t.name, t.key)).map((t) => <Tile key={t.key} typeKey={t.key} name={t.name} />)}

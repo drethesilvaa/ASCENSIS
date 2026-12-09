@@ -27,6 +27,7 @@ export function EntryCard({
   onRemove,
   removeLabel,
   error,
+  hideDurationGrid = false,
   children,
 }: {
   typeKey: string;
@@ -47,6 +48,8 @@ export function EntryCard({
   onRemove?: () => void;
   removeLabel?: string;
   error?: boolean;
+  /** Skip the built-in time/distance grid: the caller renders its own fields (e.g. the full per-type editor) in `children`. */
+  hideDurationGrid?: boolean;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState<'edit' | 'distance' | null>(null);
@@ -78,23 +81,25 @@ export function EntryCard({
         {onRemove ? <IconButton name="trash" label={removeLabel ?? tr('Remove')} onPress={onRemove} /> : null}
       </Row>
 
-      <DurationField
-        label={tr('Duration')}
-        seconds={durationSec}
-        onChange={onDuration}
-        showSeconds={showSeconds}
-        trigger={(openTime) => (
-          <View style={{ marginTop: space.md, marginHorizontal: -space.sm }}>
-            <MetricGrid
-              items={[
-                { key: 'time', label: tr('TIME'), value: durationSec ? formatClock(durationSec) : '—', onPress: openTime, tone: durationSec ? colors.text : undefined },
-                ...(hasDistance ? [{ key: 'distance', label: tr('DISTANCE'), value: distance ? String(distance) : '—', unit: distance ? distanceUnit : undefined, onPress: () => setOpen('distance') }] : []),
-              ]}
-            />
-          </View>
-        )}
-      />
-      {!durationSec ? <T variant="tiny" color={colors.gold} style={{ marginTop: space.sm }}>{tr('Tap the time to set it.')}</T> : null}
+      {!hideDurationGrid ? (
+        <DurationField
+          label={tr('Duration')}
+          seconds={durationSec}
+          onChange={onDuration}
+          showSeconds={showSeconds}
+          trigger={(openTime) => (
+            <View style={{ marginTop: space.md, marginHorizontal: -space.sm }}>
+              <MetricGrid
+                items={[
+                  { key: 'time', label: tr('TIME'), value: durationSec ? formatClock(durationSec) : '—', onPress: openTime, tone: durationSec ? colors.text : undefined },
+                  ...(hasDistance ? [{ key: 'distance', label: tr('DISTANCE'), value: distance ? String(distance) : '—', unit: distance ? distanceUnit : undefined, onPress: () => setOpen('distance') }] : []),
+                ]}
+              />
+            </View>
+          )}
+        />
+      ) : null}
+      {!hideDurationGrid && !durationSec ? <T variant="tiny" color={colors.gold} style={{ marginTop: space.sm }}>{tr('Tap the time to set it.')}</T> : null}
       {children}
 
       <ValueSheet visible={open === 'edit'} title={sheetTitle} onClose={() => setOpen(null)}>{sheet}</ValueSheet>

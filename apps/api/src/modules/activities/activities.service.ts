@@ -378,13 +378,16 @@ export class ActivitiesService {
   async createBatch(userId: string, dto: BatchActivitiesDto): Promise<{ activities: Activity[]; validations: ActivityValidationResult[]; sessionGroupId: string | null; progress: ActivityWriteResponse['progress']; xpDay: XpDayMeter }> {
     const sessionGroupId = dto.brick ? randomUUID() : null;
     if (dto.brick) {
-      const days = new Set(dto.items.map((i) => i.startedAt.slice(0, 10)));
-      const notTraining = dto.items.find((i) => !getActivityType(i.typeKey)?.isTraining);
-      if (notTraining) throw new UnprocessableEntityException({ message: `${notTraining.typeKey} cannot be part of a brick session.`, code: 'brick_invalid' });
-      if (days.size > 2) throw new UnprocessableEntityException({ message: 'The legs of a brick session happen on the same day.', code: 'brick_invalid' });
+      // Any real sport or workout can be a leg (xpPerMinute > 0 rules out lifestyle entries: sleep, meals, water, habits, steps).
+      const notSport = dto.items.find((i) => !((getActivityType(i.typeKey)?.xpPerMinute ?? 0) > 0));
+      if (notSport) throw new UnprocessableEntityException({ message: `${notSport.typeKey} cannot be part of a brick session.`, code: 'brick_invalid' });
     }
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
+      if (dto.brick) {
+        const days = new Set(dto.items.map((i) => localDateFor(new Date(i.startedAt), i.utcOffsetMinutes ?? profile.utcOffsetMinutes)));
+        if (days.size > 1) throw new UnprocessableEntityException({ message: 'The legs of a brick session happen on the same day.', code: 'brick_invalid' });
+      }
       const activities: Activity[] = [];
       const validations: ActivityValidationResult[] = [];
       const recordKeys: string[] = [];

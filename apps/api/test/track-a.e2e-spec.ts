@@ -145,6 +145,27 @@ describe('track A, core loop', () => {
       await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: [run(0, 5, 30, {}, 3), meal] }).expect(422);
     });
 
+    it('accepts walking as a brick leg (any real sport, not just isTraining)', async () => {
+      const walk = { typeKey: 'walking', startedAt: ago(0, 1), durationSec: 1800, metrics: { distanceKm: 2 } };
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: [run(0, 5, 30, {}, 3), walk] }).expect(201);
+      expect(res.body.activities.map((x: { typeKey: string }) => x.typeKey)).toEqual(['running', 'walking']);
+    });
+
+    it('rejects a brick whose legs are on different days', async () => {
+      // One leg "now", one "yesterday": two distinct days. The old check only rejected 3+ distinct days, silently accepting this.
+      const legs = [run(0, 5, 30, {}, 1), run(1, 5, 30, {}, 1)];
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: legs }).expect(422);
+      expect(res.body.code).toBe('brick_invalid');
+    });
+
+    it('carries a leg\'s sets through a brick', async () => {
+      // bodyweight_training, not strength_training: avoids shadowing the "last session" test below, which reads back strength_training by typeKey.
+      const strength = { typeKey: 'bodyweight_training', startedAt: ago(0, 1), durationSec: 1800, metrics: { sets: [{ exerciseKey: 'pull_up', reps: 8 }] } };
+      const res = await t.api().post('/api/v1/activities/batch').set(a.auth).send({ brick: true, items: [run(0, 5, 30, {}, 2), strength] }).expect(201);
+      const stored = await t.prisma.activity.findUnique({ where: { id: res.body.activities[1].id }, include: { sets: true } });
+      expect(stored?.sets[0]).toMatchObject({ exerciseKey: 'pull_up', reps: 8 });
+    });
+
     it('records an assisted ride without evidence or records', async () => {
       const b = await createAthlete(t, 'Ebike');
       const res = await log(t, b, { typeKey: 'cycling', startedAt: ago(0, 3), durationSec: 3600, metrics: { distanceKm: 38 }, assisted: true });
