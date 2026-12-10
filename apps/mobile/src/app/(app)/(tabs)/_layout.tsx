@@ -116,25 +116,40 @@ function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
     <Reanimated.View style={[barStyle, floatingGlassBar ? shrinkStyle : null]}>
       {floatingGlassBar ? <GlassView glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.glass} /> : null}
       {!liveActivity ? (
-        <Animated.View pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ scale: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }, { translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
-          <View style={[styles.actionRow, cycleOn ? { width: 264 } : null]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Start a live activity')} onPress={() => { setActionOpen(false); router.push('/start'); }} style={styles.actionChoice}>
-            <Text style={styles.actionTitle}>Start live</Text>
-            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={22} color={colors.textInverse} /></View>
+        <>
+        {/* Dims the screen above the bar while the sheet is open; tapping it closes the sheet. */}
+        <Animated.View accessibilityElementsHidden={!actionOpen} importantForAccessibility={actionOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionBackdrop, { opacity: actionProgress }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close activity actions')} onPress={() => setActionOpen(false)} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+        <Animated.View accessibilityElementsHidden={!actionOpen} importantForAccessibility={actionOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}>
+          <View style={styles.actionSheet}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Start a live activity')} onPress={() => { setActionOpen(false); router.push('/start'); }} style={({ pressed }) => [styles.actionChoice, pressed ? styles.actionPressed : null]}>
+            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="clock" size={20} color={colors.textInverse} /></View>
+            <View style={styles.actionText}>
+              <Text numberOfLines={1} style={styles.actionTitle}>Start live</Text>
+              <Text numberOfLines={1} style={styles.actionSub}>Timer runs while you train</Text>
+            </View>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Log a completed activity')} onPress={() => { setActionOpen(false); router.push('/log'); }} style={styles.actionChoice}>
-            <Text style={styles.actionTitle}>Log</Text>
-            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={22} color={colors.textInverse} /></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Log a completed activity')} onPress={() => { setActionOpen(false); router.push('/log'); }} style={({ pressed }) => [styles.actionChoice, pressed ? styles.actionPressed : null]}>
+            <View style={[styles.actionBubble, { backgroundColor: colors.text }]}><Icon name="check" size={20} color={colors.textInverse} /></View>
+            <View style={styles.actionText}>
+              <Text numberOfLines={1} style={styles.actionTitle}>Log</Text>
+              <Text numberOfLines={1} style={styles.actionSub}>Something you already did</Text>
+            </View>
           </Pressable>
           {cycleOn ? (
             // With cycle tracking on, logging a day is one tap from anywhere, beside logging a session.
-            <Pressable accessibilityRole="button" accessibilityLabel={t('c.screen.title')} onPress={() => { setActionOpen(false); router.push('/cycle'); }} style={styles.actionChoice}>
-              <Text style={styles.actionTitle}>{t('c.screen.title')}</Text>
-              <View style={[styles.actionBubble, { backgroundColor: cyclePalette.rose }]}><Icon name="leaf" size={22} color={cyclePalette.onRose} /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('c.screen.title')} onPress={() => { setActionOpen(false); router.push('/cycle'); }} style={({ pressed }) => [styles.actionChoice, pressed ? styles.actionPressed : null]}>
+              <View style={[styles.actionBubble, { backgroundColor: cyclePalette.rose }]}><Icon name="leaf" size={20} color={cyclePalette.onRose} /></View>
+              <View style={styles.actionText}>
+                <Text numberOfLines={1} style={styles.actionTitle}>{t('c.screen.title')}</Text>
+                <Text numberOfLines={1} style={styles.actionSub}>How you feel today</Text>
+              </View>
             </Pressable>
           ) : null}
           </View>
         </Animated.View>
+        </>
       ) : null}
       {item('index')}
       {item('quests')}
@@ -171,9 +186,13 @@ const styles = StyleSheet.create({
   labelBox: { height: LABEL_HEIGHT, overflow: 'hidden', justifyContent: 'center' },
   label: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2, color: colors.textFaint },
   log: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', shadowColor: '#3C342A', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 10 },
-  actionMenu: { position: 'absolute', zIndex: 10, bottom: TAB_BAR_HEIGHT + 8, left: 0, right: 0, alignItems: 'center', paddingVertical: space.xs },
-  actionRow: { width: 184, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  actionChoice: { width: 76, alignItems: 'center', gap: space.xs },
-  actionBubble: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg, shadowColor: '#3C342A', shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
-  actionTitle: { color: colors.text, fontSize: 11, fontWeight: '600', backgroundColor: colors.bg, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  actionBackdrop: { position: 'absolute', zIndex: 9, top: -4000, bottom: '100%', left: -200, right: -200, backgroundColor: 'rgba(0,0,0,0.35)' },
+  actionMenu: { position: 'absolute', zIndex: 10, bottom: TAB_BAR_HEIGHT + 10, left: 0, right: 0, paddingHorizontal: space.sm, alignItems: 'center' },
+  actionSheet: { width: '100%', maxWidth: 320, backgroundColor: colors.bg, borderRadius: 20, padding: space.xs, shadowColor: '#3C342A', shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
+  actionChoice: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: 14 },
+  actionPressed: { backgroundColor: colors.line },
+  actionBubble: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  actionText: { flex: 1, gap: 1 },
+  actionTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  actionSub: { color: colors.textFaint, fontSize: 12 },
 });

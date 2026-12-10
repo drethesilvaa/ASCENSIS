@@ -164,6 +164,7 @@ export default function Quests() {
               </Animated.View>
 
               <Section title="Together">
+                <View style={{ gap: space.md }}>
                 {q.friendQuest ? <FriendQuestCard friend={q.friendQuest} onClaim={() => onClaim(q.friendQuest!.quest.id)} claiming={claiming(q.friendQuest.quest.id)} /> : q.friendQuest === null ? <FriendQuestInvite /> : null}
                 {q.collective.map((c) => <CollectiveQuestCard compact key={`${c.scope}:${c.scopeId ?? ''}:${c.key}`} quest={c} />)}
                 {!q.collective.some((c) => c.scope === 'guild') ? (
@@ -172,6 +173,7 @@ export default function Quests() {
                 {!ch || (!ch.active.length && !ch.invitations.length) ? (
                   <ListItem icon="flag" color={colors.gold} title="Challenges" detail="Personal challenges" onPress={() => router.push('/challenges')} />
                 ) : null}
+                </View>
               </Section>
             </>
           );

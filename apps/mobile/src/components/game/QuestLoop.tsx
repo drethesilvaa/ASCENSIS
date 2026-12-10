@@ -132,7 +132,7 @@ export function FriendQuestInvite() {
         <Icon name="users" color={colors.lume} />
         <View style={{ flex: 1 }}>
           <T variant="heading">Team up for the week</T>
-          <T variant="small">Each week you are paired with a friend on one shared {copy.questWord}. Add a friend to join in.</T>
+          <T variant="small">{`Each week you are paired with a friend on one shared ${copy.questWord}. Add a friend to join in.`}</T>
         </View>
         <Icon name="chevronRight" size={16} color={colors.textFaint} />
       </Row>
