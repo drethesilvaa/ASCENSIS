@@ -209,8 +209,10 @@ function CycleContent({ summary, fetchedAt }: { summary: CycleSummary; fetchedAt
           ))}
         </View>
             <Animated.View key={month} entering={monthIn}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: space.xs }}>
-          {grid.map((date) => (
+        <View style={{ marginTop: space.xs }}>
+          {Array.from({ length: Math.ceil(grid.length / 7) }, (_, w) => grid.slice(w * 7, w * 7 + 7)).map((week) => (
+          <View key={week[0]} style={{ flexDirection: 'row' }}>
+          {week.map((date) => (
             <DayCell
               key={date}
               date={date}
@@ -221,6 +223,8 @@ function CycleContent({ summary, fetchedAt }: { summary: CycleSummary; fetchedAt
               estimated={!!est?.windowStart && !!est.windowEnd && date >= est.windowStart && date <= est.windowEnd && date > summary.today}
               onPress={() => setEditing(date)}
             />
+          ))}
+          </View>
           ))}
         </View>
             </Animated.View>
@@ -321,7 +325,7 @@ function DayCell({ date, inMonth, today, day, period, estimated, onPress }: { da
       disabled={future}
       accessibilityRole="button"
       accessibilityLabel={formatDate(date)}
-      style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 2 }}
+      style={{ flex: 1, aspectRatio: 1, padding: 2 }}
     >
       <View
         style={[

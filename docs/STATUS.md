@@ -4,6 +4,11 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-10: Cycle calendar grid fix
+
+- The cycle calendar wrapped after six days on iOS (seven `100/7 %` cells rounded past the row width), leaving Sunday empty. The grid is now explicit week rows with `flex: 1` cells.
+- Verified: typecheck. Not verified: re-checked on the iOS simulator.
+
 ## 2026-12-10: Guild invites for friends
 
 - Leaders and officers can invite friends who are already on Ascensis: "Invite friends" on the guild page opens a list of friends with Invite / Withdraw. The old share button is now "Share" for them (still "Invite" for plain members).
