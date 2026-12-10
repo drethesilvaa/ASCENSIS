@@ -3,7 +3,10 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, View } from 'react-native';
 import {
+  EARLIER_KEY,
   forgetCycleQueries,
+  hideCheckInFor,
+  useCheckInHidden,
   useCycleCheckIn,
   useCycleSettings,
   useCycleSummary,
@@ -15,7 +18,7 @@ import {
 import { errorMessage } from '@/api/client';
 import { useMe } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
-import { Appear, Button, Card, Icon, Notice, Row, T } from '@/components/ui';
+import { Appear, Button, Card, Icon, IconButton, Notice, Row, T } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { cancelCycleReminders, syncCycleReminders } from '@/services/cycleReminders';
 import { colors, space } from '@/theme';
@@ -87,7 +90,8 @@ export function confirmTurnOff(t: ReturnType<typeof useT>['t'], update: (change:
 export function CheckInCard({ summary, tone = 'neutral' }: { summary: CycleSummary; tone?: 'neutral' | 'rose' }) {
   const checkIn = useCycleCheckIn();
   const { t } = useT();
-  if (!summary.checkIn.ask) return null;
+  const hidden = useCheckInHidden(summary.today);
+  if (!summary.checkIn.ask || hidden) return null;
   const choice = summary.checkIn.choice;
   const rose = tone === 'rose';
   const soft = rose ? { backgroundColor: P.roseSoft } : undefined;
@@ -112,6 +116,7 @@ export function CheckInCard({ summary, tone = 'neutral' }: { summary: CycleSumma
               <Button label={t('c.checkin.none')} variant="ghost" small onPress={() => checkIn.mutate('none')} loading={checkIn.isPending && checkIn.variables === 'none'} />
             </Row>
           </View>
+          <IconButton name="close" label={t('c.dismiss')} onPress={() => hideCheckInFor(summary.today)} />
         </Row>
       </Card>
     </Appear>
@@ -204,3 +209,28 @@ function CycleInviteCard() {
 
 /** Link from a card to the cycle screen. */
 export const openCycle = () => router.push('/cycle');
+
+/** A closed "add your periods" prompt returns after this long, if there are still too few periods. */
+const EARLIER_RETURNS_AFTER_DAYS = 14;
+
+/**
+ * The "when was your last period?" prompt: close it with its X and it stays away for two weeks,
+ * then comes back while the estimate still needs periods. Only the date it was closed is stored
+ * on the device, never anything about the cycle. "Log a period" under the calendar always works.
+ */
+export function useEarlierPeriodsPrompt(): { hidden: boolean; dismiss: () => void } {
+  // Hidden while loading so it does not flash and vanish.
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    void getSecret(EARLIER_KEY)
+      .then((v) => setHidden(!!v && Date.now() - new Date(v).getTime() < EARLIER_RETURNS_AFTER_DAYS * 86_400_000))
+      .catch(() => setHidden(false));
+  }, []);
+  return {
+    hidden,
+    dismiss: () => {
+      setHidden(true);
+      void setSecret(EARLIER_KEY, new Date().toISOString()).catch(() => undefined);
+    },
+  };
+}
