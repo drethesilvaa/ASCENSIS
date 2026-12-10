@@ -127,6 +127,84 @@ describe('guilds: the weekly loop', () => {
     await api().post(`/api/v1/guilds/${guildId}/requests`).set(member.auth).send({}).expect(409); // already a member
   });
 
+  it('leaders and officers invite friends already on Ascensis; accepting joins a closed guild', async () => {
+    const friend = await createAthlete(t, 'Friend');
+    const stranger = await createAthlete(t, 'Stranger');
+    await t.prisma.friendship.create({ data: { requesterId: officer.id, addresseeId: friend.id, status: 'accepted' } });
+    await t.prisma.friendship.create({ data: { requesterId: member.id, addresseeId: stranger.id, status: 'accepted' } });
+    await api().patch(`/api/v1/guilds/${guildId}`).set(lead.auth).send({ isOpen: false }).expect(200);
+
+    // Plain members cannot invite; officers see their friends and invite only them.
+    await api().get(`/api/v1/guilds/${guildId}/invites`).set(member.auth).expect(403);
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(member.auth).send({ userId: stranger.id }).expect(403);
+    const options = (await api().get(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).expect(200)).body;
+    expect(options.friends).toEqual([expect.objectContaining({ status: 'available', player: expect.objectContaining({ userId: friend.id }) })]);
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).send({ userId: stranger.id }).expect(404);
+    const sent = (await api().post(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).send({ userId: friend.id }).expect(201)).body;
+    expect(sent.friends[0].status).toBe('invited');
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).send({ userId: friend.id }).expect(201); // repeat: no second note
+    const notes = (await api().get('/api/v1/notifications').set(friend.auth).expect(200)).body.items;
+    expect(notes.filter((n: { body: string }) => /invited you to join/.test(n.body))).toHaveLength(1);
+
+    // The invitee sees it on Guilds and on the guild page.
+    const mine = (await api().get('/api/v1/guilds/mine').set(friend.auth).expect(200)).body;
+    expect(mine.invites).toEqual([expect.objectContaining({ guild: expect.objectContaining({ id: guildId }), inviter: expect.objectContaining({ userId: officer.id }) })]);
+    const page = await detail(friend);
+    expect(page.myInvite).toMatchObject({ id: mine.invites[0].id, inviter: { userId: officer.id } });
+
+    // Someone else cannot use it; the invitee accepts without the code.
+    await api().post(`/api/v1/guilds/invites/${mine.invites[0].id}/accept`).set(stranger.auth).expect(404);
+    const joined = (await api().post(`/api/v1/guilds/invites/${mine.invites[0].id}/accept`).set(friend.auth).expect(201)).body;
+    expect(joined.myRole).toBe('member');
+    expect((await api().get('/api/v1/guilds/mine').set(friend.auth).expect(200)).body.invites).toEqual([]);
+    expect((await api().get('/api/v1/notifications').set(officer.auth).expect(200)).body.items.some((n: { body: string }) => /accepted your invite/.test(n.body))).toBe(true);
+    expect((await api().get(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).expect(200)).body.friends[0].status).toBe('member');
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).send({ userId: friend.id }).expect(409);
+
+    // Declining, withdrawing and lapsing.
+    const other = await createAthlete(t, 'Other');
+    await t.prisma.friendship.create({ data: { requesterId: lead.id, addresseeId: other.id, status: 'accepted' } });
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id }).expect(201);
+    const inviteId = (await api().get('/api/v1/guilds/mine').set(other.auth).expect(200)).body.invites[0].id;
+    await api().post(`/api/v1/guilds/invites/${inviteId}/decline`).set(other.auth).expect(204);
+    await api().post(`/api/v1/guilds/invites/${inviteId}/accept`).set(other.auth).expect(404);
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id }).expect(201);
+    await api().delete(`/api/v1/guilds/${guildId}/invites/${other.id}`).set(lead.auth).expect(200);
+    expect((await api().get('/api/v1/guilds/mine').set(other.auth).expect(200)).body.invites).toEqual([]);
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id }).expect(201);
+    await t.prisma.guildInvite.updateMany({ where: { inviteeId: other.id }, data: { createdAt: new Date(Date.now() - 15 * 86_400_000) } });
+    expect((await api().get('/api/v1/guilds/mine').set(other.auth).expect(200)).body.invites).toEqual([]);
+
+    // Old app builds have no invite panel: joining without the code, or asking to join, accepts the invite.
+    await t.prisma.guildInvite.deleteMany({ where: { inviteeId: other.id } });
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id }).expect(201);
+    expect((await api().post(`/api/v1/guilds/${guildId}/join`).set(other.auth).send({}).expect(201)).body.myRole).toBe('member');
+    await api().delete(`/api/v1/guilds/${guildId}/members/${other.id}`).set(lead.auth).expect(204);
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id }).expect(201);
+    expect((await api().post(`/api/v1/guilds/${guildId}/requests`).set(other.auth).send({}).expect(201)).body.myRole).toBe('member');
+    await api().delete(`/api/v1/guilds/${guildId}/members/${other.id}`).set(lead.auth).expect(204);
+
+    // Sent twice at once: one invite, no error.
+    const twice = await Promise.all([1, 2].map(() => api().post(`/api/v1/guilds/${guildId}/invites`).set(lead.auth).send({ userId: other.id })));
+    expect(twice.map((r) => r.status)).toEqual([201, 201]);
+    expect(await t.prisma.guildInvite.count({ where: { inviteeId: other.id } })).toBe(1);
+    await t.prisma.guildInvite.deleteMany({ where: { inviteeId: other.id } });
+
+    // An invite from an officer the invitee blocked is hidden everywhere and cannot be used.
+    await t.prisma.friendship.create({ data: { requesterId: officer.id, addresseeId: other.id, status: 'accepted' } });
+    await api().post(`/api/v1/guilds/${guildId}/invites`).set(officer.auth).send({ userId: other.id }).expect(201);
+    const blockedId = (await t.prisma.guildInvite.findFirstOrThrow({ where: { inviteeId: other.id } })).id;
+    await t.prisma.block.create({ data: { blockerId: other.id, blockedId: officer.id } });
+    expect((await detail(other)).myInvite).toBeNull();
+    expect((await api().get('/api/v1/guilds/mine').set(other.auth).expect(200)).body.invites).toEqual([]);
+    await api().post(`/api/v1/guilds/invites/${blockedId}/accept`).set(other.auth).expect(404);
+    await api().post(`/api/v1/guilds/${guildId}/join`).set(other.auth).send({}).expect(403);
+
+    await api().delete(`/api/v1/guilds/${guildId}/members/${friend.id}`).set(lead.auth).expect(204);
+    await api().patch(`/api/v1/guilds/${guildId}`).set(lead.auth).send({ isOpen: true }).expect(200);
+    for (const a of [friend, stranger, other]) await t.prisma.user.delete({ where: { id: a.id } });
+  });
+
   it('a minor cannot join or ask to join a guild led by an adult who hides from minors', async () => {
     const teen = await createAthlete(t, 'Teen');
     await api().patch('/api/v1/me/profile').set(teen.auth).send({ birthYear: new Date().getUTCFullYear() - 15 }).expect(200);

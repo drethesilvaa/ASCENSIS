@@ -29,6 +29,8 @@ import type {
   GuildLeagueBoard,
   GuildSummary,
   MyGuild,
+  GuildInviteOption,
+  GuildInviteView,
   HealthStatus,
   DetectedActivities,
   ImportJob,
@@ -137,7 +139,9 @@ export const useGuildRequests = (id: string | undefined, enabled = true) => get<
 export const useGuildDuels = (id: string | undefined) => get<GuildDuelBoard>(['guild', id, 'duels'], `/guilds/${id}/duels`, undefined, { enabled: !!id });
 export const useGuildEvents = (id: string | undefined, enabled = true) => get<GuildEventBoard>(['guild', id, 'events'], `/guilds/${id}/events`, undefined, { enabled: !!id && enabled });
 export const useGuildGoalOptions = (id: string | undefined, enabled = true) => get<{ perWeek: number; options: GuildGoalOption[] }>(['guild', id, 'goal-options'], `/guilds/${id}/goal-options`, undefined, { enabled: !!id && enabled });
-export const useMyGuilds = () => get<{ guilds: MyGuild[]; limit: number }>(['guild', 'mine'], '/guilds/mine');
+/** `invites` is missing on older API builds. */
+export const useMyGuilds = () => get<{ guilds: MyGuild[]; limit: number; invites?: GuildInviteView[] }>(['guild', 'mine'], '/guilds/mine');
+export const useGuildInviteOptions = (id: string | undefined) => get<{ friends: GuildInviteOption[]; guildFull: boolean; inviteDays: number }>(['guild', id, 'invites'], `/guilds/${id}/invites`, undefined, { enabled: !!id });
 export const useGuild = (id: string | undefined) => get<GuildDetail>(['guild', id], `/guilds/${id}`, undefined, { enabled: !!id });
 export const useFriends = (enabled = true) =>
   get<{ friends: { id: string; player: PlayerCard }[]; incoming: { id: string; player: PlayerCard }[]; outgoing: { id: string; player: PlayerCard }[] }>(['friends'], '/friends', undefined, { enabled });

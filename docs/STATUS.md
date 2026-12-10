@@ -4,6 +4,16 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-10: Guild invites for friends
+
+- Leaders and officers can invite friends who are already on Ascensis: "Invite friends" on the guild page opens a list of friends with Invite / Withdraw. The old share button is now "Share" for them (still "Invite" for plain members).
+- The friend gets a notification and sees the invite on Guilds (top of the screen) and on the guild page, with Accept / Decline. Accepting joins even an invitation-only guild, with the usual checks (blocks, minor rule, 5 guilds, member cap). The inviter is told when it's accepted. Invites lapse after 14 days; 25 can wait per guild.
+- API: new `GuildInvite` table (additive migration `20261210160000_guild_invites`), `GET/POST /guilds/:id/invites`, `DELETE /guilds/:id/invites/:userId`, `POST /guilds/invites/:id/accept|decline`; `invites` on `/guilds/mine`, `myInvite` on the guild detail. Included in the data export. Old app builds ignore the new fields.
+- Verified: e2e test in `guilds.e2e-spec.ts` (friends only, roles, notifications, accept into a closed guild, decline, withdraw, lapse); API and app typecheck; pt-PT strings added.
+- Checked on web against the local API: leader invites two friends, withdraws one, invitee sees the invite on Guilds and the guild page and accepts into a closed guild. That run found the friend list re-sorting after a tap (the next tap hit another row); it now sorts by name only.
+- Review fixes: app builds without the invite panel can accept by joining or asking to join (both accept an open invite); an invite from someone the invitee blocked is hidden on the guild page too; two invites sent at once no longer error. Covered in the e2e test.
+- Not verified: the iOS simulator (the shared Metro there had a stale file map); haptics (`saved` on invite/accept, `removed` on withdraw/decline) can't be checked on web.
+
 ## 2026-12-10: + menu as an action sheet
 
 - The + button's quick actions (Start live, Log, and Cycle when cycle tracking is on) now open as a card (at most 320pt wide, centred over the + button) of rows above the tab bar, each with a one-line subtitle, over a dimmed screen that closes the menu when tapped. Labels no longer wrap. New strings have pt-PT in `packages/engine/src/i18n/pt.ts`.

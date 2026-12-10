@@ -2,8 +2,11 @@ import { GUILD_FOCUS, GUILD_LEAGUES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useGuildLeague, useGuilds, useMyGuilds, useSuggestedGuilds } from '@/api/hooks';
-import type { MyGuild } from '@/api/types';
+import { errorMessage } from '@/api/client';
+import { useApiMutation, useGuildLeague, useGuilds, useMyGuilds, useSuggestedGuilds } from '@/api/hooks';
+import type { GuildInviteView, MyGuild } from '@/api/types';
+import { PlayerRow } from '@/components/game';
+import { removed, saved } from '@/lib/cycleHaptics';
 import { ChoiceChips, COUNTRIES, GuildEmblem, GuildListCard, LeagueCrest, LeaguePill, LEAGUE_COLOR, roleLabel } from '@/components/game/Guild';
 import { Async, Button, Card, Chip, EmptyState, Field, Icon, Notice, ProgressBar, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
@@ -26,6 +29,7 @@ export default function Guilds() {
 
   return (
     <Screen title="Guilds" subtitle="Train with a group: shared weekly goals, a streak to keep and a league to climb." back refreshing={mine.isRefetching} onRefresh={() => void mine.refetch()}>
+      {mine.data?.invites?.length ? <Invites invites={mine.data.invites} /> : null}
       {myGuilds.length > 0 ? (
         <Section title={myGuilds.length === 1 ? 'Your guild' : `Your guilds · ${myGuilds.length} of ${mine.data!.limit}`} style={{ marginTop: 0 }}>
           {myGuilds.map((g) => <MyGuildCard key={g.id} g={g} />)}
@@ -42,6 +46,35 @@ export default function Guilds() {
       </View>
       {tab === 'discover' ? <Discover hideSuggestions={atLimit} /> : tab === 'leagues' ? <Leagues myTier={myGuilds[0]?.league?.tier} /> : <HallOfFame />}
     </Screen>
+  );
+}
+
+/** Invites from friends who lead or help run a guild. Accepting joins it, even if it is invitation-only. */
+function Invites({ invites }: { invites: GuildInviteView[] }) {
+  const accept = useApiMutation<string>((inviteId) => ({ path: `/guilds/invites/${inviteId}/accept`, method: 'POST' }));
+  const decline = useApiMutation<string>((inviteId) => ({ path: `/guilds/invites/${inviteId}/decline`, method: 'POST' }));
+  const error = accept.error ?? decline.error;
+  const busy = accept.isPending || decline.isPending;
+  return (
+    <Section title={invites.length === 1 ? 'Guild invite' : `Guild invites · ${invites.length}`} style={{ marginTop: 0, marginBottom: space.lg }}>
+      {error ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{errorMessage(error)}</Notice></View> : null}
+      {invites.map((i) => (
+        <Card key={i.id} accent={colors.gold} style={{ marginBottom: space.sm }} onPress={() => router.push(`/guilds/${i.guild.id}`)} label={`${i.guild.name}, open guild`}>
+          <Row>
+            <GuildEmblem emblem={i.guild.emblem} photoUrl={i.guild.photoUrl} frame={i.guild.frame} size={44} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading" numberOfLines={1}>{i.guild.name} <T variant="small" color={colors.lume}>[{i.guild.tag}]</T></T>
+              <T variant="tiny">Level {i.guild.level} · {i.guild.members} member{i.guild.members === 1 ? '' : 's'}</T>
+            </View>
+          </Row>
+          {i.inviter ? <View style={{ marginTop: space.sm }}><PlayerRow player={i.inviter} right={<T variant="tiny">invited you</T>} /></View> : null}
+          <Row gap={space.sm} style={{ marginTop: space.sm }}>
+            <Button small label="Accept" icon="check" disabled={busy} onPress={() => accept.mutate(i.id, { onSuccess: () => { saved(); router.push(`/guilds/${i.guild.id}`); } })} style={{ flex: 1 }} />
+            <Button small variant="ghost" label="Decline" disabled={busy} onPress={() => decline.mutate(i.id, { onSuccess: removed })} style={{ flex: 1 }} />
+          </Row>
+        </Card>
+      ))}
+    </Section>
   );
 }
 

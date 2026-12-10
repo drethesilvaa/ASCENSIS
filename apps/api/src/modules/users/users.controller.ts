@@ -148,12 +148,14 @@ export class UsersController {
       this.prisma.cycleEntry.findMany({ where, orderBy: [{ date: 'asc' }, { time: 'asc' }], select: { date: true, time: true, flow: true, mood: true, symptoms: true, note: true, createdAt: true } }),
     ]);
     const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
-    const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
+    const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived, guildInvitesReceived, guildInvitesSent] = await Promise.all([
       this.prisma.guildMember.findMany({ where, include: { guild: { select: { name: true, tag: true } } } }),
       this.prisma.guildJoinRequest.findMany({ where, include: { guild: { select: { name: true } } } }),
       this.prisma.guildEventRsvp.findMany({ where, include: { event: { select: { title: true, startsAt: true } } } }),
       this.prisma.guildCheer.findMany({ where: { fromId: user.id }, select: { guildId: true, weekStart: true, createdAt: true } }),
       this.prisma.guildCheer.findMany({ where: { toId: user.id }, select: { guildId: true, weekStart: true, createdAt: true } }),
+      this.prisma.guildInvite.findMany({ where: { inviteeId: user.id }, select: { createdAt: true, guild: { select: { name: true, tag: true } } } }),
+      this.prisma.guildInvite.findMany({ where: { inviterId: user.id }, select: { createdAt: true, guild: { select: { name: true, tag: true } } } }),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -161,7 +163,7 @@ export class UsersController {
       profile,
       photo: photo ? { mimeType: photo.mimeType, byteSize: photo.byteSize, createdAt: photo.createdAt, base64: (await this.storage.load(photo))?.toString('base64') ?? null } : null,
       character, disciplines, activities, assessments, milestones, xp, quests, achievements, attributes, power, calculationRuns: runs,
-      guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived },
+      guilds: { memberships: guildMemberships, joinRequests: guildJoinRequests, sessions: guildRsvps, cheersSent: guildCheersSent, cheersReceived: guildCheersReceived, invitesReceived: guildInvitesReceived, invitesSent: guildInvitesSent },
       leaderboardPositions: leaderboardSnapshots,
       coachWorkouts,
       coaching: coachClientProfiles.map((row) => row.coachId === user.id ? row : { coachId: row.coachId, athleteId: row.athleteId, status: row.status, goals: row.goals, tags: row.tags, startedOn: row.startedOn, createdAt: row.createdAt, updatedAt: row.updatedAt }),

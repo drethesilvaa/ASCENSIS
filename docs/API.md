@@ -157,7 +157,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET / POST | `/guilds` | Directory: `q, focus, country, language, open, sort (lifetime \| active \| new)`; found `{ name, tag, description?, emblem?, isOpen?, focus?, country?, language? }` |
 | GET | `/guilds/suggested` | Up to 5 open guilds matched to your disciplines, with a `reason` |
 | GET | `/guilds/leagues` | `tier?`. This week's live table: XP per member (÷ max(5, members)), promotion and relegation counts |
-| GET | `/guilds/mine` | Your guilds with this week's turnout, your week XP and pending join requests |
+| GET | `/guilds/mine` | Your guilds with this week's turnout, your week XP and pending join requests; `invites` waiting for your answer |
 | GET | `/guilds/:id` | Profile, week (turnout, streak, days left, cheers left), league position, open duel, next session, members (week and lifetime XP, cheer state), scaled goals with your contribution, unlocks. Pinned note for all; chat link and invite code for members / managers |
 | GET | `/guilds/:id/goal-options` | Leader. Every guild goal with its target scaled to the guild |
 | PATCH | `/guilds/:id` | Leader: description, emblem, unlocked `frame`, `isOpen`, `focus`, `country`, `language`, `chatUrl` (https invite links from known chat apps), `organisationId` (a creator club you belong to), `goalKeys` (2; apply now if nobody has counted yet, else next Monday). Officers: `pinnedMessage` only |
@@ -165,6 +165,9 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | POST / DELETE | `/guilds/:id/requests` | Ask to join a closed guild `{ message? }` / withdraw |
 | GET | `/guilds/:id/requests` | Leader / officer |
 | POST | `/guilds/:id/requests/:userId/accept` \| `decline` | Leader / officer |
+| GET / POST | `/guilds/:id/invites` | Leader / officer. Your friends with a `status` (`available`, `invited`, `max_guilds`, `member`) / invite one `{ userId }` (friends only; blocks and the minor rule hide them; 25 waiting per guild). The friend gets a notification. Invites lapse after 14 days |
+| DELETE | `/guilds/:id/invites/:userId` | Leader / officer. Withdraw an invite |
+| POST | `/guilds/invites/:inviteId/accept` \| `decline` | The invitee. Accepting joins even a closed guild, with the same checks as `/join`; declining is silent (204). With an open invite, `/join` without the code and `POST /requests` also accept it (for app builds without the invite panel). Pending invites are in `/guilds/mine` (`invites`) and the guild detail (`myInvite`) |
 | GET | `/guilds/:id/feed` | Members. Workouts from members who share with guilds (headline numbers only) and guild moments; `cursor` |
 | POST | `/guilds/:id/members/:userId/cheer` | Members. One per recipient per guild per week, 3 sent per week; respects the recipient's opt-out |
 | POST | `/guilds/:id/leave` (and legacy `/guilds/leave`) | Leadership passes on; an empty guild dissolves |

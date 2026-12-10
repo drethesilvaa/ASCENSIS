@@ -290,7 +290,7 @@ export class GuildsController {
       guildWeekStats(this.prisma, [id], week).then((m) => m.get(id)),
       mine ? this.prisma.guildCheer.findMany({ where: { guildId: id, weekStart: week.start }, select: { fromId: true, toId: true } }) : Promise.resolve([]),
       mine ? Promise.resolve(null) : this.prisma.guildJoinRequest.findUnique({ where: { guildId_userId: { guildId: id, userId: user.id } }, select: { createdAt: true } }),
-      mine ? Promise.resolve(null) : this.prisma.guildInvite.findFirst({ where: { guildId: id, inviteeId: user.id, createdAt: { gt: inviteCutoff() } }, select: { id: true, inviterId: true, createdAt: true } }),
+      mine ? Promise.resolve(null) : this.openInvite(user.id, id),
       this.prisma.guildDuel.findFirst({ where: { status: { in: ['active', 'pending'] }, OR: [{ challengerId: id }, { opponentId: id }] }, orderBy: { createdAt: 'desc' }, include: { challenger: true, opponent: true } }),
       mine ? this.prisma.guildEvent.findFirst({ where: { guildId: id, cancelledAt: null, startsAt: { gte: new Date(Date.now() - 2 * 3_600_000) } }, orderBy: { startsAt: 'asc' }, include: { _count: { select: { rsvps: true } } } }) : Promise.resolve(null),
       mine ? hiddenFromMinor(this.prisma, user.id, memberIds) : Promise.resolve(new Set<string>()),
@@ -530,6 +530,12 @@ export class GuildsController {
   async join(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(joinSchema)) body: z.infer<typeof joinSchema>) {
     const guild = await this.prisma.guild.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
     if (!guild) throw new NotFoundException('Guild not found.');
+    // An open invite lets you in without the code (app builds without the invite panel join this way).
+    const invite = guild.isOpen ? null : await this.openInvite(user.id, id);
+    if (invite && body.inviteCode?.toUpperCase() !== guild.inviteCode) {
+      await this.joinByInvite(user.id, guild, invite.inviterId);
+      return this.detail(user, id);
+    }
     await this.assertCanJoin(this.prisma, user.id, guild);
     if (!guild.isOpen && body.inviteCode?.toUpperCase() !== guild.inviteCode) throw new ForbiddenException('This guild is invitation-only. Enter the invite code, or ask to join.');
     await this.addMember(guild, user.id, guild.isOpen ? 'open' : 'code');
@@ -544,6 +550,12 @@ export class GuildsController {
     const guild = await this.prisma.guild.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
     if (!guild) throw new NotFoundException('Guild not found.');
     if (guild.isOpen) throw new ConflictException('This guild is open: join it directly.');
+    // Already invited: asking to join is a yes (app builds without the invite panel answer this way).
+    const invite = await this.openInvite(user.id, id);
+    if (invite) {
+      await this.joinByInvite(user.id, guild, invite.inviterId);
+      return this.detail(user, id);
+    }
     await this.assertCanJoin(this.prisma, user.id, guild);
     const existing = await this.prisma.guildJoinRequest.findUnique({ where: { guildId_userId: { guildId: id, userId: user.id } } });
     if (!existing) {
@@ -639,12 +651,12 @@ export class GuildsController {
     const inGuild = new Set(members.map((m) => m.userId));
     const invited = new Set(invites.map((i) => i.inviteeId));
     const full = new Map(counts.map((c) => [c.userId, c._count._all >= GUILD_LIMITS.maxPerUser]));
-    const status = (f: string) => (inGuild.has(f) ? 'member' : invited.has(f) ? 'invited' : full.get(f) ? 'max_guilds' : 'available');
-    const order = { available: 0, invited: 1, max_guilds: 2, member: 3 } as const;
+    const status = (f: string): 'member' | 'invited' | 'max_guilds' | 'available' => (inGuild.has(f) ? 'member' : invited.has(f) ? 'invited' : full.get(f) ? 'max_guilds' : 'available');
+    // By name only: a row must not move when its invite is sent or withdrawn, or the next tap lands on someone else.
     const options = shown
       .filter((f) => cards.has(f))
       .map((f) => ({ status: status(f), player: cards.get(f)! }))
-      .sort((a, b) => order[a.status] - order[b.status] || a.player.name.localeCompare(b.player.name));
+      .sort((a, b) => a.player.name.localeCompare(b.player.name));
     return { friends: options, guildFull: guild._count.members >= guildMemberCap(guild.level), inviteDays: GUILD_LIMITS.inviteDays };
   }
 
@@ -665,7 +677,13 @@ export class GuildsController {
     const existing = await this.prisma.guildInvite.findUnique({ where: { guildId_inviteeId: { guildId: id, inviteeId } } });
     if (!existing) {
       if ((await this.prisma.guildInvite.count({ where: { guildId: id } })) >= GUILD_LIMITS.maxPendingInvites) throw new ConflictException(`A guild can have ${GUILD_LIMITS.maxPendingInvites} invites waiting at once.`);
-      await this.prisma.guildInvite.create({ data: { guildId: id, inviterId: user.id, inviteeId } });
+      try {
+        await this.prisma.guildInvite.create({ data: { guildId: id, inviterId: user.id, inviteeId } });
+      } catch (error) {
+        // Sent twice at once: the other request created it and sent the notification.
+        if ((error as { code?: string }).code === 'P2002') return this.inviteOptions(user, id);
+        throw error;
+      }
       const character = await this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } });
       const pending = await this.notifications.create([{ userId: inviteeId, category: 'social', title: guild.name, body: `${character.name} invited you to join the guild.`, data: { screen: 'guild', guildId: id }, actorId: user.id }]);
       void this.notifications.push(pending);
@@ -684,18 +702,32 @@ export class GuildsController {
   /** Accept an invite: the same rules as joining (blocks, the minor rule, 5 guilds, the member cap), without the invite code. */
   @Post('invites/:inviteId/accept')
   async acceptInvite(@CurrentUser() user: AuthUser, @Param('inviteId', ParseUUIDPipe) inviteId: string) {
-    const invite = await this.prisma.guildInvite.findFirst({ where: { id: inviteId, inviteeId: user.id, createdAt: { gt: inviteCutoff() } } });
+    const row = await this.prisma.guildInvite.findFirst({ where: { id: inviteId, inviteeId: user.id }, select: { guildId: true } });
+    const invite = row ? await this.openInvite(user.id, row.guildId) : null;
     if (!invite) throw new NotFoundException('This invite is no longer open.');
     const guild = await this.prisma.guild.findUniqueOrThrow({ where: { id: invite.guildId }, include: { _count: { select: { members: true } } } });
-    if ((await isBlockedBetween(this.prisma, user.id, invite.inviterId)) || (await hiddenFromMinor(this.prisma, user.id, [invite.inviterId])).size) throw new NotFoundException('This invite is no longer open.');
-    await this.assertCanJoin(this.prisma, user.id, guild);
-    await this.addMember(guild, user.id, 'invite');
-    if (invite.inviterId !== guild.leaderId) {
-      const character = await this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } });
-      const pending = await this.notifications.create([{ userId: invite.inviterId, category: 'social', title: guild.name, body: `${character.name} accepted your invite.`, data: { screen: 'guild', guildId: guild.id }, actorId: user.id }]);
+    await this.joinByInvite(user.id, guild, invite.inviterId);
+    return this.detail(user, guild.id);
+  }
+
+  /** The athlete's open invite to a guild: not lapsed, and not from someone they blocked or the minor rule hides. */
+  private async openInvite(userId: string, guildId: string) {
+    const invite = await this.prisma.guildInvite.findFirst({ where: { guildId, inviteeId: userId, createdAt: { gt: inviteCutoff() } }, select: { id: true, guildId: true, inviterId: true, createdAt: true } });
+    if (!invite) return null;
+    if ((await isBlockedBetween(this.prisma, userId, invite.inviterId)) || (await hiddenFromMinor(this.prisma, userId, [invite.inviterId])).size) return null;
+    return invite;
+  }
+
+  /** Join through an invite (the usual join checks apply) and tell the inviter. */
+  private async joinByInvite(userId: string, guild: GuildRow & { _count: { members: number } }, inviterId: string): Promise<void> {
+    await this.assertCanJoin(this.prisma, userId, guild);
+    await this.addMember(guild, userId, 'invite');
+    // The leader already hears that someone joined.
+    if (inviterId !== guild.leaderId) {
+      const character = await this.prisma.character.findUniqueOrThrow({ where: { userId }, select: { name: true } });
+      const pending = await this.notifications.create([{ userId: inviterId, category: 'social', title: guild.name, body: `${character.name} accepted your invite.`, data: { screen: 'guild', guildId: guild.id }, actorId: userId }]);
       void this.notifications.push(pending);
     }
-    return this.detail(user, guild.id);
   }
 
   /** Declining is silent, like declining a join request. */

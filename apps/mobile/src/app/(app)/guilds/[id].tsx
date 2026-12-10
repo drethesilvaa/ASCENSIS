@@ -14,6 +14,7 @@ import { formatDate, formatNumber, formatTime, relativeTime } from '@/lib/format
 import { useAuth } from '@/stores/auth';
 import { colors, radius, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
+import { removed, saved } from '@/lib/cycleHaptics';
 
 type Tab = 'week' | 'feed' | 'members' | 'events';
 const TABS: { value: Tab; label: string }[] = [
@@ -107,7 +108,8 @@ function Hero({ d }: { d: GuildDetail }) {
       </View>
       {d.myRole ? (
         <Row gap={space.sm} style={{ marginTop: space.lg, alignSelf: 'stretch' }}>
-          <Button small variant="secondary" icon="users" label="Invite" onPress={share} style={{ flex: 1 }} />
+          {manager ? <Button small variant="secondary" icon="users" label="Invite friends" onPress={() => router.push({ pathname: '/guilds/invite', params: { id: g.id } })} style={{ flex: 1 }} /> : null}
+          <Button small variant="secondary" icon="share" label={manager ? 'Share' : 'Invite'} onPress={share} style={{ flex: 1 }} />
           {g.chatUrl ? <Button small variant="secondary" icon="link" label="Group chat" onPress={openChat} style={{ flex: 1 }} /> : manager && d.myRole === 'leader' ? <Button small variant="ghost" icon="link" label="Add group chat" onPress={() => router.push({ pathname: '/guilds/edit', params: { id: g.id } })} style={{ flex: 1 }} /> : null}
         </Row>
       ) : null}
@@ -132,8 +134,11 @@ function JoinPanel({ d }: { d: GuildDetail }) {
   const join = useApiMutation<void>(() => ({ path: `/guilds/${g.id}/join`, method: 'POST', body: { inviteCode: code.trim() || undefined } }));
   const ask = useApiMutation<void>(() => ({ path: `/guilds/${g.id}/requests`, method: 'POST', body: { message: message.trim() } }));
   const cancel = useApiMutation<void>(() => ({ path: `/guilds/${g.id}/requests`, method: 'DELETE' }));
-  const error = join.error ?? ask.error ?? cancel.error;
+  const accept = useApiMutation<void>(() => ({ path: `/guilds/invites/${d.myInvite!.id}/accept`, method: 'POST' }));
+  const decline = useApiMutation<void>(() => ({ path: `/guilds/invites/${d.myInvite!.id}/decline`, method: 'POST' }));
+  const error = join.error ?? ask.error ?? cancel.error ?? accept.error ?? decline.error;
   const atLimit = !!mine.data && mine.data.guilds.length >= mine.data.limit;
+  const invite = d.myInvite;
 
   return (
     <Card style={{ marginTop: space.md }}>
@@ -142,6 +147,16 @@ function JoinPanel({ d }: { d: GuildDetail }) {
         <Notice>You are in {mine.data!.limit} guilds, the most at once. Leave one to join this guild.</Notice>
       ) : g.full ? (
         <Notice>This guild is full for now. It makes room as it levels up.</Notice>
+      ) : invite ? (
+        <>
+          <T variant="heading">You’re invited</T>
+          {invite.inviter ? <View style={{ marginTop: space.sm }}><PlayerRow player={invite.inviter} right={<T variant="tiny">{relativeTime(invite.createdAt)}</T>} /></View> : null}
+          <T variant="small" style={{ marginTop: space.xs, marginBottom: space.md }}>Accept to join {g.name}. Your training starts counting toward the guild’s goals, streak and league from today.</T>
+          <Row gap={space.sm}>
+            <Button label="Accept" icon="check" onPress={() => accept.mutate(undefined, { onSuccess: saved })} loading={accept.isPending} disabled={decline.isPending} style={{ flex: 1 }} />
+            <Button label="Decline" variant="ghost" onPress={() => decline.mutate(undefined, { onSuccess: removed })} loading={decline.isPending} disabled={accept.isPending} style={{ flex: 1 }} />
+          </Row>
+        </>
       ) : g.isOpen ? (
         <>
           <T variant="heading">Join {g.name}</T>

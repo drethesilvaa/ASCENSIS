@@ -539,6 +539,8 @@ export interface GuildDetail {
   }) | null;
   myRole: GuildRole | null;
   myRequest?: { createdAt: string } | null;
+  /** A pending invite from a leader or officer (older API builds omit it). */
+  myInvite?: { id: string; createdAt: string; inviter: PlayerCard | null } | null;
   pendingRequests?: number;
   week?: {
     start: string; end: string; daysLeft: number; xp: number; score: number; trained: number; members: number;
@@ -993,4 +995,18 @@ export interface Report extends PeriodTotals {
   rank: { key: string; name: string } | null;
   puzzles: number;
   months: { month: string; sessions: number; minutes: number }[] | null;
+}
+
+/** An invite to a guild, waiting for the athlete's answer. */
+export interface GuildInviteView {
+  id: string;
+  createdAt: string;
+  guild: GuildSummary;
+  inviter: PlayerCard | null;
+}
+
+/** A friend a leader or officer could invite. */
+export interface GuildInviteOption {
+  status: 'available' | 'invited' | 'max_guilds' | 'member';
+  player: PlayerCard;
 }
