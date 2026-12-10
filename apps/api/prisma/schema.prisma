@@ -47,8 +47,8 @@ model User {
   /// The creator code this account signed up with (see Referral).
   referral              Referral?
   /// The friend whose invite code this account signed up with, and the accounts that signed up with this one's.
-  invitedBy             FriendInvite? @relation("FriendInviteInvitee")
-  friendInvites         FriendInvite[] @relation("FriendInviteInviter")
+  invitedBy             FriendInvite?            @relation("FriendInviteInvitee")
+  friendInvites         FriendInvite[]           @relation("FriendInviteInviter")
   profile               Profile?
   photo                 ProfilePhoto?
   character             Character?
@@ -72,6 +72,8 @@ model User {
   achievements          UserAchievement[]
   guildMemberships      GuildMember[]
   guildJoinRequests     GuildJoinRequest[]
+  guildInvitesSent      GuildInvite[]            @relation("GuildInviter")
+  guildInvitesReceived  GuildInvite[]            @relation("GuildInvitee")
   guildEventRsvps       GuildEventRsvp[]
   guildCheersSent       GuildCheer[]             @relation("CheerFrom")
   guildCheersReceived   GuildCheer[]             @relation("CheerTo")
@@ -112,6 +114,7 @@ model User {
   passwordResetTokens         PasswordResetToken[]
   cycleSettings               CycleSettings?
   cycleDays                   CycleDay[]
+  cycleEntries                CycleEntry[]
   blocksGiven                 Block[]                    @relation("Blocker")
   blocksReceived              Block[]                    @relation("Blocked")
   mutesGiven                  Mute[]                     @relation("Muter")
@@ -132,12 +135,12 @@ model User {
   coachConsentsReceived       CoachConsent[]             @relation("ClientConsents")
   coachClientProfiles         CoachClient[]              @relation("CoachClientCoach")
   athleteClientProfiles       CoachClient[]              @relation("CoachClientAthlete")
-  coachCheckIns               CoachCheckIn[]              @relation("CoachCheckInAthlete")
-  coachCommentsAuthored       CoachComment[]              @relation("CoachCommentAuthor")
-  coachMealPlans              CoachMealPlan[]             @relation("CoachMealPlanCoach")
-  athleteMealPlans            CoachMealPlan[]             @relation("CoachMealPlanAthlete")
-  progressPhotos              ProgressPhoto[]             @relation("ProgressPhotoAthlete")
-  progressPhotoShares         ProgressPhotoShare[]        @relation("ProgressPhotoShareCoach")
+  coachCheckIns               CoachCheckIn[]             @relation("CoachCheckInAthlete")
+  coachCommentsAuthored       CoachComment[]             @relation("CoachCommentAuthor")
+  coachMealPlans              CoachMealPlan[]            @relation("CoachMealPlanCoach")
+  athleteMealPlans            CoachMealPlan[]            @relation("CoachMealPlanAthlete")
+  progressPhotos              ProgressPhoto[]            @relation("ProgressPhotoAthlete")
+  progressPhotoShares         ProgressPhotoShare[]       @relation("ProgressPhotoShareCoach")
   organisationMemberships     OrganisationMember[]
   organisationsLed            Organisation[]             @relation("OrganisationOwner")
   organisationInvitesSent     OrganisationInvitation[]   @relation("OrganisationInviteSender")
@@ -422,18 +425,18 @@ model CoachConsent {
 /// This is deliberately separate from consent: a coach can keep goals and
 /// service status without being allowed to read the athlete's general sessions.
 model CoachClient {
-  coachId       String   @db.Uuid
-  athleteId     String   @db.Uuid
-  status        String   @default("active")
-  goals         String   @default("")
-  privateNotes  String   @default("")
-  tags          String[] @default([])
-  startedOn     String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  coachId      String   @db.Uuid
+  athleteId    String   @db.Uuid
+  status       String   @default("active")
+  goals        String   @default("")
+  privateNotes String   @default("")
+  tags         String[] @default([])
+  startedOn    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  coach         User     @relation("CoachClientCoach", fields: [coachId], references: [id], onDelete: Cascade)
-  athlete       User     @relation("CoachClientAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  coach   User @relation("CoachClientCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete User @relation("CoachClientAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
 
   @@id([coachId, athleteId])
   @@index([coachId, status])
@@ -442,22 +445,22 @@ model CoachClient {
 
 /// A short weekly wellbeing/accountability form owned by the athlete.
 model CoachCheckIn {
-  id            String         @id @default(uuid()) @db.Uuid
-  athleteId     String         @db.Uuid
-  weekStart     String
-  energy        Int
-  sleep         Int
-  soreness      Int
-  stress        Int
-  adherence     Int?
-  bodyweightKg  Float?
-  win           String?
-  struggle      String?
-  note          String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  athlete       User           @relation("CoachCheckInAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
-  comments      CoachComment[]
+  id           String         @id @default(uuid()) @db.Uuid
+  athleteId    String         @db.Uuid
+  weekStart    String
+  energy       Int
+  sleep        Int
+  soreness     Int
+  stress       Int
+  adherence    Int?
+  bodyweightKg Float?
+  win          String?
+  struggle     String?
+  note         String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  athlete      User           @relation("CoachCheckInAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  comments     CoachComment[]
 
   @@unique([athleteId, weekStart])
   @@index([athleteId, weekStart])
@@ -480,60 +483,60 @@ model CoachComment {
 }
 
 model CoachMealPlan {
-  id            String       @id @default(uuid()) @db.Uuid
-  coachId       String       @db.Uuid
-  athleteId     String       @db.Uuid
-  name          String
-  note          String?
-  targets       Json
-  active        Boolean      @default(true)
-  editedAt      DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  coach         User         @relation("CoachMealPlanCoach", fields: [coachId], references: [id], onDelete: Cascade)
-  athlete       User         @relation("CoachMealPlanAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
-  meals         CoachMeal[]
+  id        String      @id @default(uuid()) @db.Uuid
+  coachId   String      @db.Uuid
+  athleteId String      @db.Uuid
+  name      String
+  note      String?
+  targets   Json
+  active    Boolean     @default(true)
+  editedAt  DateTime?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  coach     User        @relation("CoachMealPlanCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  athlete   User        @relation("CoachMealPlanAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  meals     CoachMeal[]
 
   @@index([coachId, athleteId, active])
   @@index([athleteId, active])
 }
 
 model CoachMeal {
-  id           String       @id @default(uuid()) @db.Uuid
-  planId       String       @db.Uuid
-  dayType      String       @default("any")
+  id           String        @id @default(uuid()) @db.Uuid
+  planId       String        @db.Uuid
+  dayType      String        @default("any")
   order        Int
   name         String
   description  String
   time         String?
-  alternatives String[]     @default([])
+  alternatives String[]      @default([])
   plan         CoachMealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
 
   @@index([planId, dayType, order])
 }
 
 model ProgressPhoto {
-  id          String               @id @default(uuid()) @db.Uuid
-  athleteId   String               @db.Uuid
-  takenOn     String
-  label       String?
-  data        Bytes?
-  storageKey  String?              @unique
-  mimeType    String
-  byteSize    Int
-  createdAt   DateTime             @default(now())
-  athlete     User                 @relation("ProgressPhotoAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
-  shares      ProgressPhotoShare[]
+  id         String               @id @default(uuid()) @db.Uuid
+  athleteId  String               @db.Uuid
+  takenOn    String
+  label      String?
+  data       Bytes?
+  storageKey String?              @unique
+  mimeType   String
+  byteSize   Int
+  createdAt  DateTime             @default(now())
+  athlete    User                 @relation("ProgressPhotoAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
+  shares     ProgressPhotoShare[]
 
   @@index([athleteId, takenOn])
 }
 
 model ProgressPhotoShare {
-  photoId    String        @db.Uuid
-  coachId    String        @db.Uuid
-  sharedAt   DateTime      @default(now())
-  photo      ProgressPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
-  coach      User          @relation("ProgressPhotoShareCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  photoId  String        @db.Uuid
+  coachId  String        @db.Uuid
+  sharedAt DateTime      @default(now())
+  photo    ProgressPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  coach    User          @relation("ProgressPhotoShareCoach", fields: [coachId], references: [id], onDelete: Cascade)
 
   @@id([photoId, coachId])
   @@index([coachId])
@@ -1500,6 +1503,7 @@ model Guild {
 
   members       GuildMember[]
   joinRequests  GuildJoinRequest[]
+  invites       GuildInvite[]
   weeks         GuildWeek[]
   duelsSent     GuildDuel[]        @relation("DuelChallenger")
   duelsReceived GuildDuel[]        @relation("DuelOpponent")
@@ -1542,6 +1546,24 @@ model GuildJoinRequest {
 
   @@id([guildId, userId])
   @@index([userId])
+}
+
+/// A leader or officer inviting a friend who is already on Ascensis. Accepting joins the guild,
+/// open or not; declining, or the invite lapsing after GUILD_LIMITS.inviteDays, removes it.
+model GuildInvite {
+  id        String   @id @default(uuid()) @db.Uuid
+  guildId   String   @db.Uuid
+  inviterId String   @db.Uuid
+  inviteeId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  guild   Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  inviter User  @relation("GuildInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User  @relation("GuildInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, inviteeId])
+  @@index([inviteeId])
+  @@index([inviterId])
 }
 
 /// One settled week of a guild: its league result and streak. Written once, by the scheduler.
@@ -1961,18 +1983,18 @@ model PushToken {
 // ───────────────────────── Health integrations ─────────────────────────
 
 model HealthConnection {
-  userId      String    @db.Uuid
-  provider    String
-  status      String    @default("connected")
+  userId        String    @db.Uuid
+  provider      String
+  status        String    @default("connected")
   /// Data types the athlete granted read access to.
-  scopes      Json?
-  lastSyncAt  DateTime?
-  lastSummary Json?
-  lastError   String?
+  scopes        Json?
+  lastSyncAt    DateTime?
+  lastSummary   Json?
+  lastError     String?
   /// Hold new workouts found by the sync for the athlete to review (edit, confirm or discard) before they count.
   reviewImports Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2328,9 +2350,34 @@ model CycleDay {
   note      String?  @db.VarChar(280)
   /// Answer to "How are you feeling today?" on that day: gentle | rest | none.
   checkIn   String?
+  /// happy | calm | tired | low | irritable | anxious (validated by zod on write). Descriptive only:
+  /// a mood alone is not a symptom day and protects nothing.
+  mood      String?
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// Also serves as the lookup index.
   @@unique([userId, date])
+}
+
+/// A timed entry inside a day (the hourly agenda): what she felt and when. The day row keeps the flow;
+/// entries add mood, symptoms and a note at a time. Symptoms in an entry make that day a symptom day.
+model CycleEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  /// Calendar day in the athlete's timezone.
+  date      DateTime @db.Date
+  /// Wall-clock "HH:MM" as she saw it, never converted (no timezone).
+  time      String   @db.VarChar(5)
+  /// none | spotting | light | medium | heavy. The day's flow is the heaviest of its own and its entries'.
+  flow      String?
+  /// happy | calm | tired | low | irritable | anxious
+  mood      String?
+  /// Same values as CycleDay.symptoms.
+  symptoms  String[]
+  note      String?  @db.VarChar(280)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
 }

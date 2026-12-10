@@ -1785,6 +1785,8 @@ export const PT: Record<string, string> = {
   'Return to active activity': 'Voltar à atividade em curso',
   'Close activity actions': 'Fechar ações da atividade',
   'Open activity actions': 'Abrir ações da atividade',
+  'Timer runs while you train': 'O cronómetro corre enquanto treinas',
+  'How you feel today': 'Como te sentes hoje',
   // mobile/src/app/(app)/(tabs)/character.tsx
   'Settings': 'Definições',
   'Edit profile': 'Editar perfil',
@@ -6086,6 +6088,7 @@ export const PT: Record<string, string> = {
   'Dates must be YYYY-MM-DD.': 'As datas têm de estar no formato AAAA-MM-DD.',
   'Ask for at most 800 days at once.': 'Pede no máximo 800 dias de cada vez.',
   'You can only log today or earlier.': 'Só podes registar hoje ou dias anteriores.',
+  'You can only log a time that has already passed.': 'Só podes registar uma hora que já passou.',
   'You can log up to two years back.': 'Podes registar até dois anos para trás.',
   'Log how today is going first.': 'Regista primeiro como está a correr o dia de hoje.',
   'Cycle tracking is off.': 'O registo do ciclo está desativado.',

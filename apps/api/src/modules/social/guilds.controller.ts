@@ -35,10 +35,13 @@ import { guildLevel, SOCIAL_REWARDS } from '../progression/social-sync.js';
 import { decodePhoto, guildPhotoPath, photoUploadSchema } from '../users/photo.js';
 import { photoActivity } from './friends.controller.js';
 import { activeGoalKeys, guildGoalTarget, guildWeekStats, hiddenFromMinor, logGuild, sessionsPerMemberWeek, utcToday, weekOf } from './guild-rules.js';
-import { cardsFor } from './players.js';
+import { cardsFor, friendIds } from './players.js';
 
 /** maxPerUser keeps several-guild membership social rather than a way to farm guild quests. */
-export const GUILD_LIMITS = { maxMembers: 50, maxPerUser: 5, maxCheersPerWeek: 3 } as const;
+export const GUILD_LIMITS = { maxMembers: 50, maxPerUser: 5, maxCheersPerWeek: 3, inviteDays: 14, maxPendingInvites: 25 } as const;
+
+/** Invites older than this have lapsed. */
+const inviteCutoff = (): Date => new Date(Date.now() - GUILD_LIMITS.inviteDays * 86_400_000);
 
 const sigils = APPEARANCE_OPTIONS.sigil.map((s) => s.key) as [string, ...string[]];
 const colors = APPEARANCE_OPTIONS.accentColor.map((c) => c.key) as [string, ...string[]];
@@ -72,6 +75,7 @@ const updateSchema = z.object({
 });
 const joinSchema = z.object({ inviteCode: z.string().trim().max(16).optional() });
 const requestSchema = z.object({ message: z.string().trim().max(200).default('') });
+const inviteSchema = z.object({ userId: z.uuid() });
 const roleSchema = z.object({ role: z.enum(['officer', 'member', 'leader']) });
 const listQuery = z.object({
   q: z.string().trim().max(32).optional(),
@@ -241,7 +245,7 @@ export class GuildsController {
         pendingRequests: role === 'member' ? 0 : g._count.joinRequests,
       };
     }));
-    return { guilds, limit: GUILD_LIMITS.maxPerUser };
+    return { guilds, limit: GUILD_LIMITS.maxPerUser, invites: await this.myInvites(user.id) };
   }
 
   private async assertRoomForAnother(userId: string, verb: string): Promise<void> {
@@ -281,11 +285,12 @@ export class GuildsController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     const today = todayFor(profile.utcOffsetMinutes);
     const week = weekOf(today);
-    const [cards, stats, cheers, myRequest, duel, nextEvent, hiddenMinor, cheerable, standings] = await Promise.all([
+    const [cards, stats, cheers, myRequest, invite, duel, nextEvent, hiddenMinor, cheerable, standings] = await Promise.all([
       cardsFor(this.prisma, memberIds),
       guildWeekStats(this.prisma, [id], week).then((m) => m.get(id)),
       mine ? this.prisma.guildCheer.findMany({ where: { guildId: id, weekStart: week.start }, select: { fromId: true, toId: true } }) : Promise.resolve([]),
       mine ? Promise.resolve(null) : this.prisma.guildJoinRequest.findUnique({ where: { guildId_userId: { guildId: id, userId: user.id } }, select: { createdAt: true } }),
+      mine ? Promise.resolve(null) : this.prisma.guildInvite.findFirst({ where: { guildId: id, inviteeId: user.id, createdAt: { gt: inviteCutoff() } }, select: { id: true, inviterId: true, createdAt: true } }),
       this.prisma.guildDuel.findFirst({ where: { status: { in: ['active', 'pending'] }, OR: [{ challengerId: id }, { opponentId: id }] }, orderBy: { createdAt: 'desc' }, include: { challenger: true, opponent: true } }),
       mine ? this.prisma.guildEvent.findFirst({ where: { guildId: id, cancelledAt: null, startsAt: { gte: new Date(Date.now() - 2 * 3_600_000) } }, orderBy: { startsAt: 'asc' }, include: { _count: { select: { rsvps: true } } } }) : Promise.resolve(null),
       mine ? hiddenFromMinor(this.prisma, user.id, memberIds) : Promise.resolve(new Set<string>()),
@@ -337,6 +342,8 @@ export class GuildsController {
       },
       myRole: mine?.role ?? null,
       myRequest,
+      // An invite from a leader or officer: accepting joins even a closed guild.
+      myInvite: invite ? { id: invite.id, createdAt: invite.createdAt, inviter: (await cardsFor(this.prisma, [invite.inviterId])).get(invite.inviterId) ?? null } : null,
       pendingRequests: manager ? guild._count.joinRequests : 0,
       week: {
         start: week.start, end: week.end, daysLeft: Math.max(0, Math.round((Date.parse(week.end) - Date.parse(today)) / 86_400_000)),
@@ -454,7 +461,7 @@ export class GuildsController {
     if (guild._count.members >= guildMemberCap(guild.level)) throw new ConflictException(`This guild is full (${guildMemberCap(guild.level)} members at level ${guild.level}).`);
   }
 
-  private async addMember(guild: GuildRow, userId: string, via: 'open' | 'code' | 'request'): Promise<void> {
+  private async addMember(guild: GuildRow, userId: string, via: 'open' | 'code' | 'request' | 'invite'): Promise<void> {
     const [profile, character] = await Promise.all([
       this.prisma.profile.findUniqueOrThrow({ where: { userId } }),
       this.prisma.character.findUniqueOrThrow({ where: { userId }, select: { name: true } }),
@@ -462,6 +469,7 @@ export class GuildsController {
     await this.prisma.$transaction([
       this.prisma.guildMember.create({ data: { userId, guildId: guild.id, joinedLocalOn: todayFor(profile.utcOffsetMinutes) } }),
       this.prisma.guildJoinRequest.deleteMany({ where: { guildId: guild.id, userId } }),
+      this.prisma.guildInvite.deleteMany({ where: { guildId: guild.id, inviteeId: userId } }),
     ]);
     await logGuild(this.prisma, guild.id, 'joined', { via }, userId);
     const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: guild.id }, actorId: userId }]);
@@ -589,6 +597,112 @@ export class GuildsController {
     await this.requireRole(user.id, id, ['leader', 'officer']);
     await this.prisma.guildJoinRequest.deleteMany({ where: { guildId: id, userId } });
     return this.requests(user, id);
+  }
+
+  // ───────────────────────── Invites ─────────────────────────
+
+  /** Pending invites to the athlete, newest first. Lapsed ones, and guilds that would now be hidden from them, are left out. */
+  private async myInvites(userId: string) {
+    await this.prisma.guildInvite.deleteMany({ where: { inviteeId: userId, createdAt: { lte: inviteCutoff() } } });
+    const rows = await this.prisma.guildInvite.findMany({
+      where: { inviteeId: userId },
+      orderBy: { createdAt: 'desc' },
+      include: { guild: { include: { _count: { select: { members: true } } } } },
+    });
+    const visible = [];
+    for (const r of rows) {
+      if ((await isBlockedBetween(this.prisma, userId, r.inviterId)) || (await isBlockedBetween(this.prisma, userId, r.guild.leaderId))) continue;
+      if ((await hiddenFromMinor(this.prisma, userId, [r.inviterId, r.guild.leaderId])).size) continue;
+      visible.push(r);
+    }
+    const cards = await cardsFor(this.prisma, visible.map((r) => r.inviterId));
+    return visible.map((r) => ({ id: r.id, createdAt: r.createdAt, guild: publicGuild(r.guild, r.guild._count.members), inviter: cards.get(r.inviterId) ?? null }));
+  }
+
+  /** Leaders and officers: their friends, and whether each can be invited. Blocked friends, and friends the minor rule hides, are left out. */
+  @Get(':id/invites')
+  async inviteOptions(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.requireRole(user.id, id, ['leader', 'officer']);
+    const guild = await this.prisma.guild.findUniqueOrThrow({ where: { id }, include: { _count: { select: { members: true } } } });
+    const friends = await friendIds(this.prisma, user.id);
+    const hidden = new Set<string>();
+    for (const f of friends) {
+      if ((await isBlockedBetween(this.prisma, f, guild.leaderId)) || (await hiddenFromMinor(this.prisma, f, [user.id, guild.leaderId])).size) hidden.add(f);
+    }
+    const shown = friends.filter((f) => !hidden.has(f));
+    const [cards, members, invites, counts] = await Promise.all([
+      cardsFor(this.prisma, shown),
+      this.prisma.guildMember.findMany({ where: { guildId: id, userId: { in: shown } }, select: { userId: true } }),
+      this.prisma.guildInvite.findMany({ where: { guildId: id, inviteeId: { in: shown }, createdAt: { gt: inviteCutoff() } }, select: { inviteeId: true } }),
+      this.prisma.guildMember.groupBy({ by: ['userId'], where: { userId: { in: shown } }, _count: { _all: true } }),
+    ]);
+    const inGuild = new Set(members.map((m) => m.userId));
+    const invited = new Set(invites.map((i) => i.inviteeId));
+    const full = new Map(counts.map((c) => [c.userId, c._count._all >= GUILD_LIMITS.maxPerUser]));
+    const status = (f: string) => (inGuild.has(f) ? 'member' : invited.has(f) ? 'invited' : full.get(f) ? 'max_guilds' : 'available');
+    const order = { available: 0, invited: 1, max_guilds: 2, member: 3 } as const;
+    const options = shown
+      .filter((f) => cards.has(f))
+      .map((f) => ({ status: status(f), player: cards.get(f)! }))
+      .sort((a, b) => order[a.status] - order[b.status] || a.player.name.localeCompare(b.player.name));
+    return { friends: options, guildFull: guild._count.members >= guildMemberCap(guild.level), inviteDays: GUILD_LIMITS.inviteDays };
+  }
+
+  /** Invite a friend who is already on Ascensis. They are told, and can accept even if the guild is closed. */
+  @Post(':id/invites')
+  async invite(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
+    await this.requireRole(user.id, id, ['leader', 'officer']);
+    const guild = await this.prisma.guild.findUniqueOrThrow({ where: { id }, include: { _count: { select: { members: true } } } });
+    const inviteeId = body.userId;
+    // Not a friend, blocked, or hidden by the minor rule: all look the same.
+    if (!(await friendIds(this.prisma, user.id)).includes(inviteeId)) throw new NotFoundException('You can only invite friends.');
+    if ((await isBlockedBetween(this.prisma, inviteeId, guild.leaderId)) || (await hiddenFromMinor(this.prisma, inviteeId, [user.id, guild.leaderId])).size) throw new NotFoundException('You can only invite friends.');
+    if (await this.prisma.guildMember.findUnique({ where: { userId_guildId: { userId: inviteeId, guildId: id } } })) throw new ConflictException('They are already in this guild.');
+    if ((await this.prisma.guildMember.count({ where: { userId: inviteeId } })) >= GUILD_LIMITS.maxPerUser) throw new ConflictException(`They are already in ${GUILD_LIMITS.maxPerUser} guilds.`);
+    if (guild._count.members >= guildMemberCap(guild.level)) throw new ConflictException(`This guild is full (${guildMemberCap(guild.level)} members at level ${guild.level}).`);
+
+    await this.prisma.guildInvite.deleteMany({ where: { guildId: id, createdAt: { lte: inviteCutoff() } } });
+    const existing = await this.prisma.guildInvite.findUnique({ where: { guildId_inviteeId: { guildId: id, inviteeId } } });
+    if (!existing) {
+      if ((await this.prisma.guildInvite.count({ where: { guildId: id } })) >= GUILD_LIMITS.maxPendingInvites) throw new ConflictException(`A guild can have ${GUILD_LIMITS.maxPendingInvites} invites waiting at once.`);
+      await this.prisma.guildInvite.create({ data: { guildId: id, inviterId: user.id, inviteeId } });
+      const character = await this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } });
+      const pending = await this.notifications.create([{ userId: inviteeId, category: 'social', title: guild.name, body: `${character.name} invited you to join the guild.`, data: { screen: 'guild', guildId: id }, actorId: user.id }]);
+      void this.notifications.push(pending);
+    }
+    return this.inviteOptions(user, id);
+  }
+
+  /** Withdraw an invite (leader or officer). */
+  @Delete(':id/invites/:userId')
+  async cancelInvite(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
+    await this.requireRole(user.id, id, ['leader', 'officer']);
+    await this.prisma.guildInvite.deleteMany({ where: { guildId: id, inviteeId: userId } });
+    return this.inviteOptions(user, id);
+  }
+
+  /** Accept an invite: the same rules as joining (blocks, the minor rule, 5 guilds, the member cap), without the invite code. */
+  @Post('invites/:inviteId/accept')
+  async acceptInvite(@CurrentUser() user: AuthUser, @Param('inviteId', ParseUUIDPipe) inviteId: string) {
+    const invite = await this.prisma.guildInvite.findFirst({ where: { id: inviteId, inviteeId: user.id, createdAt: { gt: inviteCutoff() } } });
+    if (!invite) throw new NotFoundException('This invite is no longer open.');
+    const guild = await this.prisma.guild.findUniqueOrThrow({ where: { id: invite.guildId }, include: { _count: { select: { members: true } } } });
+    if ((await isBlockedBetween(this.prisma, user.id, invite.inviterId)) || (await hiddenFromMinor(this.prisma, user.id, [invite.inviterId])).size) throw new NotFoundException('This invite is no longer open.');
+    await this.assertCanJoin(this.prisma, user.id, guild);
+    await this.addMember(guild, user.id, 'invite');
+    if (invite.inviterId !== guild.leaderId) {
+      const character = await this.prisma.character.findUniqueOrThrow({ where: { userId: user.id }, select: { name: true } });
+      const pending = await this.notifications.create([{ userId: invite.inviterId, category: 'social', title: guild.name, body: `${character.name} accepted your invite.`, data: { screen: 'guild', guildId: guild.id }, actorId: user.id }]);
+      void this.notifications.push(pending);
+    }
+    return this.detail(user, guild.id);
+  }
+
+  /** Declining is silent, like declining a join request. */
+  @HttpCode(204)
+  @Post('invites/:inviteId/decline')
+  async declineInvite(@CurrentUser() user: AuthUser, @Param('inviteId', ParseUUIDPipe) inviteId: string): Promise<void> {
+    await this.prisma.guildInvite.deleteMany({ where: { id: inviteId, inviteeId: user.id } });
   }
 
   // ───────────────────────── Feed and cheers ─────────────────────────

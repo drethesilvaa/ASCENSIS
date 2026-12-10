@@ -8,6 +8,8 @@ import {
   cycleLengths,
   cycleProtectedDates,
   estimateNext,
+  estimateOverdueDays,
+  periodsToEstimate,
   gentleCardHidden,
   gentleQuestToday,
   isPeriodDay,
@@ -267,5 +269,36 @@ describe('cycle: gap note', () => {
     expect(cycleGapNote({ ...base, dismissedOn: '2025-12-20' })).not.toBeNull();
     // Dismissed on the very day the last period started still covers this gap.
     expect(cycleGapNote({ ...base, dismissedOn: '2026-01-01' })).toBeNull();
+  });
+});
+
+describe('cycle: overdue estimate', () => {
+  const list = periods(flows(startsFrom('2026-01-01', [28, 30])));
+  const e = estimateNext(list); // window ends 2026-04-01
+
+  it('is null until the window has passed', () => {
+    expect(estimateOverdueDays(e, list, '2026-03-20')).toBeNull();
+    expect(estimateOverdueDays(e, list, '2026-04-01')).toBeNull();
+  });
+  it('counts days past the window end', () => {
+    expect(estimateOverdueDays(e, list, '2026-04-02')).toBe(1);
+    expect(estimateOverdueDays(e, list, '2026-04-11')).toBe(10);
+  });
+  it('is null with no estimate, or once a period is under way', () => {
+    expect(estimateOverdueDays(estimateNext([]), [], '2026-04-11')).toBeNull();
+    expect(estimateOverdueDays(null, list, '2026-04-11')).toBeNull();
+    const started = periods([...flows(startsFrom('2026-01-01', [28, 30])), { date: '2026-04-08', flow: 'medium' }]);
+    expect(estimateOverdueDays(e, started, '2026-04-08')).toBeNull();
+  });
+});
+
+describe('cycle: periods left to an estimate', () => {
+  it('counts down from three periods, ignoring mis-logged gaps', () => {
+    expect(periodsToEstimate([])).toBe(3);
+    expect(periodsToEstimate(periods(flows(startsFrom('2026-01-01', []))))).toBe(2);
+    expect(periodsToEstimate(periods(flows(startsFrom('2026-01-01', [28]))))).toBe(1);
+    expect(periodsToEstimate(periods(flows(startsFrom('2026-01-01', [28, 30]))))).toBe(0);
+    // A 60-day gap is a probable missed log: it counts for nothing.
+    expect(periodsToEstimate(periods(flows(startsFrom('2026-01-01', [60, 28]))))).toBe(1);
   });
 });

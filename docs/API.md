@@ -199,12 +199,18 @@ Opt-in, GDPR Art. 9 data. Everything except `GET/PUT /cycle/settings` and `DELET
 | --- | --- | --- |
 | GET | `/cycle/settings` | `{ enabled, context, remindersOn, consentAt, consentVersion, consent: { status: none\|current\|notice\|outdated, currentVersion } }` |
 | PUT | `/cycle/settings` | `{ enabled?, consent?, consentVersion?, context?, remindersOn? }`. Turning on needs `consent: true` with the current version. A profile set to `male` cannot turn it on (403 `cycle_not_offered`); turning off and `DELETE /cycle` always work. Turning off keeps the data (use `DELETE /cycle` to wipe). `context`: `none, hormonal_contraception, pregnancy, perimenopause, other` (no estimate unless `none`). |
-| GET | `/cycle/days?from&to` | Logged days in a range (at most 800 days) |
-| PUT | `/cycle/days/:date` | `{ flow?, symptoms?, note? }`; `flow` is `none, spotting, light, medium, heavy`; note up to 280 characters. A body with nothing logged deletes the day. |
-| DELETE | `/cycle/days/:date` | Removes one day |
+| POST | `/cycle/days/search` | `{ from, to }`: logged days in a range (at most 800 days). A POST so the dates are not in a URL, which proxies log. |
+| PUT | `/cycle/day` | `{ date, flow?, symptoms?, note? }`; `flow` is `none, spotting, light, medium, heavy`; note up to 280 characters; `mood` is `happy, calm, tired, low, irritable, anxious` or null (left out keeps the day's mood). A body with nothing logged, mood included, deletes the day. Not in the future, at most 2 years back. |
+| PUT | `/cycle/period` | `{ start, end?, flow? }` (`flow` light, medium or heavy; medium by default): logs every day of a period in one go, at most 14 days, not in the future, at most 2 years back. Days that already log a period flow keep it; the others, spotting-only days included, get the chosen flow; symptoms and notes are untouched. Without `end` only the start day is logged. Returns the days of the range. |
+| POST | `/cycle/day/delete` | `{ date }`: removes one day and its timed entries, any past date. |
+| PUT | `/cycle/entry` | `{ id?, date, time, flow?, mood?, symptoms?, note? }`: adds a timed entry inside a day (the hourly agenda), or edits one when `id` is given. `time` is wall-clock `HH:MM`, and on today not later than the athlete's current local time (`future_time`). At least one of flow, mood, symptoms or note; a flow on an entry counts toward the day's flow (the heaviest of the day's own and its entries' wins, so it can start a period); at most 40 entries a day; today or earlier, at most 2 years back. Symptoms in an entry make that day a symptom day. Returns the day. |
+| POST | `/cycle/entry/delete` | `{ id }`: removes one entry (404 if it is not yours). Returns the day. |
+| GET | `/cycle/days?from&to` | Legacy (dates in the URL), old app builds only. Same as `days/search`. |
+| PUT | `/cycle/days/:date` | Legacy, old app builds only. `{ flow?, symptoms?, note? }`; `flow` is `none, spotting, light, medium, heavy`; note up to 280 characters. A body with nothing logged deletes the day. |
+| DELETE | `/cycle/days/:date` | Legacy, old app builds only. Removes one day |
 | PUT | `/cycle/check-in` | `{ choice: gentle\|rest\|none }` for today; `gentle` adds a 0 XP gentle quest |
 | POST | `/cycle/gap-dismiss` | Hides the cycle-gap note until the next period |
-| GET | `/cycle/summary` | `today, context, currentPeriod, estimate (windowStart, windowEnd, confidence: preliminary\|established\|irregular), cycleLengths, insight, gapNote, checkIn, consentNotice`. `gapNote` is always null unless `CYCLE_GAP_NOTE_ENABLED=true`. |
+| GET | `/cycle/summary` | `today, time (the athlete's local HH:MM), context, currentPeriod, estimate (windowStart, windowEnd, confidence: preliminary\|established\|irregular), periodsLogged, periodsToEstimate (periods still to log before an estimate; null when the context turns it off), overdueDays (days past the estimate window with no period logged, else null), cycleLengths, insight, gapNote, checkIn, consentNotice`. `gapNote` is always null unless `CYCLE_GAP_NOTE_ENABLED=true`. |
 | DELETE | `/cycle` | Deletes all cycle data and settings, recalculates |
 
 `GET /me/export` includes `cycle: { settings, days }`. Deleting the account deletes the cycle rows (cascade).

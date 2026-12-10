@@ -3,35 +3,41 @@ import {
   ageBracket,
   checkInState,
   currentPeriod,
+  estimateOverdueDays,
   cycleGapNote,
   cycleInsight,
   cycleLengths,
   estimateNext,
   getActivityType,
+  isPeriodDay,
   isSymptomDay,
   periods,
+  periodsToEstimate,
   type CycleCheckIn,
   type CycleContext,
   type CycleFlow,
+  type CycleMood,
   type CycleSymptom,
 } from '@ascensis/engine';
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, NotFoundException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Clock, todayFor } from '../../common/dates.js';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { Env } from '../../config/env.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { CYCLE_CONSENT, consentStatus, cycleActive } from './consent.js';
-import { dayToDb, dbToDay, isCalendarDay, toLog, type CycleDayRow } from './cycle-data.js';
+import { dayToDb, dbToDay, ENTRY_SELECT, entryView, isCalendarDay, MAX_ENTRIES_PER_DAY, mergedLogs, toLog, type CycleDayRow, type CycleEntryRow } from './cycle-data.js';
 
 /** How far back a day can be written. Deleting has no limit, so old entries can always go. */
 export const CYCLE_WRITE_BACK_YEARS = 2;
 /** Widest range one `GET /cycle/days` may ask for. */
 export const CYCLE_MAX_RANGE_DAYS = 800;
+/** Longest period `PUT /cycle/period` fills in one go. */
+export const CYCLE_MAX_PERIOD_DAYS = 14;
 /** Recalculations started by the cycle are labelled neutrally in the athlete's own history. */
 export const CYCLE_RECALC_TRIGGER = 'rest_days_updated';
 
-const DAY_SELECT = { date: true, flow: true, symptoms: true, note: true, checkIn: true } as const;
+const DAY_SELECT = { date: true, flow: true, symptoms: true, note: true, checkIn: true, mood: true } as const;
 
 export interface SettingsInput {
   enabled?: boolean;
@@ -42,10 +48,21 @@ export interface SettingsInput {
   remindersOn?: boolean;
 }
 
+export interface EntryInput {
+  id?: string;
+  date: string;
+  time: string;
+  flow?: CycleFlow | null;
+  mood?: CycleMood | null;
+  symptoms?: CycleSymptom[];
+  note?: string | null;
+}
+
 export interface DayInput {
   flow?: CycleFlow | null;
   symptoms?: CycleSymptom[];
   note?: string | null;
+  mood?: CycleMood | null;
 }
 
 /**
@@ -128,6 +145,7 @@ export class CycleService {
   }
 
   private async wipeIn(tx: Tx, userId: string): Promise<void> {
+    await tx.cycleEntry.deleteMany({ where: { userId } });
     await tx.cycleDay.deleteMany({ where: { userId } });
     await tx.cycleSettings.deleteMany({ where: { userId } });
   }
@@ -138,33 +156,31 @@ export class CycleService {
     if (!isCalendarDay(from) || !isCalendarDay(to)) throw new BadRequestException('Dates must be YYYY-MM-DD.');
     if (from > to || addDays(from, CYCLE_MAX_RANGE_DAYS) < to) throw new BadRequestException('Ask for at most 800 days at once.');
     await this.requireActive(userId);
-    return this.safely('read', async () => {
-      const rows = await this.prisma.cycleDay.findMany({ where: { userId, date: { gte: dayToDb(from), lte: dayToDb(to) } }, select: DAY_SELECT, orderBy: { date: 'asc' } });
-      return { days: rows.map(toView) };
-    });
+    return this.safely('read', async () => ({ days: await this.composeDays(userId, from, to) }));
   }
 
   async putDay(userId: string, date: string, body: DayInput) {
     if (!isCalendarDay(date)) throw new BadRequestException('Dates must be YYYY-MM-DD.');
     const { today } = await this.requireActive(userId);
-    if (date > today) throw new BadRequestException({ message: 'You can only log today or earlier.', code: 'future_date' });
-    if (date < `${Number(today.slice(0, 4)) - CYCLE_WRITE_BACK_YEARS}${today.slice(4)}`) {
-      throw new BadRequestException({ message: 'You can log up to two years back.', code: 'too_old' });
-    }
+    this.assertLoggable(date, today);
     const flow = body.flow ?? null;
     const symptoms = [...new Set(body.symptoms ?? [])];
     const note = body.note?.trim() ? body.note.trim() : null;
-    const empty = (flow === null || flow === 'none') && symptoms.length === 0 && note === null;
+    // Left out keeps the day's mood (an older app build edits a day without knowing about moods): read inside the write.
     await this.safely('write', () =>
       this.withRecalc(
         userId,
         async (tx) => {
+          const current = await tx.cycleDay.findUnique({ where: { userId_date: { userId, date: dayToDb(date) } }, select: { mood: true, checkIn: true } });
+          const mood = body.mood !== undefined ? body.mood : (current?.mood ?? null);
+          // Only a check-in answer keeps an otherwise empty day row alive (timed entries live in their own table).
+          const empty = (flow === null || flow === 'none') && symptoms.length === 0 && note === null && mood === null && !current?.checkIn;
           if (empty) {
             // No empty shells: a day with nothing logged is no row at all.
             await tx.cycleDay.deleteMany({ where: { userId, date: dayToDb(date) } });
             return;
           }
-          const data = { flow, symptoms, note };
+          const data = { flow, symptoms, note, mood };
           await tx.cycleDay.upsert({ where: { userId_date: { userId, date: dayToDb(date) } }, create: { userId, date: dayToDb(date), ...data }, update: data });
         },
         [date],
@@ -173,10 +189,57 @@ export class CycleService {
     return this.dayView(userId, date);
   }
 
+  /**
+   * "My period was from X to Y": one write for the whole range, one recalculation.
+   * Days that already log a period flow keep it; the others (spotting only included, it is replaced) get `flow` (medium by default).
+   * Symptoms and notes already on those days are untouched. Without `end` only the start day is logged.
+   */
+  async putPeriod(userId: string, start: string, end: string | undefined, flow: CycleFlow) {
+    if (!isCalendarDay(start) || (end !== undefined && !isCalendarDay(end))) throw new BadRequestException('Dates must be YYYY-MM-DD.');
+    const last = end ?? start;
+    const { today } = await this.requireActive(userId);
+    if (last < start) throw new BadRequestException({ message: 'The end cannot be before the start.', code: 'period_range' });
+    if (last > today) throw new BadRequestException({ message: 'You can only log today or earlier.', code: 'future_date' });
+    if (start < `${Number(today.slice(0, 4)) - CYCLE_WRITE_BACK_YEARS}${today.slice(4)}`) {
+      throw new BadRequestException({ message: 'You can log up to two years back.', code: 'too_old' });
+    }
+    if (addDays(start, CYCLE_MAX_PERIOD_DAYS - 1) < last) {
+      throw new BadRequestException({ message: 'A period can span up to 14 days here. Log longer ones in two parts.', code: 'period_too_long' });
+    }
+    const dates: string[] = [];
+    for (let d = start; d <= last; d = addDays(d, 1)) dates.push(d);
+    await this.safely('write', () =>
+      this.withRecalc(
+        userId,
+        async (tx) => {
+          const existing = await tx.cycleDay.findMany({ where: { userId, date: { gte: dayToDb(start), lte: dayToDb(last) } }, select: DAY_SELECT });
+          const byDate = new Map(existing.map((r) => [dbToDay(r.date), r]));
+          for (const date of dates) {
+            const row = byDate.get(date);
+            // Keep a period flow that is already logged; fill in the rest.
+            if (row && isPeriodDay(toLog(row))) continue;
+            await tx.cycleDay.upsert({ where: { userId_date: { userId, date: dayToDb(date) } }, create: { userId, date: dayToDb(date), flow, symptoms: [] }, update: { flow } });
+          }
+        },
+        dates,
+      ),
+    );
+    return this.days(userId, start, last);
+  }
+
   async deleteDay(userId: string, date: string) {
     if (!isCalendarDay(date)) throw new BadRequestException('Dates must be YYYY-MM-DD.');
     await this.requireActive(userId);
-    await this.safely('write', () => this.withRecalc(userId, async (tx) => void (await tx.cycleDay.deleteMany({ where: { userId, date: dayToDb(date) } })), [date]));
+    await this.safely('write', () =>
+      this.withRecalc(
+        userId,
+        async (tx) => {
+          await tx.cycleEntry.deleteMany({ where: { userId, date: dayToDb(date) } });
+          await tx.cycleDay.deleteMany({ where: { userId, date: dayToDb(date) } });
+        },
+        [date],
+      ),
+    );
     return { date, day: null };
   }
 
@@ -184,9 +247,15 @@ export class CycleService {
   async checkIn(userId: string, choice: CycleCheckIn) {
     const { today } = await this.requireActive(userId);
     await this.safely('write', async () => {
-      const row = await this.prisma.cycleDay.findUnique({ where: { userId_date: { userId, date: dayToDb(today) } }, select: DAY_SELECT });
-      if (!row || !checkInAllowed(row)) throw new ConflictException({ message: 'Log how today is going first.', code: 'not_a_symptom_day' });
-      await this.withRecalc(userId, async (tx) => void (await tx.cycleDay.update({ where: { userId_date: { userId, date: dayToDb(today) } }, data: { checkIn: choice } })), [today]);
+      const [row, entries] = await Promise.all([
+        this.prisma.cycleDay.findUnique({ where: { userId_date: { userId, date: dayToDb(today) } }, select: DAY_SELECT }),
+        this.prisma.cycleEntry.findMany({ where: { userId, date: dayToDb(today) }, select: { date: true, symptoms: true, flow: true } }),
+      ]);
+      const todays = mergedLogs(row ? [row] : [], entries).find((d) => d.date === today);
+      if (!todays || !isSymptomDay(todays)) throw new ConflictException({ message: 'Log how today is going first.', code: 'not_a_symptom_day' });
+      // A day with only timed entries has no day row yet: the answer creates it.
+      const day = { userId_date: { userId, date: dayToDb(today) } };
+      await this.withRecalc(userId, async (tx) => void (await tx.cycleDay.upsert({ where: day, create: { userId, date: dayToDb(today), symptoms: [], checkIn: choice }, update: { checkIn: choice } })), [today]);
     });
     return this.summary(userId);
   }
@@ -200,10 +269,13 @@ export class CycleService {
   // ───────────────────────── summary ─────────────────────────
 
   async summary(userId: string) {
-    const { today, settings, profile } = await this.requireActive(userId);
+    const { today, time, settings, profile } = await this.requireActive(userId);
     return this.safely('read', async () => {
-      const rows = await this.prisma.cycleDay.findMany({ where: { userId }, select: DAY_SELECT, orderBy: { date: 'asc' } });
-      const logs = rows.map(toLog);
+      const [rows, entryRows] = await Promise.all([
+        this.prisma.cycleDay.findMany({ where: { userId }, select: DAY_SELECT, orderBy: { date: 'asc' } }),
+        this.prisma.cycleEntry.findMany({ where: { userId }, select: { date: true, symptoms: true, flow: true } }),
+      ]);
+      const logs = mergedLogs(rows, entryRows);
       const list = periods(logs);
       const context = settings.context as CycleContext;
       const predicts = context === 'none';
@@ -218,7 +290,7 @@ export class CycleService {
       let gapNote = null;
       if (this.config.get('CYCLE_GAP_NOTE_ENABLED', { infer: true })) {
         const lastActivity = await this.prisma.activity.findFirst({ where: { userId, deletedAt: null }, orderBy: { localDate: 'desc' }, select: { localDate: true } });
-        const lastDay = rows[rows.length - 1] ? dbToDay(rows[rows.length - 1]!.date) : null;
+        const lastDay = logs[logs.length - 1]?.date ?? null;
         const lastLoggedDate = [lastActivity?.localDate ?? null, lastDay].filter((d): d is string => !!d).sort().pop() ?? null;
         gapNote = cycleGapNote({
           enabled: true,
@@ -232,11 +304,18 @@ export class CycleService {
         });
       }
 
+      const estimate = predicts ? estimateNext(list) : null;
+
       return {
         today,
+        /** The athlete's current local time (HH:MM), so the app prefills what the API will accept. */
+        time,
         context,
         currentPeriod: currentPeriod(list, today),
-        estimate: predicts ? estimateNext(list) : null,
+        estimate,
+        periodsLogged: list.length,
+        periodsToEstimate: predicts ? periodsToEstimate(list) : null,
+        overdueDays: estimateOverdueDays(estimate, list, today),
         cycleLengths: cycleLengths(list).slice(-6),
         insight: cycleInsight(list, sessions),
         gapNote,
@@ -249,8 +328,82 @@ export class CycleService {
   // ───────────────────────── helpers ─────────────────────────
 
   private async dayView(userId: string, date: string) {
-    const row = await this.safely('read', () => this.prisma.cycleDay.findUnique({ where: { userId_date: { userId, date: dayToDb(date) } }, select: DAY_SELECT }));
-    return { date, day: row ? toView(row) : null };
+    const days = await this.safely('read', () => this.composeDays(userId, date, date));
+    return { date, day: days[0] ?? null };
+  }
+
+  /** The logged days in a range, each with its timed entries. A day that only has entries is included. */
+  private async composeDays(userId: string, from: string, to: string) {
+    const range = { gte: dayToDb(from), lte: dayToDb(to) };
+    const [rows, entries] = await Promise.all([
+      this.prisma.cycleDay.findMany({ where: { userId, date: range }, select: DAY_SELECT }),
+      this.prisma.cycleEntry.findMany({ where: { userId, date: range }, select: ENTRY_SELECT, orderBy: [{ time: 'asc' }, { createdAt: 'asc' }] }),
+    ]);
+    const byDate = new Map<string, { row?: CycleDayRow; entries: CycleEntryRow[] }>();
+    for (const row of rows) byDate.set(dbToDay(row.date), { row, entries: [] });
+    for (const entry of entries) {
+      const key = dbToDay(entry.date);
+      const slot = byDate.get(key) ?? { entries: [] };
+      slot.entries.push(entry);
+      byDate.set(key, slot);
+    }
+    return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, { row, entries: list }]) => ({
+      ...(row ? toView(row) : { date, flow: null, symptoms: [] as string[], note: null, checkIn: null, mood: null }),
+      entries: list.map(entryView),
+    }));
+  }
+
+  // ───────────────────────── timed entries ─────────────────────────
+
+  /** Add or edit a timed entry inside a day (the hourly agenda). */
+  async putEntry(userId: string, body: EntryInput) {
+    if (!isCalendarDay(body.date)) throw new BadRequestException('Dates must be YYYY-MM-DD.');
+    const { today, time } = await this.requireActive(userId);
+    this.assertLoggable(body.date, today);
+    if (body.date === today && body.time > time) throw new BadRequestException({ message: 'You can only log a time that has already passed.', code: 'future_time' });
+    const symptoms = [...new Set(body.symptoms ?? [])];
+    const note = body.note?.trim() ? body.note.trim() : null;
+    const mood = body.mood ?? null;
+    const flow = body.flow ?? null;
+    if (mood === null && flow === null && symptoms.length === 0 && note === null) {
+      throw new BadRequestException({ message: 'Add a flow, a mood, a symptom or a note.', code: 'entry_empty' });
+    }
+    const date = dayToDb(body.date);
+    await this.safely('write', async () => {
+      if (!body.id && (await this.prisma.cycleEntry.count({ where: { userId, date } })) >= MAX_ENTRIES_PER_DAY) {
+        throw new BadRequestException({ message: 'That is a lot of entries for one day. Edit one instead.', code: 'too_many_entries' });
+      }
+      await this.withRecalc(
+        userId,
+        async (tx) => {
+          if (body.id) {
+            const done = await tx.cycleEntry.updateMany({ where: { id: body.id, userId, date }, data: { time: body.time, flow, mood, symptoms, note } });
+            if (done.count === 0) throw new NotFoundException('Not found.');
+          } else {
+            await tx.cycleEntry.create({ data: { userId, date, time: body.time, flow, mood, symptoms, note } });
+          }
+        },
+        [body.date],
+      );
+    });
+    return this.dayView(userId, body.date);
+  }
+
+  async deleteEntry(userId: string, id: string) {
+    await this.requireActive(userId);
+    const entry = await this.safely('read', () => this.prisma.cycleEntry.findFirst({ where: { id, userId }, select: { date: true } }));
+    if (!entry) throw new NotFoundException('Not found.');
+    const date = dbToDay(entry.date);
+    await this.safely('write', () => this.withRecalc(userId, async (tx) => void (await tx.cycleEntry.deleteMany({ where: { id, userId } })), [date]));
+    return this.dayView(userId, date);
+  }
+
+  /** A day can be logged when it is today or earlier, and within two years. */
+  private assertLoggable(date: string, today: string): void {
+    if (date > today) throw new BadRequestException({ message: 'You can only log today or earlier.', code: 'future_date' });
+    if (date < `${Number(today.slice(0, 4)) - CYCLE_WRITE_BACK_YEARS}${today.slice(4)}`) {
+      throw new BadRequestException({ message: 'You can log up to two years back.', code: 'too_old' });
+    }
   }
 
   /** 403 unless the feature is on with a consent that is still valid. */
@@ -265,7 +418,8 @@ export class CycleService {
     if (!cycleActive(settings)) throw new ForbiddenException({ message: 'Read and accept the updated consent to keep using cycle tracking.', code: 'consent_outdated' });
     const p = profile ?? { utcOffsetMinutes: 0, birthYear: null };
     // "Today" is the athlete's calendar day: a log at 23:30 in Lisbon belongs to that Lisbon day.
-    return { settings, profile: p, today: todayFor(p.utcOffsetMinutes, this.clock.now()) };
+    const now = this.clock.now();
+    return { settings, profile: p, today: todayFor(p.utcOffsetMinutes, now), time: new Date(now.getTime() + p.utcOffsetMinutes * 60_000).toISOString().slice(11, 16) };
   }
 
   /**
@@ -304,6 +458,5 @@ export class CycleService {
   }
 }
 
-const toView = (row: CycleDayRow) => ({ date: dbToDay(row.date), flow: row.flow, symptoms: row.symptoms, note: row.note, checkIn: row.checkIn });
+const toView = (row: CycleDayRow) => ({ date: dbToDay(row.date), flow: row.flow, symptoms: row.symptoms, note: row.note, checkIn: row.checkIn, mood: row.mood ?? null });
 
-const checkInAllowed = (row: CycleDayRow): boolean => isSymptomDay(toLog(row));

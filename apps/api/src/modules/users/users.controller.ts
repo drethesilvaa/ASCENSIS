@@ -142,9 +142,10 @@ export class UsersController {
     ]);
     const progressPhotos = await this.prisma.progressPhoto.findMany({ where: { athleteId: user.id }, orderBy: { createdAt: 'asc' }, include: { shares: true } });
     // Cycle tracking: exported whether the feature is on or off (the owner's data either way).
-    const [cycleSettings, cycleDays] = await Promise.all([
+    const [cycleSettings, cycleDays, cycleEntries] = await Promise.all([
       this.prisma.cycleSettings.findUnique({ where, omit: { userId: true } }),
-      this.prisma.cycleDay.findMany({ where, orderBy: { date: 'asc' }, select: { date: true, flow: true, symptoms: true, note: true, checkIn: true, createdAt: true } }),
+      this.prisma.cycleDay.findMany({ where, orderBy: { date: 'asc' }, select: { date: true, flow: true, symptoms: true, note: true, checkIn: true, mood: true, createdAt: true } }),
+      this.prisma.cycleEntry.findMany({ where, orderBy: [{ date: 'asc' }, { time: 'asc' }], select: { date: true, time: true, flow: true, mood: true, symptoms: true, note: true, createdAt: true } }),
     ]);
     const leaderboardSnapshots = await this.prisma.leaderboardSnapshot.findMany({ where: { userId: user.id }, orderBy: [{ weekStart: 'asc' }, { boardKey: 'asc' }], omit: { userId: true } });
     const [guildMemberships, guildJoinRequests, guildRsvps, guildCheersSent, guildCheersReceived] = await Promise.all([
@@ -167,7 +168,7 @@ export class UsersController {
       coachCheckIns,
       coachMealPlans,
       coachComments,
-      cycle: { settings: cycleSettings, days: cycleDays.map((d) => ({ ...d, date: d.date.toISOString().slice(0, 10) })) },
+      cycle: { settings: cycleSettings, days: cycleDays.map((d) => ({ ...d, date: d.date.toISOString().slice(0, 10) })), entries: cycleEntries.map((e) => ({ ...e, date: e.date.toISOString().slice(0, 10) })) },
       progressPhotos: await Promise.all(progressPhotos.map(async (row) => ({ id: row.id, takenOn: row.takenOn, label: row.label, mimeType: row.mimeType, byteSize: row.byteSize, createdAt: row.createdAt, shares: row.shares.map((share) => share.coachId), base64: (await this.storage.load(row))?.toString('base64') ?? null }))),
     };
   }

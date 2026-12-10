@@ -19,6 +19,10 @@ export type CycleFlow = (typeof CYCLE_FLOWS)[number];
 export const CYCLE_SYMPTOMS = ['cramps', 'fatigue', 'low_mood', 'irritability', 'bloating', 'headache', 'breast_tenderness', 'poor_sleep'] as const;
 export type CycleSymptom = (typeof CYCLE_SYMPTOMS)[number];
 
+/** How she feels, picked on the day sheet. Descriptive only: a mood never counts as a symptom day. */
+export const CYCLE_MOODS = ['happy', 'calm', 'tired', 'low', 'irritable', 'anxious'] as const;
+export type CycleMood = (typeof CYCLE_MOODS)[number];
+
 /** Any context other than `none` turns off the estimate and the cycle-gap note. */
 export const CYCLE_CONTEXTS = ['none', 'hormonal_contraception', 'pregnancy', 'perimenopause', 'other'] as const;
 export type CycleContext = (typeof CYCLE_CONTEXTS)[number];
@@ -156,6 +160,27 @@ export function estimateNext(list: readonly CyclePeriod[]): CycleEstimate {
   const previous = list.length >= 2 ? estimateOnly(list.slice(0, -1)) : null;
   const lastError = previous?.date ? dayDiff(previous.date, list[list.length - 1]!.start) : null;
   return { ...current, lastError };
+}
+
+/**
+ * Days past the end of the estimated window with no new period logged, or null
+ * (not late, no estimate, or a period is under way). Late is not a diagnosis: it
+ * usually means the period was not logged yet, so the app only asks to log it.
+ */
+export function estimateOverdueDays(estimate: Pick<CycleEstimate, 'windowEnd'> | null, list: readonly CyclePeriod[], today: string): number | null {
+  if (!estimate?.windowEnd || currentPeriod(list, today)) return null;
+  const late = dayDiff(estimate.windowEnd, today);
+  return late > 0 ? late : null;
+}
+
+/**
+ * How many more periods the athlete must log before an estimate appears (0 once there is one).
+ * Counts valid cycle lengths: three periods with sensible gaps make two. A mis-logged gap does not count.
+ */
+export function periodsToEstimate(list: readonly CyclePeriod[]): number {
+  if (list.length === 0) return CYCLE_RULES.minForEstimate + 1;
+  const valid = cycleLengths(list).slice(-CYCLE_RULES.lookbackCycles).filter(isValidLength).length;
+  return Math.max(0, CYCLE_RULES.minForEstimate - valid);
 }
 
 /** The period that contains `today`, or that ended yesterday at the latest (still "current"). */
