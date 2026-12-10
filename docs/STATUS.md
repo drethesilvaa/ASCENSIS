@@ -4,6 +4,29 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-10: + menu as an action sheet
+
+- The + button's quick actions (Start live, Log, and Cycle when cycle tracking is on) now open as a card (at most 320pt wide, centred over the + button) of rows above the tab bar, each with a one-line subtitle, over a dimmed screen that closes the menu when tapped. Labels no longer wrap. New strings have pt-PT in `packages/engine/src/i18n/pt.ts`.
+- Verified: `pnpm --filter @ascensis/mobile typecheck` passes.
+- Choosing an action gives a light selection haptic (`tick` from `cycleHaptics.ts`); opening or closing the menu does not.
+- Not verified: not run on a device or in the simulator; the look, the backdrop covering the whole screen above the floating glass bar, the animation and the haptics are unchecked (haptics cannot be checked on web).
+
+## 2026-12-10: cycle, ? walkthrough
+
+- A `?` button in the Cycle header opens a 5-page walkthrough (privacy, logging a day, the agenda, the estimate, protected hard days), same shape as the app introduction. Never opens by itself. EN and pt-PT; new `help` icon.
+- Verified: typecheck, lint (0 errors), web build in pt-PT: opens, pages advance, closes on the last button.
+- Not verified: iOS/Android (Android back button steps back through pages by design), screen readers.
+
+## 2026-12-10: cycle, hour-by-hour agenda
+
+- The day sheet has two tabs, Day (flow, mood, symptoms, note, as before) and Agenda. The agenda is a chronological list of timed entries (time, mood sticker, symptoms, note) with an "Add entry now" button that starts at the current time, quick times (morning, afternoon, evening) and a one-line summary. The first version was a 06:00 to 23:00 hour grid; it was replaced after review because most rows were empty, tapping a low hour opened the form off screen, and competitors (Daylio, Clue, Flo) use a list with an add action. Entries save on their own.
+- Entries can carry a flow too (a period's flow changes through the day); the day's flow is the heaviest of its own and its entries'. New table `CycleEntry` (additive migrations `20261210140000_cycle_entries`, `20261210150000_cycle_entry_flow`), routes `PUT /cycle/entry` and `POST /cycle/entry/delete`; days now carry `entries`. Symptoms in an entry make the day a symptom day (rest protection, check-in, the engine's periods all read the merged logs). Cleared with the day, the wipe, and listed in the data export. Old app builds only see the day-level data.
+- Calendar cell shows the day's mood, else the latest entry's mood, and the flower when any entry has symptoms.
+- Verified: API typecheck, cycle e2e 17/17 (entries: validation, merge into check-in, edit/delete, other user's entry 404, day clear, export, wipe), app typecheck, lint 0 errors, app tests 144.
+- Verified on the web build: both tabs, add-now form on top with the time prefilled, saving an entry, the tab dot. Haptics added (selection ticks, success on save), not felt on a device.
+- Review fixes: an entry cannot be logged at a time still to come today (`future_time`, 400; the app also hides later quick times); `GET /cycle/summary` returns the athlete's local `time` (HH:MM) and the app keeps its gap to the phone clock; saving a day keeps its check-in answer; "Clear this day" asks once when the day has agenda entries; the earlier-periods close date is deleted from the device on sign-out and when the feature is turned off; period save and day clear give haptics (not felt on a device, web cannot).
+- Not verified: a phone, the native time picker, the copy-from-yesterday idea (not built).
+
 ## Mascot reaction stickers replace the reaction emoji (2026-12-09)
 
 - Six lavender-mountain mascot stickers (`apps/mobile/assets/stickers/reactions/*.webp`, 192px, ~8 KB each, 48 KB total) are drawn in `Kudos.tsx` in place of 👏🔥💪❤️🙌😮: the kudos button, the reaction tray (now 40px) and the stacked reaction count. The API still stores the emoji, so the API is unchanged and old builds keep showing emoji; an unknown emoji falls back to text.
@@ -66,6 +89,34 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 - The emblem is a 112 px gold PNG (mail clients don't show SVG), kept in `common/brand-assets.ts` and served at `GET /api/v1/brand/email-logo.png` (public, cached a week, `Cross-Origin-Resource-Policy: cross-origin`). If images are blocked, the wordmark still shows. Additive: old app builds are unaffected.
 - Verified: typecheck, lint (no new warnings), API and engine unit tests (new template tests), auth and coach e2e (new logo endpoint test); all six emails rendered in EN and pt-PT and checked in a browser at desktop and 375 px.
 - Not verified: real delivery and how Gmail, Outlook and Apple Mail draw it (Outlook desktop ignores rounded corners; Gmail's dark mode may still shift colours slightly); the logo loading from the production URL.
+
+## Cycle: log a period in one go (2026-12-10)
+
+From a user who could not record when her last period began and ended, and had to log each day by hand.
+- API: `PUT /cycle/period { start, end?, flow? }` (see API.md): one write and one recalculation for the range; existing period days keep their flow, symptoms and notes untouched.
+- App: "Log a period" sheet (first day, optional last day, flow) under the calendar, and a "When was your last period?" card on the cycle screen until a cycle length exists (so right after turning it on). EN + pt-PT.
+- Verified: typecheck, lint, app unit tests, cycle integration tests 14/14 (new one for ranges, merging, limits). Not verified: the sheet on screen or a device, pt-PT on screen, date picker behaviour on Android.
+- Not built: time of day, pain level, custom symptoms. Waiting to ask her what "time" means.
+
+### Follow-up: seen on the web build, plus mood (same day)
+- Checked on the web build against a local API (Metro on 8081 was serving a stale bundle, `CI=1` has no file watching): the "When was your last period?" card, the Log a period sheet (Dec 2-6 saved in one tap and shaded on the calendar), the day sheet. Fixed: the card kept asking "when was your last period?" after one was logged; it now says "Add earlier periods" (`periodsLogged` in the summary).
+- **Mood** per day: `CycleDay.mood` (additive migration `20261210130000_cycle_mood`), `happy | calm | tired | low | irritable | anxious`, validated like the other enums, in the export. A mood alone is a logged day but not a symptom day: no rest protection, no check-in. A save without `mood` keeps the day's mood (older builds). `CYCLE_MOODS` in the engine.
+- The mascot had no moods, so six were generated on-model (Higgsfield seedream_5_5 from the character sheet job `88404ed9-9794-440e-840d-597ccb0433d1`, transparent background): `apps/mobile/assets/stickers/moods/*.webp`, 192px, ~9 KB each. The anxious one was regenerated once to get the white sticker border. The day sheet shows them as a "Your mood" row; the calendar shows the day's mood sticker in its cell. EN + pt-PT labels.
+- "About this estimate" now says how many periods are still to log (`periodsToEstimate` in the summary, engine `periodsToEstimate`; EN + pt-PT, seen on the web build in pt-PT). Fixed: the "Add earlier periods" card had no space below it and touched the check-in card.
+- Calendar **swipe**: drag left for the next month, right for the previous (also the arrows). The grid follows the finger a little and springs back; the new month fades in from the side it came from; skipped with reduced motion. A drag only counts once it is clearly sideways, so the page still scrolls.
+- **Closable cards**: the "Add earlier periods" card and the "How are you feeling today?" card have an X. The first stays away 14 days (only the closing date is stored on the device) and returns while there are still too few periods; "Log a period" under the calendar always works. The check-in card is hidden for that day only, in memory (never on the device, it would say which days had symptoms), and returns on the next symptom day, after a restart, or as soon as she logs or answers anything.
+- Verified: typecheck, lint, app tests 144, engine tests 426, cycle integration tests 15/15 (new: mood stored, kept when omitted, rejected when unknown, cleared with the day, in the export), and on screen: picking Tired saved and showed on the calendar. Not verified: pt-PT on screen, iOS and Android, Android date picker, the Home check-in card.
+
+## Cycle: dates out of URLs (2026-12-10)
+
+- The app now sends cycle dates in the request body (`POST /cycle/days/search`, `PUT /cycle/day`, `POST /cycle/day/delete`), so no date or date range is in a path or query string for Coolify's proxy, a CDN or any access log to record. The old URL routes stay (additive) for app builds released before this; **until those builds fade, their requests still put dates in URLs**. Retire the legacy routes then.
+- Not done: checking Coolify/Traefik access-log settings (the proxy still logs method, path and IP of every `/cycle/*` call; knowing someone calls cycle routes is itself a signal, so consider excluding `/api/v1/cycle` from the access log). Nothing was changed in infrastructure.
+- Verified: typecheck, lint, app unit tests, cycle integration tests (see result below). Not verified on a device or against an old build.
+
+## Cycle: overdue estimate (2026-12-10)
+
+- Engine `estimateOverdueDays`; `GET /cycle/summary` gains `overdueDays` (additive, null when not late or a period is under way). The cycle banner then says the estimate ended on its last day and asks to log the period if it started; no "late" alarm, no diagnosis. The 09:00 reminder is unchanged (nothing is scheduled once the window is past).
+- Verified: typecheck, engine tests (425, 3 new), app unit tests (144). Not verified: the banner on screen, pt-PT wording, API integration test for `overdueDays`.
 
 ## Cycle tracking (2026-12-08, engine 1.9.0)
 

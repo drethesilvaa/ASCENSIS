@@ -20,6 +20,7 @@ Ascensis is Reality-only. There used to be a fantasy edition; it is dead and gon
 - `apps/mobile/.env` points at the **production** API. For local testing, override `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_REALITY_API_URL` and `PUBLIC_API_URL` on the command line and start Expo with `--clear`. Don't edit `.env`.
 - The API deploys before the app, and old app builds stay in use: keep API changes and migrations additive.
 - User-facing text needs English and European Portuguese (pt-PT, "tu"): `packages/engine/src/i18n/pt.ts` (keyed by the English text) or `apps/mobile/src/locales/`.
+- Haptics: use the helpers in `apps/mobile/src/lib/cycleHaptics.ts` (`tick` for choices, `saved`, `removed`) instead of calling `expo-haptics` directly. They skip web and swallow errors. Give feedback on meaningful actions only (choosing, saving, removing, completing, rewards), never on plain navigation or scrolling. Haptics can't be checked on web, so say so in `docs/STATUS.md` as not verified.
 - When rules or coefficients in `packages/engine/src/config` change, update `docs/PROGRESSION.md` and bump the version in `packages/engine/src/version.ts`.
 - After a feature, add a short dated entry at the top of `docs/STATUS.md`: what changed, what was verified, what was not.
 
