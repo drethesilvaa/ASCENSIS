@@ -32,6 +32,7 @@ import { className, raceName, rankName } from '@/lib/names';
 import { Belt } from './Belt';
 import { ContentMenu } from './ReportContent';
 import { tr, trMaybe, useT } from '@/lib/i18n';
+import { PinnedSticker, StickerShelf } from '@/components/share/stickerBook';
 
 type Tab = 'photos' | 'activities' | 'journey';
 
@@ -101,6 +102,8 @@ export function ProfileHeader({ player: p, isMe, summary, sex, actions, joinedWi
             style={{ position: 'absolute', bottom: -6, right: -8 }}
             onPress={() => setBadgeOpen(true)}
           />
+          {/* An earned sport sticker the athlete pinned, at the opposite edge. */}
+          {p.pinnedSticker ? <PinnedSticker id={p.pinnedSticker} name={p.name} isMe={isMe} style={{ position: 'absolute', bottom: -6, left: -10 }} /> : null}
         </View>
         <Row style={{ flex: 1, justifyContent: 'space-around' }}>
           <Count value={summary?.photoCount ?? null} label="Photos" onPress={onCount ? () => onCount('photos') : undefined} />
@@ -189,6 +192,8 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
           : null}
 
       {summary ? (
+      {isMe ? <StickerShelf /> : null}
+
         <>
           <View style={{ marginTop: space.lg, marginBottom: space.md }}>
             {/* "Timeline", not "Journey": the profile's Stats tab has its own journey shortcuts. */}

@@ -140,6 +140,12 @@ New users arriving *because of* a share can't be measured: a story image has no 
 
 One base mascot per sport, with a shared pose where possible and the sport's equipment as the difference. Adaptive sports need their own art; don't skip them. Keep the 3 extra BJJ ones for variants (belts) so the launch doesn't look like a BJJ app.
 
+## 9b. Parked for later (decided 2026-12-11)
+
+Left out of phase 2 on purpose; revisit when the sticker book has had some use.
+- **"Use in share" from the sticker book.** A sticker is shared on top of a session, so the button needs one: open the latest session's share sheet with that sticker pre-picked; with no session yet, say "Log a session first". Today the book only says where to find stickers (the Ascensi row in the share sheet). Small: app only.
+- **Show rarity.** It is already in the catalogue (`rarity`: first session, Starter, Regular, Devotee, Lifer). Show it in the sticker's large view, e.g. "Starter · 10 days". Worth more once there is more variant art; today 9 of 12 stickers are first-session ones. Small: app only, plus pt-PT.
+
 ## 10. Review changes (2026-12-11)
 
 **Round 1:** session vibes free; cycle moods separate; fixed positions; paid only after the share check; physical early, no shop; sport balance; free, earned and premium tiers; collection before shop. Postponed: redrawn rank mascots (now overlays) and outfits.

@@ -1,4 +1,5 @@
-import { sportFamilyOf } from '../config/sportFamilies.js';
+import { PRACTICE_TIERS, SPORT_FAMILIES, sportFamilyOf } from '../config/sportFamilies.js';
+import { SPORT_SECTIONS } from './signature.js';
 
 /**
  * The mascot sticker catalogue (docs/plan/sticker-packs.md). Phase 1 holds
@@ -6,8 +7,8 @@ import { sportFamilyOf } from '../config/sportFamilies.js';
  * through training, join it in phase 2; anything paid comes later still.
  * The art lives in the app (`assets/stickers/vibes/<id>.webp`).
  */
-export type StickerKind = 'vibe';
-export type StickerTier = 'free';
+export type StickerKind = 'vibe' | 'sport';
+export type StickerTier = 'free' | 'earned';
 
 export interface StickerDef {
   id: string;
@@ -84,6 +85,122 @@ export function suggestVibe(f: VibeFacts): VibeId {
 /** How a share ended against the suggestion, for the phase 3 check. */
 export type VibeOutcome = 'kept' | 'swapped' | 'removed';
 
-export function vibeOutcome(suggested: VibeId, chosen: VibeId | null): VibeOutcome {
+export function vibeOutcome(suggested: string, chosen: string | null): VibeOutcome {
   return chosen === null ? 'removed' : chosen === suggested ? 'kept' : 'swapped';
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: sport stickers, earned by training (docs/PROGRESSION.md "Stickers").
+
+/**
+ * How rare an earned sticker is, in the words the trophy room already uses:
+ * the first session of a sport, then the practice ladder's tiers.
+ */
+export type StickerRarity = 'first' | 'starter' | 'regular' | 'devotee' | 'lifer';
+const tierDays = (tier: number) => PRACTICE_TIERS.find((t) => t.tier === tier)!.days;
+const RARITY_DAYS: Record<StickerRarity, number> = { first: 1, starter: tierDays(1), regular: tierDays(2), devotee: tierDays(3), lifer: tierDays(4) };
+const RARITY_TIER: Partial<Record<StickerRarity, number>> = { starter: 1, regular: 2, devotee: 3, lifer: 4 };
+export const STICKER_RARITIES: readonly StickerRarity[] = ['first', 'starter', 'regular', 'devotee', 'lifer'];
+
+export interface SportStickerDef extends StickerDef {
+  kind: 'sport';
+  tier: 'earned';
+  /** Sport families that earn it; any one of them is enough (tennis or padel for the racket). */
+  families: readonly string[];
+  rarity: StickerRarity;
+  /** Art file in the app, `assets/stickers/sports/<art>.webp`. */
+  art: string;
+}
+
+const sport = (id: string, name: string, families: string[], rarity: StickerRarity = 'first', art = id): SportStickerDef =>
+  ({ id: `sport_${id}`, kind: 'sport', name, tier: 'earned', families, rarity, art });
+
+/**
+ * One base sticker per sport that has art, unlocked by its first session, and
+ * variants up the practice ladder. The jiu-jitsu belts are a cartoon of
+ * commitment, not a grading: blue at Starter, purple at Regular, black only at
+ * Lifer (400 days). Sports with no art yet still show in the book, as "art on
+ * the way"; when their art lands, anyone who qualifies already owns it.
+ */
+export const SPORT_STICKERS: readonly SportStickerDef[] = [
+  sport('running', 'Running', ['running']),
+  sport('cycling', 'Cycling', ['cycling']),
+  sport('swimming', 'Swimming', ['swimming']),
+  sport('strength', 'Strength', ['strength']),
+  sport('bjj', 'Jiu-Jitsu', ['bjj']),
+  sport('bjj_blue', 'Jiu-Jitsu: blue belt', ['bjj'], 'starter', 'bjj-blue'),
+  sport('bjj_purple', 'Jiu-Jitsu: purple belt', ['bjj'], 'regular', 'bjj-purple'),
+  sport('bjj_black', 'Jiu-Jitsu: black belt', ['bjj'], 'lifer', 'bjj-black'),
+  sport('striking', 'Striking', ['striking']),
+  sport('football', 'Football', ['football']),
+  sport('basketball', 'Basketball', ['basketball']),
+  sport('racket', 'Racket', ['tennis', 'padel']),
+];
+
+const ALL_STICKERS: readonly StickerDef[] = [...STICKERS, ...SPORT_STICKERS];
+
+/** Any sticker, free or earned. */
+export function findSticker(id: string): StickerDef | undefined {
+  return ALL_STICKERS.find((s) => s.id === id);
+}
+
+/** What ownership is computed from: days practised per family, and the trophies held. */
+export interface StickerFacts {
+  sportDays?: Record<string, number>;
+  trophies?: Iterable<string>;
+}
+
+/**
+ * Whether a sticker is earned. Computed, never stored: it is owned when any of
+ * its rules holds, either enough days in one of its families or the matching
+ * practice trophy. Recalculating trophies can only re-check it.
+ */
+export function ownsSportSticker(def: SportStickerDef, f: StickerFacts, trophies: ReadonlySet<string> = new Set(f.trophies ?? [])): boolean {
+  const tier = RARITY_TIER[def.rarity];
+  return def.families.some((fam) =>
+    (f.sportDays?.[fam] ?? 0) >= RARITY_DAYS[def.rarity] || (tier != null && trophies.has(`practice_${fam}_${tier}`)),
+  );
+}
+
+/** The ids of every sport sticker the athlete owns, in catalogue order. */
+export function ownedStickerIds(f: StickerFacts): string[] {
+  const trophies = new Set(f.trophies ?? []);
+  return SPORT_STICKERS.filter((d) => ownsSportSticker(d, f, trophies)).map((d) => d.id);
+}
+
+export interface StickerProgress {
+  /** Best family's days so far, capped at the target. */
+  current: number;
+  target: number;
+}
+
+/** How close a locked sticker is: days in its best family against the days it needs. */
+export function stickerProgress(def: SportStickerDef, f: StickerFacts): StickerProgress {
+  const target = RARITY_DAYS[def.rarity];
+  const current = Math.max(0, ...def.families.map((fam) => f.sportDays?.[fam] ?? 0));
+  return { current: Math.min(current, target), target };
+}
+
+export interface StickerBookSection {
+  key: string;
+  title: string;
+  stickers: SportStickerDef[];
+  /** Families of this section with no sticker art yet. */
+  waiting: { family: string; name: string }[];
+}
+
+/** The sticker book's layout: the trophy room's sections, every sport listed. */
+export function stickerBook(): StickerBookSection[] {
+  const covered = new Set(SPORT_STICKERS.flatMap((d) => d.families));
+  return SPORT_SECTIONS.filter((s) => s.families.length > 0).map((s) => ({
+    key: s.key,
+    title: s.title,
+    stickers: SPORT_STICKERS.filter((d) => d.families.some((fam) => s.families.includes(fam))),
+    waiting: s.families.filter((fam) => !covered.has(fam)).map((fam) => ({ family: fam, name: SPORT_FAMILIES.find((x) => x.key === fam)?.name ?? fam })),
+  }));
+}
+
+/** Days per rarity, for the rules page and tests. */
+export function rarityDays(r: StickerRarity): number {
+  return RARITY_DAYS[r];
 }

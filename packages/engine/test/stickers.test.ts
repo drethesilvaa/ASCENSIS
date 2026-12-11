@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PT } from '../src/i18n/pt.js';
-import { STICKERS, VIBE_IDS, getSticker, isVibeId, suggestVibe, vibeOutcome } from '../src/index.js';
+import { SPORT_FAMILIES, SPORT_STICKERS, STICKERS, VIBE_IDS, getSticker, isVibeId, ownedStickerIds, stickerBook, stickerProgress, suggestVibe, vibeOutcome } from '../src/index.js';
 
 describe('sticker catalogue', () => {
   it('holds the 14 free session vibes, each named in pt-PT', () => {
@@ -37,5 +37,33 @@ describe('suggestVibe', () => {
     expect(vibeOutcome('pr', 'pr')).toBe('kept');
     expect(vibeOutcome('pr', 'sore')).toBe('swapped');
     expect(vibeOutcome('pr', null)).toBe('removed');
+  });
+});
+
+describe('sport stickers (phase 2)', () => {
+  it('the first session of a sport unlocks its base sticker', () => {
+    expect(ownedStickerIds({})).toEqual([]);
+    expect(ownedStickerIds({ sportDays: { running: 1 } })).toEqual(['sport_running']);
+  });
+
+  it('either racket sport earns the racket sticker', () => {
+    expect(ownedStickerIds({ sportDays: { padel: 3 } })).toEqual(['sport_racket']);
+  });
+
+  it('variants follow the practice ladder, by days or by the trophy', () => {
+    expect(ownedStickerIds({ sportDays: { bjj: 50 } })).toEqual(['sport_bjj', 'sport_bjj_blue', 'sport_bjj_purple']);
+    // A trophy alone is enough (several rules can grant one sticker).
+    expect(ownedStickerIds({ sportDays: { bjj: 2 }, trophies: ['practice_bjj_4'] })).toContain('sport_bjj_black');
+  });
+
+  it('reports progress for locked stickers', () => {
+    const blue = SPORT_STICKERS.find((d) => d.id === 'sport_bjj_blue')!;
+    expect(stickerProgress(blue, { sportDays: { bjj: 4 } })).toEqual({ current: 4, target: 10 });
+  });
+
+  it('the book lists every sport family once', () => {
+    const book = stickerBook();
+    const fams = book.flatMap((s) => [...s.stickers.flatMap((d) => d.families), ...s.waiting.map((w) => w.family)]);
+    expect(new Set(fams).size).toBe(SPORT_FAMILIES.length);
   });
 });

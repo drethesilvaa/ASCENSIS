@@ -361,6 +361,8 @@ export interface PlayerCard {
   featuredBadge?: 'profile' | 'class' | 'recruiter' | 'trophy';
   /** The athlete's best signature sport trophy key; null or absent (older API) shows no trophy badge. */
   trophyKey?: string | null;
+  /** Earned sport sticker pinned to the profile (engine SPORT_STICKERS id); null or absent shows none. */
+  pinnedSticker?: string | null;
   /** 0 to 3: how many recruiting trophies the athlete holds; 0 or absent shows no recruiter badge (older API builds omit it). */
   recruiterTier?: number;
   /** The sport photo heading their profile; null (or absent on an older API) follows their main sport. */

@@ -9,7 +9,6 @@ import type { ShareCardData } from './data';
 import { INK } from './ink';
 import { STICKER_NAMES, type StickerId } from './logic';
 import { stickerWidthWith, WithMascot, type MascotLayout } from './mascot';
-import type { VibeId } from '@ascensis/engine';
 import { Sticker } from './registry';
 
 /** Tall enough for the tallest design (the side numbers, 560 on a 360 wide sticker). */
@@ -31,7 +30,7 @@ function Checkerboard({ width, height }: { width: number; height: number }) {
   );
 }
 
-const Tile = memo(function Tile({ data, design, width, selected, onSelect, mascot }: { data: ShareCardData; design: StickerId; width: number; selected: boolean; onSelect: (s: StickerId) => void; mascot: { vibe: VibeId; layout: MascotLayout } | null }) {
+const Tile = memo(function Tile({ data, design, width, selected, onSelect, mascot }: { data: ShareCardData; design: StickerId; width: number; selected: boolean; onSelect: (s: StickerId) => void; mascot: { vibe: string; layout: MascotLayout } | null }) {
   const height = Math.round(width * TILE_RATIO);
   return (
     <Pressable
@@ -61,7 +60,7 @@ const Tile = memo(function Tile({ data, design, width, selected, onSelect, masco
 
 /** Every sticker the session has, two to a row: tap one to pick it. */
 /** The mascot is drawn on the selected design only, as it will be exported. */
-export function StickerGrid({ data, options, selected, onSelect, mascot = null }: { data: ShareCardData; options: StickerId[]; selected: StickerId; onSelect: (s: StickerId) => void; mascot?: { vibe: VibeId; layout: MascotLayout } | null }) {
+export function StickerGrid({ data, options, selected, onSelect, mascot = null }: { data: ShareCardData; options: StickerId[]; selected: StickerId; onSelect: (s: StickerId) => void; mascot?: { vibe: string; layout: MascotLayout } | null }) {
   const { width } = useWindowDimensions();
   const tile = Math.floor((Math.min(width, 640) - space.lg * 2 - space.md) / 2);
   return (

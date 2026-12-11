@@ -1,6 +1,6 @@
-import { addDays, conditionProgress, getRank, muscleSets, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
+import { addDays, conditionProgress, getRank, muscleSets, ownedStickerIds, SPORT_STICKERS, stickerProgress, type AchievementCondition, type AchievementFacts } from '@ascensis/engine';
 import { randomInt } from 'node:crypto';
-import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Put, NotFoundException, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AppLinks } from '../../common/app-links.js';
@@ -22,6 +22,7 @@ const CALENDAR_DAYS = 182;
 const BODY_DAYS = 28;
 const NEXT_TROPHIES = 3;
 
+const pinBody = z.object({ id: z.string().regex(/^sport_[a-z_]+$/).nullable() });
 const reportQuery = z.object({ period: z.string().regex(/^\d{4}(-\d{2})?$/).optional() });
 
 const trainingWhere = (userId: string, from: string, to: string) => ({
@@ -90,6 +91,35 @@ export class ProfileController {
     // `sets` (four regions) is kept for app versions from before the muscle map.
     const muscles = muscleSets(sets, new Map(custom.map((c) => [c.key, c.muscles])));
     return { ...progress, body: { days: BODY_DAYS, sets: bodyMap(sets), muscles }, nextTrophies, puzzleFriends: puzzle };
+  }
+
+  /**
+   * Earned sport stickers (docs/PROGRESSION.md "Stickers"). Ownership is
+   * computed from the athlete's days per sport and trophies, never stored, so
+   * existing athletes get everything they already qualify for.
+   */
+  @Get('me/stickers')
+  async stickers(@CurrentUser() user: AuthUser) {
+    const [character, unlocked] = await Promise.all([
+      this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true, pinnedSticker: true } }),
+      this.prisma.userAchievement.findMany({ where: { userId: user.id, key: { startsWith: 'practice_' } }, select: { key: true } }),
+    ]);
+    const facts = { sportDays: (character?.achievementFacts as unknown as AchievementFacts | null)?.sportDays ?? {}, trophies: unlocked.map((u) => u.key) };
+    const owned = ownedStickerIds(facts);
+    const have = new Set(owned);
+    const progress = Object.fromEntries(SPORT_STICKERS.filter((d) => !have.has(d.id)).map((d) => [d.id, stickerProgress(d, facts)]));
+    return { owned, progress, pinned: character?.pinnedSticker && have.has(character.pinnedSticker) ? character.pinnedSticker : null };
+  }
+
+  /** Pin an owned sport sticker to the profile, or `{ id: null }` to take it off. */
+  @Put('me/stickers/pin')
+  async pinSticker(@CurrentUser() user: AuthUser, @Body(new ZodPipe(pinBody)) body: z.infer<typeof pinBody>) {
+    if (body.id) {
+      const { owned } = await this.stickers(user);
+      if (!owned.includes(body.id)) throw new ForbiddenException('You have not earned this sticker yet.');
+    }
+    await this.prisma.character.update({ where: { userId: user.id }, data: { pinnedSticker: body.id } });
+    return { pinned: body.id };
   }
 
   /** A friend's 12-week chart and calendar, when they share their activity summary. */

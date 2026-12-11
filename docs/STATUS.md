@@ -4,6 +4,28 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-11: Pin a sticker to your profile (sticker plan, phase 2)
+
+- Sticker book: an earned sticker's large view has "Pin to profile" (or "Unpin from profile"). The pinned sticker sits on the bottom-left of the profile photo, opposite the badge; friends see it on your profile, and on your own it opens the sticker book.
+- API (additive): new column `Character.pinnedSticker` (migration `20261211150000_pinned_sticker`); `PUT /me/stickers/pin { id | null }` refuses a sticker you have not earned (403); `GET /me/stickers` also returns `pinned`; player cards carry `pinnedSticker` (older apps ignore it). A recalculation unpins a sticker the athlete no longer owns (sessions deleted).
+- In the book, the pinned sticker has a gold border, a "Pinned" tag and "On your profile" under its name (verified on web).
+- "Use in share" from the book and showing rarity are parked in `docs/plan/sticker-packs.md` §9b.
+- Verified: typecheck (API, mobile); engine, API and mobile tests; migration applied to the local database. Against the local API: pinning an unearned sticker answers 403; pinning Running from the book on web shows it on the profile photo; unpinning clears it on the server. Fixed a button nested inside the modal's backdrop button (a web console error).
+- Not verified: iOS and Android, a friend viewing a pinned sticker, the auto-unpin after deleting sessions, pt-PT on screen, and the saved and removed haptics.
+
+## 2026-12-11: Earned sport stickers and the sticker book (sticker plan, phase 2)
+
+- 12 sport stickers (384px webp, cleaned like the vibes): running, cycling, swimming, strength, striking, football, basketball, racket (tennis or padel), jiu-jitsu, and jiu-jitsu blue, purple and black belt variants.
+- Engine 1.9.1 (patch: no numeric output changed, no recalculation): `SPORT_STICKERS`, `ownedStickerIds`, `stickerProgress` and `stickerBook` in `content/stickers.ts`. A base sticker needs the first session of its sport; variants follow the practice ladder (blue 10 days, purple 50, black 400). Owned when any rule holds (days or the practice trophy); computed, never stored. Rules in `PROGRESSION.md` §11b2.
+- API (additive): `GET /me/stickers` returns `{ owned, progress }` from the stored days per sport and practice trophies. Existing athletes get everything they qualify for at once.
+- App: a new Stickers screen (`/stickers`), grouped like the trophy room. Earned stickers are in colour; locked ones are silhouettes with what they still need ("Log one cycling session", "10 more jiu-jitsu days"). Tapping one opens it large. Sports without art are listed under "Art on the way".
+- Own profile: a Stickers card. The first time it says "You have N stickers from your training"; after that it announces new ones once, remembered on the device (`ascensis.stickers.seen.v1`).
+- Share sheet: earned sport stickers join the Ascensi row after the suggestion, with this session's sport first.
+- pt-PT for every new string, including the sport family names that had none.
+- Verified: typecheck (engine, API, mobile); engine 435, API 69, mobile 144 tests (5 new engine tests); lint on the changed files. `/me/stickers` against the local API: the test account's run owns `sport_running`. On web at phone width: the book, the profile card with the first-time message, the card opening the book and marking stickers as seen, and picking the Running sticker in the share sheet's Ascensi row and seeing it on the sticker. Sharing was switched on for web temporarily and has been reverted.
+- Not verified: iOS and Android, pt-PT on screen, the haptic on tapping a sticker, a variant actually unlocking from real days, and the exported PNG with a sport sticker.
+- Not built: "Pin to profile" and "Use in share" from the book (it explains where to use them instead); rarity is stored but not shown. Art is still missing for 23 of 33 sports, including the adaptive sports (see the art brief in the plan).
+
 ## 2026-12-11: Mascot on the share sticker (sticker plan, phase 1)
 
 - Phase 0 and 1 of [plan/sticker-packs.md](plan/sticker-packs.md). 14 mascot "session vibes" (PR, proud, hyped, determined, wiped out, sore, recovering, coffee first, matcha, hungry, sleepy, lazy day, nervous, hmm), all free: `apps/mobile/assets/stickers/vibes/*.webp`, 384px, no wordmark, 428 KB in total. Made from the raw marketing art with the soft glow cut away.

@@ -1,11 +1,11 @@
-import { getActivityType, suggestVibe, vibeOutcome, type VibeId } from '@ascensis/engine';
+import { getActivityType, SPORT_STICKERS, sportFamilyOf, suggestVibe, vibeOutcome, type VibeId } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type HostInstance, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
-import { activityPhotoUri, useActivityPhoto, useInvite } from '@/api/hooks';
+import { activityPhotoUri, useActivityPhoto, useInvite, useStickers } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { medalEyebrow, trophyChoices, type ShareCardData } from '@/components/share/data';
@@ -106,7 +106,11 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
   const hero = heroOf(data);
   const poster = !photoUri;
   // A sheet of lifts, a board or a worn belt takes room under the number, so the number steps back for it.
-  const posterHero = data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? 96 : data.bjj ? 76 : 60) : story ? 136 : 104;
+  // A trophy line takes room from the middle too, so with one the sheet and the number shrink further.
+  const hasTrophy = !!data.trophies?.length;
+  const posterHero = data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? (hasTrophy ? 84 : 96) : data.bjj ? (hasTrophy ? 64 : 76) : hasTrophy ? 48 : 60) : story ? (hasTrophy ? 120 : 136) : hasTrophy ? 88 : 104;
+  // Rows the lift or board sheet may show: fewer when a highlight or trophy line sits below it.
+  const sheetMax = story ? (hasTrophy ? 6 : 7) : hasTrophy ? 3 : data.highlight ? 4 : 5;
   const heroSize = fitHero(hero.value, tr(hero.unit), (poster ? posterHero : story ? 72 : 60) * u, width - pad * 2);
   const tape = poster && data.bjj && !data.bjj.competition && data.bjj.strip.length > 0 ? data.bjj.strip : null;
   const medal = poster ? data.bjj?.competition?.medal ?? null : null;
@@ -160,7 +164,7 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
         </Row>
 
         {/* The number */}
-        <View style={{ flex: 1, justifyContent: poster ? 'center' : 'flex-end', paddingBottom: 14 * u }}>
+        <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: poster ? 'center' : 'flex-end', paddingTop: 10 * u, paddingBottom: 14 * u }}>
           <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 11.5 * u, letterSpacing: 2.2 * u, color: accent }}>{sport.toUpperCase()}</Text>
           {boardName ? <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: fitHero(boardName, '', (story ? 40 : 28) * u, width - pad * 2), color: INK.text, marginTop: 4 * u }}>{boardName}</Text> : null}
           {hero.value ? (
@@ -181,8 +185,8 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
           ) : null}
 
           {tape ? <RollTape strip={tape} u={u} width={width - pad * 2} tall={story && !belt} live={live} /> : null}
-          {lifts ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LiftList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
-          {board?.movements.length ? <View style={{ marginTop: (story ? 22 : 8) * u }}><WodList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
+          {lifts ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LiftList data={data} u={u} max={sheetMax} accent={accent} /></View> : null}
+          {board?.movements.length ? <View style={{ marginTop: (story ? 22 : 8) * u }}><WodList data={data} u={u} max={sheetMax} accent={accent} /></View> : null}
           {medal ? <Medal medal={medal} u={u} size={story ? 104 : 60} live={live} /> : null}
           {tally > 0 ? <View style={{ marginTop: (story ? 22 : 10) * u }}><RoundTally rounds={tally} u={u * (story ? 1 : 0.7)} color={accent} width={width - pad * 2} /></View> : null}
           {belt ? <View style={{ marginTop: (story ? 20 : 10) * u }}><Belt disciplineKey="bjj" stepKey={belt.stepKey} stripes={belt.stripes} width={(story ? 170 : 110) * u} /></View> : null}
@@ -432,7 +436,15 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
     durationSec: data.durationSec,
     startHour: data.kind === 'trophy' ? null : new Date(data.startedAt).getHours(),
   }), [data]);
-  const [vibe, setVibe] = useState<VibeId | null>(suggested);
+  const [vibe, setVibe] = useState<string | null>(suggested);
+  // Earned sport stickers join the row, this session's sport first. Signed out or offline, the row is just the vibes.
+  const stickers = useStickers();
+  const earned = useMemo(() => {
+    const family = sportFamilyOf(data.typeKey);
+    const owned = new Set(stickers.data?.owned ?? []);
+    const mine = SPORT_STICKERS.filter((d) => owned.has(d.id));
+    return [...mine.filter((d) => family && d.families.includes(family)), ...mine.filter((d) => !family || !d.families.includes(family))].map((d) => d.id);
+  }, [stickers.data, data.typeKey]);
   const [mascotLayout, setMascotLayout] = useState<MascotLayout>('peek');
   useEffect(() => { void getSecret(MASCOT_LAYOUT_KEY).then((v) => { if (isMascotLayout(v)) setMascotLayout(v); }).catch(() => undefined); }, []);
   const chooseMascotLayout = (next: MascotLayout) => { setMascotLayout(next); setCopied(false); setSaved(null); void setSecret(MASCOT_LAYOUT_KEY, next).catch(() => undefined); };
@@ -599,7 +611,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
               <Button label="Try again" icon="refresh" variant="ghost" small onPress={() => { setShot(null); setMapTry((n) => n + 1); }} />
             </>
           ) : null}
-          {sticker ? <MascotPicker value={vibe} suggested={suggested} onChange={(v) => { setVibe(v); setCopied(false); setSaved(null); }} /> : null}
+          {sticker ? <MascotPicker value={vibe} suggested={suggested} earned={earned} onChange={(v) => { setVibe(v); setCopied(false); setSaved(null); }} /> : null}
           {sticker && vibe ? <Segmented<MascotLayout> value={mascotLayout} onChange={chooseMascotLayout} options={MASCOT_LAYOUTS} /> : null}
           {sticker && design === 'pick' && choices.length > 1 ? (
             <View style={{ gap: space.xs }}>

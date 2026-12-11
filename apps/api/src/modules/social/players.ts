@@ -19,6 +19,8 @@ export interface PlayerCard {
   trophyKey: string | null;
   /** 0 to 3: how far the athlete's recruiting trophies go (see recruiterTier). Draws the recruiter badge. */
   recruiterTier: number;
+  /** Earned sport sticker pinned to the profile (SPORT_STICKERS id), or null. Older apps ignore it. */
+  pinnedSticker: string | null;
   /** The sport photo the athlete chose for their profile; null follows their main sport. */
   bannerKey: string | null;
   level: number;
@@ -46,6 +48,7 @@ export const cardSelect = {
   classKey: true,
   featuredBadge: true,
   trophyKey: true,
+  pinnedSticker: true,
   bannerKey: true,
   level: true,
   overallPower: true,
@@ -63,6 +66,7 @@ export const cardSelect = {
 
 type CardRow = {
   trophyKey?: string | null;
+  pinnedSticker?: string | null;
   userId: string;
   name: string;
   title: string | null;
@@ -103,6 +107,7 @@ export function toCard(row: CardRow): PlayerCard {
       : row.featuredBadge === 'recruiter' && recruiterTier(held) > 0 ? 'recruiter'
         : row.featuredBadge === 'trophy' && trophyKey ? 'trophy' : 'profile',
     trophyKey,
+    pinnedSticker: row.pinnedSticker ?? null,
     recruiterTier: recruiterTier(held),
     bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,

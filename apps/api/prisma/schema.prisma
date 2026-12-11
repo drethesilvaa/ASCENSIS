@@ -807,6 +807,8 @@ model Character {
   title            String?
   /// Which badge sits on the profile photo: "profile" (athlete profile) or "class".
   featuredBadge    String    @default("profile")
+  /// Earned sport sticker shown on the profile (content/stickers.ts SPORT_STICKERS id); null for none. Checked against ownership when set and when shown.
+  pinnedSticker    String?
   /// Sport photo heading the profile and Home (PROFILE_BANNERS); null follows the main sport.
   bannerKey        String?
   /// Appearance customisation (see docs/ART_PIPELINE.md for the schema).
