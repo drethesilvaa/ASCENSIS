@@ -313,17 +313,31 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   if (result) {
     const gained = result.progress.xp.gained;
     const warnings = result.validation.issues.filter((i) => i.severity === 'warning');
-    const noted = result.progress.events.filter((e) => ['quest_completed', 'personal_record', 'collective_quest_completed', 'challenge_completed', 'quest_reward_revoked'].includes(e.type));
+    const noted = result.progress.events.filter((e) => ['quest_completed', 'personal_record', 'collective_quest_completed', 'challenge_completed', 'quest_reward_revoked', 'challenge_reward_revoked'].includes(e.type));
+    const icon = (type: string) => (type === 'personal_record' ? 'bolt' : type === 'quest_reward_revoked' || type === 'challenge_reward_revoked' ? 'info' : type === 'challenge_completed' ? 'flag' : 'scroll');
+    const line = (e: (typeof noted)[number]) => {
+      const title = String(e.payload.title);
+      switch (e.type) {
+        case 'personal_record': return t('a.form.pr', { label: String(e.payload.label) });
+        case 'quest_reward_revoked': return t('a.form.questReopened', { title });
+        case 'challenge_completed': return t('a.form.challengeDone', { title });
+        case 'challenge_reward_revoked': return t('a.form.challengeReopened', { title });
+        default: return t('a.form.questDone', { title });
+      }
+    };
+    // A finished challenge is shared from its own screen, where its card is; the sheet opens there on its own.
+    const shareChallenge = (challengeId: string) => { router.dismissAll(); router.push({ pathname: '/challenges/[id]', params: { id: challengeId, share: '1' } }); };
     // A new training session gets its recap: the share card, played in. Held sessions wait for review first.
     const recap = !existing && type.isTraining && result.activity.status === 'accepted';
     const along = noted.length > 0 ? (
       <Section title={t('a.form.along')} style={{ marginBottom: space.md }}>
         {noted.map((e, i) => (
           <Row key={i} style={{ paddingVertical: space.xs }}>
-            <Icon name={e.type === 'personal_record' ? 'bolt' : e.type === 'quest_reward_revoked' ? 'info' : 'scroll'} size={18} color={colors.gold} />
-            <T variant="body" style={{ flex: 1 }}>
-              {e.type === 'personal_record' ? t('a.form.pr', { label: String(e.payload.label) }) : e.type === 'quest_reward_revoked' ? t('a.form.questReopened', { title: String(e.payload.title) }) : t('a.form.questDone', { title: String(e.payload.title) })}
-            </T>
+            <Icon name={icon(e.type)} size={18} color={e.type.endsWith('_revoked') ? colors.textMuted : colors.gold} />
+            <T variant="body" style={{ flex: 1 }}>{line(e)}</T>
+            {e.type === 'challenge_completed' && canShareImages && typeof e.payload.challengeId === 'string' ? (
+              <Button label="Share" icon="share" variant="secondary" small onPress={() => shareChallenge(String(e.payload.challengeId))} />
+            ) : null}
           </Row>
         ))}
       </Section>

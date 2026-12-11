@@ -4,6 +4,67 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-11: Week and brick cards, follow-up fixes
+
+- **Week card makes no requests.** It is built from the rows the athlete just sent; the API keeps them in order, so each row is matched to its result by position. Held sessions stay off the card. Before this, a week fired up to 21 activity requests.
+- **Date range.** The week card shows the days it covers ("4–10 Dec", "28 Nov – 4 Dec", "4–10 dez."), not one date. A day and month name are used because pt-PT's short date is numeric.
+- **API (additive):** `achievement_unlocked` events now carry `category`, so the card draws the right medal without another fetch. Older apps ignore the field.
+- **Brick total** is still the sum of the legs, with no transitions, the same as the brick form's own "Total time". This is a decision, recorded in `share/group.ts`.
+- **Session sheet fix:** the sheet in Log the week and the brick form (`ValueSheet`) had no height limit, so the full activity list covered the screen and hid Done and the close area. It now stops at 88% of the screen and its content scrolls. Checked in the simulator: the list scrolls, Done shows, and tapping above the sheet closes it.
+- Code split: the pure builders live in `components/share/group.ts`. `GroupRecap` is now `BrickRecap` and `WeekRecap`.
+- **Verified:**
+  - `test/group-card.test.ts` adds 15 tests (leg order, totals, units, weekday rows, untimed rows dropped, every date-range case, pt-PT, unlock parsing with and without a category).
+  - Mobile: 177 tests pass, typecheck and lint pass.
+  - API progression e2e: 35 tests pass, including the new category assertion.
+- **Checked in the simulator:** a week of 8 sessions (Sat 5 to Fri 11 Dec). The card reads "5–11 Dec", lists 7 rows in day order with weekdays, then "+1 more"; the total is 14 min. Story and Post both lay out cleanly.
+- **Ring sign fix:** the XP ring on Log the week and the brick form always added "+", so a net loss read "+-70" (seen on a test account past its daily load). It now shows a sign only when positive. The cards already hide XP that isn't positive. Typecheck only; the ring was not re-checked on screen.
+- **Not verified on screen:**
+  - The brick card after the `BrickRecap` rename (typecheck only).
+  - The card animation.
+  - Haptics (can't be checked on the simulator).
+
+## 2026-12-11: "Log something" evening push
+
+- **API (needs a deploy):** new evening reminder `log_nudge` ("Nothing logged today" / "Did something today? Log it, even a short walk counts."), `data: { screen: 'log' }`. It goes out between 18:00 and 21:00 local only when the athlete has not opened the app today (local date of `profile.lastSeenAt`, set by `GET /auth/session` on each app start) and has no activity dated today. It is the lowest evening priority, so it never adds a second push on a day another evening reminder goes out. Skipped when `lastSeenAt` is missing (old builds) or older than 14 days (`LOG_NUDGE_ACTIVE_DAYS`), so long-gone athletes are not pushed every night. Uses the existing `reminder` category, so the existing toggle turns it off; pauses are respected. No migration.
+- **App:** a `log` push opens `/log`. Old builds ignore the unknown screen and just open the app. pt-PT strings in `packages/engine/src/i18n/pt.ts`.
+- **Verified:** typecheck; unit tests (`pick.spec.ts` new case, `notification-target.test.ts` new case); `reminders.e2e-spec.ts` 7/7 including a new test (quiet athlete nudged; one who opened the app today and one not seen for 30 days are not).
+- **Not verified:** a real push on a device, the tap opening the log screen. `lastSeenAt` only updates on a cold app start, so someone who only resumed the app from the background today may still get the nudge if they logged nothing. The notification settings description still lists the older reminder kinds only.
+
+## 2026-12-11: Finished rivalries (1v1) get a share card
+
+A finished rivalry or test duel used to share only a sentence of text. Its screen now shows "Your result": an image card (`kind: 'rivalry'`, `components/share/templates/versus.tsx`) with the result ("Rivalry won", "Test duel drawn", "Rivalry concluded" for a loss, as the notification says), what was measured, both athletes with their final scores and initials, the tug bar, the margin ("Won by 2 days"), then the XP, the head-to-head record and the length. The footer's Share opens the usual share sheet on that card, with a new "Head to head" sticker (`versus`); where images cannot be shared (web) it still shares the sentence. `?share=1` opens the sheet on its own. The card's wording is neutral ("Won by", "Vitória por"), not the screen's "you won by". New `CardRecap` / `useCardAthlete` hold the in-page card for rivalries and challenges. Analytics: `rivalry_shared`.
+
+A rivalry settles in the background, so it never reaches the celebration popup or a log result; the "Rivalry won" notification opens the rivalry screen, where the card now is.
+
+Review fixes (same day): a share sheet opened from a popup or a Share link waits until no celebration is showing (on iOS they draw over it); a challenge card shows your place only when the standings are whole (the API sends the top 100); the rivalry Share waits for its card instead of falling back to text.
+
+Verified: mobile typecheck, tests (sticker tests updated), lint (no new warnings); on web (local API, 375 px) a won rivalry's card in English and pt-PT. Not verified: the share sheet, the versus sticker and `?share=1` (no image sharing on web), a lost or drawn card, a test duel card, and the XP tile (the test rivalry was settled by hand, without XP).
+
+## 2026-12-11: Finished challenges get a share card and a moment
+
+Sharing a finished challenge used to be possible only from the Trophy Room, the card showed only the medal, and the log result called it a quest. Now:
+
+- **Challenge screen:** a completed challenge shows "Your medal": the share card itself (medal, "Challenge completed", title, then tiles for the result, your place when others were in it, and the XP), with Share under it, as a logged session has its recap (`ChallengeRecap`). Opened with `?share=1`, the share sheet opens on its own.
+- **Log result:** a finished challenge reads "Challenge complete: …" with a flag, not "Quest complete", and has its own Share, which goes to the challenge screen and opens the sheet. A challenge taken back ("Challenge reopened: …") is listed too.
+- **Celebration popup:** `challenge_completed` is now a popup with the challenge medal and the XP, and a Share button (devices that can share images). Share skips the rating prompt a closed popup may bring.
+- **Card:** challenge medals carry result tiles (`components/share/challenge.ts`, pure helpers in `challengeParts.ts`); the goal tile shows only when the goal was not reached, since progress stops at the goal. The medal sticker adds the same line. The share sheet title says "Share your challenge". The Trophy Room uses the same card (result and XP; it has no place).
+- **Shelf sticker:** challenge medals show a plain count ("Challenge medals · 3"), not "3/3".
+- **API (additive):** `GET /challenges/:id` adds `myCompletedAt`; the trophy room's challenge medals add `objective` and `progress`; the `challenge_completed` event adds `kind`. Older apps ignore them, and the new app falls back when they are missing (today's date; no result tiles in the Trophy Room).
+
+Verified: mobile and API typecheck, mobile tests (new `challenge-share.test.ts`), lint (no new warnings), the social e2e suite with new assertions for the three API fields. On web (local API, 375 px): the challenge screen's card in English and pt-PT, the popup after logging the walk that completed a challenge, and the log result line. The full e2e run had one failure outside this change (`sports.e2e-spec` hybrid `combo_30_300` milestone). Not verified: every Share button and the share sheet itself (web cannot share images, so they are hidden there), the `?share=1` auto-open, and the Trophy Room challenge share, all of which need a device.
+
+## 2026-12-11: The logged week gets a share card
+
+The week log's result screen used to show only the XP ring. It now shows a "My week" card under it, made by the brick's recap (renamed `GroupRecap`, one component for both): the week's total time, then each timed session in order with its weekday, sport icon, distance and time (the first 7, then "+N more"), with the XP matching the ring. Held sessions stay off the card until they are reviewed; a week with no timed session (meals, sleep) shows no card. Share opens the usual sheet on the list sticker; stickers say "My week" and use the scroll icon of the Log screen's week button. The data carries a `group` field ('brick' | 'week') instead of guessing from the legs. Mobile only; pt-PT "A minha semana" added. Verified: typecheck, mobile tests (162, new week cases), lint clean on touched files; on the iPhone 17 Pro simulator against the local API, a two-session week logged, the card's +18 XP matched the ring, and the Story and Sticker views rendered. The check removed a redundant "Sessions 2" tile and fixed the weekday column (cut off, then misaligned) on the list sticker. Not verified: a week longer than 7 sessions on screen, the Post layout for the week, and haptics.
+
+## 2026-12-11: Brick sessions get a share card
+
+The brick result screen used to show only the XP ring. It now shows one recap card for the whole session (`BrickRecap`): the total time, each leg in order with its sport icon, distance and time, plus records, trophies and XP gathered from all legs. Share opens the usual share sheet, which has a new "Legs" sticker that it opens on. If any leg is held for review, the card is replaced by the held notice, as for a single session. No route or photo goes on the card, because one leg's would misdescribe the session. Sharing a single leg from its own activity page is unchanged and still shows just that leg. Mobile only; no API change. The card's XP is the session's total gain, the same number as the ring above it (trophy XP included). Every sticker names the session "Brick", not after its first leg, and the share sheet opens on the Legs design even when a leg unlocked a trophy. Verified: typecheck, mobile tests (156, new sticker cases), lint clean on the touched files; on the iPhone 17 Pro simulator against the local API, a swim/bike/run brick logged and the card and the Story/Sticker designs in the share sheet rendered correctly. The simulator check exposed three issues, all fixed afterwards: the XP mismatch (+105 vs +203), a redundant "Legs 3" tile, and the "Swimming" label plus trophy-first order in the stickers. A third brick then confirmed the fixes on screen: no Legs tile, the share sheet opens on Legs, every sticker says "Brick", and the Post layout renders correctly. That session earned +0 (daily limits), and the card left out the XP to match the ring; a non-zero match is covered by tests only. Brick stickers now use the bolt icon (as on the Log screen's brick button) instead of the first leg's sport icon; checked on the simulator. Not verified: the count-up animation and haptics (only checkable on a physical device).
+
+## 2026-12-11: + menu dims around the floating tab bar on iOS
+
+The backdrop behind the + action sheet used to stop at the top of the tab bar, so on iOS (floating glass bar) the content beside and below the bar stayed bright. It now covers the whole screen and sits behind the bar, so only the bar and the sheet stay lit. Android (bar at the very bottom) is unchanged. Verified: typecheck. Not verified: on an iOS device or simulator.
+
 ## 2026-12-11: Tell testers when a new test build is uploaded
 
 - `pnpm release:mobile` now records each build on the API right after its upload to TestFlight or Google Play succeeds (`POST /app/releases`, new additive `AppRelease` table). Testers on an older **build number** then see the "update available" card: Android at once, iOS 30 minutes later (Apple's processing). Test builds all stay version 1.0.0, so build numbers are what is compared. `--no-announce` skips it; `--announce <EAS build id>` records a build uploaded by hand.

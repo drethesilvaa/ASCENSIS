@@ -12,6 +12,7 @@ import { formatDate, formatMonth } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
 import { ShareActivitySheet, shareDataFromTrophy, type ShareCardData } from '@/components/game/ShareCard';
+import { shareDataFromTrophyChallenge } from '@/components/share/challenge';
 import type { ShareTrophy } from '@/components/share/data';
 import { rankName } from '@/lib/names';
 import { canShareImages } from '@/services/shareImage';
@@ -206,11 +207,7 @@ function shareOf(sel: Selected, room: Extract<TrophyRoomData, { visible: true }>
     if (!sel.item.unlockedAt) return null;
     return shareDataFromTrophy({ ...sel.item, unlockedAt: sel.item.unlockedAt }, athlete, shelfOf(room.achievements, sel.item));
   }
-  if (sel.kind === 'challenge') {
-    const medal = (c: TrophyChallenge): ShareTrophy => ({ key: c.id, title: c.title, description: c.description, category: c.kind, icon: 'flag', medal: 'challenge' });
-    const others = room.challenges.filter((c) => c.id !== sel.item.id).sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
-    return shareDataFromTrophy({ ...medal(sel.item), unlockedAt: sel.item.completedAt }, athlete, { title: 'Challenge medals', trophies: [sel.item, ...others].map(medal), of: room.challenges.length });
-  }
+  if (sel.kind === 'challenge') return shareDataFromTrophyChallenge(sel.item, room.challenges, athlete);
   if (!sel.item.earnedAt || !room.badges) return null;
   const all = badgeItems(room.badges)[sel.item.kind === 'profile' ? 'profiles' : 'classes'];
   const badge = (b: BadgeItem): ShareTrophy => ({ key: b.key, title: b.name, description: b.tagline, category: b.kind, icon: 'medal', medal: b.kind });
@@ -327,7 +324,7 @@ function TrophyDetail({ selected, isMe, name, onClose, onShare }: { selected: Se
                   <T variant="small" color={colors.success}>Completed {formatDate(selected.item.completedAt, false)}</T>
                 </Row>
                 <T variant="tiny" style={{ marginTop: space.xs }}>Challenge ran {formatDate(selected.item.startsOn, false)} – {formatDate(selected.item.endsOn, false)}</T>
-                {onShare && true ? (
+                {onShare ? (
                   <Button label="Share" icon="share" variant="secondary" onPress={() => onShare(selected)} style={{ marginTop: space.lg, alignSelf: 'stretch' }} />
                 ) : null}
               </>

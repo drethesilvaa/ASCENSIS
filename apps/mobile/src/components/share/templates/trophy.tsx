@@ -27,6 +27,10 @@ export function TrophySticker({ data, width }: StickerProps) {
       <Ink u={u} size={fitHero(title, '', 34, 310)} font={fonts.poster}>{title}</Ink>
       <Ink u={u} size={12.5} font={fonts.bodySemiBold} lines={2} style={{ opacity: 0.95, maxWidth: 310 * u, textAlign: 'center' }}>{trMaybe(first.description)}</Ink>
       {others.length ? <Ink u={u} size={11.5}>{tr('+{0} more', { 0: others.length })}</Ink> : null}
+      {/* A challenge medal says what it took: the amount reached, the place, the XP. */}
+      {data.kind === 'trophy' && data.stats.length ? (
+        <Ink u={u} size={14} font={fonts.bodyBold} spacing={1} style={{ color: INK.gold }}>{data.stats.map((st) => (st.label === 'Place' ? `${tr('Place')} ${st.value}` : st.label === 'XP' ? `${st.value} XP` : st.label === 'Goal' ? null : st.value)).filter(Boolean).join('  ·  ').toUpperCase()}</Ink>
+      ) : null}
       <Ink u={u} size={11} spacing={1.2} style={{ opacity: 0.9 }}>{footer.toUpperCase()}</Ink>
       <BrandMark u={u} size={1.2} center />
     </View>
@@ -45,7 +49,7 @@ export function ShelfSticker({ data, width }: StickerProps) {
   const columns = shown.length <= 4 ? 2 : 3;
   const size = (columns === 2 ? 118 : 88) * u;
   const title = data.shelf ? trMaybe(data.shelf.title) : tr('Trophies unlocked');
-  const count = data.shelf ? `${list.length}/${data.shelf.of}` : String(list.length);
+  const count = data.shelf?.of ? `${list.length}/${data.shelf.of}` : String(list.length);
   return (
     <View style={{ width, padding: 18 * u, alignItems: 'center', gap: 10 * u }}>
       <Ink u={u} size={13} spacing={2.6} style={{ color: INK.gold }}>{`✦ ${title.toUpperCase()} · ${count}`}</Ink>

@@ -443,7 +443,8 @@ export interface ActivityTagInvite {
 export interface TrophyShelfItem { kind: 'achievement' | 'challenge'; id: string; title: string; category: string; icon: string; at: string }
 
 export interface TrophyAchievement { key: string; title: string; description: string; category: string; icon: string; xp: number; unlockedAt: string | null }
-export interface TrophyChallenge { id: string; title: string; description: string; kind: string; scope: string; startsOn: string; endsOn: string; completedAt: string }
+/** `objective` and `progress`: older API builds omit them (the card then shows no result). */
+export interface TrophyChallenge { id: string; title: string; description: string; kind: string; scope: string; startsOn: string; endsOn: string; completedAt: string; objective?: QuestObjective; progress?: number }
 /** Progression badges in the trophy room: when each athlete profile (race) and class was first reached. Names come from the engine. */
 export interface TrophyBadges {
   currentProfile: string;
@@ -692,6 +693,8 @@ export interface ChallengeDetail {
   invited?: PlayerCard[];
   myStatus: ChallengeSummary['myStatus'];
   myProgress: number;
+  /** When you reached the goal. Older API builds omit it. */
+  myCompletedAt?: string | null;
   standings: { position: number; progress: number; completed: boolean; isMe: boolean; player: PlayerCard }[];
 }
 

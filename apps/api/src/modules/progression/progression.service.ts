@@ -246,7 +246,7 @@ export class ProgressionService {
     // Practice trophies backfilled by an engine upgrade arrive quietly: dozens at once would bury the celebration.
     if (ctx.quiet && (key.startsWith('practice_') || key.startsWith('sig_'))) return true;
     if (ctx.quietKeys?.has(key)) return true;
-    ctx.events.push({ type: 'achievement_unlocked', payload: { key, title: def.title, description: def.description, icon: def.icon, xp: def.xp } });
+    ctx.events.push({ type: 'achievement_unlocked', payload: { key, title: def.title, description: def.description, icon: def.icon, category: def.category, xp: def.xp } });
     ctx.notifications.push({ userId: ctx.userId, category: 'achievement', title: 'Achievement unlocked', body: def.title, data: { screen: 'achievements', key } });
     return true;
   }

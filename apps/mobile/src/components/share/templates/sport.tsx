@@ -17,11 +17,11 @@ export function SportSticker({ data, width }: StickerProps) {
   const u = width / BASE;
   const accent = accentFor(data);
   const sport = sportName(data);
-  const named = data.title !== (getActivityType(data.typeKey)?.name ?? data.title) ? data.title.trim() : '';
+  const named = !data.group && data.title !== (getActivityType(data.typeKey)?.name ?? data.title) ? data.title.trim() : '';
   const hero = heroOf(data);
   const unit = tr(hero.unit);
   const figures = [...hero.rest.slice(0, 2), ...((data.xp ?? 0) > 0 ? [{ label: 'XP', value: `+${data.xp}` }] : [])];
-  const day = new Date(data.startedAt).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  const day = data.dateLabel ?? new Date(data.startedAt).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
   return (
     <View style={{ width, padding: 18 * u, alignItems: 'center', gap: 12 * u }}>
       <SportIcon data={data} u={u} size={96} />

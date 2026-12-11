@@ -114,13 +114,17 @@ function TabBar({ state, navigateToTab, emitter }: BottomTabBarProps) {
 
   return (
     <Reanimated.View style={[barStyle, floatingGlassBar ? shrinkStyle : null]}>
+      {!liveActivity ? (
+        <>
+        {/* Dims the screen while the sheet is open (on the floating bar also beside and below it, drawn behind the bar so only the bar stays lit); tapping it closes the sheet. */}
+        <Animated.View accessibilityElementsHidden={!actionOpen} importantForAccessibility={actionOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={actionOpen ? 'auto' : 'none'} style={[floatingGlassBar ? styles.actionBackdropFloating : styles.actionBackdrop, { opacity: actionProgress }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close activity actions')} onPress={() => setActionOpen(false)} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+        </>
+      ) : null}
       {floatingGlassBar ? <GlassView glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.glass} /> : null}
       {!liveActivity ? (
         <>
-        {/* Dims the screen above the bar while the sheet is open; tapping it closes the sheet. */}
-        <Animated.View accessibilityElementsHidden={!actionOpen} importantForAccessibility={actionOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionBackdrop, { opacity: actionProgress }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close activity actions')} onPress={() => setActionOpen(false)} style={StyleSheet.absoluteFill} />
-        </Animated.View>
         <Animated.View accessibilityElementsHidden={!actionOpen} importantForAccessibility={actionOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={actionOpen ? 'auto' : 'none'} style={[styles.actionMenu, { opacity: actionProgress, transform: [{ translateY: actionProgress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}>
           <View style={styles.actionSheet}>
           <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Start a live activity')} onPress={() => { setActionOpen(false); router.push('/start'); }} style={({ pressed }) => [styles.actionChoice, pressed ? styles.actionPressed : null]}>
@@ -187,6 +191,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2, color: colors.textFaint },
   log: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', shadowColor: '#3C342A', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 10 },
   actionBackdrop: { position: 'absolute', zIndex: 9, top: -4000, bottom: '100%', left: -200, right: -200, backgroundColor: 'rgba(0,0,0,0.35)' },
+  actionBackdropFloating: { position: 'absolute', top: -4000, bottom: -4000, left: -200, right: -200, backgroundColor: 'rgba(0,0,0,0.35)' },
   actionMenu: { position: 'absolute', zIndex: 10, bottom: TAB_BAR_HEIGHT + 10, left: 0, right: 0, paddingHorizontal: space.sm, alignItems: 'center' },
   actionSheet: { width: '100%', maxWidth: 320, backgroundColor: colors.bg, borderRadius: 20, padding: space.xs, shadowColor: '#3C342A', shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
   actionChoice: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: 14 },

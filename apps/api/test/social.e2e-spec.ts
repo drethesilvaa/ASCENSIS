@@ -332,9 +332,14 @@ describe('social systems', () => {
       let view = (await t.api().get(`/api/v1/challenges/${challengeId}`).set(bruno.auth).expect(200)).body;
       expect(view).toMatchObject({ myStatus: 'joined', myProgress: 18 }); // 6 km from this morning + 12 km
       const done = await log(t, bruno, { ...run(0, 9, 55, {}, 3) });
-      expect(done.progress.events.some((e: { type: string }) => e.type === 'challenge_completed')).toBe(true);
+      // The event names the goal, so the celebration shows the right medal.
+      expect(done.progress.events.find((e: { type: string }) => e.type === 'challenge_completed')?.payload).toMatchObject({ challengeId, kind: 'distance_km' });
       view = (await t.api().get(`/api/v1/challenges/${challengeId}`).set(bruno.auth).expect(200)).body;
       expect(view).toMatchObject({ myStatus: 'completed', myProgress: 20 });
+      expect(typeof view.myCompletedAt).toBe('string');
+      // The trophy room's medal carries what the share card shows.
+      const room = (await t.api().get(`/api/v1/players/${bruno.id}/trophies`).set(bruno.auth).expect(200)).body;
+      expect(room.challenges.find((c: { id: string }) => c.id === challengeId)).toMatchObject({ progress: 20, objective: { kind: 'distance_km' } });
       expect(view.standings[0]).toMatchObject({ position: 1, isMe: true, completed: true });
       expect(await t.prisma.xpEntry.count({ where: { userId: bruno.id, sourceType: 'challenge', sourceId: challengeId } })).toBe(1);
 

@@ -6,6 +6,8 @@ import { ApiError, errorMessage } from '@/api/client';
 import { useActivities } from '@/api/hooks';
 import { useLogBatch, type BatchItem, type BatchResponse } from '@/api/training';
 import { cleanBjj } from '@/components/game/BjjEditor';
+import { WeekRecap } from '@/components/game/GroupRecap';
+import { unlockedTrophies } from '@/components/share/group';
 import { ActivityFieldsEditor, distanceDraftToKm, metricsHaveContent, type ActivityMetricsDraft } from '@/components/session/ActivityFields';
 import { EntryCard, EntryFooter, SheetGroup } from '@/components/session/EntryCard';
 import { sessionKicker, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
@@ -74,6 +76,8 @@ export default function LogTheWeek() {
   const [rows, setRows] = useState<WeekRow[]>([{ id: 1, daysAgo: 1, typeKey: recentTypes[0] ?? 'running', time: '18:00', durationSec: null, distance: null, metrics: {} }]);
   const [nextId, setNextId] = useState(2);
   const [result, setResult] = useState<BatchResponse | null>(null);
+  /** What was sent, in the order the response lists it: the week card is built from it. */
+  const [sent, setSent] = useState<BatchItem[]>([]);
   const [dupWarning, setDupWarning] = useState(false);
   const batch = useLogBatch();
   const apiError = batch.error instanceof ApiError ? batch.error : null;
@@ -131,18 +135,22 @@ export default function LogTheWeek() {
       if (label?.trim()) metrics.label = label.trim();
       return { typeKey: r.typeKey, startedAt: startedAt.toISOString(), durationSec: Math.round(r.durationSec ?? 0), utcOffsetMinutes: -startedAt.getTimezoneOffset(), metrics };
     });
-    batch.mutate({ items }, { onSuccess: setResult });
+    batch.mutate({ items }, { onSuccess: (r) => { setSent(items); setResult(r); } });
   };
 
   if (result) {
     const xp = result.progress.xp.gained;
     const recorded = t('a.week.recorded', { count: result.activities.length });
+    const trophies = unlockedTrophies(result.progress.events);
+    // Held sessions stay off the card until they are reviewed. The response lists the activities in the order they were sent.
+    const sessions = sent.flatMap((item, i) => (result.activities[i]?.status === 'accepted' ? [{ typeKey: item.typeKey, startedAt: item.startedAt, durationSec: item.durationSec, distanceKm: item.metrics.distanceKm as number | undefined, caloriesKcal: item.metrics.caloriesKcal as number | undefined }] : []));
     return (
       <SessionPage
         header={{ typeKey: headerType, title: t('a.week.done'), kicker: sessionKicker([recorded]), pill: { label: tr('SAVED'), tone: colors.success }, onLeading: () => router.dismissAll() }}
         footer={<Button label={t('a.common.done')} onPress={() => router.dismissAll()} />}>
-        <SummaryRing label={tr('XP EARNED')} value={`+${formatNumber(xp)}`} sub={recorded} subTone={colors.success} tone={xp > 0 ? colors.success : colors.gold} />
+        <SummaryRing label={tr('XP EARNED')} value={xp > 0 ? `+${formatNumber(xp)}` : formatNumber(xp)} sub={recorded} subTone={colors.success} tone={xp > 0 ? colors.success : colors.gold} />
         {result.activities.some((a) => a.status === 'flagged') ? <Notice tone="warning">{t('a.week.flagged')}</Notice> : null}
+        {sessions.length ? <WeekRecap sessions={sessions} trophies={trophies} xp={xp} /> : null}
       </SessionPage>
     );
   }

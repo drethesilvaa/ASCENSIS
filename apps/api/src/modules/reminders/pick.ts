@@ -14,7 +14,7 @@ import { addDays } from '@ascensis/engine';
  * recap), and one in the evening, chosen by priority.
  */
 
-export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting' | 'retest_due';
+export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' | 'claim_expiring' | 'almost_there' | 'puzzle_streak' | 'claim_waiting' | 'retest_due' | 'log_nudge';
 export type ReminderSlot = 'morning' | 'evening';
 
 /** Local hours (inclusive start, exclusive end) when each slot may send. */
@@ -35,10 +35,14 @@ export const SLOT_OF: Record<ReminderKind, ReminderSlot> = {
   puzzle_streak: 'evening',
   claim_waiting: 'evening',
   retest_due: 'evening',
+  log_nudge: 'evening',
 };
 
-/** Evening priority: rewards about to be lost first, plain "XP waiting" next, a retest last. */
-const EVENING_ORDER: ReminderKind[] = ['claim_expiring', 'almost_there', 'puzzle_streak', 'claim_waiting', 'retest_due'];
+/** Evening priority: rewards about to be lost first, plain "XP waiting" next, a retest, then the plain "log something" nudge. */
+const EVENING_ORDER: ReminderKind[] = ['claim_expiring', 'almost_there', 'puzzle_streak', 'claim_waiting', 'retest_due', 'log_nudge'];
+
+/** The "log something" nudge only goes to athletes who opened the app within this many days; long-gone athletes are not pestered nightly. */
+export const LOG_NUDGE_ACTIVE_DAYS = 14;
 
 /** A retest reminder goes out at most once in this many days (R7). */
 export const RETEST_EVERY_DAYS = 7;
@@ -78,6 +82,8 @@ export interface ReminderFacts {
   retest?: { typeKey: string; name: string; days: number; xp: number };
   /** Local date of the last retest reminder, if any. */
   retestLastSent?: string | null;
+  /** True when the athlete has not opened the app today and has logged nothing today (and was active recently). */
+  quietToday?: boolean;
   /** Kinds already sent today (from the reminder log). */
   sentToday: ReadonlySet<string>;
 }
@@ -210,6 +216,15 @@ export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder |
       title: `${name} test ready`,
       body: xp > 0 ? `${since} Retest to see if you've moved and earn +${xp} XP.` : `${since} Retest to see if you've moved.`,
       data: { screen: 'test', typeKey },
+    });
+  }
+
+  if (inWindow(f.hour, 'evening') && !slotUsed(f.sentToday, 'evening') && f.quietToday) {
+    candidates.set('log_nudge', {
+      kind: 'log_nudge',
+      title: 'Nothing logged today',
+      body: 'Did something today? Log it, even a short walk counts.',
+      data: { screen: 'log' },
     });
   }
 

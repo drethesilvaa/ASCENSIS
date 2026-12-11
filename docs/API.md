@@ -36,7 +36,7 @@ Every response carries an `x-request-id` header (a well-formed incoming one is k
   "rank": { "before": "dormant", "after": "stirring" } }
 ```
 
-Event types: `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution_available`, `evolved`, `achievement_unlocked`, `personal_record`, `quest_completed`, `quest_reward_revoked`, `challenge_completed`, `challenge_reward_revoked`, `collective_quest_completed`, `guild_level_up`, `rediscovery_started`, `rivalry_completed`, `activity_removed`, `assessment_removed`, `class_chosen`.
+Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kind`, the objective kind that picks the medal): `level_up`, `rank_up`, `rank_revised`, `class_unlocked`, `evolution_available`, `evolved`, `achievement_unlocked`, `personal_record`, `quest_completed`, `quest_reward_revoked`, `challenge_completed`, `challenge_reward_revoked`, `collective_quest_completed`, `guild_level_up`, `rediscovery_started`, `rivalry_completed`, `activity_removed`, `assessment_removed`, `class_chosen`.
 
 ## Authentication
 
@@ -151,6 +151,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | --- | --- | --- |
 | GET | `/players/search?q=` | By character name; hidden athletes excluded |
 | GET | `/players/:userId` | Public card, friendship, head-to-head and (for self/accepted friends) privacy-controlled journey summary, recognition, records and mutual-friend count |
+| GET | `/players/:userId/trophies` | Trophy room (self, or a friend who shows recognition): `badges`, `achievements` and finished `challenges`, each with `objective` and `progress` for its share card |
 | GET / POST | `/friends`, `/friends/requests` | List; request `{ userId }` |
 | POST | `/friends/requests/:id/accept` \| `decline` | Addressee only |
 | DELETE | `/friends/:userId` | |
@@ -187,7 +188,7 @@ Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: le
 | GET | `/rivalries/:id` | Participants only |
 | POST | `/rivalries/:id/accept` \| `decline` \| `cancel` | |
 | GET / POST | `/challenges` | Board; create `{ scope: individual \| friends \| guild, title, description?, objective, durationDays (7–31), inviteUserIds? }` |
-| GET | `/challenges/:id` | Standings |
+| GET | `/challenges/:id` | Standings, `myStatus`, `myProgress`, `myCompletedAt` (when you reached the goal; null before). Standings are the top 100 |
 | POST | `/challenges/:id/join` \| `leave` | |
 | GET | `/leaderboards` | `metric, universe?, discipline?, bracket?, ageBracket?, belt?, scope: realm \| friends \| guild, guildId?`. Returns the top 50 `entries`, `around` (you and two either side), an exact `total` (up to 20,000 rows), `me.next` (the athlete one place up and the gap), `me.movement` (places moved since your first view of the same board in an earlier week; not on the weekly board) and `weekEnds` on the weekly board. Your own positions are stored once a week per board (`LeaderboardSnapshot`) and included in the data export |
 | GET | `/universes` | Realms with membership |

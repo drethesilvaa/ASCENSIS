@@ -221,6 +221,7 @@ export function tallyGroups(rounds: number): number[] {
 
 export const STICKER_NAMES = {
   trophy: 'Trophy',
+  legs: 'Legs',
   wod: 'Whiteboard',
   lifts: 'Lift sheet',
   splits: 'Splits',
@@ -250,10 +251,11 @@ export const STICKER_NAMES = {
   // Extra trophy designs come last: the session's own stickers lead.
   shelf: 'Trophy shelf',
   pick: 'One medal',
+  versus: 'Head to head',
 } as const;
 export type StickerId = keyof typeof STICKER_NAMES;
 
-type Shareable = { kind?: 'activity' | 'assessment' | 'trophy'; trophies?: unknown[] | null; shelf?: { trophies: unknown[] } | null; stats: Stat[]; route?: string | null; splits?: number[] | null; place?: Place | null; lifts?: LiftExercise[] | null; wod?: Wod | null; records?: RecordLine[] | null; typeKey?: string; bjj?: { strip: unknown[]; belt: unknown; technique: string | null; competition: unknown } | null };
+type Shareable = { rivalry?: unknown | null; legs?: unknown[] | null; kind?: 'activity' | 'assessment' | 'trophy' | 'rivalry'; trophies?: unknown[] | null; shelf?: { trophies: unknown[] } | null; stats: Stat[]; route?: string | null; splits?: number[] | null; place?: Place | null; lifts?: LiftExercise[] | null; wod?: Wod | null; records?: RecordLine[] | null; typeKey?: string; bjj?: { strip: unknown[]; belt: unknown; technique: string | null; competition: unknown } | null };
 
 /** Which designs a session has the data for. A design that would be empty or repeat another is left out. */
 export function availableStickers(data: Shareable): StickerId[] {
@@ -262,6 +264,8 @@ export function availableStickers(data: Shareable): StickerId[] {
   const choices = Math.max(data.shelf?.trophies.length ?? 0, data.trophies?.length ?? 0);
   // A trophy card has no session numbers: only the medal stickers.
   if (data.kind === 'trophy') return ['trophy', ...(shelf ? ['shelf' as const] : []), ...(choices > 1 ? ['pick' as const] : [])];
+  // A rivalry card has the two athletes, not session numbers.
+  if (data.kind === 'rivalry') return ['versus'];
   const n = data.stats.length;
   const route = !!data.route;
   const activity = data.kind !== 'assessment';
@@ -269,6 +273,8 @@ export function availableStickers(data: Shareable): StickerId[] {
     trophy: !!data.trophies?.length,
     shelf,
     pick: choices > 1,
+    versus: !!data.rivalry,
+    legs: (data.legs?.length ?? 0) > 1,
     // A board needs more than the time: a name, movements or rounds.
     wod: !!data.wod && (!!data.wod.name || data.wod.movements.length > 0 || data.stats.some((s) => s.label === 'Rounds')),
     lifts: !!data.lifts?.length,
@@ -314,6 +320,7 @@ const TIME_ONLY = ['Time', 'Calories', 'Avg heart rate'];
  */
 export function defaultSticker(data: Shareable): StickerId {
   const has = availableStickers(data);
-  // A trophy the session unlocked is the biggest news on it, so it leads.
-  return (['trophy', 'splits', 'lifts', 'wod', 'podium', 'tape', 'rounds', 'record'] as const).find((id) => has.includes(id)) ?? (has.includes('sport') && data.stats.every((s) => TIME_ONLY.includes(s.label)) ? 'sport' : 'bold');
+  // A brick opens on its legs (that design carries the trophy line too); otherwise
+  // a trophy the session unlocked is the biggest news on it, so it leads.
+  return (['versus', 'legs', 'trophy', 'splits', 'lifts', 'wod', 'podium', 'tape', 'rounds', 'record'] as const).find((id) => has.includes(id)) ?? (has.includes('sport') && data.stats.every((s) => TIME_ONLY.includes(s.label)) ? 'sport' : 'bold');
 }

@@ -218,6 +218,8 @@ export class ChallengesController {
       invited: pending.map((p) => cards.get(p.userId)).filter((c) => !!c),
       myStatus: mine?.status ?? null,
       myProgress: mine?.progress ?? 0,
+      /** When you reached the goal (null until then): the date on your medal's share card. */
+      myCompletedAt: mine?.completedAt ?? null,
       standings: entries.map((e, i) => ({ position: i + 1, progress: e.progress, completed: e.status === 'completed', isMe: e.userId === user.id, player: cards.get(e.userId) })).filter((s) => s.player),
     };
   }

@@ -7,7 +7,7 @@ import { NotificationsService, type NewNotification } from '../notifications/not
 import { QUEST_SLOTS } from '../progression/quest-sync.js';
 import { rivalryScore } from '../progression/social-sync.js';
 import { guildWeekStats } from '../social/guild-rules.js';
-import { isMonday, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RETEST_EVERY_DAYS, RIVALRY_HOURS, type ReminderFacts, type ReminderQuest, type ReminderWords } from './pick.js';
+import { isMonday, LOG_NUDGE_ACTIVE_DAYS, localHour, overtaken, pickReminder, REMINDER_WINDOWS, RETEST_EVERY_DAYS, RIVALRY_HOURS, type ReminderFacts, type ReminderQuest, type ReminderWords } from './pick.js';
 
 const inAnyWindow = (hour: number) => Object.values(REMINDER_WINDOWS).some((w) => hour >= w.from && hour < w.to);
 
@@ -32,14 +32,14 @@ export class RemindersService {
     // Only athletes a push can reach: no device, no reminder (they would just pile up in the inbox).
     const users = await this.prisma.user.findMany({
       where: { character: { isNot: null }, pushTokens: { some: {} } },
-      select: { id: true, pausedAt: true, pauseUntil: true, profile: { select: { utcOffsetMinutes: true } } },
+      select: { id: true, pausedAt: true, pauseUntil: true, profile: { select: { utcOffsetMinutes: true, lastSeenAt: true } } },
     });
     for (const u of users) {
       try {
         if (!u.profile || isPaused(u, now)) continue;
         const hour = localHour(now, u.profile.utcOffsetMinutes);
         if (!inAnyWindow(hour)) continue;
-        if (await this.remind(u.id, todayFor(u.profile.utcOffsetMinutes, now), hour, words, now)) reminders++;
+        if (await this.remind(u.id, todayFor(u.profile.utcOffsetMinutes, now), hour, words, now, u.profile)) reminders++;
       } catch (error) {
         this.logger.error(`Reminder failed for ${u.id}: ${(error as Error).message}`);
       }
@@ -50,7 +50,7 @@ export class RemindersService {
     return { reminders, rivalries };
   }
 
-  private async remind(userId: string, today: string, hour: number, words: ReminderWords, now: Date): Promise<boolean> {
+  private async remind(userId: string, today: string, hour: number, words: ReminderWords, now: Date, profile: { utcOffsetMinutes: number; lastSeenAt: Date | null }): Promise<boolean> {
     const [logs, quests, dailies] = await Promise.all([
       this.prisma.reminderLog.findMany({ where: { userId, localDate: today }, select: { kind: true } }),
       this.prisma.userQuest.findMany({ where: { userId, status: { in: ['active', 'completed'] } }, include: { quest: { select: { title: true, category: true, reward: true } } } }),
@@ -88,7 +88,8 @@ export class RemindersService {
 
     const coachToday = await this.coachToday(userId, today);
     const retest = hour >= REMINDER_WINDOWS.evening.from && hour < REMINDER_WINDOWS.evening.to ? await this.retestFact(userId, today, now) : undefined;
-    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, coachToday, ...retest, sentToday: new Set(logs.map((l) => l.kind)) }, words);
+    const quietToday = hour >= REMINDER_WINDOWS.evening.from && hour < REMINDER_WINDOWS.evening.to ? await this.quietToday(userId, today, now, profile) : false;
+    const reminder = pickReminder({ today, hour, quests: open, claimGraceDays: QUEST_SLOTS.claimGraceDays, puzzle, lastWeek, lastPeriod, coachToday, ...retest, quietToday, sentToday: new Set(logs.map((l) => l.kind)) }, words);
     if (!reminder) return false;
     if (!(await this.claim(userId, reminder.kind, today))) return false;
     return this.send([{ userId, category: 'reminder', title: reminder.title, body: reminder.body, data: { ...reminder.data, reminder: reminder.kind } }]);
@@ -112,6 +113,19 @@ export class RemindersService {
     const paid = await this.prisma.xpEntry.findFirst({ where: { userId, sourceType: 'assessment', detail: { path: ['typeKey'], equals: due.typeKey } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
     const xp = assessmentXpDue(paid?.createdAt.toISOString(), now.toISOString()) ? XP_RULES.assessment.xp : 0;
     return { retest: { typeKey: due.typeKey, name: def.name, days: due.days, xp }, retestLastSent: last?.localDate ?? null };
+  }
+
+  /**
+   * For the "log something" nudge: the athlete has not opened the app today (local date of
+   * `lastSeenAt`, set on every app start) and has logged no activity today. Athletes with no
+   * `lastSeenAt` (old builds) or not seen for LOG_NUDGE_ACTIVE_DAYS are left alone.
+   */
+  private async quietToday(userId: string, today: string, now: Date, profile: { utcOffsetMinutes: number; lastSeenAt: Date | null }): Promise<boolean> {
+    if (!profile.lastSeenAt) return false;
+    const seenOn = todayFor(profile.utcOffsetMinutes, profile.lastSeenAt);
+    if (seenOn >= today || addDays(seenOn, LOG_NUDGE_ACTIVE_DAYS) < today) return false;
+    const logged = await this.prisma.activity.count({ where: { userId, deletedAt: null, localDate: today } });
+    return logged === 0;
   }
 
   /** Workouts from a coach the athlete still works with (or an organisation they belong to), due today. */

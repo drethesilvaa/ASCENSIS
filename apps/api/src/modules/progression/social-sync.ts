@@ -58,7 +58,7 @@ export async function syncChallenges(ctx: SyncContext, since: string): Promise<v
           update: {},
         });
       }
-      ctx.events.push({ type: 'challenge_completed', payload: { challengeId: c.id, title: c.title, xp: c.rewardXp } });
+      ctx.events.push({ type: 'challenge_completed', payload: { challengeId: c.id, title: c.title, xp: c.rewardXp, kind: (c.objective as { kind?: string } | null)?.kind ?? 'activity_count' } });
       ctx.notifications.push({ userId, category: 'challenge', title: 'Challenge complete', body: `${c.title}. Well climbed.`, data: { screen: 'challenge', challengeId: c.id } });
     } else if (entry.status === 'completed' && !completed) {
       await tx.xpEntry.deleteMany({ where: { userId, sourceType: 'challenge', sourceId: c.id } });

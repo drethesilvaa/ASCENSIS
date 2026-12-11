@@ -8,7 +8,7 @@ const heartRate = { label: 'Avg heart rate', value: '181 bpm' };
 
 describe('share designs', () => {
   it('offers a session with every kind of data every design', () => {
-    const ids = availableStickers({ stats: [...stats, { label: 'Elevation', value: '12 m' }, { label: 'Rounds', value: '8' }], route: 'abc', splits: [440, 430], lifts: [{ exerciseKey: 'back_squat', sets: [{ reps: 5, weightKg: 100 }] }], wod: { name: 'Fran', movements: [] }, records: [{ label: 'Longest run', value: '10 km', weight: false }], typeKey: 'judo', bjj: { strip: [{}], belt: {}, technique: 'Knee slice', competition: {} }, place: { town: 'Seixal', area: 'Setúbal' }, trophies: [{}, {}] });
+    const ids = availableStickers({ stats: [...stats, { label: 'Elevation', value: '12 m' }, { label: 'Rounds', value: '8' }], route: 'abc', splits: [440, 430], lifts: [{ exerciseKey: 'back_squat', sets: [{ reps: 5, weightKg: 100 }] }], wod: { name: 'Fran', movements: [] }, records: [{ label: 'Longest run', value: '10 km', weight: false }], typeKey: 'judo', bjj: { strip: [{}], belt: {}, technique: 'Knee slice', competition: {} }, place: { town: 'Seixal', area: 'Setúbal' }, trophies: [{}, {}], legs: [{}, {}], rivalry: {} });
     expect(ids).toEqual(Object.keys(STICKER_NAMES));
   });
 
@@ -17,6 +17,9 @@ describe('share designs', () => {
     expect(availableStickers({ stats })).not.toContain('trophy');
     expect(availableStickers({ kind: 'trophy', stats: [], trophies: [{}] })).toEqual(['trophy']);
     expect(availableStickers({ kind: 'trophy', stats: [], trophies: [{}], shelf: { trophies: [{}, {}] } })).toEqual(['trophy', 'shelf', 'pick']);
+    // A finished rivalry has only its head-to-head, and opens on it.
+    expect(availableStickers({ kind: 'rivalry', stats: [], rivalry: {} })).toEqual(['versus']);
+    expect(defaultSticker({ kind: 'rivalry', stats: [], rivalry: {} })).toBe('versus');
     expect(availableStickers({ stats, trophies: [{}] })).not.toContain('shelf');
   });
 
@@ -303,5 +306,31 @@ describe('a ski day', () => {
 
   it('falls back to the distance when no vertical was logged', () => {
     expect(heroOf({ typeKey: 'skiing', title: 'Skiing / snowboarding', startedAt: '', stats: stats.slice(1), durationSec: 18_000 }).label).toBe('Distance');
+  });
+});
+
+describe('brick sessions', () => {
+  const brick = { stats: [{ label: 'Time', value: '1:05:00' }], legs: [{}, {}, {}] };
+  it('offers the legs design and opens on it', () => {
+    expect(availableStickers(brick)).toContain('legs');
+    expect(defaultSticker(brick)).toBe('legs');
+  });
+  it('still opens on the legs when a leg unlocked a trophy', () => {
+    const won = { ...brick, trophies: [{ key: 'k', title: 'T', description: '', category: '', icon: '' }] };
+    expect(defaultSticker(won)).toBe('legs');
+  });
+  it('does not offer it to a single session', () => {
+    expect(availableStickers({ stats: brick.stats })).not.toContain('legs');
+  });
+});
+
+describe('a logged week', () => {
+  const leg = { typeKey: 'running', distance: null, time: '50:00' };
+  const week = { stats: [{ label: 'Time', value: '4:10:00' }, { label: 'Sessions', value: '5' }], legs: [leg, leg, leg, leg, leg], group: 'week' as const };
+  it('opens on the list of sessions', () => {
+    expect(defaultSticker(week)).toBe('legs');
+  });
+  it('leads with the total time, not the session count', () => {
+    expect(heroOf({ typeKey: 'running', title: 'My week', startedAt: '2026-12-11T09:00:00Z', durationSec: 15000, ...week }).label).toBe('Time');
   });
 });

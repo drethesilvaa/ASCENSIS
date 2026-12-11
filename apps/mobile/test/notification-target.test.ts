@@ -7,6 +7,10 @@ describe('notificationTarget', () => {
     expect(notificationTarget({ screen: 'test' })).toEqual({ pathname: '/assessments', params: { from: 'push' } });
   });
 
+  it('opens the log screen from the "log something" nudge', () => {
+    expect(notificationTarget({ screen: 'log', reminder: 'log_nudge' })).toBe('/log');
+  });
+
   it('returns null for unknown screens', () => {
     expect(notificationTarget({ screen: 'nowhere' })).toBeNull();
     expect(notificationTarget(null)).toBeNull();

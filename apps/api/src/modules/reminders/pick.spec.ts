@@ -21,6 +21,14 @@ describe('pickReminder', () => {
     expect(pickReminder(base({ hour: 19, coachToday }), words)).toBeNull();
   });
 
+  it('nudges a quiet athlete to log something in the evening, only when nothing else is due', () => {
+    expect(pickReminder(base({ quietToday: true }), words)).toMatchObject({ kind: 'log_nudge', title: 'Nothing logged today', data: { screen: 'log' } });
+    expect(pickReminder(base({ quietToday: true, quests: [quest({ status: 'completed', progress: 5 })] }), words)?.kind).toBe('claim_waiting');
+    expect(pickReminder(base({ quietToday: false }), words)).toBeNull();
+    expect(pickReminder(base({ quietToday: true, hour: 14 }), words)).toBeNull();
+    expect(pickReminder(base({ quietToday: true, sentToday: new Set(['retest_due']) }), words)).toBeNull();
+  });
+
   it('stays quiet outside the morning and evening windows', () => {
     const facts = base({ hour: 14, quests: [quest({ status: 'completed', progress: 5 })] });
     expect(pickReminder(facts, words)).toBeNull();

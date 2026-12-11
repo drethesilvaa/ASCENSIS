@@ -13,11 +13,13 @@ import { fitHero, fitStat, heroOf } from '@/components/share/hero';
 import { accentFor, BASE, INK } from '@/components/share/ink';
 import { availableStickers, defaultSticker, fitLabel, hasRoundTally, hasWeights, tileLabel, withHeartRate, withWeights, type StickerId } from '@/components/share/logic';
 import { canDrawMaps, MapShot } from '@/components/share/MapShot';
-import { LiftList, Medal, RollTape, RoundTally, TrophyArt, WodList } from '@/components/share/parts';
+import { LegList, LiftList, Medal, RollTape, RoundTally, TrophyArt, WodList } from '@/components/share/parts';
+import { sportName } from '@/components/share/pieces';
 import { usePlace } from '@/components/share/place';
 import { Sticker } from '@/components/share/registry';
 import { StickerGrid } from '@/components/share/StickerGrid';
 import { BrandedMapCard, FullMapCard, mapPicture, type MapLook } from '@/components/share/templates/maps';
+import { RivalryCard } from '@/components/share/templates/versus';
 import { Button, Chip, Icon, Loading, Notice, Row, Segmented, T, Text, Toggle } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
@@ -28,11 +30,12 @@ import { colors, fonts, radius, space } from '@/theme';
 import { Belt } from './Belt';
 import { RouteOutline } from './RouteMap';
 
-export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromDetail, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
+export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromBrick, shareDataFromDetail, shareDataFromWeek, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
 
 /** `activity_shared`, `assessment_shared` for a test result, or `trophy_shared` for a trophy card. */
 function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string }) {
   if (data.kind === 'trophy') track('trophy_shared', { format: props.format, key: data.trophies?.[0]?.key ?? '' });
+  else if (data.kind === 'rivalry') track('rivalry_shared', { format: props.format, outcome: data.rivalry?.outcome ?? '', duel: !!data.rivalry?.duel });
   else if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
   else track('activity_shared', { ...props, type: data.typeKey });
 }
@@ -90,6 +93,7 @@ function Rise({ live, delay, children, style }: { live: boolean; delay: number; 
 export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate = false }: { data: ShareCardData; format: ShareFormat; width: number; photoUri: string | null; onPhotoLoad?: () => void; animate?: boolean }) {
   const reduceMotion = useReducedMotion();
   if (data.kind === 'trophy') return <TrophyCard data={data} format={format} width={width} />;
+  if (data.kind === 'rivalry') return <RivalryCard data={data} format={format} width={width} />;
   const live = animate && !reduceMotion;
   const u = width / BASE;
   const { width: pw, height: ph } = SHARE_FORMATS[format];
@@ -100,12 +104,13 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
   const padBottom = (story ? 62 : 22) * u;
   const pad = 24 * u;
   const accent = accentFor(data);
-  const sport = tr(getActivityType(data.typeKey)?.name ?? data.title);
-  const customTitle = data.title !== (getActivityType(data.typeKey)?.name ?? data.title) ? data.title : null;
+  const brick = !!data.legs?.length;
+  const sport = sportName(data);
+  const customTitle = !data.group && data.title !== (getActivityType(data.typeKey)?.name ?? data.title) ? data.title : null;
   const hero = heroOf(data);
   const poster = !photoUri;
   // A sheet of lifts, a board or a worn belt takes room under the number, so the number steps back for it.
-  const posterHero = data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? 96 : data.bjj ? 76 : 60) : story ? 136 : 104;
+  const posterHero = brick ? (story ? 96 : 64) : data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? 96 : data.bjj ? 76 : 60) : story ? 136 : 104;
   const heroSize = fitHero(hero.value, tr(hero.unit), (poster ? posterHero : story ? 72 : 60) * u, width - pad * 2);
   const tape = poster && data.bjj && !data.bjj.competition && data.bjj.strip.length > 0 ? data.bjj.strip : null;
   const medal = poster ? data.bjj?.competition?.medal ?? null : null;
@@ -155,7 +160,7 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
         <Row gap={7 * u} align="center">
           <AscensisLogo size={22 * u} color="#FFFFFF" />
           <Text allowFontScaling={false} style={{ flex: 1, fontFamily: fonts.wordmark, fontSize: 11 * u, letterSpacing: 2.8 * u, color: INK.text }}>ASCENSIS</Text>
-          <Text allowFontScaling={false} style={{ fontFamily: fonts.bodySemiBold, fontSize: 10.5 * u, letterSpacing: 1.4 * u, color: INK.muted }}>{formatDate(data.startedAt, false).toUpperCase()}</Text>
+          <Text allowFontScaling={false} style={{ fontFamily: fonts.bodySemiBold, fontSize: 10.5 * u, letterSpacing: 1.4 * u, color: INK.muted }}>{(data.dateLabel ?? formatDate(data.startedAt, false)).toUpperCase()}</Text>
         </Row>
 
         {/* The number */}
@@ -180,6 +185,7 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
           ) : null}
 
           {tape ? <RollTape strip={tape} u={u} width={width - pad * 2} tall={story && !belt} live={live} /> : null}
+          {brick ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LegList data={data} u={u} accent={accent} /></View> : null}
           {lifts ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LiftList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
           {board?.movements.length ? <View style={{ marginTop: (story ? 22 : 8) * u }}><WodList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
           {medal ? <Medal medal={medal} u={u} size={story ? 104 : 60} live={live} /> : null}
@@ -289,8 +295,22 @@ function TrophyCard({ data, format, width }: { data: ShareCardData; format: Shar
           {trophy ? <TrophyArt trophy={trophy} size={(story ? 250 : 170) * u} /> : null}
           <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 12 * u, letterSpacing: 2.4 * u, color: INK.gold, marginTop: (story ? 26 : 14) * u }}>{`✦ ${tr(trophy ? medalEyebrow(trophy) : 'Trophy unlocked').toUpperCase()}`}</Text>
           <Text allowFontScaling={false} numberOfLines={2} style={{ fontFamily: fonts.poster, fontSize: fitHero(title, '', (story ? 44 : 34) * u, width - pad * 2), color: INK.text, textAlign: 'center', marginTop: 6 * u }}>{title}</Text>
-          {trophy ? <Text allowFontScaling={false} numberOfLines={3} style={{ fontFamily: fonts.bodySemiBold, fontSize: 14 * u, lineHeight: 19 * u, color: INK.muted, textAlign: 'center', marginTop: 8 * u }}>{trMaybe(trophy.description)}</Text> : null}
+          {trophy?.description ? <Text allowFontScaling={false} numberOfLines={3} style={{ fontFamily: fonts.bodySemiBold, fontSize: 14 * u, lineHeight: 19 * u, color: INK.muted, textAlign: 'center', marginTop: 8 * u }}>{trMaybe(trophy.description)}</Text> : null}
         </View>
+        {/* A challenge medal carries its result: what was reached, the goal, the place and the XP. */}
+        {data.stats.length ? (
+          <Row gap={0} style={{ alignItems: 'flex-start', marginBottom: (story ? 22 : 14) * u }}>
+            {data.stats.map((st, i) => {
+              const room = (width - pad * 2) / data.stats.length - 12 * u;
+              return (
+                <View key={st.label} style={{ flex: 1, alignItems: 'center', borderLeftWidth: i ? 1 : 0, borderLeftColor: INK.line }}>
+                  <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 9.5 * u, letterSpacing: 1.6 * u, color: st.label === 'XP' ? INK.gold : INK.muted }}>{tr(st.label).toUpperCase()}</Text>
+                  <TileValue text={st.value} u={u} room={room} />
+                </View>
+              );
+            })}
+          </Row>
+        ) : null}
         <Row gap={10 * u} align="center" style={{ paddingTop: 12 * u, borderTopWidth: 1, borderTopColor: INK.line }}>
           <View style={{ flex: 1 }}>
             <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodySemiBold, fontSize: 13 * u, color: INK.text }}>{data.athlete?.name ?? tr('Join me in Ascensis')}</Text>
@@ -542,7 +562,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
 
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>
         <Row style={{ paddingHorizontal: space.lg, height: 56 }}>
-          <T variant="heading" style={{ flex: 1 }}>{data.kind === 'trophy' ? 'Share your trophy' : 'Share your session'}</T>
+          <T variant="heading" style={{ flex: 1 }}>{data.kind === 'rivalry' ? 'Share your rivalry' : data.kind === 'trophy' ? (data.trophies?.[0]?.medal === 'challenge' ? 'Share your challenge' : 'Share your trophy') : 'Share your session'}</T>
           <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Close')} hitSlop={12} onPress={onClose} style={{ padding: space.xs }}>
             <Icon name="close" size={24} />
           </Pressable>

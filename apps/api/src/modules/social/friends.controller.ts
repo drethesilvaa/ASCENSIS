@@ -441,7 +441,7 @@ export class FriendsController {
     const [definitions, unlocked, challenges, character] = await Promise.all([
       this.prisma.achievementDefinition.findMany({ where: { active: true }, orderBy: [{ category: 'asc' }, { xp: 'asc' }] }),
       this.prisma.userAchievement.findMany({ where: { userId }, select: { key: true, unlockedAt: true } }),
-      this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, select: { challengeId: true, completedAt: true, challenge: { select: { title: true, description: true, objective: true, scope: true, startsOn: true, endsOn: true } } } }),
+      this.prisma.challengeParticipant.findMany({ where: { userId, status: 'completed', completedAt: { not: null } }, orderBy: { completedAt: 'desc' }, select: { challengeId: true, completedAt: true, progress: true, challenge: { select: { title: true, description: true, objective: true, scope: true, startsOn: true, endsOn: true } } } }),
       this.prisma.character.findUnique({
         where: { userId },
         select: {
@@ -470,7 +470,7 @@ export class FriendsController {
       visible: true as const,
       badges,
       achievements: definitions.map((d) => ({ key: d.key, title: d.title, description: d.description, category: d.category, icon: d.icon, xp: d.xp, unlockedAt: byKey.get(d.key) ?? null })),
-      challenges: challenges.map((c) => ({ id: c.challengeId, title: c.challenge.title, description: c.challenge.description, kind: challengeKind(c.challenge.objective), scope: c.challenge.scope, startsOn: c.challenge.startsOn, endsOn: c.challenge.endsOn, completedAt: c.completedAt! })),
+      challenges: challenges.map((c) => ({ id: c.challengeId, title: c.challenge.title, description: c.challenge.description, kind: challengeKind(c.challenge.objective), scope: c.challenge.scope, startsOn: c.challenge.startsOn, endsOn: c.challenge.endsOn, completedAt: c.completedAt!, objective: c.challenge.objective, progress: c.progress })),
     };
   }
 

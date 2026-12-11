@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/client';
 import { useApiMutation, useChallenge } from '@/api/hooks';
 import type { ChallengeDetail as Detail } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
+import { ChallengeRecap } from '@/components/game/ChallengeRecap';
 import { MetricGrid, sessionKicker, SessionCard, SessionPage, SessionSection, type HeaderPill, type MetricItem } from '@/components/session/SessionKit';
 import { Async, Button, Icon, Notice, Row, T, Text } from '@/components/ui';
 import { challengeLook, type ChallengeLook } from '@/lib/challengeKinds';
@@ -47,7 +48,8 @@ function pillFor(d: Detail, v: Status, behind: boolean | null): HeaderPill {
  * standings all follow the challenge in hand (see lib/challengeKinds).
  */
 export default function ChallengeDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `share=1`: opened from a Share button (the log result, the challenge popup): the share sheet opens on its own.
+  const { id, share } = useLocalSearchParams<{ id: string; share?: string }>();
   const challenge = useChallenge(id);
   const join = useApiMutation<void>(() => ({ path: `/challenges/${id}/join`, method: 'POST' }));
   const leave = useApiMutation<void>(() => ({ path: `/challenges/${id}/leave`, method: 'POST' }));
@@ -110,13 +112,13 @@ export default function ChallengeDetail() {
       footer={footer ? <View>{failure ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{errorMessage(failure)}</Notice></View> : null}{footer}</View> : undefined}>
       {!footer && failure ? <Notice tone="danger">{errorMessage(failure)}</Notice> : null}
       <Async query={challenge}>
-        {(data) => (look && view ? <Body d={data} look={look} v={view} leaving={leave.isPending} onLeave={() => confirmLeave(false)} /> : null)}
+        {(data) => (look && view ? <Body d={data} look={look} v={view} leaving={leave.isPending} onLeave={() => confirmLeave(false)} openShare={share === '1'} /> : null)}
       </Async>
     </SessionPage>
   );
 }
 
-function Body({ d, look, v, leaving, onLeave }: { d: Detail; look: ChallengeLook; v: Status; leaving: boolean; onLeave: () => void }) {
+function Body({ d, look, v, leaving, onLeave, openShare }: { d: Detail; look: ChallengeLook; v: Status; leaving: boolean; onLeave: () => void; openShare: boolean }) {
   const c = d.challenge;
   const unit = objectiveUnit(c.objective);
   const ended = v.state === 'ended';
@@ -177,6 +179,12 @@ function Body({ d, look, v, leaving, onLeave }: { d: Detail; look: ChallengeLook
 
       {facts.length ? <MetricGrid items={facts} /> : null}
       {c.description ? <T variant="small" style={{ paddingHorizontal: space.sm }}>{trMaybe(c.description)}</T> : null}
+      {/* Done: the medal's card, to keep or share, as a logged session has its recap. */}
+      {v.done ? (
+        <SessionSection label={tr('Your medal')}>
+          <ChallengeRecap detail={d} open={openShare} />
+        </SessionSection>
+      ) : null}
       {v.inIt && v.state === 'upcoming' ? <Notice>{tr('Starts {date}. Activities count from that day.', { date: formatDate(c.startsOn) })}</Notice> : null}
 
       {ended && d.standings.length > 1 ? <Podium d={d} unit={unit} finishers={finishers} /> : null}

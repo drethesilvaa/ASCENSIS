@@ -1,5 +1,6 @@
 import { getRank } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -16,6 +17,7 @@ import { Belt } from '@/components/game/Belt';
 import { Button, containerRole, hasIcon, Icon, T, useLinger, type IconName } from '@/components/ui';
 import { isLoss, useCelebrations } from '@/stores/celebrations';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
+import { canShareImages } from '@/services/shareImage';
 import { colors, isDark, space } from '@/theme';
 import { copy, isReality } from '@/edition';
 import { trMaybe } from '@/lib/i18n';
@@ -28,6 +30,8 @@ interface Scene {
   lore?: string;
   color: string;
   art: React.ReactNode;
+  /** A finished challenge: Share opens its screen, which holds the card and opens the share sheet itself. */
+  shareChallenge?: string;
 }
 
 function scene(event: GameEvent): Scene {
@@ -55,6 +59,17 @@ function scene(event: GameEvent): Scene {
         ? <TrophyMedal kind="achievement" category="journey" icon={icon} size={170} label={String(p.title)} artKey={String(p.key)} />
         : <Icon name={icon} size={88} color={colors.gold} strokeWidth={1.2} />;
       return { eyebrow: 'Achievement', title: String(p.title), body: String(p.description ?? ''), color: colors.gold, art };
+    }
+    case 'challenge_completed': {
+      const xp = Number(p.xp ?? 0);
+      return {
+        eyebrow: 'Challenge complete',
+        title: String(p.title ?? ''),
+        body: xp > 0 ? `+${xp} XP` : undefined,
+        color: colors.gold,
+        art: <TrophyMedal kind="challenge" category={String(p.kind ?? 'activity_count')} icon="flag" size={170} label={String(p.title ?? '')} />,
+        shareChallenge: typeof p.challengeId === 'string' ? p.challengeId : undefined,
+      };
     }
     case 'class_unlocked':
       return { eyebrow: classWords.unlocked, title: String(p.name), body: String(p.tagline ?? ''), color: colors.lume, art: <ProgressionBadge kind="class" badgeKey={String(p.classKey)} size={120} label={String(p.name)} /> };
@@ -203,7 +218,11 @@ export function CelebrationHost() {
             <T variant="display" center style={{ marginTop: space.xs }}>{s.title}</T>
             {s.body ? <T variant="body" color={colors.textMuted} center style={{ marginTop: space.sm, maxWidth: 320 }}>{s.body}</T> : null}
             {s.lore ? <T variant="lore" center style={{ marginTop: space.lg, maxWidth: 330 }}>{s.lore}</T> : null}
-            <Button label={remaining > 1 ? 'Next' : 'Continue'} onPress={dismiss} variant="secondary" style={{ marginTop: space.xl, minWidth: 180 }} />
+            {/* Share skips the rating prompt a closed celebration may bring: it would land on the share sheet. */}
+            {s.shareChallenge && canShareImages && current ? (
+              <Button label="Share" icon="share" onPress={() => { const id = s.shareChallenge!; dismissOne(); if (router.canDismiss()) router.dismissAll(); router.push({ pathname: '/challenges/[id]', params: { id, share: '1' } }); }} style={{ marginTop: space.xl, minWidth: 180 }} />
+            ) : null}
+            <Button label={remaining > 1 ? 'Next' : 'Continue'} onPress={dismiss} variant="secondary" style={{ marginTop: s.shareChallenge && canShareImages ? space.sm : space.xl, minWidth: 180 }} />
           </Animated.View>
         </Animated.View>
       </Animated.View>

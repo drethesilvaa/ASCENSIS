@@ -389,6 +389,8 @@ describe('progression pipeline', () => {
       expect(logged.progress.events.some((e: { type: string; payload: { questKey: string } }) => e.type === 'quest_completed' && e.payload.questKey === 'milestone_first_step')).toBe(true);
       // The trophy comes with the activity itself, whether or not the quest is ever claimed.
       expect(logged.progress.events.some((e: { type: string; payload: { key: string } }) => e.type === 'achievement_unlocked' && e.payload.key === 'first_step')).toBe(true);
+      // The unlock carries its category, so a card can draw the right medal without fetching it.
+      expect(logged.progress.events.find((e: { type: string; payload: { key: string } }) => e.type === 'achievement_unlocked' && e.payload.key === 'first_step')?.payload.category).toEqual(expect.any(String));
 
       let q = (await t.api().get('/api/v1/quests').set(a.auth).expect(200)).body;
       const first = q.milestones.find((x: { key: string }) => x.key === 'milestone_first_step');

@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useLogBatch, type BatchItem, type BatchResponse } from '@/api/training';
+import { BrickRecap } from '@/components/game/GroupRecap';
 import { ActivityFieldsEditor, distanceDraftToKm, type ActivityMetricsDraft } from '@/components/session/ActivityFields';
 import { EntryCard, EntryFooter, SheetGroup } from '@/components/session/EntryCard';
 import { sessionKicker, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
@@ -81,11 +82,14 @@ export default function BrickSession() {
   if (result) {
     const xp = result.progress.xp.gained;
     const legsLine = t('a.brick.legs', { count: result.activities.length });
+    const held = result.activities.some((a) => a.status !== 'accepted');
     return (
       <SessionPage
         header={{ typeKey: headerType, title: t('a.brick.done'), kicker: sessionKicker([legsLine]), pill: { label: tr('SAVED'), tone: colors.success }, onLeading: () => router.dismissAll() }}
         footer={<Button label={t('a.common.done')} onPress={() => router.dismissAll()} />}>
-        <SummaryRing label={tr('XP EARNED')} value={`+${formatNumber(xp)}`} sub={legsLine} subTone={colors.success} tone={xp > 0 ? colors.success : colors.gold} />
+        <SummaryRing label={tr('XP EARNED')} value={xp > 0 ? `+${formatNumber(xp)}` : formatNumber(xp)} sub={legsLine} subTone={colors.success} tone={xp > 0 ? colors.success : colors.gold} />
+        {/* One card for the whole session. A held leg is not shared until it is reviewed, as with a single session. */}
+        {held ? <Notice tone="warning" title={t('a.form.heldTitle')}>{t('a.form.heldBody')}</Notice> : <BrickRecap activityIds={result.activities.map((a) => a.id)} xp={xp} />}
         <T variant="small" color={colors.textMuted} center>{t('a.brick.legsNote')}</T>
       </SessionPage>
     );

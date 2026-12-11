@@ -40,6 +40,26 @@ describe('daily reminders', () => {
     expect(await reminders(other.id)).toHaveLength(0);
   });
 
+  it('nudges an athlete who has not opened the app or logged anything today to log something', async () => {
+    const quiet = await createAthlete(t, 'Quiet', { disciplines: [{ key: 'running', isPrimary: true }] });
+    const opened = await createAthlete(t, 'Opened', { disciplines: [{ key: 'running', isPrimary: true }] });
+    const gone = await createAthlete(t, 'LongGone', { disciplines: [{ key: 'running', isPrimary: true }] });
+    for (const a of [quiet, opened, gone]) await t.prisma.pushToken.create({ data: { userId: a.id, token: `ExponentPushToken[nudge-${a.id}]`, platform: 'ios' } });
+    const evening = await localTime(t, quiet.id, 19);
+    await t.prisma.profile.update({ where: { userId: quiet.id }, data: { lastSeenAt: new Date(evening.getTime() - 2 * 86_400_000) } });
+    await t.prisma.profile.update({ where: { userId: opened.id }, data: { lastSeenAt: await localTime(t, opened.id, 9) } });
+    await t.prisma.profile.update({ where: { userId: gone.id }, data: { lastSeenAt: new Date(evening.getTime() - 30 * 86_400_000) } });
+
+    const service = t.app.get(RemindersService);
+    for (const a of [quiet, opened, gone]) await service.runOnce(await localTime(t, a.id, 19));
+
+    const sent = await reminders(quiet.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ screen: 'log', reminder: 'log_nudge' });
+    expect(await reminders(opened.id)).toHaveLength(0);
+    expect(await reminders(gone.id)).toHaveLength(0);
+  });
+
   it('skips athletes on a pause and those who turned reminders off', async () => {
     const paused = await createAthlete(t, 'Resting', { disciplines: [{ key: 'running', isPrimary: true }] });
     const optedOut = await createAthlete(t, 'OptedOut', { disciplines: [{ key: 'running', isPrimary: true }] });

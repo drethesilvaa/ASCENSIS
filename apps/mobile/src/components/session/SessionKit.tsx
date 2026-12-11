@@ -446,10 +446,11 @@ export function ValueSheet({ visible, title, onClose, children }: { visible: boo
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={tr('Close')} onPress={onClose} style={styles.sheetBackdrop} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
+        {/* Capped below the status bar, with the content scrolling: a long list (every activity) must never cover the backdrop or push Done off screen. */}
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg, maxHeight: '88%' }]}>
           <View style={styles.sheetHandle} />
           <T variant="heading" accessibilityRole="header" style={{ marginBottom: space.md }}>{title}</T>
-          {children}
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
           <Button label={tr('Done')} onPress={onClose} style={{ marginTop: space.sm }} />
         </View>
       </KeyboardAvoidingView>

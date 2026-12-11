@@ -12,7 +12,9 @@ import type { Stat } from './logic';
 export type StickerProps = { data: ShareCardData; width: number };
 
 /** The sport (or the test) a sticker is about, in the app's language. */
-export const sportName = (data: ShareCardData) => tr(getActivityType(data.typeKey)?.name ?? data.title);
+/** A brick or a week is named for itself, not for its first session. */
+export const groupName = (data: ShareCardData) => (data.group === 'brick' ? 'Brick' : data.group === 'week' ? 'My week' : null);
+export const sportName = (data: ShareCardData) => tr(groupName(data) ?? getActivityType(data.typeKey)?.name ?? data.title);
 
 /** White text with a soft shadow, for a clear background. Never scales with the system's text size: it is part of an image. */
 export function Ink({ u, size, font = fonts.bodyBold, spacing = 0, lines = 1, children, style }: { u: number; size: number; font?: string; spacing?: number; lines?: number; children: string | number; style?: object }) {
@@ -34,7 +36,8 @@ export function Pair({ stat, u, label = 9, value = 20, align = 'center' }: { sta
 }
 
 export function SportIcon({ data, u, size }: { data: ShareCardData; u: number; size: number }) {
-  return <Icon name={activityIcon(data.typeKey)} size={size * u} color={accentFor(data)} strokeWidth={1.8} />;
+  // A brick or a week wears the same icon as its Log button, not its first session's sport.
+  return <Icon name={data.group === 'brick' ? 'bolt' : data.group === 'week' ? 'scroll' : activityIcon(data.typeKey)} size={size * u} color={accentFor(data)} strokeWidth={1.8} />;
 }
 
 /** The route's shape alone in the accent colour. Its ends are already trimmed by the data builder. */

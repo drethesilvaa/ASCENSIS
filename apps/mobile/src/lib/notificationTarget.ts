@@ -11,6 +11,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     // A local cycle reminder: neutral name on purpose.
     case 'checkin': return '/cycle';
     case 'games': return '/games';
+    case 'log': return '/log';
     case 'report': return typeof d.period === 'string' ? { pathname: '/report', params: { period: d.period } } : '/report';
     case 'power': return '/power';
     case 'baseline': return { pathname: '/assessments/baseline', params: { from: 'push' } };

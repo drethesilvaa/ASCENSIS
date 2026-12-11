@@ -5,12 +5,14 @@ import { MEDAL_NAMES } from '@/components/game/Bjj';
 import { formatAssessmentValue } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
 import { dateLocale } from '@/lib/i18n/state';
+import { dateRange, groupRows, legClock, type GroupSession, type ShareLeg } from './group';
 import { groupSets, hasLiftSheet, hasWodBoard, lastPartSplit, type LastPart, type LiftExercise, type Place, type RecordLine, type Wod } from './logic';
 
+export type { GroupSession, ShareLeg } from './group';
 /** What goes on a share card. Built from your own session only. */
 export interface ShareCardData {
-  /** `assessment`: a test result (R9); `typeKey` is then the test's key. `trophy`: one trophy on its own (`trophies[0]`). */
-  kind?: 'activity' | 'assessment' | 'trophy';
+  /** `assessment`: a test result (R9); `typeKey` is then the test's key. `trophy`: one trophy on its own (`trophies[0]`). `rivalry`: a finished 1v1 (`rivalry`). */
+  kind?: 'activity' | 'assessment' | 'trophy' | 'rivalry';
   typeKey: string;
   title: string;
   startedAt: string;
@@ -44,12 +46,41 @@ export interface ShareCardData {
   /** Trophies this session unlocked, or the one trophy of a trophy card. Painted medals where the app has art. */
   trophies?: ShareTrophy[] | null;
   /** The trophy's section in the trophy room (earned ones), for the shelf sticker: on a session, the trophies it unlocked. */
-  shelf?: { title: string; trophies: ShareTrophy[]; of: number } | null;
+  shelf?: { title: string; trophies: ShareTrophy[]; /** How many the section holds; null when there is no fixed set (challenge medals). */ of: number | null } | null;
+  /** A finished rivalry or test duel, for the head-to-head card and sticker. */
+  rivalry?: ShareRivalry | null;
   /** Which trophy the one-medal sticker shows, as a key from `shelf` or `trophies`. */
   pick?: string | null;
+  /** A brick session or a logged week: its sessions in order, each with its distance (when it has one) and time. */
+  legs?: ShareLeg[] | null;
+  /** What the legs make up: one brick session, or a week of separate ones. */
+  group?: 'brick' | 'week' | null;
+  /** The days a card covers, in place of `startedAt`'s one day (a week). */
+  dateLabel?: string | null;
   weightUnit?: WeightUnit;
   /** Weights switched off on the share sheet (see withWeights). */
   hideWeights?: boolean;
+}
+
+
+/**
+ * A finished 1v1 as a card draws it. Names, scores and the measure are already
+ * in the app's language. Only what both athletes see on the rivalry screen.
+ */
+export interface ShareRivalry {
+  outcome: 'won' | 'lost' | 'draw';
+  /** A test duel (both take one test) rather than a rivalry over days. */
+  duel: boolean;
+  /** What was measured: the metric's or the test's name. */
+  measure: string;
+  days: number;
+  me: { name: string; score: string; value: number };
+  rival: { name: string; score: string; value: number };
+  /** "won by 3 days", "finished level". */
+  margin: string;
+  xp: number;
+  /** All meetings between the two, this one included. */
+  record: { won: number; lost: number; drawn: number };
 }
 
 /** A trophy as a card draws it: the key finds its painted medal. */
@@ -220,5 +251,61 @@ export function shareDataFromPhoto(photo: ActivityPhoto, athlete?: ShareCardData
     durationSec: a.durationSec ?? null,
     bjj,
     heartRate: heartRateStat(a.stats?.avgHeartRate),
+  };
+}
+
+const fromDetail = (a: ActivityDetail): GroupSession => ({ typeKey: a.typeKey, startedAt: a.startedAt, durationSec: a.durationSec, distanceKm: a.metrics?.distanceKm, caloriesKcal: a.metrics?.caloriesKcal });
+
+/**
+ * A brick session's card: every leg in order, under the total time. The legs
+ * are separate activities, so the records, trophies and XP are gathered from
+ * all of them. No route or photo: one leg's would misdescribe the session.
+ */
+export function shareDataFromBrick(legs: ActivityDetail[], athlete?: ShareCardData['athlete'], units: UnitPrefs = METRIC_UNITS, sessionXp?: number): ShareCardData {
+  const ordered = [...legs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const rows = groupRows(ordered.map(fromDetail), { week: false, units, locale: dateLocale() });
+  const records = ordered.flatMap((a) => a.records.filter((r) => r.isRecord).map((r) => ({ label: r.label, value: localDecimal(formatAssessmentValue(r.value, r.unit, units)), weight: r.unit === 'kg' })));
+  const trophies = ordered.flatMap((a) => a.trophies ?? []);
+  const xp = sessionXp ?? ordered.reduce((sum, a) => sum + (a.xp ?? 0), 0);
+  return {
+    typeKey: ordered[0]!.typeKey,
+    title: 'Brick',
+    group: 'brick',
+    startedAt: ordered[0]!.startedAt,
+    stats: [{ label: 'Time', value: legClock(rows.total) }, ...calorieStats(rows.kcal)],
+    legs: rows.legs,
+    records: records.length ? records : null,
+    xp: xp || null,
+    highlight: records[0] ? `${tr('New record')} · ${records[0].label}` : trophyHighlight(trophies),
+    trophies: trophies.length ? trophies : null,
+    athlete,
+    durationSec: rows.total,
+  };
+}
+
+/**
+ * A logged week's card, built from what was just logged (no request per
+ * session): every timed session in order under the week's total time, dated
+ * with the days it covers. `trophies` are the ones the batch unlocked.
+ */
+export function shareDataFromWeek(sessions: GroupSession[], trophies: ShareTrophy[], athlete?: ShareCardData['athlete'], units: UnitPrefs = METRIC_UNITS, weekXp?: number): ShareCardData | null {
+  const rows = groupRows(sessions, { week: true, units, locale: dateLocale() });
+  const first = rows.ordered[0];
+  const last = rows.ordered[rows.ordered.length - 1];
+  // A week of meals or sleep has no timed session to list.
+  if (!first || !last) return null;
+  return {
+    typeKey: last.typeKey,
+    title: 'My week',
+    group: 'week',
+    startedAt: last.startedAt,
+    dateLabel: dateRange(first.startedAt, last.startedAt, dateLocale()),
+    stats: [{ label: 'Time', value: legClock(rows.total) }, ...calorieStats(rows.kcal)],
+    legs: rows.legs,
+    xp: weekXp || null,
+    highlight: trophyHighlight(trophies),
+    trophies: trophies.length ? trophies : null,
+    athlete,
+    durationSec: rows.total,
   };
 }

@@ -7,7 +7,8 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { beltColour, MEDAL_COLOURS, MEDAL_NAMES } from '@/components/game/Bjj';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
-import { Row, Text } from '@/components/ui';
+import { getActivityType } from '@ascensis/engine';
+import { activityIcon, Icon, Row, Text } from '@/components/ui';
 import { tr, trMaybe } from '@/lib/i18n';
 import { dateLocale } from '@/lib/i18n/state';
 import { fonts } from '@/theme';
@@ -132,4 +133,28 @@ export function TrophyArt({ trophy, size }: { trophy: { key: string; title: stri
   if (trophy.medal === 'challenge') return <TrophyMedal kind="challenge" category={trophy.category} icon="flag" size={size} label={trMaybe(trophy.title)} />;
   if (trophy.medal === 'profile' || trophy.medal === 'class') return <ProgressionBadge kind={trophy.medal} badgeKey={trophy.key} size={size} label={trMaybe(trophy.title)} />;
   return <TrophyMedal kind="achievement" category={trophy.category} icon={trophy.icon} size={size} label={trMaybe(trophy.title)} artKey={trophy.key} />;
+}
+
+/** A week can hold 21 sessions: the card lists the first ones and counts the rest. */
+const LEG_ROWS = 7;
+
+/** A brick's legs or a week's sessions in order: the sport, its distance and its time. */
+export function LegList({ data, u, accent, text }: { data: ShareCardData; u: number; accent: string; text?: object }) {
+  const base = { fontSize: 12.5 * u, color: INK.text, fontVariant: ['tabular-nums' as const], ...text };
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 7 * u }}>
+      {(data.legs ?? []).slice(0, LEG_ROWS).map((l, i) => (
+        <Row key={i} gap={10 * u} align="center">
+          {l.day ? <View style={{ width: 40 * u }}><Text allowFontScaling={false} numberOfLines={1} style={{ ...base, fontFamily: fonts.bodyMedium, opacity: 0.7 }}>{l.day}</Text></View> : null}
+          <Icon name={activityIcon(l.typeKey)} size={16 * u} color={accent} strokeWidth={1.8} />
+          <Text allowFontScaling={false} numberOfLines={1} style={{ ...base, flex: 1, fontFamily: fonts.bodyBold }}>{tr(getActivityType(l.typeKey)?.name ?? l.typeKey)}</Text>
+          {l.distance ? <Text allowFontScaling={false} numberOfLines={1} style={{ ...base, fontFamily: fonts.bodyMedium }}>{l.distance}</Text> : null}
+          <Text allowFontScaling={false} numberOfLines={1} style={{ ...base, fontFamily: fonts.bodyBold, color: accent, minWidth: 52 * u, textAlign: 'right' }}>{l.time}</Text>
+        </Row>
+      ))}
+      {(data.legs?.length ?? 0) > LEG_ROWS ? (
+        <Text allowFontScaling={false} style={{ ...base, fontFamily: fonts.bodyMedium, opacity: 0.7 }}>{tr('+{0} more', { 0: data.legs!.length - LEG_ROWS })}</Text>
+      ) : null}
+    </View>
+  );
 }

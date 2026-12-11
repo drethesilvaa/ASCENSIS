@@ -1,6 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { shareText } from '@/lib/share';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
@@ -8,11 +7,16 @@ import { useApiMutation, useRivalry } from '@/api/hooks';
 import type { RivalryDetail as Detail } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { RIVALRY_HEADER } from '@/components/art/sportHeaders';
+import { CardRecap, useCardAthlete } from '@/components/game/CardRecap';
 import { formatRivalryScore, RaceChart, RIVAL_COLORS, TugBar } from '@/components/game/Rivalry';
+import { ShareActivitySheet, type ShareCardData } from '@/components/game/ShareCard';
+import { shareDataFromRivalry } from '@/components/share/rivalry';
 import { MetricGrid, sessionKicker, SessionCard, SessionPage, SessionSection, type HeaderPill, type MetricItem } from '@/components/session/SessionKit';
 import { Async, Button, Icon, Notice, Row, T, Text } from '@/components/ui';
 import { testHref } from '@/lib/assessmentLinks';
 import { formatDate, formatTime } from '@/lib/format';
+import { shareText } from '@/lib/share';
+import { canShareImages } from '@/services/shareImage';
 import { tr, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 
@@ -54,12 +58,17 @@ function pillFor(r: Detail): HeaderPill {
  * and the rules. The action for the current state sits at the thumb.
  */
 export default function RivalryDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `share=1`: opened from a Share button elsewhere: the share sheet opens on its own.
+  const { id, share: shareParam } = useLocalSearchParams<{ id: string; share?: string }>();
   const rivalry = useRivalry(id);
+  const athlete = useCardAthlete();
+  const [sharing, setSharing] = useState<ShareCardData | null>(null);
   const respond = useApiMutation<'accept' | 'decline' | 'cancel'>((action) => ({ path: `/rivalries/${id}/${action}`, method: 'POST' }));
   const cheer = useApiMutation<void>(() => ({ path: `/rivalries/${id}/cheer`, method: 'POST' }));
   const [rulesOpen, setRulesOpen] = useState(false);
   const r = rivalry.data;
+  // The finished rivalry's card: shown in the page and shared from the footer.
+  const card = useMemo(() => (r && athlete !== undefined ? shareDataFromRivalry(r, athlete) : null), [r, athlete]);
   const rivalName = r?.rival?.name ?? tr('Your rival');
   const rivalShort = firstName(rivalName);
 
@@ -85,6 +94,8 @@ export default function RivalryDetail() {
         : `${rivalName} edged me in a ${d.durationDays}-day ${d.metricName} rivalry on Ascensis. Rematch is on.`;
     void shareText('rivalry', line);
   };
+  // The image where the device can share one (the button waits for the card); the sentence where it cannot (web).
+  const shareResult = (d: Detail) => (canShareImages && card ? setSharing(card) : share(d));
 
   const kicker = r
     ? sessionKicker([isDuel(r) ? tr('Test duel') : tr('Rivalry'), isDuel(r) ? trMaybe(r.testName ?? null) : trMaybe(r.metricName), r.disciplineName ? trMaybe(r.disciplineName) : null, r.startsOn && r.endsOn ? `${formatDate(r.startsOn, false)} – ${formatDate(r.endsOn, false)}` : tr('{count} days', { count: r.durationDays })])
@@ -113,7 +124,7 @@ export default function RivalryDetail() {
     } else if (r.status === 'completed') {
       action = (
         <Row>
-          <Button label={tr('Share')} variant="secondary" icon="share" onPress={() => share(r)} style={{ flex: 1 }} />
+          <Button label={tr('Share')} variant="secondary" icon="share" disabled={canShareImages && !card} onPress={() => shareResult(r)} style={{ flex: 1 }} />
           <Button label={tr('Rematch')} icon="refresh" onPress={() => rematch(r)} style={{ flex: 1 }} />
         </Row>
       );
@@ -130,15 +141,16 @@ export default function RivalryDetail() {
       onRefresh={() => void rivalry.refetch()}
       footer={action ? <View>{failure ? <View style={{ marginBottom: space.sm }}><Notice tone="danger">{errorMessage(failure)}</Notice></View> : null}{action}</View> : undefined}>
       <Async query={rivalry}>
-        {(d) => <Body r={d} rivalName={rivalName} rivalShort={rivalShort} rulesOpen={rulesOpen} toggleRules={() => setRulesOpen((v) => !v)} />}
+        {(d) => <Body r={d} rivalName={rivalName} rivalShort={rivalShort} rulesOpen={rulesOpen} toggleRules={() => setRulesOpen((v) => !v)} card={card} openShare={shareParam === '1'} />}
       </Async>
+      <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
     </SessionPage>
   );
 }
 
 const scoreOf = (r: Detail, v: number) => formatRivalryScore(r, v);
 
-function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules }: { r: Detail; rivalName: string; rivalShort: string; rulesOpen: boolean; toggleRules: () => void }) {
+function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules, card, openShare }: { r: Detail; rivalName: string; rivalShort: string; rulesOpen: boolean; toggleRules: () => void; card: ShareCardData | null; openShare: boolean }) {
   const scored = (r.status === 'active' && !r.notStarted) || r.status === 'completed';
   const live = r.status === 'active' && !r.notStarted && !r.settling;
   const today = r.daily.length > 0 ? r.daily[r.daily.length - 1]! : null;
@@ -168,6 +180,12 @@ function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules }: { r: Detail;
       <FaceOff r={r} rivalName={rivalName} scored={scored} onRival={openRival} />
       {scored ? <View style={{ marginHorizontal: space.sm }}><TugBar me={r.myScore} rival={r.rivalScore} height={6} /></View> : null}
       {r.status === 'completed' && r.outcome === 'lost' ? <T variant="lore" center>{tr('The ledger stays open. Ask for a rematch when you are ready.')}</T> : null}
+      {/* Settled: the result's card, as a logged session has its recap. Share is in the footer, beside Rematch. */}
+      {r.status === 'completed' ? (
+        <SessionSection label={tr('Your result')} style={{ marginTop: space.sm }}>
+          <CardRecap data={card} open={openShare} hideButton />
+        </SessionSection>
+      ) : null}
 
       {r.status === 'pending' ? (
         <SessionSection label={tr('What happens next')} style={{ marginTop: space.sm }}>
