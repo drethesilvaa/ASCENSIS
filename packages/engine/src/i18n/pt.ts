@@ -6121,4 +6121,10 @@ export const PT: Record<string, string> = {
   'They are already in {0} guilds.': 'Já está em {0} guilds.',
   'A guild can have {0} invites waiting at once.': 'Uma guild pode ter {0} convites pendentes ao mesmo tempo.',
   'This invite is no longer open.': 'Este convite já não está disponível.',
+  'Update Ascensis': 'Atualiza a Ascensis',
+  'This version is no longer supported. Update from the store to keep training. Your progress is safe.': 'Esta versão já não é suportada. Atualiza a app na loja para continuares a treinar. O teu progresso está guardado.',
+  'Update now': 'Atualizar agora',
+  'New version available': 'Nova versão disponível',
+  'Ascensis {version} is ready to install.': 'A Ascensis {version} já está pronta a instalar.',
+  'Update': 'Atualizar',
 };

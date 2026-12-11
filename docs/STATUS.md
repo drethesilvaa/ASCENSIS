@@ -4,6 +4,19 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-11: Tell testers when a new test build is uploaded
+
+- `pnpm release:mobile` now records each build on the API right after its upload to TestFlight or Google Play succeeds (`POST /app/releases`, new additive `AppRelease` table). Testers on an older **build number** then see the "update available" card: Android at once, iOS 30 minutes later (Apple's processing). Test builds all stay version 1.0.0, so build numbers are what is compared. `--no-announce` skips it; `--announce <EAS build id>` records a build uploaded by hand.
+- Setup: set `RELEASE_TOKEN` (32+ characters) on the API, the same value as `ASCENSIS_RELEASE_TOKEN` in the shell that runs the release, and `APP_IOS_UPDATE_URL=itms-beta://` so the iOS button opens TestFlight. Android testers update from the normal Play listing.
+- Verified: e2e for the endpoint (token required, iOS delay, repeated announcement ignored), unit tests for the build-number comparison, typecheck, lint, the script parses and the EAS field names (`appVersion`, `appBuildVersion`) match a past release log. Not verified: a real release run calling production, the card on a device, `itms-beta://` opening TestFlight. Play closed testing can take longer than the upload to reach testers (Google review), so the Android card may appear before the build is installable.
+
+## 2026-12-11: Store update prompt
+
+- New public `GET /api/v1/app/version?platform=` returns the latest store version, the minimum supported version and the store link, from four optional env vars: `APP_LATEST_VERSION_IOS`, `APP_LATEST_VERSION_ANDROID`, `APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID`. Unset means no prompt, so deploying changes nothing until they are set.
+- The app checks on launch and on return to the foreground (at most every 6 hours). If its native version is below `latest`, a dismissible card offers the store; dismissing hides it until the next version. If it is below the minimum, a full screen blocks the app with only an Update button. Offline, on any error, or without a store link (`APP_STORE_ID` unset on iOS), nothing shows. English and pt-PT.
+- Release step: bump `APP_LATEST_VERSION_*` only after the build is live in that store; use the minimum only for real breaking changes. Over-the-air updates need no bump.
+- Verified: typecheck, lint, unit tests (API controller, version comparison). Not verified: the card and blocking screen on a device or simulator, the endpoint against a running API, and the store links opening. Only builds that include this code can show the prompt; existing builds will not.
+
 ## 2026-12-10: Cycle calendar grid fix
 
 - The cycle calendar wrapped after six days on iOS (seven `100/7 %` cells rounded past the row width), leaving Sunday empty. The grid is now explicit week rows with `flex: 1` cells.

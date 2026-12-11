@@ -57,6 +57,18 @@ When everything is done it prints a summary with a link to each build. It exits 
 - Builds usually take 10–25 minutes. Waiting for a free builder can add more on the free Expo plan.
 - Build numbers go up automatically (`autoIncrement` with `appVersionSource: remote`).
 
+### Telling testers a new build is out
+
+After each successful upload, the script records the build on the API. Testers running an older build number then see an "update available" card in the app: Android straight away, iOS 30 minutes later, once Apple has processed it. The button opens TestFlight on iOS and the Play listing on Android.
+
+One-time setup:
+1. On the API (Coolify), set `RELEASE_TOKEN` to a random string of 32+ characters and `APP_IOS_UPDATE_URL=itms-beta://`.
+2. In the shell that runs releases, export the same token: `export ASCENSIS_RELEASE_TOKEN=…` (for example in `~/.zshrc`).
+
+If the token is missing, the upload still works and the board says testers were not told. Uploaded a build by hand with `eas submit`? Run `pnpm release:mobile --announce <EAS build id>`. Use `--no-announce` to upload without telling anyone.
+
+Only builds that include this check can show the card, so testers on older builds still need TestFlight's own notification once.
+
 ### Do I need a new build at all?
 
 Most changes don't. Code-only changes (TypeScript/React, text, styles, logic) can be sent to installed apps **over the air** in about a minute:

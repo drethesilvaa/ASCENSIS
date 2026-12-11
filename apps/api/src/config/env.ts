@@ -7,6 +7,7 @@ const bool = (fallback: boolean) =>
     .transform((v) => (v === undefined || v === '' ? fallback : ['true', '1', 'yes'].includes(v.toLowerCase())));
 
 const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().optional());
+const appVersion = z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d+(\.\d+){0,2}$/, 'App versions look like 1.4.2').optional());
 
 export const envSchema = z
   .object({
@@ -49,6 +50,24 @@ export const envSchema = z
     /** Shown on the public account deletion page for people who can no longer sign in. */
     SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().optional()),
     ANDROID_PACKAGE: z.string().default('com.ascensis.reality'),
+    /**
+     * Store update prompt (GET /api/v1/app/version). LATEST is the newest version live in that store:
+     * older builds see a dismissible "update available" card. MIN is the oldest build still supported:
+     * older builds are blocked until updated. Unset means no prompt. Bump LATEST only once the build is
+     * live in that store, since Apple review and staged rollouts make the two stores go live at different times.
+     */
+    APP_LATEST_VERSION_IOS: appVersion,
+    APP_LATEST_VERSION_ANDROID: appVersion,
+    APP_MIN_VERSION_IOS: appVersion,
+    APP_MIN_VERSION_ANDROID: appVersion,
+    /**
+     * Where the update button goes, instead of the store listing. For TestFlight testers use
+     * "itms-beta://" (opens the TestFlight app); Play closed testers update from the normal listing.
+     */
+    APP_IOS_UPDATE_URL: optional,
+    APP_ANDROID_UPDATE_URL: optional,
+    /** Lets tools/release-mobile.mjs record uploaded builds (POST /app/releases). Unset turns that off. */
+    RELEASE_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32, 'RELEASE_TOKEN must be at least 32 characters').optional()),
     PUSH_ENABLED: bool(false),
     /**
      * The cycle-gap health note (docs/plan/cycle-tracking.md, phase 6). Off until its wording

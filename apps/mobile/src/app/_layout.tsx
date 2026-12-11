@@ -39,6 +39,8 @@ import { isReloading, onReloadingChange, reloadApp } from '@/theme/scheme';
 import { BrandLoader } from '@/components/BrandLoader';
 import { startReviewClock } from '@/services/review';
 import { homeHref } from '@/lib/homeHref';
+import { useAppUpdate } from '@/services/appUpdate';
+import { UpdateAvailableCard, UpdateRequiredScreen } from '@/components/AppUpdatePrompt';
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
 void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
@@ -120,6 +122,9 @@ function RootLayout() {
     return () => sub.remove();
   }, [status, mustVerify, flushOutbox]);
 
+  // A newer store build: a card to dismiss, or a full screen when this build is no longer supported.
+  const update = useAppUpdate();
+
   const reloading = useSyncExternalStore(onReloadingChange, isReloading);
   const ready = (fontsLoaded || !!fontError) && status !== 'loading';
   useEffect(() => {
@@ -127,6 +132,9 @@ function RootLayout() {
   }, [ready]);
   // Booting (incl. after a language/theme restart, when the native splash is not shown again) or restarting: brand cover, never a blank screen.
   if (!ready || reloading) return <BrandLoader />;
+
+  // Checked before the connection screen: an unsupported build may be exactly why the server cannot be used.
+  if (update.state.kind === 'required') return <UpdateRequiredScreen storeUrl={update.state.storeUrl} />;
 
   if (status === 'offline') {
     return (
@@ -166,6 +174,7 @@ function RootLayout() {
         </Stack>
         <RewardToastHost />
         <CelebrationHost />
+        {update.state.kind === 'available' ? <UpdateAvailableCard state={update.state} onDismiss={update.dismiss} /> : null}
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

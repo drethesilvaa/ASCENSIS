@@ -8,13 +8,18 @@
  *   pnpm release:mobile --no-submit             build only, upload later
  *   pnpm release:mobile --what-to-test "New splash and health sync"
  *   pnpm release:mobile --check                 only run the checks, start nothing
+ *   pnpm release:mobile --no-announce           upload, but don't tell testers in the app
+ *   pnpm release:mobile --announce <build id>   tell testers about a build uploaded by hand
  *
  * What happens:
  *   1. Checks: logged in to Expo, uncommitted changes, store upload settings.
  *   2. Starts every build on EAS at the same time.
  *   3. Shows a live board. When a build finishes, it is uploaded to its store
  *      straight away, while the other builds keep going.
- *   4. Prints a summary with links. Everything is also written to a log file.
+ *   4. After each successful upload, tells the API, so testers on an older build see an
+ *      "update available" card in the app (iOS once Apple has had 30 min to process it).
+ *      Needs ASCENSIS_RELEASE_TOKEN, the API's RELEASE_TOKEN.
+ *   5. Prints a summary with links. Everything is also written to a log file.
  *
  * Builds run on Expo's servers: pressing Ctrl+C stops watching, not building.
  * See apps/mobile/README.md for the one-time setup and troubleshooting.
@@ -39,7 +44,7 @@ const STORE = { ios: 'TestFlight', android: 'Google Play' };
 // ───────────────────────── arguments ─────────────────────────
 
 function parseArgs(argv) {
-  const opts = { editions: ['reality'], platforms: ['ios', 'android'], submit: true, whatToTest: null, checkOnly: false };
+  const opts = { editions: ['reality'], platforms: ['ios', 'android'], submit: true, whatToTest: null, checkOnly: false, announce: true, announceBuild: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -59,6 +64,8 @@ function parseArgs(argv) {
     } else if (a === '--no-submit') opts.submit = false;
     else if (a === '--what-to-test') opts.whatToTest = next();
     else if (a === '--check') opts.checkOnly = true;
+    else if (a === '--no-announce') opts.announce = false;
+    else if (a === '--announce') opts.announceBuild = next();
     else if (a === '--help' || a === '-h') {
       console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0].replace(/^#!.*\n\/\*\*\n/, '').replace(/^ \* ?/gm, ''));
       process.exit(0);
@@ -117,6 +124,42 @@ const parseJson = (text) => {
 /** The last meaningful line of an eas error, for the board. */
 const lastError = (text) => text.split('\n').map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim()).filter((l) => l && !/^at |^Error: .* command failed/.test(l)).pop() ?? 'see log';
 
+// ───────────────────────── telling testers ─────────────────────────
+
+/** The API the production builds talk to, from eas.json; ASCENSIS_RELEASE_API_URL overrides it. */
+function releaseApi() {
+  if (process.env.ASCENSIS_RELEASE_API_URL) return process.env.ASCENSIS_RELEASE_API_URL.replace(/\/+$/, '');
+  const easJson = JSON.parse(readFileSync(join(MOBILE, 'eas.json'), 'utf8'));
+  return (easJson.build?.[EDITIONS.reality.profile]?.env?.EXPO_PUBLIC_REALITY_API_URL ?? '').replace(/\/+$/, '');
+}
+
+/**
+ * Record an uploaded build on the API, so the app offers it to testers on older builds.
+ * Returns a short line for the board. Never throws: the upload already worked.
+ */
+async function announce(platform, build) {
+  const token = process.env.ASCENSIS_RELEASE_TOKEN;
+  const api = releaseApi();
+  if (!token) return yellow('Testers not told in the app: ASCENSIS_RELEASE_TOKEN is not set.');
+  if (!api || !build?.appVersion || !build?.appBuildVersion) return yellow('Testers not told in the app: build version or API address unknown.');
+  try {
+    const res = await fetch(`${api}/app/releases`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ platform, version: build.appVersion, buildNumber: Number(build.appBuildVersion), easBuildId: build.id }),
+    });
+    const text = await res.text();
+    log(`announce ${platform} ${build.appVersion} (${build.appBuildVersion}): ${res.status} ${text}`);
+    if (!res.ok) return red(`Testers not told in the app: the API answered ${res.status}.`);
+    const at = new Date(JSON.parse(text).availableAt);
+    const when = at <= new Date() ? 'now' : `from ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    return green(`Testers on older builds see "update available" in the app ${when} (${build.appVersion} build ${build.appBuildVersion}).`);
+  } catch (e) {
+    log(`announce failed: ${e}`);
+    return red('Testers not told in the app: could not reach the API (see log).');
+  }
+}
+
 // ───────────────────────── preflight ─────────────────────────
 
 async function preflight(opts) {
@@ -153,6 +196,10 @@ async function preflight(opts) {
         else console.log(`  ${dim('·')} ${EDITIONS[edition].label} Android: no serviceAccountKeyPath in eas.json, using the Google key stored on EAS (fails if none is stored).`);
       }
     }
+  }
+  if (opts.submit && opts.announce) {
+    if (process.env.ASCENSIS_RELEASE_TOKEN) console.log(`  ${green('✔')} Testers are told in the app after each upload (${releaseApi()})`);
+    else console.log(`  ${yellow('!')} ASCENSIS_RELEASE_TOKEN is not set → uploads work, but testers won't be told in the app.`);
   }
   console.log(`  ${dim('·')} Log file: ${relative(process.cwd(), LOG_FILE)}`);
   return skipSubmit;
@@ -254,6 +301,10 @@ async function submit(job, opts) {
   if (res.code === 0) {
     job.submit = 'done';
     job.note = job.platform === 'ios' ? 'Apple is processing it (5–30 min); then it appears in TestFlight.' : 'Uploaded to Play Console; roll it out from the track it was sent to.';
+    if (opts.announce) {
+      job.announce = await announce(job.platform, job.build);
+      job.note = `${job.note}\n      ${job.announce}`;
+    }
   } else {
     job.submit = 'failed';
     job.note = red(lastError(res.err + res.out));
@@ -271,6 +322,7 @@ async function watch(opts, skipSubmit) {
       if (!build?.status) return; // network blip: try again next round
       if (build.status !== job.status) log(`${job.edition}/${job.platform}: ${job.status} → ${build.status}`);
       job.status = build.status;
+      job.build = build;
       if (!BUILD_DONE.has(job.status)) return;
       job.buildEnded = Date.now();
       if (job.status !== 'FINISHED') {
@@ -292,7 +344,7 @@ function summary() {
   console.log(bold('\nSummary'));
   for (const j of jobs) {
     const ok = j.status === 'FINISHED' && ['done', 'skipped'].includes(j.submit);
-    console.log(`  ${ok ? green('✔') : red('✖')} ${EDITIONS[j.edition].label} ${j.platform}: ${strip(buildLabel[j.status] ?? j.status)}, upload ${strip(submitLabel[j.submit] ?? j.submit)}${j.id ? `\n      ${dim(buildPage(j.id))}` : ''}`);
+    console.log(`  ${ok ? green('✔') : red('✖')} ${EDITIONS[j.edition].label} ${j.platform}: ${strip(buildLabel[j.status] ?? j.status)}, upload ${strip(submitLabel[j.submit] ?? j.submit)}${j.id ? `\n      ${dim(buildPage(j.id))}` : ''}${j.announce ? `\n      ${j.announce}` : ''}`);
   }
   const failed = jobs.filter((j) => j.status !== 'FINISHED' || j.submit === 'failed');
   if (failed.length) console.log(yellow(`\n${failed.length} step(s) need attention. Details: ${relative(process.cwd(), LOG_FILE)} · Fixes: apps/mobile/README.md → Troubleshooting`));
@@ -309,6 +361,16 @@ process.on('SIGINT', () => {
   log('interrupted by user');
   process.exit(130);
 });
+
+if (opts.announceBuild) {
+  const res = await eas(['build:view', opts.announceBuild, '--json']);
+  const build = parseJson(res.out);
+  if (!build?.platform) fail(`Could not read build ${opts.announceBuild}: ${lastError(res.err)}`);
+  if (build.status !== 'FINISHED') fail(`Build ${opts.announceBuild} is ${build.status}, not finished.`);
+  console.log(await announce(build.platform.toLowerCase(), build));
+  logStream.end();
+  process.exit(0);
+}
 
 const skipSubmit = await preflight(opts);
 if (opts.checkOnly) {

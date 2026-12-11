@@ -2381,3 +2381,22 @@ model CycleEntry {
 
   @@index([userId, date])
 }
+
+/// A store build uploaded by tools/release-mobile.mjs. The newest available one per platform is what
+/// GET /app/version offers testers (TestFlight, Play closed testing), compared by build number.
+model AppRelease {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// ios | android
+  platform    String
+  /// Marketing version, e.g. "1.0.0". Usually unchanged between test builds.
+  version     String
+  /// CFBundleVersion / versionCode. Goes up with every build.
+  buildNumber Int
+  /// EAS build id, so a repeated announcement is ignored.
+  easBuildId  String?  @unique
+  /// From when the app may offer it. Apple processes an upload for 5–30 minutes before testers can install it.
+  availableAt DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([platform, availableAt])
+}
