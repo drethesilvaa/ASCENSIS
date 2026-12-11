@@ -1,11 +1,11 @@
 import { stickerBook, SPORT_STICKERS, type SportStickerDef } from '@ascensis/engine';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { usePinSticker, useStickers } from '@/api/hooks';
+import { useMe, usePinSticker, useStickers } from '@/api/hooks';
 import { stickerArt } from '@/components/share/mascot';
 import { markStickersSeen, StickerTile, stickerHint } from '@/components/share/stickerBook';
 import { Async, Button, Card, ProgressBar, Row, Screen, Section, T, type ScreenRow } from '@/components/ui';
-import { removed, saved, tick } from '@/lib/cycleHaptics';
+import { removed, saved } from '@/lib/cycleHaptics';
 import { tr } from '@/lib/i18n';
 import { track } from '@/services/monitoring';
 import { colors, radius, space } from '@/theme';
@@ -25,7 +25,9 @@ export default function Stickers() {
   const [open, setOpen] = useState<SportStickerDef | null>(null);
   const pin = usePinSticker();
   const owned = useMemo(() => new Set(stickers.data?.owned ?? []), [stickers.data]);
-  useEffect(() => { if (stickers.data) void markStickersSeen(stickers.data.owned); }, [stickers.data]);
+  const userId = useMe().data?.id;
+  const [pinError, setPinError] = useState(false);
+  useEffect(() => { if (stickers.data && userId) void markStickersSeen(userId, stickers.data.owned); }, [stickers.data, userId]);
 
   const rows: ScreenRow[] = stickers.data ? stickerBook().flatMap((section) => [
     { key: `s:${section.key}`, render: () => <Section title={section.title} /> },
@@ -38,7 +40,7 @@ export default function Stickers() {
               const have = owned.has(d.id);
               return (
                 <View key={d.id} style={{ width: tile, alignItems: 'center' }}>
-                  <StickerTile def={d} owned={have} pinned={stickers.data?.pinned === d.id} size={tile} onPress={() => { tick(); setOpen(d); }} />
+                  <StickerTile def={d} owned={have} pinned={stickers.data?.pinned === d.id} size={tile} onPress={() => { setPinError(false); setOpen(d); }} />
                   <T variant="tiny" center numberOfLines={3} color={have ? colors.text : undefined} style={{ marginTop: 4 }}>
                     {have ? (stickers.data?.pinned === d.id ? `${tr(d.name)} · ${tr('On your profile')}` : tr(d.name)) : stickerHint(d, stickers.data?.progress[d.id])}
                   </T>
@@ -72,10 +74,12 @@ export default function Stickers() {
         owned={open ? owned.has(open.id) : false}
         pinned={!!open && stickers.data?.pinned === open.id}
         pinning={pin.isPending}
+        pinError={pinError}
         onPin={(on) => {
           if (!open) return;
           const sticker = open.id;
-          pin.mutate(on ? sticker : null, { onSuccess: () => { if (on) saved(); else removed(); track(on ? 'sticker_pinned' : 'sticker_unpinned', { sticker }); void stickers.refetch(); } });
+          setPinError(false);
+          pin.mutate(on ? sticker : null, { onError: () => setPinError(true), onSuccess: () => { if (on) saved(); else removed(); track(on ? 'sticker_pinned' : 'sticker_unpinned', { sticker }); void stickers.refetch(); } });
         }}
         hint={open ? stickerHint(open, stickers.data?.progress[open.id]) : ''}
         onClose={() => setOpen(null)}
@@ -84,7 +88,7 @@ export default function Stickers() {
   );
 }
 
-function StickerModal({ def, owned, pinned, pinning, onPin, hint, onClose }: { def: SportStickerDef | null; owned: boolean; pinned: boolean; pinning: boolean; onPin: (on: boolean) => void; hint: string; onClose: () => void }) {
+function StickerModal({ def, owned, pinned, pinning, pinError, onPin, hint, onClose }: { def: SportStickerDef | null; owned: boolean; pinned: boolean; pinning: boolean; pinError: boolean; onPin: (on: boolean) => void; hint: string; onClose: () => void }) {
   const art = def ? stickerArt(def.id) : undefined;
   return (
     <Modal visible={!!def} transparent animationType="fade" onRequestClose={onClose}>
@@ -98,6 +102,7 @@ function StickerModal({ def, owned, pinned, pinning, onPin, hint, onClose }: { d
             {owned ? (
               <Button label={pinned ? 'Unpin from profile' : 'Pin to profile'} icon="crest" variant={pinned ? 'secondary' : 'primary'} loading={pinning} onPress={() => onPin(!pinned)} style={{ alignSelf: 'stretch', marginTop: space.sm }} />
             ) : null}
+            {pinError ? <T variant="tiny" center color={colors.danger}>{"Couldn't update your profile. Try again."}</T> : null}
             {pinned ? <T variant="tiny" center>On your profile photo, for friends to see.</T> : null}
             <Button label="Close" variant="secondary" onPress={onClose} style={{ alignSelf: 'stretch' }} />
           </View>

@@ -58,6 +58,7 @@ export const cardSelect = {
     select: {
       guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } },
       photo: { select: { id: true } },
+      profile: { select: { publicRecognition: true } },
       achievements: { where: { key: { in: RECRUITER_KEYS } }, select: { key: true } },
       disciplines: { where: { beltKey: { not: null } }, orderBy: { createdAt: 'asc' }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltVerified: true } },
     },
@@ -82,6 +83,7 @@ type CardRow = {
   user: {
     guildMemberships: { guild: { id: string; name: string; tag: string } }[];
     photo: { id: string } | null;
+    profile?: { publicRecognition: boolean } | null;
     achievements: { key: string }[];
     disciplines: { disciplineKey: string; beltKey: string | null; beltStripes: number | null; beltVerified: boolean }[];
   };
@@ -107,7 +109,8 @@ export function toCard(row: CardRow): PlayerCard {
       : row.featuredBadge === 'recruiter' && recruiterTier(held) > 0 ? 'recruiter'
         : row.featuredBadge === 'trophy' && trophyKey ? 'trophy' : 'profile',
     trophyKey,
-    pinnedSticker: row.pinnedSticker ?? null,
+    // It comes from sport days and trophies, so it stays hidden when the athlete keeps recognition private.
+    pinnedSticker: row.user.profile?.publicRecognition === false ? null : (row.pinnedSticker ?? null),
     recruiterTier: recruiterTier(held),
     bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,

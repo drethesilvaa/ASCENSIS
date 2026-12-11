@@ -2,7 +2,7 @@ import { findSticker, SPORT_FAMILIES, SPORT_STICKERS, type SportStickerDef } fro
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import { useStickers } from '@/api/hooks';
+import { useMe, useStickers } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
 import { Card, Row, T } from '@/components/ui';
 import { tr } from '@/lib/i18n';
@@ -10,17 +10,17 @@ import { track } from '@/services/monitoring';
 import { colors, radius, space } from '@/theme';
 import { stickerArt } from './mascot';
 
-/** Sticker ids this device has already announced, so a "New sticker" card shows once. */
-const SEEN_KEY = 'ascensis.stickers.seen.v1';
+/** Sticker ids already announced to this account on this device, so a "New sticker" card shows once. */
+const seenKey = (userId: string) => `ascensis.stickers.seen.v1.${userId}`;
 
-export async function readSeenStickers(): Promise<Set<string> | null> {
-  const raw = await getSecret(SEEN_KEY).catch(() => null);
+export async function readSeenStickers(userId: string): Promise<Set<string> | null> {
+  const raw = await getSecret(seenKey(userId)).catch(() => null);
   if (!raw) return null;
   try { return new Set(JSON.parse(raw) as string[]); } catch { return null; }
 }
 
-export async function markStickersSeen(ids: string[]): Promise<void> {
-  await setSecret(SEEN_KEY, JSON.stringify(ids)).catch(() => undefined);
+export async function markStickersSeen(userId: string, ids: string[]): Promise<void> {
+  await setSecret(seenKey(userId), JSON.stringify(ids)).catch(() => undefined);
 }
 
 const familyName = (key: string) => tr(SPORT_FAMILIES.find((f) => f.key === key)?.name ?? key).toLowerCase();
@@ -59,9 +59,13 @@ export function StickerTile({ def, owned, pinned = false, size, onPress }: { def
 export function StickerShelf() {
   const stickers = useStickers();
   const owned = stickers.data?.owned;
-  const [seen, setSeen] = useState<Set<string> | null | undefined>(undefined);
-  useEffect(() => { void readSeenStickers().then(setSeen); }, []);
-  if (!owned || seen === undefined) return null;
+  const userId = useMe().data?.id;
+  // Kept with the account it was read for, so a sign-in as someone else never shows the last account's record.
+  const [loaded, setLoaded] = useState<{ userId: string; seen: Set<string> | null } | null>(null);
+  useEffect(() => { if (userId) void readSeenStickers(userId).then((seen) => setLoaded({ userId, seen })); }, [userId]);
+  if (!owned || !userId || loaded?.userId !== userId) return null;
+  const seen = loaded.seen;
+  const setSeen = (next: Set<string>) => setLoaded({ userId, seen: next });
 
   const fresh = seen ? owned.filter((id) => !seen.has(id)) : [];
   const first = SPORT_STICKERS.find((d) => d.id === fresh[0]);
@@ -71,7 +75,7 @@ export function StickerShelf() {
       ? (fresh.length === 1 ? tr('New sticker: {name}', { name: tr(first.name) }) : tr('{n} new stickers', { n: fresh.length }))
       : null;
   const open = () => {
-    void markStickersSeen(owned);
+    void markStickersSeen(userId, owned);
     setSeen(new Set(owned));
     // `announced`: what the card said ("first" for the backfill message, "new" for new stickers, "none").
     track('sticker_book_opened', { from: 'profile_card', owned: owned.length, announced: !seen && owned.length > 0 ? 'first' : fresh.length > 0 ? 'new' : 'none' });

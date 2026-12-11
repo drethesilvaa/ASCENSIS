@@ -118,7 +118,8 @@ export class ProfileController {
       const { owned } = await this.stickers(user);
       if (!owned.includes(body.id)) throw new ForbiddenException('You have not earned this sticker yet.');
     }
-    await this.prisma.character.update({ where: { userId: user.id }, data: { pinnedSticker: body.id } });
+    const { count } = await this.prisma.character.updateMany({ where: { userId: user.id }, data: { pinnedSticker: body.id } });
+    if (count === 0) throw new NotFoundException('Create your character first.');
     return { pinned: body.id };
   }
 
