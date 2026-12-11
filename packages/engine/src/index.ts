@@ -32,6 +32,7 @@ export * from './config/banners.js';
 export * from './config/pace.js';
 export * from './config/sportFamilies.js';
 export * from './content/signature.js';
+export * from './content/stickers.js';
 export * from './config/games.js';
 
 export * from './activities/validate.js';

@@ -1,4 +1,4 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, suggestVibe, vibeOutcome, type VibeId } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type HostInstance, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -16,6 +16,7 @@ import { canDrawMaps, MapShot } from '@/components/share/MapShot';
 import { LiftList, Medal, RollTape, RoundTally, TrophyArt, WodList } from '@/components/share/parts';
 import { usePlace } from '@/components/share/place';
 import { Sticker } from '@/components/share/registry';
+import { isMascotLayout, MASCOT_LAYOUTS, MascotPicker, WithMascot, type MascotLayout } from '@/components/share/mascot';
 import { StickerGrid } from '@/components/share/StickerGrid';
 import { BrandedMapCard, FullMapCard, mapPicture, type MapLook } from '@/components/share/templates/maps';
 import { Button, Chip, Icon, Loading, Notice, Row, Segmented, T, Text, Toggle } from '@/components/ui';
@@ -31,7 +32,7 @@ import { RouteOutline } from './RouteMap';
 export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromDetail, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
 
 /** `activity_shared`, `assessment_shared` for a test result, or `trophy_shared` for a trophy card. */
-function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string }) {
+function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string; mascot?: string; suggested?: string; outcome?: string; layout?: string }) {
   if (data.kind === 'trophy') track('trophy_shared', { format: props.format, key: data.trophies?.[0]?.key ?? '' });
   else if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
   else track('activity_shared', { ...props, type: data.typeKey });
@@ -388,6 +389,8 @@ type Look = 'photo' | 'poster' | MapLook;
 const HEART_RATE_KEY = 'ascensis.share.heart-rate.v1';
 /** Device preference: whether a lift sheet shows the weights. On until switched off. */
 const WEIGHTS_KEY = 'ascensis.share.weights.v1';
+/** Device preference: where the mascot sits on a sticker. */
+const MASCOT_LAYOUT_KEY = 'ascensis.share.mascot-layout.v1';
 
 export function ShareActivitySheet({ data, onClose }: { data: ShareCardData | null; onClose: () => void }) {
   return (
@@ -419,6 +422,21 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   // The sheet of splits or lifts, the board or a record leads when the session has one: it is the sticker people post.
   const [picked, setPicked] = useState<StickerId>(() => defaultSticker(data));
   const design = designs.includes(picked) ? picked : 'bold';
+  // The mascot: the suggested vibe is on by default; "No mascot" is one tap away.
+  const suggested = useMemo<VibeId>(() => suggestVibe({
+    typeKey: data.typeKey,
+    kind: data.kind,
+    hasRecord: !!data.records?.length,
+    hasTrophy: !!data.trophies?.length,
+    competition: data.bjj?.competition ? { medal: !!data.bjj.competition.medal } : null,
+    durationSec: data.durationSec,
+    startHour: data.kind === 'trophy' ? null : new Date(data.startedAt).getHours(),
+  }), [data]);
+  const [vibe, setVibe] = useState<VibeId | null>(suggested);
+  const [mascotLayout, setMascotLayout] = useState<MascotLayout>('peek');
+  useEffect(() => { void getSecret(MASCOT_LAYOUT_KEY).then((v) => { if (isMascotLayout(v)) setMascotLayout(v); }).catch(() => undefined); }, []);
+  const chooseMascotLayout = (next: MascotLayout) => { setMascotLayout(next); setCopied(false); setSaved(null); void setSecret(MASCOT_LAYOUT_KEY, next).catch(() => undefined); };
+  const mascotProps = { mascot: vibe ?? 'none', suggested, outcome: vibeOutcome(suggested, vibe), ...(vibe ? { layout: mascotLayout } : {}) };
   const chooseHeartRate = (on: boolean) => { setHeartRate(on); setCopied(false); setSaved(null); void setSecret(HEART_RATE_KEY, on ? 'on' : 'off').catch(() => undefined); };
   const [copied, setCopied] = useState(false);
   const [look, setLook] = useState<Look>(data.photoId ? 'photo' : 'poster');
@@ -474,7 +492,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       await copyViewAsSticker(stickerRef, stickerSize);
       setCopied(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      sharedEvent(data, { format: 'sticker', photo: false, design });
+      sharedEvent(data, { format: 'sticker', photo: false, design, ...mascotProps });
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -492,7 +510,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       setSaved(result);
       if (result === 'saved') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-        sharedEvent(data, sticker ? { format: 'sticker', photo: false, design } : { format, photo: !!photoUri, design: mapLook ?? undefined });
+        sharedEvent(data, sticker ? { format: 'sticker', photo: false, design, ...mascotProps } : { format, photo: !!photoUri, design: mapLook ?? undefined });
       }
     } catch (error) {
       setProblem(errorMessage(error));
@@ -508,7 +526,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       if (sticker) {
         if (!stickerSize) return;
         const result = await shareViewAsSticker(stickerRef, stickerSize);
-        if (result === 'shared') sharedEvent(data, { format: 'sticker', photo: false, design });
+        if (result === 'shared') sharedEvent(data, { format: 'sticker', photo: false, design, ...mascotProps });
         return;
       }
       const message = invite.data ? `${tr('Join me in Ascensis')} ${invite.data.url}` : tr('Join me in Ascensis');
@@ -535,7 +553,9 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         </View>
         {canCopySticker ? (
           <View ref={stickerRef} collapsable={false} onLayout={(e) => setStickerSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={{ backgroundColor: 'transparent' }}>
-            <Sticker data={stickerData} width={BASE} design={design} />
+            <WithMascot vibe={vibe} layout={mascotLayout} stickerWidth={BASE}>
+              <Sticker data={stickerData} width={BASE} design={design} />
+            </WithMascot>
           </View>
         ) : null}
       </View>
@@ -551,7 +571,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         {/* The grid fills the width; the card preview is centred. */}
         <View style={{ flex: 1, alignItems: sticker ? 'stretch' : 'center', justifyContent: 'center', paddingVertical: space.lg }}>
           {sticker ? (
-            <StickerGrid data={stickerData} options={designs} selected={design} onSelect={(s) => { setPicked(s); setCopied(false); setSaved(null); }} />
+            <StickerGrid data={stickerData} options={designs} selected={design} onSelect={(s) => { setPicked(s); setCopied(false); setSaved(null); }} mascot={vibe ? { vibe, layout: mascotLayout } : null} />
           ) : (
             <View style={{ borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.line }}>
               {card(previewW)}
@@ -579,6 +599,8 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
               <Button label="Try again" icon="refresh" variant="ghost" small onPress={() => { setShot(null); setMapTry((n) => n + 1); }} />
             </>
           ) : null}
+          {sticker ? <MascotPicker value={vibe} suggested={suggested} onChange={(v) => { setVibe(v); setCopied(false); setSaved(null); }} /> : null}
+          {sticker && vibe ? <Segmented<MascotLayout> value={mascotLayout} onChange={chooseMascotLayout} options={MASCOT_LAYOUTS} /> : null}
           {sticker && design === 'pick' && choices.length > 1 ? (
             <View style={{ gap: space.xs }}>
               <T variant="label">Choose the trophy</T>

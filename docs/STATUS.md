@@ -4,6 +4,16 @@
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
 
+## 2026-12-11: Mascot on the share sticker (sticker plan, phase 1)
+
+- Phase 0 and 1 of [plan/sticker-packs.md](plan/sticker-packs.md). 14 mascot "session vibes" (PR, proud, hyped, determined, wiped out, sore, recovering, coffee first, matcha, hungry, sleepy, lazy day, nervous, hmm), all free: `apps/mobile/assets/stickers/vibes/*.webp`, 384px, no wordmark, 428 KB in total. Made from the raw marketing art with the soft glow cut away.
+- Engine: sticker catalogue `content/stickers.ts` (`STICKERS`, `suggestVibe`, `vibeOutcome`). The suggestion goes record → PR, trophy or medal → proud, competition → determined, 90 min or more → wiped out, start before 7:00 → coffee first, yoga, walks and dance → recovering, strength, combat and climbing → determined, everything else → hyped. No progression rule changed, so no version bump.
+- Share sheet, Sticker tab: an "Ascensi" row (the mascot's name): "No Ascensi" first, then the suggestion, pre-selected and marked, then the others; three fixed layouts (Peeking, Corner, Beside), remembered on the device. The selected grid tile shows the mascot exactly as it is exported; the copied, saved or shared PNG is the sticker and the mascot together. Story and post cards are unchanged. Only Peeking overlaps the sticker (the mascot's feet on its clear top); Corner and Beside never cover a number.
+- `activity_shared` for stickers now sends `mascot` (vibe or `none`), `suggested`, `outcome` (`kept`, `swapped`, `removed`) and `layout`, for the phase 3 check (pass bar in the plan).
+- `StickerGrid` uses `tick` from `cycleHaptics` instead of calling `expo-haptics` directly. pt-PT for every new string.
+- Verified: typecheck; engine 430, API 69, mobile 144 tests (4 new engine tests); lint on the changed files. Web at phone width against the local API, with image sharing switched on temporarily (reverted): a morning run that unlocked a trophy suggests "proud"; all three layouts on the trophy and Bold stickers; picking another mascot and "No mascot". A first version of Beside covered the number and was fixed.
+- Not verified: iOS or Android, the exported PNG and the copy into Instagram, the analytics event reaching PostHog, pt-PT on screen, the tick haptic (web only). The share sheet's grid now shows about one row less, because of the mascot controls.
+
 ## 2026-12-10: Cycle calendar grid fix
 
 - The cycle calendar wrapped after six days on iOS (seven `100/7 %` cells rounded past the row width), leaving Sunday empty. The grid is now explicit week rows with `flex: 1` cells.
