@@ -7,6 +7,7 @@ import { markStickersSeen, StickerTile, stickerHint } from '@/components/share/s
 import { Async, Button, Card, ProgressBar, Row, Screen, Section, T, type ScreenRow } from '@/components/ui';
 import { removed, saved, tick } from '@/lib/cycleHaptics';
 import { tr } from '@/lib/i18n';
+import { track } from '@/services/monitoring';
 import { colors, radius, space } from '@/theme';
 
 const PER_ROW = 4;
@@ -73,7 +74,8 @@ export default function Stickers() {
         pinning={pin.isPending}
         onPin={(on) => {
           if (!open) return;
-          pin.mutate(on ? open.id : null, { onSuccess: () => { if (on) saved(); else removed(); void stickers.refetch(); } });
+          const sticker = open.id;
+          pin.mutate(on ? sticker : null, { onSuccess: () => { if (on) saved(); else removed(); track(on ? 'sticker_pinned' : 'sticker_unpinned', { sticker }); void stickers.refetch(); } });
         }}
         hint={open ? stickerHint(open, stickers.data?.progress[open.id]) : ''}
         onClose={() => setOpen(null)}

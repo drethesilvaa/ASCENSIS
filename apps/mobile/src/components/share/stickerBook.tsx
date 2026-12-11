@@ -6,6 +6,7 @@ import { useStickers } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
 import { Card, Row, T } from '@/components/ui';
 import { tr } from '@/lib/i18n';
+import { track } from '@/services/monitoring';
 import { colors, radius, space } from '@/theme';
 import { stickerArt } from './mascot';
 
@@ -72,6 +73,8 @@ export function StickerShelf() {
   const open = () => {
     void markStickersSeen(owned);
     setSeen(new Set(owned));
+    // `announced`: what the card said ("first" for the backfill message, "new" for new stickers, "none").
+    track('sticker_book_opened', { from: 'profile_card', owned: owned.length, announced: !seen && owned.length > 0 ? 'first' : fresh.length > 0 ? 'new' : 'none' });
     router.push('/stickers');
   };
   const preview = SPORT_STICKERS.filter((d) => owned.includes(d.id)).slice(-4).reverse();
@@ -101,7 +104,7 @@ export function PinnedSticker({ id, name, isMe, style }: { id: string; name: str
   if (!art) return null;
   const label = isMe ? tr('Your pinned sticker: {name}', { name: tr(findSticker(id)?.name ?? id) }) : tr(findSticker(id)?.name ?? id);
   return (
-    <Pressable accessibilityRole={isMe ? 'button' : 'image'} accessibilityLabel={label} disabled={!isMe} onPress={() => router.push('/stickers')} hitSlop={6} style={style}>
+    <Pressable accessibilityRole={isMe ? 'button' : 'image'} accessibilityLabel={label} disabled={!isMe} onPress={() => { track('sticker_book_opened', { from: 'pinned_sticker' }); router.push('/stickers'); }} hitSlop={6} style={style}>
       <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" fadeDuration={0} accessibilityIgnoresInvertColors />
     </Pressable>
   );
