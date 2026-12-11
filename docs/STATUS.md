@@ -28,6 +28,10 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 - Not verified: iOS and Android, pt-PT on screen, the haptic on tapping a sticker, a variant actually unlocking from real days, and the exported PNG with a sport sticker.
 - Not built: "Pin to profile" and "Use in share" from the book (it explains where to use them instead); rarity is stored but not shown. Art is still missing for 23 of 33 sports, including the adaptive sports (see the art brief in the plan).
 
+## 2026-12-11: Share card header no longer covered with a trophy
+
+A session share card with a trophy line pushed its lift sheet and number up over the ASCENSIS logo. With a trophy the number and lift/board sheet now shrink (post: 3 rows, story: 6), and the middle block is clipped with a small top gap so it can never reach the header. Verified: typecheck. Not verified: on a device.
+
 ## 2026-12-11: Mascot on the share sticker (sticker plan, phase 1)
 
 - Phase 0 and 1 of [plan/sticker-packs.md](plan/sticker-packs.md). 14 mascot "session vibes" (PR, proud, hyped, determined, wiped out, sore, recovering, coffee first, matcha, hungry, sleepy, lazy day, nervous, hmm), all free: `apps/mobile/assets/stickers/vibes/*.webp`, 384px, no wordmark, 428 KB in total. Made from the raw marketing art with the soft glow cut away.
@@ -37,6 +41,28 @@ State of the project on 2026-11-10, engine 1.0.0. This page separates what is im
 - `StickerGrid` uses `tick` from `cycleHaptics` instead of calling `expo-haptics` directly. pt-PT for every new string.
 - Verified: typecheck; engine 430, API 69, mobile 144 tests (4 new engine tests); lint on the changed files. Web at phone width against the local API, with image sharing switched on temporarily (reverted): a morning run that unlocked a trophy suggests "proud"; all three layouts on the trophy and Bold stickers; picking another mascot and "No mascot". A first version of Beside covered the number and was fixed.
 - Not verified: iOS or Android, the exported PNG and the copy into Instagram, the analytics event reaching PostHog, pt-PT on screen, the tick haptic (web only). The share sheet's grid now shows about one row less, because of the mascot controls.
+
+## 2026-12-11: Duel record on the profile
+
+- The profile header now shows the lifetime record of finished duels against other athletes ("Duels: 3 won · 1 lost · 0 drawn", or "No duels yet") under the belts, on your own profile and on friends' profiles. On your own it opens the duels list. A draw is a completed duel with no winner. Hidden when the athlete keeps recognition private.
+- API: `publicSummary.duelRecord` on `GET /players/:id`. Additive; older app builds ignore it and a new app against an old API simply shows nothing. pt-PT strings added.
+- Verified: see below. Not verified: on a device or simulator.
+
+## 2026-12-11: No-gi band follows the light theme
+
+- The jiu-jitsu band's no-gi look was near-black in light mode. It is now a cool lavender-grey with dark text and diagonal stripes (still distinct from the cream gi weave); dark mode is unchanged.
+- Verified: typecheck. Not verified: on a device or simulator, including how white and black belts read on the new ground.
+
+## 2026-12-11: Seconds in the duration picker for timed sports
+
+- The log screen's duration picker only had seconds for running, swimming and cycling; every other sport was hours and minutes. A new engine flag `preciseDuration` now drives it: running, swimming, cycling, rowing, wheelchair racing, handcycling, para swimming, walking, WOD and CrossFit. Everything else stays hours and minutes (sessions finished from the live timer already kept seconds).
+- Additive: the API ignores the flag and durations were already stored in seconds.
+- Verified: typecheck. Not verified: on a device or simulator.
+
+## 2026-12-10: Bottom sheets fit the screen
+
+- `ValueSheet` (used by brick legs and Log the week) had no height limit: a leg's sport list pushed the handle, title and Done above the screen. The sheet now stops below the status bar and its contents scroll, with Done pinned at the bottom. Dragging the handle or title down closes it (a short drag springs back).
+- Verified: typecheck. Not verified: on a device or simulator.
 
 ## 2026-12-10: Cycle calendar grid fix
 

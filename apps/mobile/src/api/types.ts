@@ -399,6 +399,8 @@ export interface PublicJourneySummary {
   recentActivities?: RecentActivity[] | null;
   /** The front shelf of the trophy room; null when the athlete keeps recognition private. */
   trophies?: { earned: number; achievementsTotal: number; recent: TrophyShelfItem[] } | null;
+  /** Finished duels against other athletes; null when recognition is private. Absent from older API versions. */
+  duelRecord?: { won: number; lost: number; drawn: number } | null;
 }
 
 /** One event on a profile's activity list, with its latest photo when photos are shared. */

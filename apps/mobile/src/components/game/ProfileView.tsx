@@ -131,6 +131,7 @@ export function ProfileHeader({ player: p, isMe, summary, sex, actions, joinedWi
             <T variant="tiny">{`${b.label} · ${b.disciplineName}${b.verified ? ' · verified' : ''}`}</T>
           </Row>
         ))}
+        {summary?.duelRecord ? <DuelRecord record={summary.duelRecord} onPress={isMe ? () => router.push('/rivalries') : undefined} /> : null}
         <T variant="tiny" style={{ marginTop: space.xs }}>
           {summary?.friendSince
             ? `Friends since ${formatDate(summary.friendSince, false)}`
@@ -191,9 +192,9 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
           ? <View style={{ marginTop: space.md }}><ShareSection field="publicRecognition" icon="trophy" body="Your trophies are hidden from friends." /></View>
           : null}
 
-      {summary ? (
       {isMe ? <StickerShelf /> : null}
 
+      {summary ? (
         <>
           <View style={{ marginTop: space.lg, marginBottom: space.md }}>
             {/* "Timeline", not "Journey": the profile's Stats tab has its own journey shortcuts. */}
@@ -351,6 +352,25 @@ function TrophyShelf({ userId, isMe, name, trophies }: { userId: string; isMe: b
         </ScrollView>
       )}
     </Card>
+  );
+}
+
+/** Lifetime record of finished duels against other athletes, on your own profile a shortcut to the duels list. */
+function DuelRecord({ record, onPress }: { record: { won: number; lost: number; drawn: number }; onPress?: () => void }) {
+  const text = record.won + record.lost + record.drawn === 0
+    ? tr('No duels yet')
+    : tr('Duels: {won} won · {lost} lost · {drawn} drawn', { won: record.won, lost: record.lost, drawn: record.drawn });
+  const body = (
+    <Row gap={space.sm} style={{ marginTop: space.sm }}>
+      <Icon name="swords" size={16} color={colors.textMuted} />
+      <T variant="tiny">{text}</T>
+    </Row>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={text} onPress={onPress} hitSlop={6} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+      {body}
+    </Pressable>
   );
 }
 

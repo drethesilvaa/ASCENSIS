@@ -515,7 +515,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
             label={fromLive ? tr('Active time') : tr('How long it lasted')}
             seconds={durationSec}
             onChange={(v) => { setDurationSec(v); markRecording(); }}
-            showSeconds={['running', 'swimming', 'cycling'].includes(typeKey) || fromLive}
+            showSeconds={!!type.preciseDuration || fromLive}
             error={apiError?.issueFor('durationSec')}
             trigger={(open) => <SummaryRing label={ringLabel} value={ringValue} sub={ringSub} subTone={colors.textMuted} tone={fromLive && !touchedRecording ? colors.success : colors.gold} onPressValue={open} />}
           />

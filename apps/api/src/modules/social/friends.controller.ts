@@ -491,7 +491,7 @@ export class FriendsController {
     const activityWhere = { userId, status: 'accepted' as const, deletedAt: null, category: { in: ['fitness', 'sport'] }, localDate: { gte: startDate, lte: today } };
 
     const photoWhere = { userId, activity: { status: 'accepted' as const, deletedAt: null, ...photoCapable } };
-    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates, shelf, shelfChallenges, achievementCount, challengeCount, achievementTotal, recentRows] = await Promise.all([
+    const [sessions, days, disciplineCounts, achievements, records, eventPhotos, photoCount, viewerFriends, targetFriends, attributeStates, shelf, shelfChallenges, achievementCount, challengeCount, achievementTotal, recentRows, duels] = await Promise.all([
       this.prisma.activity.aggregate({ where: activityWhere, _count: { _all: true }, _sum: { durationSec: true } }),
       this.prisma.activity.groupBy({ by: ['localDate'], where: activityWhere, _count: { _all: true } }),
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
@@ -519,6 +519,8 @@ export class FriendsController {
           photos: visibility.photos ? { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } } : false,
         },
       }) : Promise.resolve([]),
+      // Every finished duel, for the win-loss-draw record against other athletes. A draw is a null winner.
+      visibility.recognition ? this.prisma.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: userId }, { opponentId: userId }] }, select: { winnerId: true } }) : Promise.resolve([]),
     ]);
 
     // Kudos on every session shown here, for counts and the viewer's own reaction.
@@ -594,6 +596,12 @@ export class FriendsController {
           ...shelf.map((item) => ({ kind: 'achievement' as const, id: item.key, title: item.achievement.title, category: item.achievement.category, icon: item.achievement.icon, at: item.unlockedAt })),
           ...shelfChallenges.map((item) => ({ kind: 'challenge' as const, id: item.challengeId, title: item.challenge.title, category: challengeKind(item.challenge.objective), icon: 'flag', at: item.completedAt! })),
         ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 8),
+      } : null,
+      // Lifetime duel record against other athletes; null when recognition is private.
+      duelRecord: visibility.recognition ? {
+        won: duels.filter((d) => d.winnerId === userId).length,
+        lost: duels.filter((d) => d.winnerId !== null && d.winnerId !== userId).length,
+        drawn: duels.filter((d) => d.winnerId === null).length,
       } : null,
       friendCount: targetFriends.length,
       mutualFriends: viewerId === userId ? 0 : new Set(viewerFriends.filter((id) => targetFriends.includes(id))).size,

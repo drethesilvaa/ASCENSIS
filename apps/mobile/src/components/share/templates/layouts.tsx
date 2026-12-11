@@ -96,7 +96,7 @@ export function CapsulesSticker({ data, width }: StickerProps) {
   const u = width / BASE;
   return (
     <View style={{ width, padding: 14 * u, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 * u }}>
-      <Capsule u={u}><BrandMark u={u} /></Capsule>
+      <Capsule u={u}><BrandMark u={u} center /></Capsule>
       <Capsule u={u}><Ink u={u} size={11.5}>{longDate(data.startedAt)}</Ink></Capsule>
       <Capsule u={u}><SportIcon data={data} u={u} size={17} /></Capsule>
       {data.stats.slice(0, 6).map((s) => (
