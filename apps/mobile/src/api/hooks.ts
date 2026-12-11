@@ -96,6 +96,10 @@ export const useProfileStats = () => get<ProfileStats>(['profile-stats'], '/me/p
 export const usePlayerProgress = (id: string | undefined, enabled = true) => get<PlayerProgress>(['player-progress', id], `/players/${id}/progress`, undefined, { enabled: !!id && enabled });
 export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
 export const useInvite = () => get<{ url: string; name: string; message: string; /** The code to type at sign-up, with how many accounts used it and how many people opened the link (older API builds omit these). */ code?: string | null; signedUp?: number; taps?: number }>(['invite'], '/me/invite');
+/** Earned sport stickers (computed by the API from days per sport and trophies). */
+export const useStickers = () => get<{ owned: string[]; progress: Record<string, { current: number; target: number }>; /** Older API builds omit it. */ pinned?: string | null }>(['stickers'], '/me/stickers');
+/** Pin an earned sport sticker to the profile, or null to take it off. */
+export const usePinSticker = () => useApiMutation<string | null>((id) => ({ path: '/me/stickers/pin', method: 'PUT', body: { id } }));
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
 /**
  * The test catalogue with the athlete's latest result per type. `lastXpAt`,

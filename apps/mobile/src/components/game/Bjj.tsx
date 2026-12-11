@@ -25,9 +25,9 @@ export const OUTCOME_COLOURS: Record<BjjRollOutcome, string> = { win: colors.suc
 export function BjjBand({ gi, belt, height = 44, label }: { gi: BjjGi | null; belt: PublicBjj['belt']; height?: number; label?: string }) {
   const [width, setWidth] = useState(0);
   const nogi = gi === 'nogi';
-  const ground = nogi ? (isDark ? '#17161F' : '#24222E') : isDark ? '#E7E2D6' : '#F4F0E6';
-  const weave = nogi ? (isDark ? '#2B2838' : '#3A3747') : isDark ? '#CFC8B8' : '#DDD6C5';
-  const ink = nogi ? '#EEEAF2' : '#1B1A24';
+  const ground = nogi ? (isDark ? '#17161F' : '#DAD7E6') : isDark ? '#E7E2D6' : '#F4F0E6';
+  const weave = nogi ? (isDark ? '#2B2838' : '#C6C2D8') : isDark ? '#CFC8B8' : '#DDD6C5';
+  const ink = nogi ? (isDark ? '#EEEAF2' : '#2A2836') : '#1B1A24';
   const id = `bjj-${gi ?? 'none'}-${height}`;
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: ground }} accessible accessibilityLabel={trMaybe(label ?? (nogi ? 'No-gi' : gi === 'gi' ? 'Gi' : 'Jiu-jitsu'))}>

@@ -29,6 +29,7 @@ import {
   BENCHMARK_ASSESSMENTS,
   type AttributeResult,
   type ProgressionResult,
+  ownedStickerIds,
 } from '@ascensis/engine';
 import { pausesFor } from './pause.js';
 import { loadCycleProtection } from '../cycle/cycle-data.js';
@@ -652,7 +653,11 @@ export class ProgressionService {
     for (const key of keys) granted = (await this.grantAchievement(ctx, key)) || granted;
     // The best sport trophy held, kept on the character for the "trophy" badge on player cards.
     const sig = (await tx.userAchievement.findMany({ where: { userId, key: { startsWith: 'sig_' } }, select: { key: true } })).map((u) => u.key);
-    await tx.character.update({ where: { userId }, data: { trophyKey: bestSignatureTrophy(sig) } });
+    // A pinned sticker the athlete no longer owns (sessions deleted) comes off the profile.
+    const pin = (await tx.character.findUnique({ where: { userId }, select: { pinnedSticker: true } }))?.pinnedSticker;
+    const practice = pin ? (await tx.userAchievement.findMany({ where: { userId, key: { startsWith: 'practice_' } }, select: { key: true } })).map((u) => u.key) : [];
+    const keepPin = !pin || ownedStickerIds({ sportDays: facts.sportDays, trophies: practice }).includes(pin);
+    await tx.character.update({ where: { userId }, data: { trophyKey: bestSignatureTrophy(sig), ...(keepPin ? {} : { pinnedSticker: null }) } });
     return granted || revoked.length > 0;
   }
 }

@@ -1,11 +1,11 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, SPORT_STICKERS, sportFamilyOf, suggestVibe, vibeOutcome, type VibeId } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type HostInstance, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
-import { activityPhotoUri, useActivityPhoto, useInvite } from '@/api/hooks';
+import { activityPhotoUri, useActivityPhoto, useInvite, useStickers } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
 import { AscensisLogo } from '@/components/art/AscensisLogo';
 import { medalEyebrow, trophyChoices, type ShareCardData } from '@/components/share/data';
@@ -17,6 +17,7 @@ import { LegList, LiftList, Medal, RollTape, RoundTally, TrophyArt, WodList } fr
 import { sportName } from '@/components/share/pieces';
 import { usePlace } from '@/components/share/place';
 import { Sticker } from '@/components/share/registry';
+import { isMascotLayout, MASCOT_LAYOUTS, MascotPicker, WithMascot, type MascotLayout } from '@/components/share/mascot';
 import { StickerGrid } from '@/components/share/StickerGrid';
 import { BrandedMapCard, FullMapCard, mapPicture, type MapLook } from '@/components/share/templates/maps';
 import { RivalryCard } from '@/components/share/templates/versus';
@@ -33,7 +34,7 @@ import { RouteOutline } from './RouteMap';
 export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromBrick, shareDataFromDetail, shareDataFromWeek, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
 
 /** `activity_shared`, `assessment_shared` for a test result, or `trophy_shared` for a trophy card. */
-function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string }) {
+function sharedEvent(data: ShareCardData, props: { format: string; photo: boolean; design?: string; mascot?: string; suggested?: string; outcome?: string; layout?: string }) {
   if (data.kind === 'trophy') track('trophy_shared', { format: props.format, key: data.trophies?.[0]?.key ?? '' });
   else if (data.kind === 'rivalry') track('rivalry_shared', { format: props.format, outcome: data.rivalry?.outcome ?? '', duel: !!data.rivalry?.duel });
   else if (data.kind === 'assessment') track('assessment_shared', { format: props.format, typeKey: data.typeKey });
@@ -110,7 +111,11 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
   const hero = heroOf(data);
   const poster = !photoUri;
   // A sheet of lifts, a board or a worn belt takes room under the number, so the number steps back for it.
-  const posterHero = brick ? (story ? 96 : 64) : data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? 96 : data.bjj ? 76 : 60) : story ? 136 : 104;
+  // A trophy line takes room from the middle too, so with one the sheet and the number shrink further.
+  const hasTrophy = !!data.trophies?.length;
+  const posterHero = brick ? (story ? 96 : 64) : data.lifts?.length || data.wod?.movements.length || data.bjj?.belt ? (story ? (hasTrophy ? 84 : 96) : data.bjj ? (hasTrophy ? 64 : 76) : hasTrophy ? 48 : 60) : story ? (hasTrophy ? 120 : 136) : hasTrophy ? 88 : 104;
+  // Rows the lift or board sheet may show: fewer when a highlight or trophy line sits below it.
+  const sheetMax = story ? (hasTrophy ? 6 : 7) : hasTrophy ? 3 : data.highlight ? 4 : 5;
   const heroSize = fitHero(hero.value, tr(hero.unit), (poster ? posterHero : story ? 72 : 60) * u, width - pad * 2);
   const tape = poster && data.bjj && !data.bjj.competition && data.bjj.strip.length > 0 ? data.bjj.strip : null;
   const medal = poster ? data.bjj?.competition?.medal ?? null : null;
@@ -164,7 +169,7 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
         </Row>
 
         {/* The number */}
-        <View style={{ flex: 1, justifyContent: poster ? 'center' : 'flex-end', paddingBottom: 14 * u }}>
+        <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: poster ? 'center' : 'flex-end', paddingTop: 10 * u, paddingBottom: 14 * u }}>
           <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 11.5 * u, letterSpacing: 2.2 * u, color: accent }}>{sport.toUpperCase()}</Text>
           {boardName ? <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: fitHero(boardName, '', (story ? 40 : 28) * u, width - pad * 2), color: INK.text, marginTop: 4 * u }}>{boardName}</Text> : null}
           {hero.value ? (
@@ -186,8 +191,8 @@ export function ShareCard({ data, format, width, photoUri, onPhotoLoad, animate 
 
           {tape ? <RollTape strip={tape} u={u} width={width - pad * 2} tall={story && !belt} live={live} /> : null}
           {brick ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LegList data={data} u={u} accent={accent} /></View> : null}
-          {lifts ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LiftList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
-          {board?.movements.length ? <View style={{ marginTop: (story ? 22 : 8) * u }}><WodList data={data} u={u} max={story ? 7 : data.highlight ? 4 : 5} accent={accent} /></View> : null}
+          {lifts ? <View style={{ marginTop: (story ? 22 : 8) * u }}><LiftList data={data} u={u} max={sheetMax} accent={accent} /></View> : null}
+          {board?.movements.length ? <View style={{ marginTop: (story ? 22 : 8) * u }}><WodList data={data} u={u} max={sheetMax} accent={accent} /></View> : null}
           {medal ? <Medal medal={medal} u={u} size={story ? 104 : 60} live={live} /> : null}
           {tally > 0 ? <View style={{ marginTop: (story ? 22 : 10) * u }}><RoundTally rounds={tally} u={u * (story ? 1 : 0.7)} color={accent} width={width - pad * 2} /></View> : null}
           {belt ? <View style={{ marginTop: (story ? 20 : 10) * u }}><Belt disciplineKey="bjj" stepKey={belt.stepKey} stripes={belt.stripes} width={(story ? 170 : 110) * u} /></View> : null}
@@ -408,6 +413,8 @@ type Look = 'photo' | 'poster' | MapLook;
 const HEART_RATE_KEY = 'ascensis.share.heart-rate.v1';
 /** Device preference: whether a lift sheet shows the weights. On until switched off. */
 const WEIGHTS_KEY = 'ascensis.share.weights.v1';
+/** Device preference: where the mascot sits on a sticker. */
+const MASCOT_LAYOUT_KEY = 'ascensis.share.mascot-layout.v1';
 
 export function ShareActivitySheet({ data, onClose }: { data: ShareCardData | null; onClose: () => void }) {
   return (
@@ -439,6 +446,29 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   // The sheet of splits or lifts, the board or a record leads when the session has one: it is the sticker people post.
   const [picked, setPicked] = useState<StickerId>(() => defaultSticker(data));
   const design = designs.includes(picked) ? picked : 'bold';
+  // The mascot: the suggested vibe is on by default; "No mascot" is one tap away.
+  const suggested = useMemo<VibeId>(() => suggestVibe({
+    typeKey: data.typeKey,
+    kind: data.kind,
+    hasRecord: !!data.records?.length,
+    hasTrophy: !!data.trophies?.length,
+    competition: data.bjj?.competition ? { medal: !!data.bjj.competition.medal } : null,
+    durationSec: data.durationSec,
+    startHour: data.kind === 'trophy' ? null : new Date(data.startedAt).getHours(),
+  }), [data]);
+  const [vibe, setVibe] = useState<string | null>(suggested);
+  // Earned sport stickers join the row, this session's sport first. Signed out or offline, the row is just the vibes.
+  const stickers = useStickers();
+  const earned = useMemo(() => {
+    const family = sportFamilyOf(data.typeKey);
+    const owned = new Set(stickers.data?.owned ?? []);
+    const mine = SPORT_STICKERS.filter((d) => owned.has(d.id));
+    return [...mine.filter((d) => family && d.families.includes(family)), ...mine.filter((d) => !family || !d.families.includes(family))].map((d) => d.id);
+  }, [stickers.data, data.typeKey]);
+  const [mascotLayout, setMascotLayout] = useState<MascotLayout>('peek');
+  useEffect(() => { void getSecret(MASCOT_LAYOUT_KEY).then((v) => { if (isMascotLayout(v)) setMascotLayout(v); }).catch(() => undefined); }, []);
+  const chooseMascotLayout = (next: MascotLayout) => { setMascotLayout(next); setCopied(false); setSaved(null); void setSecret(MASCOT_LAYOUT_KEY, next).catch(() => undefined); };
+  const mascotProps = { mascot: vibe ?? 'none', suggested, outcome: vibeOutcome(suggested, vibe), ...(vibe ? { layout: mascotLayout } : {}) };
   const chooseHeartRate = (on: boolean) => { setHeartRate(on); setCopied(false); setSaved(null); void setSecret(HEART_RATE_KEY, on ? 'on' : 'off').catch(() => undefined); };
   const [copied, setCopied] = useState(false);
   const [look, setLook] = useState<Look>(data.photoId ? 'photo' : 'poster');
@@ -494,7 +524,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       await copyViewAsSticker(stickerRef, stickerSize);
       setCopied(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      sharedEvent(data, { format: 'sticker', photo: false, design });
+      sharedEvent(data, { format: 'sticker', photo: false, design, ...mascotProps });
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -512,7 +542,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       setSaved(result);
       if (result === 'saved') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-        sharedEvent(data, sticker ? { format: 'sticker', photo: false, design } : { format, photo: !!photoUri, design: mapLook ?? undefined });
+        sharedEvent(data, sticker ? { format: 'sticker', photo: false, design, ...mascotProps } : { format, photo: !!photoUri, design: mapLook ?? undefined });
       }
     } catch (error) {
       setProblem(errorMessage(error));
@@ -528,7 +558,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
       if (sticker) {
         if (!stickerSize) return;
         const result = await shareViewAsSticker(stickerRef, stickerSize);
-        if (result === 'shared') sharedEvent(data, { format: 'sticker', photo: false, design });
+        if (result === 'shared') sharedEvent(data, { format: 'sticker', photo: false, design, ...mascotProps });
         return;
       }
       const message = invite.data ? `${tr('Join me in Ascensis')} ${invite.data.url}` : tr('Join me in Ascensis');
@@ -555,7 +585,9 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         </View>
         {canCopySticker ? (
           <View ref={stickerRef} collapsable={false} onLayout={(e) => setStickerSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={{ backgroundColor: 'transparent' }}>
-            <Sticker data={stickerData} width={BASE} design={design} />
+            <WithMascot vibe={vibe} layout={mascotLayout} stickerWidth={BASE}>
+              <Sticker data={stickerData} width={BASE} design={design} />
+            </WithMascot>
           </View>
         ) : null}
       </View>
@@ -571,7 +603,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         {/* The grid fills the width; the card preview is centred. */}
         <View style={{ flex: 1, alignItems: sticker ? 'stretch' : 'center', justifyContent: 'center', paddingVertical: space.lg }}>
           {sticker ? (
-            <StickerGrid data={stickerData} options={designs} selected={design} onSelect={(s) => { setPicked(s); setCopied(false); setSaved(null); }} />
+            <StickerGrid data={stickerData} options={designs} selected={design} onSelect={(s) => { setPicked(s); setCopied(false); setSaved(null); }} mascot={vibe ? { vibe, layout: mascotLayout } : null} />
           ) : (
             <View style={{ borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.line }}>
               {card(previewW)}
@@ -599,6 +631,8 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
               <Button label="Try again" icon="refresh" variant="ghost" small onPress={() => { setShot(null); setMapTry((n) => n + 1); }} />
             </>
           ) : null}
+          {sticker ? <MascotPicker value={vibe} suggested={suggested} earned={earned} onChange={(v) => { setVibe(v); setCopied(false); setSaved(null); }} /> : null}
+          {sticker && vibe ? <Segmented<MascotLayout> value={mascotLayout} onChange={chooseMascotLayout} options={MASCOT_LAYOUTS} /> : null}
           {sticker && design === 'pick' && choices.length > 1 ? (
             <View style={{ gap: space.xs }}>
               <T variant="label">Choose the trophy</T>

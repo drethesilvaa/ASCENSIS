@@ -144,6 +144,8 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET | `/me/report?period=YYYY-MM\|YYYY` | Month or year in review, with the previous period for comparison; defaults to last month |
 | GET | `/me/invite` | The athlete's own invite link (`/i/<slug>`, made on first use) and a message in their language: `{ url, name, message, code, signedUp, taps }`. `code` is the slug in capitals (typed at sign-up); `signedUp` counts accounts that used it, `taps` people who opened the link; never who |
 | GET | `/achievements` | All definitions with unlock dates |
+| GET | `/me/stickers` | Earned sport stickers: `{ owned: string[], progress: { [id]: { current, target } }, pinned: string \| null }` for locked ones (days in the sport). Computed from days per sport and practice trophies; nothing stored. |
+| PUT | `/me/stickers/pin` | `{ id: string \| null }`. Pins an owned sport sticker to the profile (403 if not earned), or takes it off. Player cards carry `pinnedSticker`; a recalculation unpins one the athlete no longer owns. |
 
 ## Social
 

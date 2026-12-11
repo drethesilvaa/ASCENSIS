@@ -78,6 +78,66 @@ The backdrop behind the + action sheet used to stop at the top of the tab bar, s
 - Release step: bump `APP_LATEST_VERSION_*` only after the build is live in that store; use the minimum only for real breaking changes. Over-the-air updates need no bump.
 - Verified: typecheck, lint, unit tests (API controller, version comparison). Not verified: the card and blocking screen on a device or simulator, the endpoint against a running API, and the store links opening. Only builds that include this code can show the prompt; existing builds will not.
 
+## 2026-12-11: Pin a sticker to your profile (sticker plan, phase 2)
+
+- Sticker book: an earned sticker's large view has "Pin to profile" (or "Unpin from profile"). The pinned sticker sits on the bottom-left of the profile photo, opposite the badge; friends see it on your profile, and on your own it opens the sticker book.
+- API (additive): new column `Character.pinnedSticker` (migration `20261211150000_pinned_sticker`); `PUT /me/stickers/pin { id | null }` refuses a sticker you have not earned (403); `GET /me/stickers` also returns `pinned`; player cards carry `pinnedSticker` (older apps ignore it). A recalculation unpins a sticker the athlete no longer owns (sessions deleted).
+- In the book, the pinned sticker has a gold border, a "Pinned" tag and "On your profile" under its name (verified on web).
+- Analytics (PostHog, opt-in): `sticker_book_opened` (`from`: `profile_card` with `owned` and `announced` = first / new / none, or `pinned_sticker`), `sticker_pinned` and `sticker_unpinned` (`sticker`). Not seen arriving: PostHog is off on web and in dev builds.
+- Review fixes: the record of announced stickers is per account on the device (`ascensis.stickers.seen.v1.<userId>`); a failed pin or unpin says so; a pinned sticker is hidden from others when the athlete keeps recognition private; pinning without a character answers 404 instead of 500; no haptic on opening a sticker (navigation). Verified on web: the first-time message and the per-account key. API tests: `test/stickers.e2e-spec.ts` (earning, 403 and 400 on pin, pin and unpin, hidden when recognition is private, unpinned when the run is deleted, 404 without a character), 4 passing.
+- "Use in share" from the book and showing rarity are parked in `docs/plan/sticker-packs.md` §9b.
+- Verified: typecheck (API, mobile); engine, API and mobile tests; migration applied to the local database. Against the local API: pinning an unearned sticker answers 403; pinning Running from the book on web shows it on the profile photo; unpinning clears it on the server. Fixed a button nested inside the modal's backdrop button (a web console error).
+- Not verified: iOS and Android, a friend viewing a pinned sticker, the auto-unpin after deleting sessions, pt-PT on screen, and the saved and removed haptics.
+
+## 2026-12-11: Earned sport stickers and the sticker book (sticker plan, phase 2)
+
+- 12 sport stickers (384px webp, cleaned like the vibes): running, cycling, swimming, strength, striking, football, basketball, racket (tennis or padel), jiu-jitsu, and jiu-jitsu blue, purple and black belt variants.
+- Engine 1.9.1 (patch: no numeric output changed, no recalculation): `SPORT_STICKERS`, `ownedStickerIds`, `stickerProgress` and `stickerBook` in `content/stickers.ts`. A base sticker needs the first session of its sport; variants follow the practice ladder (blue 10 days, purple 50, black 400). Owned when any rule holds (days or the practice trophy); computed, never stored. Rules in `PROGRESSION.md` §11b2.
+- API (additive): `GET /me/stickers` returns `{ owned, progress }` from the stored days per sport and practice trophies. Existing athletes get everything they qualify for at once.
+- App: a new Stickers screen (`/stickers`), grouped like the trophy room. Earned stickers are in colour; locked ones are silhouettes with what they still need ("Log one cycling session", "10 more jiu-jitsu days"). Tapping one opens it large. Sports without art are listed under "Art on the way".
+- Own profile: a Stickers card. The first time it says "You have N stickers from your training"; after that it announces new ones once, remembered on the device (`ascensis.stickers.seen.v1`).
+- Share sheet: earned sport stickers join the Ascensi row after the suggestion, with this session's sport first.
+- pt-PT for every new string, including the sport family names that had none.
+- Verified: typecheck (engine, API, mobile); engine 435, API 69, mobile 144 tests (5 new engine tests); lint on the changed files. `/me/stickers` against the local API: the test account's run owns `sport_running`. On web at phone width: the book, the profile card with the first-time message, the card opening the book and marking stickers as seen, and picking the Running sticker in the share sheet's Ascensi row and seeing it on the sticker. Sharing was switched on for web temporarily and has been reverted.
+- Not verified: iOS and Android, pt-PT on screen, the haptic on tapping a sticker, a variant actually unlocking from real days, and the exported PNG with a sport sticker.
+- Not built: "Pin to profile" and "Use in share" from the book (it explains where to use them instead); rarity is stored but not shown. Art is still missing for 23 of 33 sports, including the adaptive sports (see the art brief in the plan).
+
+## 2026-12-11: Share card header no longer covered with a trophy
+
+A session share card with a trophy line pushed its lift sheet and number up over the ASCENSIS logo. With a trophy the number and lift/board sheet now shrink (post: 3 rows, story: 6), and the middle block is clipped with a small top gap so it can never reach the header. Verified: typecheck. Not verified: on a device.
+
+## 2026-12-11: Mascot on the share sticker (sticker plan, phase 1)
+
+- Phase 0 and 1 of [plan/sticker-packs.md](plan/sticker-packs.md). 14 mascot "session vibes" (PR, proud, hyped, determined, wiped out, sore, recovering, coffee first, matcha, hungry, sleepy, lazy day, nervous, hmm), all free: `apps/mobile/assets/stickers/vibes/*.webp`, 384px, no wordmark, 428 KB in total. Made from the raw marketing art with the soft glow cut away.
+- Engine: sticker catalogue `content/stickers.ts` (`STICKERS`, `suggestVibe`, `vibeOutcome`). The suggestion goes record → PR, trophy or medal → proud, competition → determined, 90 min or more → wiped out, start before 7:00 → coffee first, yoga, walks and dance → recovering, strength, combat and climbing → determined, everything else → hyped. No progression rule changed, so no version bump.
+- Share sheet, Sticker tab: an "Ascensi" row (the mascot's name): "No Ascensi" first, then the suggestion, pre-selected and marked, then the others; three fixed layouts (Peeking, Corner, Beside), remembered on the device. The selected grid tile shows the mascot exactly as it is exported; the copied, saved or shared PNG is the sticker and the mascot together. Story and post cards are unchanged. Only Peeking overlaps the sticker (the mascot's feet on its clear top); Corner and Beside never cover a number.
+- `activity_shared` for stickers now sends `mascot` (vibe or `none`), `suggested`, `outcome` (`kept`, `swapped`, `removed`) and `layout`, for the phase 3 check (pass bar in the plan).
+- `StickerGrid` uses `tick` from `cycleHaptics` instead of calling `expo-haptics` directly. pt-PT for every new string.
+- Verified: typecheck; engine 430, API 69, mobile 144 tests (4 new engine tests); lint on the changed files. Web at phone width against the local API, with image sharing switched on temporarily (reverted): a morning run that unlocked a trophy suggests "proud"; all three layouts on the trophy and Bold stickers; picking another mascot and "No mascot". A first version of Beside covered the number and was fixed.
+- Not verified: iOS or Android, the exported PNG and the copy into Instagram, the analytics event reaching PostHog, pt-PT on screen, the tick haptic (web only). The share sheet's grid now shows about one row less, because of the mascot controls.
+
+## 2026-12-11: Duel record on the profile
+
+- The profile header now shows the lifetime record of finished duels against other athletes ("Duels: 3 won · 1 lost · 0 drawn", or "No duels yet") under the belts, on your own profile and on friends' profiles. On your own it opens the duels list. A draw is a completed duel with no winner. Hidden when the athlete keeps recognition private.
+- API: `publicSummary.duelRecord` on `GET /players/:id`. Additive; older app builds ignore it and a new app against an old API simply shows nothing. pt-PT strings added.
+- Verified: see below. Not verified: on a device or simulator.
+
+## 2026-12-11: No-gi band follows the light theme
+
+- The jiu-jitsu band's no-gi look was near-black in light mode. It is now a cool lavender-grey with dark text and diagonal stripes (still distinct from the cream gi weave); dark mode is unchanged.
+- Verified: typecheck. Not verified: on a device or simulator, including how white and black belts read on the new ground.
+
+## 2026-12-11: Seconds in the duration picker for timed sports
+
+- The log screen's duration picker only had seconds for running, swimming and cycling; every other sport was hours and minutes. A new engine flag `preciseDuration` now drives it: running, swimming, cycling, rowing, wheelchair racing, handcycling, para swimming, walking, WOD and CrossFit. Everything else stays hours and minutes (sessions finished from the live timer already kept seconds).
+- Additive: the API ignores the flag and durations were already stored in seconds.
+- Verified: typecheck. Not verified: on a device or simulator.
+
+## 2026-12-10: Bottom sheets fit the screen
+
+- `ValueSheet` (used by brick legs and Log the week) had no height limit: a leg's sport list pushed the handle, title and Done above the screen. The sheet now stops below the status bar and its contents scroll, with Done pinned at the bottom. Dragging the handle or title down closes it (a short drag springs back).
+- Verified: typecheck. Not verified: on a device or simulator.
+
 ## 2026-12-10: Cycle calendar grid fix
 
 - The cycle calendar wrapped after six days on iOS (seven `100/7 %` cells rounded past the row width), leaving Sunday empty. The grid is now explicit week rows with `flex: 1` cells.

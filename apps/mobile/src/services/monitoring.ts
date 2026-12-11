@@ -163,6 +163,10 @@ type AnalyticsEvent =
   | 'activity_edited'
   | 'event_photo_added'
   | 'activity_shared'
+  // Sticker book (docs/plan/sticker-packs.md): opened from the profile card or the pinned sticker; a sticker pinned or unpinned
+  | 'sticker_book_opened'
+  | 'sticker_pinned'
+  | 'sticker_unpinned'
   | 'template_created'
   | 'assessment_recorded'
   // Assessment funnel: a prompt was shown or tapped, a test opened, left without a result (see lib/assessmentLinks)

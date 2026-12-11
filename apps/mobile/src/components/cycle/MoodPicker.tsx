@@ -35,8 +35,6 @@ export function MoodPicker({ value, onChange }: { value: CycleMood | null; onCha
               alignItems: 'center',
               paddingVertical: space.xs,
               borderRadius: radius.md,
-              borderWidth: 1.5,
-              borderColor: selected ? P.rose : colors.line,
               backgroundColor: selected ? `${P.rose}22` : 'transparent',
             }}
           >

@@ -34,6 +34,8 @@ export interface ActivityTypeDef {
   /** Discipline practised by this activity (drives discipline mastery). */
   disciplineKey?: string;
   fields: ActivityField[];
+  /** Logged to the second: the duration picker offers a seconds wheel (pace, erg pieces, "for time" work). */
+  preciseDuration?: boolean;
   /** Whether a duration is required. */
   requiresDuration: boolean;
   /** XP per credited minute. 0 for lifestyle logs, which use flat habit rewards. */
@@ -73,13 +75,13 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   },
   {
     key: 'wod', name: 'WOD / conditioning', category: 'fitness', verb: 'Log a WOD', disciplineKey: 'hybrid',
-    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
+    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
     affinity: { endurance: 0.35, explosiveness: 0.2, strength: 0.15, coordination: 0.15 },
     limits: { minDurationSec: 2 * 60, maxDurationSec: 4 * HOURS },
   },
   {
     key: 'crossfit', name: 'CrossFit / WOD', category: 'fitness', verb: 'Log CrossFit', disciplineKey: 'crossfit',
-    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
+    fields: ['label', 'sets', 'duration', 'rounds', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.8, xpCapMinutes: 75, isTraining: true,
     affinity: { endurance: 0.35, explosiveness: 0.2, strength: 0.15, coordination: 0.15 },
     limits: { minDurationSec: 2 * 60, maxDurationSec: 4 * HOURS },
   },
@@ -99,7 +101,7 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   },
   {
     key: 'running', name: 'Running', category: 'fitness', verb: 'Log a run', disciplineKey: 'running',
-    fields: ['distance', 'duration', 'heartRate', 'splits', 'elevation', 'rpe'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 90, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'splits', 'elevation', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 90, isTraining: true,
     affinity: { endurance: 0.65, speed: 0.25 },
     // 2:20/km average is beyond any recorded distance performance; 3:00/km is elite.
     limits: { minDurationSec: 60, maxDurationSec: 30 * HOURS, maxSpeedKmh: 25.7, flagSpeedKmh: 20, maxDistanceKm: 320 },
@@ -107,21 +109,21 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   },
   {
     key: 'walking', name: 'Walking / hiking', category: 'fitness', verb: 'Log a walk',
-    fields: ['distance', 'duration', 'elevation'], requiresDuration: true, xpPerMinute: 0.6, xpCapMinutes: 120, isTraining: false,
+    fields: ['distance', 'duration', 'elevation'], preciseDuration: true, requiresDuration: true, xpPerMinute: 0.6, xpCapMinutes: 120, isTraining: false,
     affinity: { endurance: 0.4, recovery: 0.2 },
     limits: { minDurationSec: 5 * 60, maxDurationSec: 16 * HOURS, maxSpeedKmh: 14, flagSpeedKmh: 9, maxDistanceKm: 120 },
     healthKitTypes: ['walking', 'hiking'], healthConnectTypes: ['WALKING', 'HIKING'],
   },
   {
     key: 'cycling', name: 'Cycling', category: 'fitness', verb: 'Log a ride', disciplineKey: 'cycling',
-    fields: ['distance', 'duration', 'heartRate', 'power', 'elevation', 'rpe'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 120, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'power', 'elevation', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 120, isTraining: true,
     affinity: { endurance: 0.7, speed: 0.1, explosiveness: 0.05 },
     limits: { minDurationSec: 5 * 60, maxDurationSec: 30 * HOURS, maxSpeedKmh: 75, flagSpeedKmh: 48, maxDistanceKm: 1200 },
     healthKitTypes: ['cycling'], healthConnectTypes: ['BIKING', 'BIKING_STATIONARY'],
   },
   {
     key: 'swimming', name: 'Swimming', category: 'fitness', verb: 'Log a swim', disciplineKey: 'swimming',
-    fields: ['distance', 'duration', 'heartRate', 'rpe'], requiresDuration: true, xpPerMinute: 1.6, xpCapMinutes: 90, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.6, xpCapMinutes: 90, isTraining: true,
     affinity: { endurance: 0.6, coordination: 0.15, mobility: 0.1 },
     // 100 m in 46 s ≈ 7.8 km/h is world-record sprint pace.
     limits: { minDurationSec: 2 * 60, maxDurationSec: 14 * HOURS, maxSpeedKmh: 7.9, flagSpeedKmh: 5.6, maxDistanceKm: 60 },
@@ -221,7 +223,7 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   // ── A11 (report F09, I17): more sports, each with its own type so it is named and counted ──
   {
     key: 'rowing', name: 'Rowing', category: 'fitness', verb: 'Log a row',
-    fields: ['duration', 'distance', 'heartRate', 'rpe', 'power'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 120, isTraining: true,
+    fields: ['duration', 'distance', 'heartRate', 'rpe', 'power'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 120, isTraining: true,
     affinity: { endurance: 0.5, strength: 0.15 },
     limits: { minDurationSec: 5 * 60, maxDurationSec: 8 * HOURS, maxSpeedKmh: 25, flagSpeedKmh: 21, maxDistanceKm: 200 },
     healthKitTypes: ['rowing'], healthConnectTypes: ['ROWING', 'ROWING_MACHINE'],
@@ -278,14 +280,14 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   // ── A14: adaptive sports ──
   {
     key: 'wheelchair_racing', name: 'Wheelchair racing / pushing', category: 'fitness', verb: 'Log a push', disciplineKey: 'running',
-    fields: ['distance', 'duration', 'heartRate', 'rpe', 'splits'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 150, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'rpe', 'splits'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 150, isTraining: true,
     affinity: { endurance: 0.55, speed: 0.2, strength: 0.1 },
     limits: { minDurationSec: 3 * 60, maxDurationSec: 8 * HOURS, maxSpeedKmh: 40, flagSpeedKmh: 32, maxDistanceKm: 200 },
     healthKitTypes: ['wheelchairRunPace', 'wheelchairWalkPace'], healthConnectTypes: ['WHEELCHAIR'],
   },
   {
     key: 'handcycling', name: 'Handcycling', category: 'fitness', verb: 'Log a handbike ride', disciplineKey: 'cycling',
-    fields: ['distance', 'duration', 'heartRate', 'rpe', 'power', 'elevation'], requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 180, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'rpe', 'power', 'elevation'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.4, xpCapMinutes: 180, isTraining: true,
     affinity: { endurance: 0.55, strength: 0.15 },
     limits: { minDurationSec: 5 * 60, maxDurationSec: 10 * HOURS, maxSpeedKmh: 55, flagSpeedKmh: 42, maxDistanceKm: 300 },
     healthKitTypes: ['handCycling'], healthConnectTypes: [],
@@ -316,7 +318,7 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   },
   {
     key: 'para_swimming', name: 'Para swimming', category: 'fitness', verb: 'Log a swim', disciplineKey: 'swimming',
-    fields: ['distance', 'duration', 'heartRate', 'rpe'], requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 120, isTraining: true,
+    fields: ['distance', 'duration', 'heartRate', 'rpe'], preciseDuration: true, requiresDuration: true, xpPerMinute: 1.5, xpCapMinutes: 120, isTraining: true,
     affinity: { endurance: 0.55, mobility: 0.1, strength: 0.1 },
     limits: { minDurationSec: 5 * 60, maxDurationSec: 6 * HOURS, maxSpeedKmh: 8, flagSpeedKmh: 6.5, maxDistanceKm: 30 },
   },

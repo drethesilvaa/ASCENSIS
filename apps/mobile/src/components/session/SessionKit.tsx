@@ -1,7 +1,7 @@
 import { KM_PER_MI } from '@ascensis/engine';
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Image, type ImageSourcePropType, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Animated, Image, type ImageSourcePropType, KeyboardAvoidingView, PanResponder, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, SvgXml } from 'react-native-svg';
@@ -442,17 +442,37 @@ export function SplitsCard({ splitsSecPerKm, units, live = false }: { splitsSecP
 /** A small sheet from the bottom with one field: how a tile of the grid is changed by hand. */
 export function ValueSheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  // Drag the handle or title down to close, like a native sheet; a short drag springs back.
+  const [dragY] = useState(() => new Animated.Value(0));
+  // A drag past the threshold counts up; the effect below closes with the current onClose.
+  const [dragClosed, setDragClosed] = useState(0);
+  useEffect(() => { if (dragClosed > 0) onClose(); }, [dragClosed]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new drag closes
+  useEffect(() => { if (visible) dragY.setValue(0); }, [visible, dragY]);
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => dragY.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 120 || g.vy > 0.8) setDragClosed((n) => n + 1);
+      else Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start(),
+  }), [dragY]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr('Close')} onPress={onClose} style={styles.sheetBackdrop} />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingTop: insets.top + space.lg, backgroundColor: colors.overlay }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr('Close')} onPress={onClose} style={[styles.sheetBackdrop, { backgroundColor: 'transparent' }]} />
         {/* Capped below the status bar, with the content scrolling: a long list (every activity) must never cover the backdrop or push Done off screen. */}
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg, maxHeight: '88%' }]}>
-          <View style={styles.sheetHandle} />
-          <T variant="heading" accessibilityRole="header" style={{ marginBottom: space.md }}>{title}</T>
-          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
+        <Animated.View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg, maxHeight: '88%', flexShrink: 1, transform: [{ translateY: dragY }] }]}>
+          <View {...pan.panHandlers} style={{ paddingTop: space.sm, marginTop: -space.sm }}>
+            <View style={styles.sheetHandle} />
+            <T variant="heading" accessibilityRole="header" style={{ marginBottom: space.md }}>{title}</T>
+          </View>
+          {/* Long contents (every sport for a brick leg) scroll inside the sheet instead of pushing it under the status bar. */}
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
+          </ScrollView>
           <Button label={tr('Done')} onPress={onClose} style={{ marginTop: space.sm }} />
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
