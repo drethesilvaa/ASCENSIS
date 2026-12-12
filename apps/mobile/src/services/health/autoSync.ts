@@ -4,8 +4,12 @@ import { track } from '@/services/monitoring';
 import { healthProvider } from './provider';
 import { syncHealth } from './sync';
 
-/** Sync again on opening the app once the last sync is older than this, so a workout shows up soon after it is recorded. */
-const SYNC_EVERY_MS = 30 * 60 * 1000;
+/**
+ * Sync again on opening the app once the last sync is older than this, so a workout shows up soon after it is recorded.
+ * Short on purpose: someone who just finished a watch workout opens the app to see it, often minutes after the last sync.
+ * (Was 30 min, which hid fresh workouts.) The background task runs every 12 h, so this only adds foreground syncs.
+ */
+const SYNC_EVERY_MS = 2 * 60 * 1000;
 
 let running: Promise<boolean> | null = null;
 

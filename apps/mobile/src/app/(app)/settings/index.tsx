@@ -50,6 +50,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'pause', title: 'Pause', where: 'Training preferences', icon: 'anchor', keywords: 'time out injury illness pregnancy postpartum holiday break hold progress', go: go('/pause') },
     { id: 'adaptive', title: 'Adaptive athlete', where: 'Training preferences', icon: 'ruler', keywords: 'wheelchair seated para disability handcycling boccia', go: go('/training-preferences') },
     { id: 'age', title: 'Age grading', where: 'Training preferences', icon: 'ruler', keywords: 'age masters veteran older', go: go('/training-preferences') },
+    { id: 'troubleshoot', title: 'Something not working?', where: 'Help', icon: 'warning', keywords: 'troubleshoot problem help bug missing workout activity not showing sync broken permissions support contact version', go: go('/settings/troubleshoot') },
     { id: 'health', title: 'Health data', where: 'You', icon: 'link', keywords: `${health} ${Platform.OS === 'ios' ? 'apple watch iphone' : 'google fit samsung xiaomi huawei amazfit pixel oneplus polar phone'} watch garmin sync import steps sleep heart routes`, go: go('/settings/integrations') },
     { id: 'notifications', title: 'Notifications', where: 'You', icon: 'bell', keywords: 'push alerts inbox reminders sound quests challenges rivalries milestones achievements', go: go('/settings/notifications') },
     { id: 'cheers', title: 'Cheer notifications', where: 'Notifications', icon: 'bell', keywords: 'guild cheer', go: go('/settings/notifications') },
@@ -217,6 +218,7 @@ export default function Settings() {
         <Card style={{ paddingVertical: space.xs }}>
           <ListItem icon="info" title="App introduction" detail="See the first steps again" onPress={showTutorial} />
           <ListItem icon="scroll" title="How Ascensis works" detail="The full guide: your numbers, quests, tests and more" onPress={() => router.push('/settings/guide')} />
+          <ListItem icon="warning" title="Something not working?" detail="Missing workouts, sync and permissions" onPress={() => router.push('/settings/troubleshoot')} />
           <ListItem icon="info" title="Help and support" detail="Common questions and how to contact us" onPress={() => void openWebPage(webPage('/support'))} />
           <ListItem icon="scroll" title="Privacy policy" detail="What we collect and why" onPress={() => void openWebPage(webPage('/privacy'))} />
           <ListItem icon="scroll" title="Terms of use" detail="The rules for using Ascensis" onPress={() => void openWebPage(webPage('/terms'))} />

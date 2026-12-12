@@ -1,5 +1,6 @@
 import { ACTIVITY_TYPES, correctedPlatformType, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
+import { Linking } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
 import { requestWearWriteAccess, watch, WEAR_WRITE_RECORDS } from '../../../modules/ascensis-watch';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
@@ -269,7 +270,17 @@ export const healthProvider: HealthProvider = {
   },
 
   openSettings() {
-    load()?.openHealthConnectSettings();
+    // Before Android 14 Health Connect is a separate app: with it missing or outdated, opening its
+    // settings throws natively (ActivityNotFoundException) and crashes the app. Send those users to the Play Store.
+    const hc = load();
+    if (!hc) return;
+    void hc
+      .getSdkStatus()
+      .then((status) => {
+        if (status === hc.SdkAvailabilityStatus.SDK_AVAILABLE) hc.openHealthConnectSettings();
+        else return openHealthConnectStore();
+      })
+      .catch(() => openHealthConnectStore());
   },
 
   async check() {
@@ -303,3 +314,11 @@ export const healthProvider: HealthProvider = {
     }
   },
 };
+
+const HEALTH_CONNECT_PACKAGE = 'com.google.android.apps.healthdata';
+
+function openHealthConnectStore() {
+  return Linking.openURL(`market://details?id=${HEALTH_CONNECT_PACKAGE}`).catch(() =>
+    Linking.openURL(`https://play.google.com/store/apps/details?id=${HEALTH_CONNECT_PACKAGE}`).catch(() => undefined),
+  );
+}
