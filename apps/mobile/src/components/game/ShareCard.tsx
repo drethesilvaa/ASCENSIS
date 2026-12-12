@@ -449,7 +449,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   // The mascot: the suggested vibe is on by default; "No mascot" is one tap away.
   const suggested = useMemo<VibeId>(() => suggestVibe({
     typeKey: data.typeKey,
-    kind: data.kind,
+    kind: data.kind === 'rivalry' ? undefined : data.kind,
     hasRecord: !!data.records?.length,
     hasTrophy: !!data.trophies?.length,
     competition: data.bjj?.competition ? { medal: !!data.bjj.competition.medal } : null,
