@@ -20,7 +20,8 @@ describe('sport hubs', () => {
     rui = await createAthlete(t, 'Rui');
     stranger = await createAthlete(t, 'Mallory');
     await befriend(ana, rui);
-    await log(t, ana, lifting(20, [['back_squat', 100, 5], ['bench_press', 70, 5], ['deadlift', 130, 5]]));
+    // Same day as the run: a hybrid combo needs both halves in one calendar month.
+    await log(t, ana, lifting(2, [['back_squat', 100, 5], ['bench_press', 70, 5], ['deadlift', 130, 5]]));
     await log(t, ana, lifting(3, [['deadlift', 140, 5]]));
     await log(t, ana, { typeKey: 'running', startedAt: ago(2), durationSec: 1620, metrics: { distanceKm: 5 } });
   });

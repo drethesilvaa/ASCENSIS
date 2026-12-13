@@ -356,11 +356,11 @@ One family of four trophies per sport (33 families; several activity types can s
 
 
 
-## 11b2. Stickers — `content/stickers.ts` (engine 1.9.1)
+## 11b2. Stickers — `content/stickers.ts` (engine 1.9.2)
 
 Mascot stickers are expression, never progression: they give no XP, power or rank, and nothing paid looks like something earned.
 - **Session vibes** (14): free for everyone, always. The share sheet suggests one per session (`suggestVibe`: a record, then a trophy or medal, a competition, 90 minutes or more, a start before 7:00, then the sport's character).
-- **Sport stickers** (`SPORT_STICKERS`): earned. The base sticker of a sport needs **1 day** in its family (the first session); variants follow the practice ladder's days (10 / 50 / 150 / 400). Jiu-jitsu: blue belt at 10 days, purple at 50, black at 400. It is a cartoon of commitment, not a grading. One sticker can have several families (racket: tennis or padel).
+- **Sport stickers** (`SPORT_STICKERS`): earned. The base sticker of a sport needs **5 days** in its family; variants follow the practice ladder's days (10 / 50 / 150 / 400). Jiu-jitsu: blue belt at 10 days, purple at 50, black at 400. It is a cartoon of commitment, not a grading. One sticker can have several families (racket: tennis or padel; swimming: swimming or para swimming).
 - **Ownership is computed, never stored** (`ownedStickerIds`): owned when any rule holds, either the days in one of its families or the matching `practice_<family>_<tier>` trophy. Existing athletes get everything they qualify for at once. Like the practice trophies, deleting the sessions can take a sticker back.
 - Sports without art are still listed in the book ("art on the way"). When their art ships, anyone who qualifies already owns it.
 - PATCH bump: no numeric output changed, so no recalculation.

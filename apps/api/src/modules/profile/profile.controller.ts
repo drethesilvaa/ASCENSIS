@@ -123,6 +123,26 @@ export class ProfileController {
     return { pinned: body.id };
   }
 
+  /**
+   * A friend's sticker book: what they earned and pinned, without day counts.
+   * Same audience as the trophy room: accepted friends, unless the athlete
+   * keeps their recognition private.
+   */
+  @Get('players/:userId/stickers')
+  async theirStickers(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {
+    if (userId !== user.id) {
+      const [friends, blocked, profile] = await Promise.all([
+        friendIds(this.prisma, user.id),
+        isBlockedBetween(this.prisma, user.id, userId),
+        this.prisma.profile.findUnique({ where: { userId }, select: { publicRecognition: true } }),
+      ]);
+      if (blocked || !friends.includes(userId)) throw new NotFoundException('Character not found.');
+      if (!(profile?.publicRecognition ?? true)) return { visible: false as const };
+    }
+    const { owned, pinned } = await this.stickers({ ...user, id: userId });
+    return { visible: true as const, owned, pinned };
+  }
+
   /** A friend's 12-week chart and calendar, when they share their activity summary. */
   @Get('players/:userId/progress')
   async theirs(@CurrentUser() user: AuthUser, @Param('userId', ParseUUIDPipe) userId: string) {

@@ -1,5 +1,6 @@
 import { getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Fragment } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMe, usePlayerActivity } from '@/api/hooks';
@@ -8,6 +9,7 @@ import { Avatar } from '@/components/art/Avatar';
 import { BjjPostBlock } from '@/components/game/Bjj';
 import { EventPhoto } from '@/components/game/EventPhoto';
 import { postTitle } from '@/components/game/ActivityPost';
+import { distanceStats } from '@/components/share/logic';
 import { KudosBar } from '@/components/game/Kudos';
 import { ContentMenu } from '@/components/game/ReportContent';
 import { RoutePreview } from '@/components/game/RouteMap';
@@ -20,7 +22,7 @@ import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } fro
 import { colors, space } from '@/theme';
 
 /** Sports done to cover ground, where an average pace or speed means something. */
-const PACED_TYPES = ['running', 'walking', 'cycling', 'swimming', 'rowing', 'wheelchair_racing', 'handcycling', 'para_swimming'];
+const DISTANCE_TYPES = ['running', 'walking', 'cycling', 'swimming', 'rowing', 'wheelchair_racing', 'handcycling', 'para_swimming'];
 
 /**
  * A friend's session in full (or your own, as friends see it), in the session look: the
@@ -50,20 +52,22 @@ export default function FriendSession() {
   const title = postTitle(a);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
   const st = a.stats;
-  // Pace or speed only means something for sports done to cover ground; a footballer's or a
-  // skier's distance is shown as distance (and climb), not as a running pace.
-  const paced = PACED_TYPES.includes(a.typeKey) && !!st?.distanceKm;
+  // Only distance sports get a rate and distance summary; sport sessions keep their own metrics.
+  const distanceSport = DISTANCE_TYPES.includes(a.typeKey);
   const grid = st ? [
-    ...(!paced && st.distanceKm ? [{ key: 'distance', label: tr('DISTANCE'), value: formatDistance(st.distanceKm, units.distance, 2) }] : []),
-    ...(!paced && st.elevationGainM ? [{ key: 'elevation', label: tr('CLIMB'), value: String(Math.round(st.elevationGainM)), unit: 'm' }] : []),
+    ...(!distanceSport && st.distanceKm ? [{ key: 'distance', label: tr('DISTANCE'), value: formatDistance(st.distanceKm, units.distance, 2) }] : []),
+    ...(!distanceSport && st.elevationGainM ? [{ key: 'elevation', label: tr('CLIMB'), value: String(Math.round(st.elevationGainM)), unit: 'm' }] : []),
     ...sessionMetrics(
       { typeKey: a.typeKey, durationSec: a.durationSec ?? null, distanceKm: st.distanceKm, elevationGainM: st.elevationGainM, rounds: a.bjj ? null : st.rounds, steps: st.steps, avgPowerW: st.avgPowerW, setCount: st.sets, volumeKg: st.volumeKg },
       units,
-      { distanceSport: paced },
+      { distanceSport },
     ),
   ] : [];
   const exercises = a.exercises ?? [];
   const firstName = s.player.name.split(' ')[0] ?? s.player.name;
+  const isDistanceSport = DISTANCE_TYPES.includes(a.typeKey);
+  const runDistance = st?.distanceKm ?? null;
+  const distanceSummary = isDistanceSport ? distanceStats(a.typeKey, runDistance, a.durationSec, units, 'en-US') : [];
 
   return (
     <SessionPage
@@ -95,6 +99,21 @@ export default function FriendSession() {
       </Row>
 
       {a.durationSec ? <SummaryRing label={tr('DURATION')} value={formatClock(a.durationSec)} /> : null}
+      {isDistanceSport ? (
+        <SessionCard style={styles.runSummary}>
+          <T variant="label" color={colors.lume}>{tr('ACTIVITY SUMMARY')}</T>
+          <Row style={styles.runSummaryValues}>
+            {distanceSummary.slice(0, 2).map((item, index) => <Fragment key={item.label}>
+              {index > 0 ? <View style={styles.runSummaryDivider} /> : null}
+              <View style={styles.runSummaryValue}>
+              <T variant="label" color={colors.textMuted}>{tr(item.label)}</T>
+              <T variant="display" style={styles.runNumber}>{item.value}</T>
+              </View>
+            </Fragment>)}
+          </Row>
+          {!runDistance ? <T variant="tiny" color={colors.warning}>{tr('Distance was not supplied by the recording app.')}</T> : null}
+        </SessionCard>
+      ) : null}
       {grid.length ? <MetricGrid items={grid} /> : null}
       {a.bjj ? <SessionCard><BjjPostBlock bjj={a.bjj} /></SessionCard> : null}
 
@@ -172,6 +191,11 @@ function ExerciseRow({ exercise, last, weightUnit: u }: { exercise: PublicExerci
 }
 
 const styles = StyleSheet.create({
+  runSummary: { marginHorizontal: space.sm, backgroundColor: colors.goldSoft, borderColor: colors.gold, borderWidth: StyleSheet.hairlineWidth },
+  runSummaryValues: { marginTop: space.md, alignItems: 'stretch' },
+  runSummaryValue: { flex: 1 },
+  runSummaryDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.gold, marginHorizontal: space.md },
+  runNumber: { marginTop: space.xs, fontVariant: ['tabular-nums'] },
   ledger: { paddingVertical: space.xxs },
   row: { paddingVertical: space.md },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },

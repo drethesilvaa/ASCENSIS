@@ -1,8 +1,98 @@
 # Status
 
+## 2026-12-13: Integration tests green again
+
+- Fixed stale tests only: imports, detected and route tests used Strava as a source (now skipped by design); the hybrid combo test failed whenever its lifts and run fell in different months.
+- Verified: all 413 API integration tests and typechecks. Open: the Android watch guides still tell Huawei and Suunto athletes to go through Strava, which syncs now skip.
+
+## 2026-12-13: Portuguese sport-picker translation audit
+
+- Confirmed all classification and picker UI strings have pt-PT translations; added the missing `Yoga / pilates` activity name translation (`Ioga / pilates`).
+- Verified: activity catalogue translation audit, engine build, and mobile typecheck.
+
+## 2026-12-13: Friends can see your sticker book
+
+- Added `GET /players/:userId/stickers` and a read-only book on friends' profiles (earned and pinned only, no day counts). Follows the trophies privacy setting, which is on by default, so existing books become visible to friends. API deploys before the app.
+- Verified: typechecks and tests where run. Not verified: the screen on any platform.
+
+## 2026-12-13: Stickers need 5 days
+
+- Changed (engine 1.9.2): every base sport sticker now needs 5 days of that sport, not 1. Blue, purple and black belt unchanged (10/50/400). Athletes with fewer than 5 days lose those stickers; a pinned one is cleared on their next progression sync, and player cards hide it straight away. App builds older than this one still say "Log one session" on locked base stickers.
+- Verified: see the engine tests and typechecks. Not verified: in the app on any platform.
+
+## 2026-12-13: Confirm imported sport classification
+
+- Added an explicit confirmation before classifying an imported `other_sport` activity, including the bulk Padel action, with a warning that the current UI does not yet support changing the choice afterwards.
+- Verified: mobile typecheck, mobile lint with no errors, and `git diff --check`. Existing repository lint warnings remain.
+
+## 2026-12-13: Sticker art fixes
+
+- Judo and the base Jiu-Jitsu sticker now wear white belts (coloured belts are earned by the Jiu-Jitsu variants). Filled a see-through gap in the volleyball sticker's border.
+- Verified: art reviewed as images, mobile tests; `test/stickers.e2e-spec.ts` (4 passing) and all typechecks. Not verified: the art on a device.
+
+## 2026-12-13: A sticker for every sport
+
+- Added Karate, Wrestling, Rugby, Snow Sports and the seven adaptive sports. All 33 sport families now have a sticker (34 stickers), with a test that keeps it so.
+- Verified: engine and mobile tests, mobile typecheck, art reviewed as images. Not verified: these in the app on any platform; adaptive art not reviewed by an adaptive athlete.
+
+## 2026-12-13: Sticky session log controls
+
+- Changed: only the compact session controls stay sticky while scrolling, including friend sessions; the hero image and title continue to scroll normally.
+- Verified: `pnpm --filter @ascensis/mobile typecheck`.
+- Not verified: device UI behavior.
+
+## 2026-12-13: Full imported-sport picker
+
+- Replaced the limited hard-coded sport alert with a searchable, scrollable picker generated from the Reality activity catalogue. Recent sports appear first, followed by grouped sports; lifestyle activities are excluded.
+- Verified: mobile typecheck, mobile lint with no errors, and `git diff --check`. Existing repository lint warnings remain outside this change.
+
+## 2026-12-13: Eleven new sport stickers
+
+- Added Walking and Hiking, Mobility and Yoga, Surfing, Volleyball, Handball, Rowing, Judo, Dance, Conditioning, CrossFit and Climbing (384px webp, `gpt_image_2_6` with the original mascot as reference). 23 sport stickers in all.
+- Release order: ship the app update (with the unknown-sticker filter) before deploying the API, or older installs overcount.
+- Verified: engine and mobile tests, mobile typecheck; on web the book listed the first 8 new ones (20 then) with locked silhouettes. Not verified: earned art in the app, share sheet, iOS, Android, pt-PT on screen.
+
+## 2026-12-13: Sticker fixes
+
+- The app ignores owned stickers it does not know, so a newer API can no longer push the count past the total. Builds need this update before new stickers are added to the API.
+- The profile's sticker card rereads what has been seen each time the screen regains focus.
+- With recognition private, the book says a pinned sticker doesn't show (it is hidden on your own profile too).
+- Para swimming now earns the Swimming sticker.
+- Verified: engine build, sticker and mobile tests, mobile typecheck, lint on the touched files. On web against the local API: a para swim earns Swimming, the private-trophies line shows, and the profile card updates on returning to the tab. Not verified: iOS, Android, pt-PT on screen, an app meeting an unknown sticker ID, API e2e tests.
+
+## 2026-12-13: Other-sport classification inbox
+
+- Added a Health Data inbox card for imported `other_sport` activities, individual review links, and a bulk “Classify as Padel” action.
+- Added server endpoints for review listing and bulk classification; each classification uses the existing validated activity update and progression recalculation path.
+- Verified: `pnpm --filter @ascensis/mobile typecheck` and `git diff --check`. API typecheck remains blocked by the unrelated stale Prisma client missing `Character.pinnedSticker`.
+
+## 2026-12-13: Classify imported other-sport activities
+
+- Added a sport chooser on `other_sport` activity details, including Padel, Tennis, Football, Strength training and Walking. Classification updates the activity type/category and runs the normal progression recalculation.
+- Imported measurements remain protected; only an ambiguous `other_sport` type can be classified.
+- Verified: mobile typecheck. API typecheck remains blocked by the unrelated stale Prisma client missing `Character.pinnedSticker`.
+
+## 2026-12-13: Friend distance-sport activity recap
+
+- Friend-facing running, walking, cycling, rowing, swimming and adaptive distance sessions now lead with a dedicated distance plus pace/speed summary instead of making the friend scan a generic duration ring and metric grid. Swimming now includes its pace per 100 m.
+- When the activity payload has no usable `distanceKm`, the screen now says so explicitly; the API serializer was confirmed to read `metrics.distanceKm`, so the screenshot reflects missing imported activity data rather than a deliberate privacy filter.
+- Verified: mobile typecheck. Not verified: the affected Strava activity after re-sync, and the new layout on iOS/Android.
+
+## 2026-12-13: Exclude Strava health duplicates
+
+- Apple Health and Health Connect syncs now skip workouts whose source app/data origin is Strava, preventing duplicate Strava copies from becoming Ascensis activities. The API also enforces this for older app builds.
+- Padel already has a dedicated `padel` activity type; Apple Health `paddleSports` resolves to it before the broader paddling type.
+- Verified: mobile typecheck. API typecheck is currently blocked by an unrelated stale Prisma client missing `Character.pinnedSticker`.
+- Not changed: existing imported Strava activities remain in the database; automatic promotion/cleanup and elapsed/moving duration storage are separate follow-ups.
+
 > Launch hardening (kill switches, `/ready`, request ids, the daylight-saving fix, the restore drill) and the checklist of what still needs doing by hand are in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) (2026-11-29).
 
 State of the project on 2026-11-10, engine 1.0.0. This page separates what is implemented and verified from what is implemented but unverified, and from what is not done.
+
+## 2026-12-12: Safe 100k-user load simulator
+
+- Added `tools/load-test.mjs` and `pnpm load:test` for bounded, read-only public or authenticated API simulations, including per-route p50/p95/p99 latency, status counts and error rate. Added [LOAD_TESTING.md](LOAD_TESTING.md) with staging-only usage and acceptance gates.
+- Verified: script syntax and package JSON parse. Not verified: a live 100,000-user run; that requires a disposable staging API/database and fixture access tokens.
 
 ## 2026-12-11: Week and brick cards, follow-up fixes
 

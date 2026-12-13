@@ -1,4 +1,4 @@
-import { getClass, getDiscipline, getRace, getRank, gradeLabel, isProfileBanner, isRankable, RECRUITER_TROPHIES, recruiterTier, type ConfidenceLevel } from '@ascensis/engine';
+import { ownedStickerIds, getClass, getDiscipline, getRace, getRank, gradeLabel, isProfileBanner, isRankable, RECRUITER_TROPHIES, recruiterTier, type ConfidenceLevel } from '@ascensis/engine';
 import type { Tx } from '../../common/prisma.service.js';
 import { photoPath } from '../users/photo.js';
 
@@ -39,6 +39,9 @@ export interface PlayerCard {
 /** A plain array: the card select below is `as const`, which would make an inline list read-only for Prisma. */
 const RECRUITER_KEYS: string[] = [...RECRUITER_TROPHIES];
 
+/** Recruiter trophies for the badge, practice trophies for the pinned sticker. */
+const CARD_TROPHIES: { OR: ({ key: { in: string[] } } | { key: { startsWith: string } })[] } = { OR: [{ key: { in: RECRUITER_KEYS } }, { key: { startsWith: 'practice_' } }] };
+
 export const cardSelect = {
   userId: true,
   name: true,
@@ -49,6 +52,8 @@ export const cardSelect = {
   featuredBadge: true,
   trophyKey: true,
   pinnedSticker: true,
+  // Only to check the pinned sticker is still earned.
+  achievementFacts: true,
   bannerKey: true,
   level: true,
   overallPower: true,
@@ -59,7 +64,7 @@ export const cardSelect = {
       guildMemberships: { orderBy: { joinedAt: 'asc' }, select: { guild: { select: { id: true, name: true, tag: true } } } },
       photo: { select: { id: true } },
       profile: { select: { publicRecognition: true } },
-      achievements: { where: { key: { in: RECRUITER_KEYS } }, select: { key: true } },
+      achievements: { where: CARD_TROPHIES, select: { key: true } },
       disciplines: { where: { beltKey: { not: null } }, orderBy: { createdAt: 'asc' }, select: { disciplineKey: true, beltKey: true, beltStripes: true, beltVerified: true } },
     },
   },
@@ -68,6 +73,7 @@ export const cardSelect = {
 type CardRow = {
   trophyKey?: string | null;
   pinnedSticker?: string | null;
+  achievementFacts?: unknown;
   userId: string;
   name: string;
   title: string | null;
@@ -94,6 +100,9 @@ export function toCard(row: CardRow): PlayerCard {
   const rank = getRank(row.rankKey);
   const held = row.user.achievements.map((a) => a.key);
   const trophyKey = row.trophyKey ?? null;
+  // The rules can change under a stored pin, so it shows only while still earned.
+  const sportDays = (row.achievementFacts as { sportDays?: Record<string, number> } | null)?.sportDays ?? {};
+  const pin = row.pinnedSticker && ownedStickerIds({ sportDays, trophies: held }).includes(row.pinnedSticker) ? row.pinnedSticker : null;
   return {
     userId: row.userId,
     name: row.name,
@@ -110,7 +119,7 @@ export function toCard(row: CardRow): PlayerCard {
         : row.featuredBadge === 'trophy' && trophyKey ? 'trophy' : 'profile',
     trophyKey,
     // It comes from sport days and trophies, so it stays hidden when the athlete keeps recognition private.
-    pinnedSticker: row.user.profile?.publicRecognition === false ? null : (row.pinnedSticker ?? null),
+    pinnedSticker: row.user.profile?.publicRecognition === false ? null : pin,
     recruiterTier: recruiterTier(held),
     bannerKey: isProfileBanner(row.bannerKey) ? row.bannerKey : null,
     level: row.level,

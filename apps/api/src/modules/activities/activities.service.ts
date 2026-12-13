@@ -428,7 +428,8 @@ export class ActivitiesService {
       const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null }, include: { sets: true } });
       if (!existing) throw new NotFoundException('Activity not found.');
       // Imported records keep the measurements their source reported; only the note is yours to edit.
-      if (!isEditableSource(existing.source) && (dto.startedAt || dto.durationSec !== undefined || dto.metrics)) {
+      const classifyingImportedOther = existing.typeKey === 'other_sport' && dto.typeKey !== undefined;
+      if (!isEditableSource(existing.source) && !classifyingImportedOther && (dto.startedAt || dto.durationSec !== undefined || dto.metrics)) {
         throw new ConflictException('Imported activities cannot be edited. You can add a note or delete it.');
       }
 
@@ -436,11 +437,14 @@ export class ActivitiesService {
       const metrics: ActivityMetrics = dto.metrics ? { ...dto.metrics } : current.metrics;
       const startedAt = dto.startedAt ?? current.startedAt;
       const durationSec = dto.durationSec ?? current.durationSec;
+      const typeKey = dto.typeKey ?? existing.typeKey;
+      const selectedType = getActivityType(typeKey);
+      if (!selectedType) throw new BadRequestException('Unknown activity type.');
       const offset = dto.utcOffsetMinutes ?? existing.utcOffsetMinutes ?? profile.utcOffsetMinutes;
       const localDate = localDateFor(startedAt, offset);
       const indoor = dto.indoor ?? existing.indoor;
       const assisted = dto.assisted ?? existing.assisted;
-      const engineInput: ActivityInput = { typeKey: existing.typeKey, startedAt, durationSec, source: existing.source, metrics, indoor, assisted, sessionGroupId: existing.sessionGroupId };
+      const engineInput: ActivityInput = { typeKey, startedAt, durationSec, source: existing.source, metrics, indoor, assisted, sessionGroupId: existing.sessionGroupId };
 
       const sameDay = (await tx.activity.findMany({ where: { userId, deletedAt: null, localDate, id: { not: id }, status: { in: ['accepted', 'flagged'] } }, include: { sets: true } })).map(toEngineActivity);
       const validation = validateActivity(engineInput, { now: this.clock.now().toISOString(), profile: athlete, sameDay });
@@ -454,11 +458,14 @@ export class ActivitiesService {
       await tx.activitySet.deleteMany({ where: { activityId: id } });
 
       const { sets, ...rest } = metrics;
-      if (existing.typeKey === 'bjj') rest.bjj = await storedBjj(tx, userId, rest.bjj, { keepBelt: current.metrics.bjj?.belt ?? null });
+      if (typeKey === 'bjj') rest.bjj = await storedBjj(tx, userId, rest.bjj, { keepBelt: current.metrics.bjj?.belt ?? null });
       const activity = await tx.activity.update({
         where: { id },
         data: {
           startedAt: new Date(startedAt),
+          typeKey,
+          category: selectedType.category,
+          disciplineKey: selectedType.disciplineKey ?? null,
           durationSec,
           localDate,
           utcOffsetMinutes: offset,
@@ -547,6 +554,15 @@ export class ActivitiesService {
       items: page.map((a) => ({ ...a, sets: withEffort(a.sets), xp: xp.get(a.id) ?? 0 })),
       nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
     };
+  }
+
+  async classificationReview(userId: string) {
+    return this.prisma.activity.findMany({
+      where: { userId, deletedAt: null, typeKey: 'other_sport', source: { notIn: ['manual', 'live'] }, status: { in: ['accepted', 'flagged'] } },
+      orderBy: { startedAt: 'desc' },
+      take: 100,
+      select: { id: true, typeKey: true, startedAt: true, durationSec: true, source: true, sourceApp: true, sourceDevice: true, metrics: true, status: true },
+    });
   }
 
   async get(userId: string, id: string) {

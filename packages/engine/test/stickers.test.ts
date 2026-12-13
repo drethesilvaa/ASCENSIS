@@ -41,19 +41,29 @@ describe('suggestVibe', () => {
 });
 
 describe('sport stickers (phase 2)', () => {
-  it('the first session of a sport unlocks its base sticker', () => {
+  it('5 days of a sport unlock its base sticker, never fewer', () => {
     expect(ownedStickerIds({})).toEqual([]);
-    expect(ownedStickerIds({ sportDays: { running: 1 } })).toEqual(['sport_running']);
+    expect(ownedStickerIds({ sportDays: { running: 4 } })).toEqual([]);
+    expect(ownedStickerIds({ sportDays: { running: 5 } })).toEqual(['sport_running']);
   });
 
   it('either racket sport earns the racket sticker', () => {
-    expect(ownedStickerIds({ sportDays: { padel: 3 } })).toEqual(['sport_racket']);
+    expect(ownedStickerIds({ sportDays: { padel: 5 } })).toEqual(['sport_racket']);
+  });
+
+  it('para swimming earns the swimming sticker', () => {
+    expect(ownedStickerIds({ sportDays: { para_swimming: 5 } })).toEqual(['sport_swimming']);
+  });
+
+  it('every sport family has a sticker', () => {
+    const covered = new Set(SPORT_STICKERS.flatMap((d) => d.families));
+    expect(SPORT_FAMILIES.filter((f) => !covered.has(f.key))).toEqual([]);
   });
 
   it('variants follow the practice ladder, by days or by the trophy', () => {
     expect(ownedStickerIds({ sportDays: { bjj: 50 } })).toEqual(['sport_bjj', 'sport_bjj_blue', 'sport_bjj_purple']);
     // A trophy alone is enough (several rules can grant one sticker).
-    expect(ownedStickerIds({ sportDays: { bjj: 2 }, trophies: ['practice_bjj_4'] })).toContain('sport_bjj_black');
+    expect(ownedStickerIds({ sportDays: { bjj: 5 }, trophies: ['practice_bjj_4'] })).toContain('sport_bjj_black');
   });
 
   it('reports progress for locked stickers', () => {

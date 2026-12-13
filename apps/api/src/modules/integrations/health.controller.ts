@@ -123,6 +123,13 @@ export class HealthController {
       // Oldest first, so duplicate detection and records see history in order.
       const workouts = [...body.workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
       for (const raw of workouts) {
+        // Strava writes a duplicate copy into Apple Health / Health Connect.
+        // Keep this guard on the server as well as on the clients so older
+        // app builds cannot re-import Strava sessions.
+        if (sourceAppName(raw.sourceApp) === 'Strava') {
+          summary.alreadyImported++;
+          continue;
+        }
         const w = this.imports.normalise(raw);
         // New sessions wait for the athlete ("We found 2 new activities"); everything else imports as before.
         if (review && (await this.detected.hold(tx, user.id, athlete, profile.utcOffsetMinutes, body.provider, w, tally, now))) continue;

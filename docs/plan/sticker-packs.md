@@ -154,7 +154,7 @@ Left out of phase 2 on purpose; revisit when the sticker book has had some use.
 
 **Round 2, changed:**
 - *"How did it feel" in phase 1 or 2:* no. The mascot pick is that input; a separate step only if the suggestions miss (data decides).
-- *First trophy within 1–5 sessions:* the ladder starts at 10 days, so the base sticker comes on the **first session**, not from a trophy.
+- *First trophy within 1–5 sessions:* the ladder starts at 10 days, so the base sticker has its own rule, not a trophy: **5 days** (raised from the first session on 2026-12-13).
 - *Rarity in 5 levels (Common to Legendary):* no. Use the existing tiers, without loot-box words.
 - *Sticker book only after the check:* the book can ship while the check runs. The check only blocks paid work.
 - *Sport stickers in phase 1:* no. Only vibes, so nothing free is locked later.

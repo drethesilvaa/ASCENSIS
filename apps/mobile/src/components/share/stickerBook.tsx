@@ -1,6 +1,6 @@
 import { findSticker, SPORT_FAMILIES, SPORT_STICKERS, type SportStickerDef } from '@ascensis/engine';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useMe, useStickers } from '@/api/hooks';
 import { getSecret, setSecret } from '@/api/storage';
@@ -28,7 +28,6 @@ const familyName = (key: string) => tr(SPORT_FAMILIES.find((f) => f.key === key)
 /** What a locked sticker still needs, in the athlete's words. */
 export function stickerHint(def: SportStickerDef, progress: { current: number; target: number } | undefined): string {
   const sport = def.families.map(familyName).join(tr(' or '));
-  if (def.rarity === 'first') return tr('Log one {sport} session', { sport });
   const left = Math.max(1, (progress?.target ?? 0) - (progress?.current ?? 0));
   return left === 1 ? tr('1 more {sport} day', { sport }) : tr('{n} more {sport} days', { n: left, sport });
 }
@@ -62,7 +61,8 @@ export function StickerShelf() {
   const userId = useMe().data?.id;
   // Kept with the account it was read for, so a sign-in as someone else never shows the last account's record.
   const [loaded, setLoaded] = useState<{ userId: string; seen: Set<string> | null } | null>(null);
-  useEffect(() => { if (userId) void readSeenStickers(userId).then((seen) => setLoaded({ userId, seen })); }, [userId]);
+  // Read again on every return: the book, however it was opened, marks stickers as seen.
+  useFocusEffect(useCallback(() => { if (userId) void readSeenStickers(userId).then((seen) => setLoaded({ userId, seen })); }, [userId]));
   if (!owned || !userId || loaded?.userId !== userId) return null;
   const seen = loaded.seen;
   const setSeen = (next: Set<string>) => setLoaded({ userId, seen: next });

@@ -12,7 +12,7 @@ describe('GPS routes of imported sessions', () => {
 
   const sync = (workouts: Record<string, unknown>[]) =>
     t.api().post('/api/v1/integrations/health/sync').set(runner.auth).send({ provider: 'health_connect', workouts, samples: [] });
-  const strava = (extra: Record<string, unknown> = {}) => ({ externalId: 'hc-run-1', typeKey: 'running', startedAt: ago(1, 4), durationSec: 16 * 60, metrics: { distanceKm: 3 }, sourceApp: 'com.strava', ...extra });
+  const imported = (extra: Record<string, unknown> = {}) => ({ externalId: 'hc-run-1', typeKey: 'running', startedAt: ago(1, 4), durationSec: 16 * 60, metrics: { distanceKm: 3 }, sourceApp: 'com.garmin.android.apps.connectmobile', ...extra });
   const activityId = async () => (await t.prisma.activity.findFirstOrThrow({ where: { userId: runner.id, externalId: 'hc-run-1' } })).id;
 
   beforeAll(async () => {
@@ -27,9 +27,9 @@ describe('GPS routes of imported sessions', () => {
   afterAll(() => t.close());
 
   it('fills in the route of a session imported before routes were read', async () => {
-    await sync([strava()]).expect(201);
+    await sync([imported()]).expect(201);
     expect(await t.prisma.activityRoute.count()).toBe(0);
-    const res = (await sync([strava({ route })]).expect(201)).body;
+    const res = (await sync([imported({ route })]).expect(201)).body;
     expect(res.summary.alreadyImported).toBe(1);
     expect(await t.prisma.activityRoute.findUniqueOrThrow({ where: { activityId: await activityId() } })).toMatchObject({ userId: runner.id, polyline: route, points: 150 });
   });
@@ -72,7 +72,7 @@ describe('GPS routes of imported sessions', () => {
   });
 
   it('rejects routes that are not encoded polylines', async () => {
-    await sync([strava({ externalId: 'hc-run-2', route: 'not a polyline' })]).expect(400);
+    await sync([imported({ externalId: 'hc-run-2', route: 'not a polyline' })]).expect(400);
   });
 
   it('deletes the route with the session', async () => {

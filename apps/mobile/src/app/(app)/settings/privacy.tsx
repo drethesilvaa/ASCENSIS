@@ -53,7 +53,7 @@ export default function PrivacySettings() {
                 />
                 <Toggle
                   label="Share achievements and evolutions"
-                  description="Accepted friends can see your recent recognition and public journey milestones."
+                  description="Accepted friends can see your recent recognition, sticker book and public journey milestones."
                   value={m.profile.publicRecognition}
                   onChange={(v) => saveProfile.mutate({ publicRecognition: v })}
                 />

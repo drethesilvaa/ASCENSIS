@@ -25,7 +25,9 @@ export default function Stickers() {
   const [open, setOpen] = useState<SportStickerDef | null>(null);
   const pin = usePinSticker();
   const owned = useMemo(() => new Set(stickers.data?.owned ?? []), [stickers.data]);
-  const userId = useMe().data?.id;
+  const me = useMe().data;
+  const userId = me?.id;
+  const hidden = me?.profile?.publicRecognition === false;
   const [pinError, setPinError] = useState(false);
   useEffect(() => { if (stickers.data && userId) void markStickersSeen(userId, stickers.data.owned); }, [stickers.data, userId]);
 
@@ -42,7 +44,7 @@ export default function Stickers() {
                 <View key={d.id} style={{ width: tile, alignItems: 'center' }}>
                   <StickerTile def={d} owned={have} pinned={stickers.data?.pinned === d.id} size={tile} onPress={() => { setPinError(false); setOpen(d); }} />
                   <T variant="tiny" center numberOfLines={3} color={have ? colors.text : undefined} style={{ marginTop: 4 }}>
-                    {have ? (stickers.data?.pinned === d.id ? `${tr(d.name)} · ${tr('On your profile')}` : tr(d.name)) : stickerHint(d, stickers.data?.progress[d.id])}
+                    {have ? (stickers.data?.pinned === d.id && !hidden ? `${tr(d.name)} · ${tr('On your profile')}` : tr(d.name)) : stickerHint(d, stickers.data?.progress[d.id])}
                   </T>
                 </View>
               );
@@ -65,7 +67,7 @@ export default function Stickers() {
               <T variant="heading">{tr('{n} of {total} earned', { n: list.length, total: SPORT_STICKERS.length })}</T>
             </Row>
             <ProgressBar value={list.length} max={SPORT_STICKERS.length} />
-            <T variant="tiny" style={{ marginTop: space.sm }}>Your first session of a sport earns its sticker; more days earn the variants. Use them in the Ascensi row when you share a session.</T>
+            <T variant="tiny" style={{ marginTop: space.sm }}>5 days of a sport earn its sticker; more days earn the variants. Use them in the Ascensi row when you share a session.</T>
           </Card>
         )}
       </Async>
@@ -75,6 +77,7 @@ export default function Stickers() {
         pinned={!!open && stickers.data?.pinned === open.id}
         pinning={pin.isPending}
         pinError={pinError}
+        hidden={hidden}
         onPin={(on) => {
           if (!open) return;
           const sticker = open.id;
@@ -88,7 +91,7 @@ export default function Stickers() {
   );
 }
 
-function StickerModal({ def, owned, pinned, pinning, pinError, onPin, hint, onClose }: { def: SportStickerDef | null; owned: boolean; pinned: boolean; pinning: boolean; pinError: boolean; onPin: (on: boolean) => void; hint: string; onClose: () => void }) {
+function StickerModal({ def, owned, pinned, pinning, pinError, hidden, onPin, hint, onClose }: { def: SportStickerDef | null; owned: boolean; pinned: boolean; pinning: boolean; pinError: boolean; hidden: boolean; onPin: (on: boolean) => void; hint: string; onClose: () => void }) {
   const art = def ? stickerArt(def.id) : undefined;
   return (
     <Modal visible={!!def} transparent animationType="fade" onRequestClose={onClose}>
@@ -103,7 +106,7 @@ function StickerModal({ def, owned, pinned, pinning, pinError, onPin, hint, onCl
               <Button label={pinned ? 'Unpin from profile' : 'Pin to profile'} icon="crest" variant={pinned ? 'secondary' : 'primary'} loading={pinning} onPress={() => onPin(!pinned)} style={{ alignSelf: 'stretch', marginTop: space.sm }} />
             ) : null}
             {pinError ? <T variant="tiny" center color={colors.danger}>{"Couldn't update your profile. Try again."}</T> : null}
-            {pinned ? <T variant="tiny" center>On your profile photo, for friends to see.</T> : null}
+            {pinned ? <T variant="tiny" center>{hidden ? "Pinned, but it doesn't show while your trophies are private." : 'On your profile photo, for friends to see.'}</T> : null}
             <Button label="Close" variant="secondary" onPress={onClose} style={{ alignSelf: 'stretch' }} />
           </View>
         ) : null}

@@ -17,8 +17,12 @@ export default function AppLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" />
         {/* Logging is reachable from anywhere and opens over whatever the athlete was doing. */}
-        <Stack.Screen name="log/index" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="log/[type]" options={{ presentation: 'modal' }} />
+        {/* Logging screens keep their generous internal spacing, but the native
+            presentation itself must fill the screen instead of adding a sheet gap. */}
+        <Stack.Screen name="log/index" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="log/[type]" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="log/week" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="log/brick" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="start" options={{ presentation: 'modal' }} />
         <Stack.Screen name="bjj/rolls/[id]" options={{ presentation: 'modal' }} />
       </Stack>

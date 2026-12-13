@@ -193,6 +193,14 @@ export function ProfileFeed({ player: p, isMe, summary, attributes = false }: { 
           : null}
 
       {isMe ? <StickerShelf /> : null}
+      {!isMe && summary?.friendSince && summary.trophies ? (
+        <Card style={{ marginTop: space.md }} onPress={() => router.push(`/stickers/${p.userId}`)} label={tr('Stickers')}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T variant="heading">Stickers</T>
+            <T variant="small" color={colors.gold}>View all</T>
+          </Row>
+        </Card>
+      ) : null}
 
       {summary ? (
         <>

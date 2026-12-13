@@ -18,6 +18,7 @@ import {
   listActivitiesSchema,
   type UpdateActivityDto,
   updateActivitySchema,
+  bulkClassificationSchema,
 } from './activities.schemas.js';
 import { ActivitiesService } from './activities.service.js';
 import { ActivityTagsService } from './activity-tags.service.js';
@@ -73,6 +74,18 @@ export class ActivitiesController {
   @Get()
   list(@CurrentUser() user: AuthUser, @Query(new ZodPipe(listActivitiesSchema)) query: ListActivitiesDto) {
     return this.activities.list(user.id, query);
+  }
+
+  @Get('classification-review')
+  classificationReview(@CurrentUser() user: AuthUser) {
+    return this.activities.classificationReview(user.id);
+  }
+
+  @Post('classification/bulk')
+  async classifyBulk(@CurrentUser() user: AuthUser, @Body(new ZodPipe(bulkClassificationSchema)) body: z.infer<typeof bulkClassificationSchema>) {
+    const results = [];
+    for (const id of body.activityIds) results.push(await this.activities.update(user.id, id, { typeKey: body.typeKey }));
+    return { classified: results.length, activities: results.map((r) => r.activity), progress: results.at(-1)?.progress ?? null };
   }
 
   @Get('daily')

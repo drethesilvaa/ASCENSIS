@@ -219,6 +219,8 @@ export interface ActivityDetail extends Activity {
   savedAs?: string | null;
 }
 
+export type ClassificationReviewItem = Pick<Activity, 'id' | 'typeKey' | 'startedAt' | 'durationSec' | 'source' | 'sourceApp' | 'sourceDevice' | 'metrics' | 'status'>;
+
 export interface ActivityPhoto {
   id: string;
   /** The session behind the photo, for kudos. Present on profile photos. */

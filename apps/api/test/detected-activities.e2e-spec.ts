@@ -14,9 +14,9 @@ describe('detected activities (review before posting)', () => {
   const pending = (athlete: Athlete) => t.api().get('/api/v1/integrations/health/detected').set(athlete.auth).expect(200).then((r) => r.body.items);
   const counted = (athlete: Athlete) => t.prisma.activity.count({ where: { userId: athlete.id, deletedAt: null, status: { in: ['accepted', 'flagged'] } } });
 
-  // A Huawei watch run, and Strava's copy of the same run (Huawei Health → Strava → Health Connect).
+  // A Huawei watch run, and Samsung Health's copy of the same run.
   const huaweiRun = { externalId: 'hc-huawei-run', typeKey: 'running', startedAt: ago(0, 3), durationSec: 30 * 60, metrics: { distanceKm: 5.1 }, sourceApp: 'com.huawei.health', sourceDevice: 'HUAWEI WATCH GT 5' };
-  const stravaCopy = { externalId: 'hc-strava-run', typeKey: 'running', startedAt: ago(0, 3), durationSec: 30 * 60 + 20, metrics: { distanceKm: 5.08, avgHeartRate: 151, maxHeartRate: 172 }, sourceApp: 'com.strava', route: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' };
+  const secondCopy = { externalId: 'hc-samsung-run', typeKey: 'running', startedAt: ago(0, 3), durationSec: 30 * 60 + 20, metrics: { distanceKm: 5.08, avgHeartRate: 151, maxHeartRate: 172 }, sourceApp: 'com.sec.android.app.shealth', route: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' };
   const huaweiWorkout = { externalId: 'hc-huawei-other', typeKey: 'other_sport', startedAt: ago(1, 4), durationSec: 50 * 60, metrics: { label: 'other workout' }, sourceApp: 'com.huawei.health' };
 
   beforeAll(async () => {
@@ -30,7 +30,7 @@ describe('detected activities (review before posting)', () => {
     const xpBefore = (await overview(t, a)).character.totalXp;
     const res = await sync(a, [
       huaweiRun,
-      stravaCopy,
+      secondCopy,
       huaweiWorkout,
       // Never held: daily totals and sleep, and sessions recorded in Ascensis itself.
       { externalId: 'steps-2026-12-01', typeKey: 'steps', startedAt: ago(0, 10), durationSec: 0, metrics: { steps: 8000 } },
@@ -44,7 +44,7 @@ describe('detected activities (review before posting)', () => {
     const items = await pending(a);
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({ typeKey: 'other_sport', sourceApp: 'Huawei Health', title: 'other workout' });
-    expect(items[1]).toMatchObject({ typeKey: 'running', sourceApp: 'Huawei Health', alsoFrom: ['Strava'], distanceKm: 5.1 });
+    expect(items[1]).toMatchObject({ typeKey: 'running', sourceApp: 'Huawei Health', alsoFrom: ['Samsung Health'], distanceKm: 5.1 });
     expect(Date.parse(items[1].autoConfirmAt) - Date.parse(items[1].detectedAt)).toBe(48 * 3600_000);
 
     const status = (await t.api().get('/api/v1/integrations/health').set(a.auth).expect(200)).body;
@@ -52,7 +52,7 @@ describe('detected activities (review before posting)', () => {
   });
 
   it('syncing again neither duplicates the cards nor posts them', async () => {
-    const res = await sync(a, [huaweiRun, stravaCopy, huaweiWorkout]);
+    const res = await sync(a, [huaweiRun, secondCopy, huaweiWorkout]);
     expect(res.summary).toMatchObject({ detected: 0, imported: 0, alreadyImported: 3 });
     expect(await pending(a)).toHaveLength(2);
   });
@@ -67,8 +67,8 @@ describe('detected activities (review before posting)', () => {
     expect(activity).toMatchObject({ externalId: 'hc-huawei-run', status: 'accepted', notes: 'Legs felt good', sourceApp: 'com.huawei.health' });
     expect(activity.metrics).toMatchObject({ label: 'Morning tempo', distanceKm: 5.1, avgHeartRate: 151, maxHeartRate: 172 });
     expect(activity.route).not.toBeNull();
-    // Strava's copy is kept for attribution only.
-    expect(await t.prisma.activity.findFirst({ where: { userId: a.id, externalId: 'hc-strava-run' } })).toMatchObject({ status: 'duplicate', duplicateOfId: res.activityId });
+    // The second copy is kept for attribution only.
+    expect(await t.prisma.activity.findFirst({ where: { userId: a.id, externalId: 'hc-samsung-run' } })).toMatchObject({ status: 'duplicate', duplicateOfId: res.activityId });
     expect(await pending(a)).toHaveLength(1);
 
     await t.api().post(`/api/v1/integrations/health/detected/${run.id}/confirm`).set(a.auth).send({}).expect(409);

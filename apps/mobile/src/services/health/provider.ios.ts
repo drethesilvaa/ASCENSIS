@@ -135,6 +135,11 @@ export const healthProvider: HealthProvider = {
     for (const proxy of proxies) {
       try {
         const w = proxy.toJSON();
+        // Strava writes a second copy of workouts to Apple Health. Ascensis
+        // should not import that copy; the athlete's watch/phone record is the
+        // canonical Health workout for this integration.
+        const sourceApp = w.sourceRevision?.source?.name;
+        if (typeof sourceApp === 'string' && sourceApp.trim().toLowerCase() === 'strava') continue;
         const typeName = hk.WorkoutActivityType[w.workoutActivityType] ?? 'other';
         // Workouts recorded by the Ascensis watch app say which Ascensis type they are.
         const meta = w.metadata as Record<string, unknown> | undefined;

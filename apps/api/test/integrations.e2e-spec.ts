@@ -102,7 +102,7 @@ describe('health platform sync', () => {
   });
 });
 
-describe('the same run from the phone, a Garmin and Strava', () => {
+describe('the same run from the phone, a Garmin and Samsung Health', () => {
   let t: TestApp;
   let a: Athlete;
   const ROUTE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
@@ -129,20 +129,26 @@ describe('the same run from the phone, a Garmin and Strava', () => {
     // Still one run counted.
     expect(await t.prisma.activity.count({ where: { userId: a.id, typeKey: 'running', status: { in: ['accepted', 'flagged'] }, deletedAt: null } })).toBe(1);
 
-    // Strava's copy of it arrives later: nothing left to add, nothing changed.
-    const again = await sync([{ externalId: 'hc-strava-1', typeKey: 'running', startedAt, durationSec: 28 * 60 + 18, metrics: { distanceKm: 5.1, avgHeartRate: 150, elevationGainM: 58 }, sourceApp: 'com.strava', route: ROUTE }]);
+    // Samsung Health's copy of it arrives later: nothing left to add, nothing changed.
+    const again = await sync([{ externalId: 'hc-samsung-1', typeKey: 'running', startedAt, durationSec: 28 * 60 + 18, metrics: { distanceKm: 5.1, avgHeartRate: 150, elevationGainM: 58 }, sourceApp: 'com.sec.android.app.shealth', route: ROUTE }]);
     expect(again).toMatchObject({ duplicates: 1, enriched: 0 });
     expect(await metricsOf(phoneId)).toMatchObject({ distanceKm: 5, avgHeartRate: 152, elevationGainM: 64 });
   });
 
-  it('when Strava\'s copy arrives first, the Garmin\'s fills in what it lacks', async () => {
+  it('when Samsung Health\'s copy arrives first, the Garmin\'s fills in what it lacks', async () => {
     const startedAt = ago(3, 5);
-    await sync([{ externalId: 'hc-strava-2', typeKey: 'running', startedAt, durationSec: 40 * 60, metrics: { distanceKm: 8 }, sourceApp: 'com.strava' }]);
-    const strava = await t.prisma.activity.findFirstOrThrow({ where: { userId: a.id, externalId: 'hc-strava-2' } });
-    expect(strava.status).toBe('accepted');
+    await sync([{ externalId: 'hc-samsung-2', typeKey: 'running', startedAt, durationSec: 40 * 60, metrics: { distanceKm: 8 }, sourceApp: 'com.sec.android.app.shealth' }]);
+    const first = await t.prisma.activity.findFirstOrThrow({ where: { userId: a.id, externalId: 'hc-samsung-2' } });
+    expect(first.status).toBe('accepted');
     const summary = await sync([{ externalId: 'hc-garmin-2', typeKey: 'running', startedAt, durationSec: 40 * 60, metrics: { distanceKm: 8.02, avgHeartRate: 160 }, sourceApp: GARMIN }]);
     expect(summary).toMatchObject({ duplicates: 1, enriched: 1 });
-    expect(await metricsOf(strava.id)).toMatchObject({ distanceKm: 8, avgHeartRate: 160 });
+    expect(await metricsOf(first.id)).toMatchObject({ distanceKm: 8, avgHeartRate: 160 });
+  });
+
+  it('skips a copy that Strava wrote into the health store', async () => {
+    const summary = await sync([{ externalId: 'hc-strava-1', typeKey: 'running', startedAt: ago(7, 5), durationSec: 30 * 60, metrics: { distanceKm: 5 }, sourceApp: 'com.strava' }]);
+    expect(summary).toMatchObject({ imported: 0, alreadyImported: 1 });
+    expect(await t.prisma.activity.count({ where: { userId: a.id, externalId: 'hc-strava-1' } })).toBe(0);
   });
 
   it('a session imported before calories were read gets them on the next sync, once', async () => {

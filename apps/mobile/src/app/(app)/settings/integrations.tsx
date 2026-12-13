@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useApiMutation, useHealthStatus, useSetHealthReview } from '@/api/hooks';
+import { useApiMutation, useBulkClassify, useClassificationReview, useHealthStatus, useSetHealthReview } from '@/api/hooks';
 import { DetectedBanner } from '@/components/game/DetectedBanner';
 import { Async, Button, Card, Icon, ListItem, Loading, Notice, Pill, Row, Screen, Section, T, Toggle } from '@/components/ui';
 import { useT } from '@/lib/i18n';
-import { relativeTime, sourceLabel } from '@/lib/format';
+import { formatClock, relativeTime, sourceLabel } from '@/lib/format';
 import { healthProvider } from '@/services/health/provider';
 import { track } from '@/services/monitoring';
 import { cancelBackgroundHealthSync, scheduleBackgroundHealthSync } from '@/services/health/backgroundSync';
@@ -17,6 +17,8 @@ import { colors, space } from '@/theme';
 export default function Integrations() {
   const { t } = useT();
   const status = useHealthStatus();
+  const review = useClassificationReview();
+  const bulkClassify = useBulkClassify();
   const setReview = useSetHealthReview(healthProvider.key ?? 'apple_health');
   const [availability, setAvailability] = useState<HealthAvailability | null>(null);
   const [busy, setBusy] = useState<'connect' | 'sync' | null>(null);
@@ -32,6 +34,15 @@ export default function Integrations() {
 
   const connection = status.data?.connections.find((c) => c.provider === healthProvider.key);
   const connected = connection?.status === 'connected';
+
+  const classifyAllAsPadel = () => {
+    const items = review.data ?? [];
+    if (!items.length) return;
+    Alert.alert(t('a.health.classifyTitle'), `${t('a.health.classifyBody', { count: items.length })}\n\n${t('a.health.classifyWarning')}`, [
+      { text: t('a.common.cancel'), style: 'cancel' },
+      { text: t('a.health.classifyPadel'), onPress: () => bulkClassify.mutate({ activityIds: items.map((item) => item.id), typeKey: 'padel' }, { onSuccess: () => void review.refetch() }) },
+    ]);
+  };
 
   const sync = async () => {
     setBusy('sync');
@@ -98,6 +109,32 @@ export default function Integrations() {
   return (
     <Screen title="Health data" subtitle="Let your watch and health apps do the logging." back refreshing={status.isRefetching} onRefresh={() => void status.refetch()}>
       <DetectedBanner />
+      {review.data?.length ? (
+        <Card accent={colors.warning} style={{ marginBottom: space.md }}>
+          <Row align="flex-start">
+            <Icon name="flag" color={colors.warning} />
+            <View style={{ flex: 1 }}>
+              <T variant="heading">{t('a.health.classifyTitle')}</T>
+              <T variant="small">{t('a.health.classifyBody', { count: review.data.length })}</T>
+            </View>
+          </Row>
+          <View style={{ marginTop: space.sm }}>
+            {review.data.slice(0, 5).map((item) => (
+              <Row key={item.id} style={{ justifyContent: 'space-between', paddingVertical: space.xs }}>
+                <View style={{ flex: 1 }}>
+                  <T variant="body">{relativeTime(item.startedAt)}</T>
+                  <T variant="tiny">{formatClock(item.durationSec)} · {item.sourceApp ?? sourceLabel[item.source] ?? item.source}</T>
+                </View>
+                <Button label={t('a.health.review')} variant="ghost" small onPress={() => router.push(`/activities/${item.id}`)} />
+              </Row>
+            ))}
+          </View>
+          <Row style={{ marginTop: space.sm, flexWrap: 'wrap' }}>
+            <Button label={t('a.health.classifyPadel')} variant="secondary" small loading={bulkClassify.isPending} onPress={classifyAllAsPadel} />
+            {review.data.length > 5 ? <T variant="tiny" style={{ alignSelf: 'center', marginLeft: space.sm }}>{t('a.health.moreToReview', { count: review.data.length - 5 })}</T> : null}
+          </Row>
+        </Card>
+      ) : null}
       {availability === null ? <Loading label="Checking this device…" /> : (
         <Card accent={connected && availability.available ? colors.success : undefined}>
           <Row align="flex-start">

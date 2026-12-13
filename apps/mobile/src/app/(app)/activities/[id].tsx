@@ -1,11 +1,11 @@
-import { canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
+import { ACTIVITY_TYPES, canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
 import { tr, trMaybe, useT } from '@/lib/i18n';
 import { useQueuedMutation } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, View, useWindowDimensions } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { errorMessage } from '@/api/client';
-import { useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto } from '@/api/hooks';
+import { useActivities, useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto, useUpdateActivity } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
 import { RouteMap } from '@/components/game/RouteMap';
@@ -20,12 +20,13 @@ import { canShareImages } from '@/services/shareImage';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
-import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
+import { activityIcon, Async, Button, Card, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { HeaderButton, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, SplitsCard, SummaryRing, ZoneCard } from '@/components/session/SessionKit';
 import { formatAssessmentValue, formatClock, formatDate, formatTime, sourceLabel } from '@/lib/format';
 import { formatWeight, useUnits } from '@/lib/units';
 import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
+import { ACTIVITY_GROUPS, matchesQuery } from '@/lib/activityPicker';
 
 function Line({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
@@ -43,6 +44,10 @@ export default function ActivityDetail() {
   const { id, share } = useLocalSearchParams<{ id: string; share?: string }>();
   const activity = useActivity(id);
   const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: t('a.act.deleteQueued') }));
+  const classify = useUpdateActivity(id ?? '');
+  const recentActivities = useActivities();
+  const [sportPickerOpen, setSportPickerOpen] = useState(false);
+  const [sportQuery, setSportQuery] = useState('');
   const uploadPhoto = useUploadActivityPhoto();
   const [confirming, setConfirming] = useState(false);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
@@ -99,6 +104,23 @@ export default function ActivityDetail() {
   }
 
   const type = getActivityType(a.typeKey);
+
+  const recentKeys = [...new Set((recentActivities.data?.items ?? []).map((item) => item.typeKey))];
+  const sportTypes = ACTIVITY_TYPES.filter((item) => item.category !== 'lifestyle');
+  const needle = sportQuery.trim().toLowerCase();
+  const visibleTypes = sportTypes.filter((item) => matchesQuery(needle, item.name, item.key));
+  const chooseImportedSport = (typeKey: string) => {
+    const selected = sportTypes.find((item) => item.key === typeKey);
+    if (!selected || typeKey === a.typeKey) return;
+    Alert.alert(
+      t('a.act.confirmSportTitle'),
+      t('a.act.confirmSportBody', { sport: tr(selected.name) }),
+      [
+        { text: t('a.common.cancel'), style: 'cancel' },
+        { text: t('a.act.confirmSport'), onPress: () => { setSportPickerOpen(false); setSportQuery(''); classify.mutate({ typeKey }, { onSuccess: () => void activity.refetch() }); } },
+      ],
+    );
+  };
   const m = a.metrics ?? {};
   const exercises = [...new Set((a.sets ?? []).map((s) => s.exerciseKey))];
   const hero = a.photos?.[0];
@@ -149,6 +171,13 @@ export default function ActivityDetail() {
       </Row>
 
       {grid.length ? <MetricGrid items={grid} /> : null}
+
+      {a.typeKey === 'other_sport' ? (
+        <Notice tone="warning" title={t('a.act.sportUnknown')}>
+          <T variant="small">{t('a.act.chooseSportQuestion')}</T>
+          <Button label={t('a.act.chooseSport')} variant="secondary" small loading={classify.isPending} onPress={() => setSportPickerOpen(true)} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+        </Notice>
+      ) : null}
 
       {a.status === 'flagged' ? (
         <View>
@@ -281,9 +310,39 @@ export default function ActivityDetail() {
         )}
       </View>
       <ShareActivitySheet data={sharing} onClose={() => setSharing(null)} />
+      <Modal visible={sportPickerOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSportPickerOpen(false)}>
+        <View style={styles.picker}>
+          <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
+            <View><T variant="heading">{t('a.act.chooseSport')}</T><T variant="small">{t('a.act.chooseSportQuestion')}</T></View>
+            <Button label={t('a.common.cancel')} variant="ghost" small onPress={() => setSportPickerOpen(false)} />
+          </Row>
+          <Field label={t('a.log.search')} value={sportQuery} onChangeText={setSportQuery} placeholder={t('a.log.searchPlaceholder')} autoCorrect={false} />
+          <ScrollView contentContainerStyle={{ paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">
+            {recentKeys.length > 0 && !needle ? (
+              <Section title={t('a.log.recent')}>
+                {recentKeys.map((key) => { const item = sportTypes.find((type) => type.key === key); return item ? <SportChoice key={`recent-${key}`} item={item} onPress={chooseImportedSport} /> : null; })}
+              </Section>
+            ) : null}
+            {ACTIVITY_GROUPS.filter((group) => group.category !== 'lifestyle').map((group) => {
+              const items = visibleTypes.filter((item) => item.category === group.category && !(!needle && recentKeys.includes(item.key)));
+              if (!items.length) return null;
+              return <Section key={group.category} title={t(group.title)}>{items.map((item) => <SportChoice key={item.key} item={item} onPress={chooseImportedSport} />)}</Section>;
+            })}
+            {visibleTypes.length === 0 ? <T variant="small" color={colors.textMuted} style={{ marginTop: space.xxl }}>{t('a.log.noMatches')}</T> : null}
+          </ScrollView>
+        </View>
+      </Modal>
     </SessionPage>
   );
 }
+
+function SportChoice({ item, onPress }: { item: { key: string; name: string }; onPress: (key: string) => void }) {
+  return <ListItem icon={activityIcon(item.key)} title={tr(item.name)} onPress={() => onPress(item.key)} />;
+}
+
+const styles = StyleSheet.create({
+  picker: { flex: 1, backgroundColor: colors.bg, padding: space.lg },
+});
 
 const TAG_STATUS = { pending: 'Asked', accepted: 'Added to their log', declined: 'Not added' } as const;
 

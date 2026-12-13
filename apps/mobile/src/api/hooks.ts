@@ -56,8 +56,9 @@ import type {
   ProfileStats,
   Report,
   ActivityFeedItem,
+  ClassificationReviewItem,
 } from './types';
-import type { AssessmentTypeDef } from '@ascensis/engine';
+import { SPORT_STICKERS, type AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
 import { useRewards } from '@/stores/rewards';
 import { useOutbox } from '@/stores/outbox';
@@ -82,6 +83,7 @@ export const useDaily = (days = 7) => get<{ days: { date: string; sessions: numb
 export const useActivities = (filter: { category?: string; typeKey?: string } = {}) =>
   get<{ items: Activity[]; nextCursor: string | null }>(['activities', filter], '/activities', { ...filter, limit: 60 });
 export const useActivity = (id: string | undefined) => get<ActivityDetail>(['activity', id], `/activities/${id}`, undefined, { enabled: !!id });
+export const useClassificationReview = () => get<ClassificationReviewItem[]>(['activity-classification-review'], '/activities/classification-review');
 export const useMyEventPhotos = () => get<ActivityPhoto[]>(['my-event-photos'], '/me/event-photos');
 /**
  * An event photo. Photos kept in R2 come back as a signed link (valid for an
@@ -97,7 +99,11 @@ export const usePlayerProgress = (id: string | undefined, enabled = true) => get
 export const useReport = (period: string | undefined) => get<Report>(['report', period ?? 'last'], '/me/report', period ? { period } : undefined);
 export const useInvite = () => get<{ url: string; name: string; message: string; /** The code to type at sign-up, with how many accounts used it and how many people opened the link (older API builds omit these). */ code?: string | null; signedUp?: number; taps?: number }>(['invite'], '/me/invite');
 /** Earned sport stickers (computed by the API from days per sport and trophies). */
-export const useStickers = () => get<{ owned: string[]; progress: Record<string, { current: number; target: number }>; /** Older API builds omit it. */ pinned?: string | null }>(['stickers'], '/me/stickers');
+export const useStickers = () => get<{ owned: string[]; progress: Record<string, { current: number; target: number }>; /** Older API builds omit it. */ pinned?: string | null }>(['stickers'], '/me/stickers', undefined, { select: knownStickers });
+/** A friend's sticker book; `visible: false` when they keep recognition private. */
+export const useFriendStickers = (userId: string) => get<{ visible: false } | { visible: true; owned: string[]; pinned: string | null }>(['stickers', userId], `/players/${userId}/stickers`, undefined, { select: (d) => (d.visible ? knownStickers(d) : d) });
+/** The API deploys first, so it can own stickers this build has no art or catalogue entry for: drop them, or counts pass the total. */
+const knownStickers = <T extends { owned: string[] }>(data: T): T => ({ ...data, owned: data.owned.filter((id) => SPORT_STICKERS.some((d) => d.id === id)) });
 /** Pin an earned sport sticker to the profile, or null to take it off. */
 export const usePinSticker = () => useApiMutation<string | null>((id) => ({ path: '/me/stickers/pin', method: 'PUT', body: { id } }));
 export const useAchievements = () => get<{ unlocked: number; total: number; items: Achievement[] }>(['achievements'], '/achievements');
@@ -232,6 +238,7 @@ export const useConfirmAllDetected = () => useApiMutation<void, { confirmed: num
 export const useSetHealthReview = (provider: string) => useApiMutation<boolean>((reviewImports) => ({ path: `/integrations/health/${provider}`, method: 'PATCH', body: { reviewImports } }));
 export const useLogActivity = () => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: '/activities', method: 'POST', body }));
 export const useUpdateActivity = (id: string) => useApiMutation<Record<string, unknown>, ActivityWriteResponse>((body) => ({ path: `/activities/${id}`, method: 'PATCH', body }));
+export const useBulkClassify = () => useApiMutation<{ activityIds: string[]; typeKey: string }, { classified: number }>((body) => ({ path: '/activities/classification/bulk', method: 'POST', body }));
 export const useDeleteActivity = () => useApiMutation<string, { progress: Progress }>((id) => ({ path: `/activities/${id}`, method: 'DELETE' }));
 export const useUploadPhoto = () => useApiMutation<string, { photoUrl: string }>((data) => ({ path: '/me/photo', method: 'PUT', body: { mimeType: 'image/jpeg', data } }));
 export const useSetFeaturedBadge = () => useApiMutation<'profile' | 'class' | 'recruiter' | 'trophy'>((featuredBadge) => ({ path: '/character', method: 'PATCH', body: { featuredBadge } }));

@@ -120,6 +120,8 @@ export const batchActivitiesSchema = z
   .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });
 
 export const updateActivitySchema = z.object({
+  /** Imported `other_sport` sessions may be classified by the athlete. */
+  typeKey: z.string().min(1).max(40).optional(),
   startedAt: instant.optional(),
   durationSec: z.number().int().min(0).max(7 * 86_400).optional(),
   utcOffsetMinutes: z.number().int().min(-720).max(840).optional(),
@@ -147,3 +149,9 @@ export type CreateActivityDto = z.infer<typeof createActivitySchema>;
 export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;
 export type BatchActivitiesDto = z.infer<typeof batchActivitiesSchema>;
 export type ListActivitiesDto = z.infer<typeof listActivitiesSchema>;
+
+export const bulkClassificationSchema = z.object({
+  activityIds: z.array(z.uuid()).min(1).max(100),
+  typeKey: z.string().min(1).max(40),
+});
+export type BulkClassificationDto = z.infer<typeof bulkClassificationSchema>;

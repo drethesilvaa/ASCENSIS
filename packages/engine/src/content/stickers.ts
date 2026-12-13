@@ -94,11 +94,11 @@ export function vibeOutcome(suggested: string, chosen: string | null): VibeOutco
 
 /**
  * How rare an earned sticker is, in the words the trophy room already uses:
- * the first session of a sport, then the practice ladder's tiers.
+ * 'first' is the base sticker (5 days; the key predates the number), then the practice ladder's tiers.
  */
 export type StickerRarity = 'first' | 'starter' | 'regular' | 'devotee' | 'lifer';
 const tierDays = (tier: number) => PRACTICE_TIERS.find((t) => t.tier === tier)!.days;
-const RARITY_DAYS: Record<StickerRarity, number> = { first: 1, starter: tierDays(1), regular: tierDays(2), devotee: tierDays(3), lifer: tierDays(4) };
+const RARITY_DAYS: Record<StickerRarity, number> = { first: 5, starter: tierDays(1), regular: tierDays(2), devotee: tierDays(3), lifer: tierDays(4) };
 const RARITY_TIER: Partial<Record<StickerRarity, number>> = { starter: 1, regular: 2, devotee: 3, lifer: 4 };
 export const STICKER_RARITIES: readonly StickerRarity[] = ['first', 'starter', 'regular', 'devotee', 'lifer'];
 
@@ -116,16 +116,16 @@ const sport = (id: string, name: string, families: string[], rarity: StickerRari
   ({ id: `sport_${id}`, kind: 'sport', name, tier: 'earned', families, rarity, art });
 
 /**
- * One base sticker per sport that has art, unlocked by its first session, and
+ * One base sticker per sport that has art, unlocked by 5 days of it, and
  * variants up the practice ladder. The jiu-jitsu belts are a cartoon of
  * commitment, not a grading: blue at Starter, purple at Regular, black only at
- * Lifer (400 days). Sports with no art yet still show in the book, as "art on
- * the way"; when their art lands, anyone who qualifies already owns it.
+ * Lifer (400 days). A sport with no art yet shows in the book as "art on
+ * the way"; when its art lands, anyone who qualifies already owns it.
  */
 export const SPORT_STICKERS: readonly SportStickerDef[] = [
   sport('running', 'Running', ['running']),
   sport('cycling', 'Cycling', ['cycling']),
-  sport('swimming', 'Swimming', ['swimming']),
+  sport('swimming', 'Swimming', ['swimming', 'para_swimming']),
   sport('strength', 'Strength', ['strength']),
   sport('bjj', 'Jiu-Jitsu', ['bjj']),
   sport('bjj_blue', 'Jiu-Jitsu: blue belt', ['bjj'], 'starter', 'bjj-blue'),
@@ -135,6 +135,28 @@ export const SPORT_STICKERS: readonly SportStickerDef[] = [
   sport('football', 'Football', ['football']),
   sport('basketball', 'Basketball', ['basketball']),
   sport('racket', 'Racket', ['tennis', 'padel']),
+  sport('walking', 'Walking and Hiking', ['walking_hiking']),
+  sport('mobility', 'Mobility and Yoga', ['mobility_yoga']),
+  sport('surfing', 'Surfing', ['surfing']),
+  sport('volleyball', 'Volleyball', ['volleyball']),
+  sport('handball', 'Handball', ['handball']),
+  sport('rowing', 'Rowing', ['rowing']),
+  sport('judo', 'Judo', ['judo']),
+  sport('dance', 'Dance', ['dance']),
+  sport('conditioning', 'Conditioning', ['conditioning']),
+  sport('crossfit', 'CrossFit', ['crossfit']),
+  sport('climbing', 'Climbing', ['climbing']),
+  sport('karate', 'Karate', ['karate']),
+  sport('wrestling', 'Wrestling', ['wrestling']),
+  sport('rugby', 'Rugby', ['rugby']),
+  sport('snow', 'Snow Sports', ['snow_sports']),
+  sport('wheelchair_racing', 'Wheelchair Racing', ['wheelchair_racing'], 'first', 'wheelchair-racing'),
+  sport('handcycling', 'Handcycling', ['handcycling']),
+  sport('wheelchair_basketball', 'Wheelchair Basketball', ['wheelchair_basketball'], 'first', 'wheelchair-basketball'),
+  sport('wheelchair_rugby', 'Wheelchair Rugby', ['wheelchair_rugby'], 'first', 'wheelchair-rugby'),
+  sport('seated_strength', 'Seated Strength', ['seated_strength'], 'first', 'seated-strength'),
+  sport('sitting_volleyball', 'Sitting Volleyball', ['sitting_volleyball'], 'first', 'sitting-volleyball'),
+  sport('boccia', 'Boccia', ['boccia']),
 ];
 
 const ALL_STICKERS: readonly StickerDef[] = [...STICKERS, ...SPORT_STICKERS];

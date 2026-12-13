@@ -137,6 +137,10 @@ export const healthProvider: HealthProvider = {
       for (const r of records) {
         const id = r.metadata?.id;
         if (!id) continue;
+        // Strava writes a duplicate workout to Health Connect. Do not import
+        // that copy when syncing health data into Ascensis.
+        const sourceApp = r.metadata?.dataOrigin;
+        if (typeof sourceApp === 'string' && sourceApp.toLowerCase().includes('strava')) continue;
         // Workouts recorded by the Ascensis Wear OS app say which Ascensis type they are (several share a Health Connect type).
         const tagged = taggedType(r.metadata?.clientRecordId);
         const { typeKey, label } = tagged ? { typeKey: tagged, label: undefined } : typeKeyFor('healthConnect', correctedPlatformType(typeNames.get(r.exerciseType) ?? 'OTHER_WORKOUT', r.metadata?.dataOrigin));

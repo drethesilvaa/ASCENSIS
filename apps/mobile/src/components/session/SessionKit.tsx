@@ -43,6 +43,7 @@ export function SessionHeader({
   topInset,
   art,
   background,
+  compact = false,
 }: {
   typeKey: string;
   /** Art in place of the sport's photo (the rivalry screen has its own). */
@@ -59,13 +60,15 @@ export function SessionHeader({
   topInset: number;
   /** In place of any art: the session's own photo, filling the header. */
   background?: ReactNode;
+  /** Compact control-only version used while the detail content is scrolled. */
+  compact?: boolean;
 }) {
   const goBack = onLeading ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
-    <View style={{ height: HEADER_HEIGHT + topInset, overflow: 'hidden' }}>
-      {background ? <View style={styles.headerArt}>{background}</View> : <Image source={art ? art[isDark ? 'dark' : 'light'] : sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.headerArt} resizeMode="cover" accessibilityIgnoresInvertColors />}
+    <View style={{ height: compact ? topInset + 68 : HEADER_HEIGHT + topInset, overflow: 'hidden', backgroundColor: colors.bg }}>
+      {!compact && (background ? <View style={styles.headerArt}>{background}</View> : <Image source={art ? art[isDark ? 'dark' : 'light'] : sportHeader(typeKey, isDark ? 'dark' : 'light')} style={styles.headerArt} resizeMode="cover" accessibilityIgnoresInvertColors />)}
       {/* Darkens the top for the controls and melts the art into the page at the bottom. */}
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+      {!compact ? <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="sessionFade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={colors.bg} stopOpacity={0.55} />
@@ -75,7 +78,7 @@ export function SessionHeader({
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#sessionFade)" />
-      </Svg>
+      </Svg> : null}
       <View style={[styles.headerRow, { marginTop: topInset + 14 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={leadingLabel ?? tr(leading === 'back' ? 'Back' : 'Close')} hitSlop={6} onPress={goBack} style={styles.roundGlass}>
           {leading === 'back' ? (
@@ -98,10 +101,10 @@ export function SessionHeader({
           {right}
         </View>
       </View>
-      <View style={styles.headerTitle}>
+      {!compact ? <View style={styles.headerTitle}>
         <Text style={styles.kicker} numberOfLines={1}>{kicker}</Text>
         <T style={styles.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</T>
-      </View>
+      </View> : null}
     </View>
   );
 }
@@ -140,16 +143,23 @@ export function SessionPage({
   onRefresh?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [scrolled, setScrolled] = useState(false);
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
+        style={styles.sessionScroll}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        onScroll={(event) => setScrolled(event.nativeEvent.contentOffset.y > HEADER_HEIGHT - 24)}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: footer ? space.xl : insets.bottom + space.xxl }}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} progressViewOffset={insets.top} /> : undefined}>
         <SessionHeader {...header} topInset={insets.top} />
         <View style={styles.body}>{children}</View>
       </ScrollView>
+      <View pointerEvents="box-none" style={[styles.stickySessionControls, !scrolled && styles.hiddenStickySessionControls]}>
+        <SessionHeader {...header} topInset={insets.top} compact />
+      </View>
       {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
@@ -480,6 +490,7 @@ export function ValueSheet({ visible, title, onClose, children }: { visible: boo
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  sessionScroll: { zIndex: 0 },
   headerArt: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg },
   headerEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 44, justifyContent: 'flex-end' },
@@ -493,6 +504,8 @@ const styles = StyleSheet.create({
   kicker: { fontSize: 11, fontWeight: '500', letterSpacing: 1.8, color: colors.textMuted },
   title: { marginTop: 2, fontSize: 34, lineHeight: 40, fontWeight: '300', letterSpacing: -0.8, color: colors.text },
   body: { paddingHorizontal: space.lg, paddingTop: 18, gap: 12 },
+  stickySessionControls: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 100, elevation: 100, backgroundColor: colors.bg },
+  hiddenStickySessionControls: { opacity: 0 },
   footer: { paddingHorizontal: space.xl, paddingTop: 14, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   ringInner: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   clock: { fontSize: 54, lineHeight: 62, fontWeight: '300', letterSpacing: -1.5, color: colors.text, fontVariant: ['tabular-nums'] },
