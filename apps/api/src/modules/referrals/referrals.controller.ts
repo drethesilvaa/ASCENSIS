@@ -123,7 +123,7 @@ ${stores}`,
         emailVerifiedAt: true,
         referral: { select: { id: true } },
         profile: { select: { onboardedAt: true } },
-        entitlements: { where: { source: 'store' }, orderBy: { createdAt: 'asc' }, take: 1, select: { createdAt: true } },
+        firstPaidAt: true,
       },
     });
     if (account.referral) throw new ConflictException('This account already has a creator code.');
@@ -139,7 +139,7 @@ ${stores}`,
           accountCreatedAt: account.createdAt,
           verifiedAt: account.emailVerifiedAt,
           setUpAt: account.profile?.onboardedAt ?? null,
-          firstPaidAt: account.entitlements[0]?.createdAt ?? null,
+          firstPaidAt: account.firstPaidAt,
         },
       });
     } catch (error) {
@@ -279,8 +279,10 @@ ${stores}`,
     await this.findOrThrow(id);
     const influencer = await this.prisma.influencer.findUniqueOrThrow({ where: { id }, select: { id: true, code: true, name: true, club: { select: { id: true } } } });
     if (influencer.club) throw new ConflictException('This creator already has a club.');
-    const owner = await this.prisma.user.findUnique({ where: body.userId ? { id: body.userId } : { email: body.email! }, select: { id: true, profile: { select: { displayName: true } } } });
+    const owner = await this.prisma.user.findUnique({ where: body.userId ? { id: body.userId } : { email: body.email! }, select: { id: true, emailVerifiedAt: true, profile: { select: { displayName: true } } } });
     if (!owner) throw new NotFoundException('No account with that email. The creator needs to sign up first.');
+    // Anyone can sign up with someone else's address: only its owner can verify it.
+    if (!owner.emailVerifiedAt) throw new ConflictException('That account has not verified its email. The creator needs to do that first.');
     const ownerId = owner.id;
     try {
       return await this.prisma.$transaction(async (tx) => {

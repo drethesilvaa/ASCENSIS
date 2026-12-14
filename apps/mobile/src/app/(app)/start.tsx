@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, encodePolyline, hasStartCountdown, simplifyRoute, splitsFromSamples, START_COUNTDOWN_SEC } from '@ascensis/engine';
+import { ACTIVITY_TYPES, encodePolyline, gpsQuality, hasStartCountdown, simplifyRoute, splitsFromSamples, START_COUNTDOWN_SEC } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useT, dateLocale, tr } from '@/lib/i18n';
@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { activityIcon, Button, Chip, Dotted, Field, Icon, motion, Notice, Row, Screen, Section, Segmented, T, Text } from '@/components/ui';
 import { sportHeader } from '@/components/art/sportHeaders';
-import { useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
+import { takeWarmFix, useGpsReadiness, type GpsReadiness } from '@/lib/gpsReadiness';
 import { loadRecordOn, saveRecordOn, type RecordOn } from '@/lib/recordOn';
 import { adjustRest, SetsEditor, type RestState } from '@/components/game/SetsEditor';
 import { LiveSession, type LiveStatus } from '@/components/live/LiveSession';
@@ -113,15 +113,21 @@ function ReadyDot({ tone, searching }: { tone: string; searching: boolean }) {
   return <Reanimated.View key={tone} entering={motion.pop} style={[styles.readyDot, { backgroundColor: tone }, style]} />;
 }
 
-/** Progress toward the target set before the start, for the ring and the line under it. */
+/**
+ * Progress toward the target set before the start, for the ring and the line under it.
+ * Reached only on the raw value, and the distance left never rounds down to "0.00 to go"
+ * while a few metres are still missing: it shows at least 0.01 of the athlete's unit.
+ */
 function targetStatus(target: LiveTarget, elapsed: number, distanceKm: number, unit: DistanceUnit): { share: number; reached: boolean; left: string } {
   const goal = target.kind === 'time' ? target.minutes * 60 : target.km;
   const done = target.kind === 'time' ? elapsed : distanceKm;
+  const reached = goal > 0 && done >= goal;
   const share = goal > 0 ? Math.min(1, done / goal) : 0;
+  const leftKm = reached ? 0 : Math.max(goal - done, parseDistance(0.01, unit));
   const left = target.kind === 'time'
     ? tr('{time} left', { time: clock(Math.max(0, goal - done)) })
-    : tr('{distance} to go', { distance: formatDistance(Math.max(0, goal - done), unit, 2) });
-  return { share, reached: share >= 1, left };
+    : tr('{distance} to go', { distance: formatDistance(leftKm, unit, 2) });
+  return { share: reached ? 1 : Math.min(share, 0.999), reached, left };
 }
 
 function clock(seconds: number): string {
@@ -195,6 +201,8 @@ export default function StartActivity() {
   const sets = useLiveActivity((state) => state.sets);
   const routeSamples = useLiveActivity((state) => state.routeSamples);
   const distanceM = useLiveActivity((state) => state.distanceM);
+  const gpsStats = useLiveActivity((state) => state.gpsStats ?? null);
+  const trackingMode = useLiveActivity((state) => state.trackingMode ?? null);
   const chooseType = useLiveActivity((state) => state.chooseType);
   const begin = useLiveActivity((state) => state.begin);
   const setSets = useLiveActivity((state) => state.setSets);
@@ -270,6 +278,9 @@ export default function StartActivity() {
       return;
     }
     begin(chosenRoute?.id ?? null, startTarget);
+    // The warm-up fix (the green dot) starts the track, so the first metres are not lost while tracking spins up.
+    const warm = tracksPhoneGps(typeKey) ? takeWarmFix() : null;
+    if (warm) useLiveActivity.getState().addRouteSample(warm);
     void (tracksPhoneGps(typeKey) ? startRunTracking().catch((error: unknown) => {
       setRunError(error instanceof Error ? error.message : tr('Location access could not be started.'));
       useLiveActivity.getState().clear();
@@ -313,7 +324,7 @@ export default function StartActivity() {
   const liveSplits = useMemo(() => {
     if (routeStep < 0) return null;
     const live = useLiveActivity.getState();
-    return splitsFromSamples(live.routeSamples, live.distanceM / 1000, activeSeconds({ startedAt: live.startedAt, pausedAt: live.pausedAt, pausedMs: live.pausedMs }));
+    return splitsFromSamples(live.routeSamples, live.distanceM / 1000, activeSeconds({ startedAt: live.startedAt, pausedAt: live.pausedAt, pausedMs: live.pausedMs }), live.typeKey);
   }, [routeStep]);
   const needle = search.trim().toLowerCase();
   // The sports this athlete practised most recently come first, then the usual picks.
@@ -509,6 +520,16 @@ export default function StartActivity() {
               <T variant="small" color={colors.textMuted} center>
                 {`${tr('Target')} · ${targetLabel(liveTarget, units.distance)} · `}
                 <T variant="small" color={targetNow.reached ? colors.success : colors.gold}>{targetNow.reached ? tr('Target reached') : targetNow.left}</T>
+              </T>
+            ) : null}
+            {!onWatch && tracksPhoneGps(typeKey) && gpsStats && gpsQuality(gpsStats, distanceM) === 'incomplete' ? (
+              <T variant="tiny" color={colors.gold} center accessibilityLiveRegion="polite">{tr('GPS signal incomplete · the distance may be short')}</T>
+            ) : null}
+            {!onWatch && tracksPhoneGps(typeKey) && trackingMode === 'foreground' ? (
+              <T variant="tiny" color={liveTarget?.kind === 'distance' ? colors.danger : colors.textMuted} center>
+                {liveTarget?.kind === 'distance'
+                  ? tr('Keep Ascensis open: without background location, a locked phone stops counting distance toward your target.')
+                  : tr('Keep Ascensis open: without background location, a locked phone stops counting distance.')}
               </T>
             ) : null}
             {onWatch ? (

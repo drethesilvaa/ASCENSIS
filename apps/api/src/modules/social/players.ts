@@ -152,6 +152,21 @@ export async function cardsFor(tx: Tx, userIds: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [r.userId, toCard(r)]));
 }
 
+/**
+ * Stands in for a creator-club member the viewer may not see: the row keeps its
+ * place and progress, with nothing that says who it is. `index` only keeps rows apart.
+ */
+export function hiddenMemberCard(index: number): PlayerCard {
+  return {
+    userId: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+    name: 'Club member', title: null, raceKey: 'human', raceName: getRace('human')!.name,
+    rankKey: '', rankName: '', rankColor: '#7B8794', classKey: null, className: null,
+    featuredBadge: 'profile', trophyKey: null, recruiterTier: 0, pinnedSticker: null, bannerKey: null,
+    level: 1, overallPower: null, powerConfidence: 'provisional', appearance: {}, photoUrl: null,
+    guild: null, guilds: [], belts: [],
+  };
+}
+
 /** Ids of accepted friends. */
 export async function friendIds(tx: Tx, userId: string): Promise<string[]> {
   const rows = await tx.friendship.findMany({ where: { status: 'accepted', OR: [{ requesterId: userId }, { addresseeId: userId }] }, select: { requesterId: true, addresseeId: true } });

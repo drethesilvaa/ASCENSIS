@@ -44,9 +44,12 @@ Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kin
 | --- | --- | --- |
 | POST | `/auth/register` | **public**. `{ email, password (≥ 10), displayName, utcOffsetMinutes?, timezone?, referralCode?, joinCreatorClub? }` → tokens + user. An unknown `referralCode` → 400 `REFERRAL_CODE_NOT_FOUND`. `joinCreatorClub: true` also joins that creator's club; it defaults to false (opt-in). New accounts must verify their email: until then every route except `/auth/session`, `/auth/resend-verification` and `DELETE /me` answers 403 `EMAIL_NOT_VERIFIED` (refresh the token after verifying). |
 | POST | `/auth/login` | **public**. After 5 wrong passwords for an email from one IP within an hour, answers that IP 429 `LOGIN_THROTTLED` (with `Retry-After`) for 1, 5, then 15 minutes, even for the right password; after 50 from any IPs, answers everyone for 15 minutes. Same for emails with no account. |
-| POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. |
+| POST | `/auth/refresh` | **public**. `{ refreshToken }` → new pair. Tokens are single-use; reuse revokes the session family. Of simultaneous requests with one token, one succeeds and the rest get 401 without revoking. |
 | POST | `/auth/logout` | **public**. `{ refreshToken }` |
-| POST | `/auth/change-password` | `{ currentPassword, newPassword }`. Ends all sessions. |
+| POST | `/auth/change-email` | `{ newEmail, currentPassword }` → `{ sent }`. Nothing changes until the new address confirms (link valid 1 h, single use). A verified old address is told, with a "this wasn't me" link. Confirming ends all sessions; the old address can undo for 72 h, which restores it, locks the password and mails a reset link, and meanwhile nobody else can take that address. Wrong password → 400 `CURRENT_PASSWORD_INCORRECT` (counts towards the sign-in pause); address in use → 409; more than 3 requests an hour → 429. A password change or reset voids a waiting request. |
+| GET / DELETE | `/auth/change-email` | `{ newEmail }` waiting for confirmation (or null) / cancel it. |
+| GET / POST | `/links/email-change/confirm`, `/links/email-change/undo` | **public** web pages behind the email links. GET only shows a button; POST makes the change. |
+| POST | `/auth/change-password` | `{ currentPassword, newPassword }`. Ends all sessions. Wrong current password → 400 `CURRENT_PASSWORD_INCORRECT`, counted towards the same pause as sign-in (429 `LOGIN_THROTTLED`) and the same warning email to the owner. |
 | GET | `/auth/session` | Current user, `onboarded`, `hasCharacter`, `emailVerified`, `mustVerifyEmail` |
 
 ## Account
@@ -62,7 +65,7 @@ Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kin
 | DELETE | `/me` | `{ password }`. Permanent. |
 | GET | `/me/referral` | `{ code, name, referredAt, canAdd, club }` — the creator code used, whether one can still be added, and that creator's club (`{ id, name, member }` or null) |
 | POST | `/me/referral` | `{ code }`. Once per account, within 7 days of sign-up. 400 unknown code, 409 already set, 403 window closed. |
-| POST | `/organisations/join` | `{ code, showOnLeaderboard? }` → join a creator's club. Any account, any time, any number of clubs. 404 when no active creator club uses the code, the creator blocked you, or the minor rule applies. Joining twice is harmless. Members of a creator club see only its organisers; organisers see everyone, with `founding` (signed up with the code). |
+| POST | `/organisations/join` | `{ code, showOnLeaderboard? }` → join a creator's club. Any account, any time, any number of clubs. 404 when no active creator club uses the code, the creator blocked you, or the minor rule applies. Joining twice is harmless. Members of a creator club see only its organisers; organisers see everyone, with `founding` (signed up with the code). In the club's challenges, `standings` rows for members you can't see (not an organiser, not on the club leaderboard) carry `hidden: true` and a blank "Club member" card. A block between the creator and a member, from either side, removes the membership. A minor is removed from a club that hides from minors as soon as their birth year is saved. A creator club's `roster.csv` gives character names, never account names. |
 | GET | `/organisations/:id` | Members: the organisation, plus `profile` (`bio`, `links`, `accentColor`, `photoUrl`), `memberCount`, `shownOnLeaderboard`, `pinnedPost`, and each challenge's `state`, `prize`, `target`, `myStatus`, `myProgress`. Creator clubs add `creator.clubUrl` (the share link). |
 | PATCH | `/organisations/:id/profile` | Organisers: `{ bio? (≤280), links? { instagram?, tiktok?, youtube? (handles), website? (https) }, accentColor? }`. An empty link removes it. |
 | PUT / DELETE | `/organisations/:id/photo` | Organisers: the club photo (`{ mimeType: image/jpeg, data }`), served publicly at `/organisation-photos/:id` |
@@ -92,7 +95,7 @@ Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kin
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/activities` | `{ typeKey, startedAt, durationSec, utcOffsetMinutes?, metrics, notes?, force? }`. 422 if rejected, 409 `duplicate_activity` unless `force`. |
+| POST | `/activities` | `{ typeKey, startedAt, durationSec, utcOffsetMinutes?, metrics, notes?, force? }`. 422 if rejected, 409 `duplicate_activity` unless `force`. A live phone session may add `gps` (`received, accepted, rejectedAccuracy, rejectedJump, gaps, maxGapSec, gapM, trackingMode, liveDistanceM, routeDistanceM`); it is stored with the route as `ActivityRoute.gpsDiagnostics`, only when a `route` is sent, and is never returned. Ignored in batches. |
 | GET | `/activities` | `from, to, typeKey, category, status, cursor, limit` |
 | GET | `/activities/daily?days=7` | Per-day sessions, minutes and XP |
 | GET | `/activities/:id` | With sets, derived evidence, records and XP entries |
@@ -141,6 +144,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | GET, POST | `/catalog/exercises/custom` | The athlete's custom exercises. POST `{ name, group, mode, muscles? }`, where `muscles` is up to 4 muscle keys for the body map; with none, the group's muscles are used. |
 | PATCH | `/catalog/exercises/custom/:id` | `{ name?, muscles? }`. The key never changes, so past sets follow the new muscles. |
 | GET | `/players/:id/progress` | A friend's 12-week chart and calendar (404 for non-friends; `{shared:false}` when they hide their activity summary) |
+| GET | `/disciplines/overview` | The Disciplines page in one call: `today, weekStart, active[], other[], recentProgression[≤5]`. Each entry: `discipline, name, pathName, isPrimary, isRemoved, removedAt, power, masteryHours, masteryTier, lastPracticedAt, sessionsThisWeek` (local Monday–Sunday), `attributes, hasBeltLadder, beltProgress, milestones, recentActivity[≤5], destination {kind: hub\|belt\|detail, key}`. `other` = removed or practised-but-not-enrolled. `recentProgression` = belt and other milestones plus specialization power changes of 25 or more, from the last 30 local days; `destination.kind` may also be `milestone`. Composed from existing data; stores nothing. |
 | GET | `/me/report?period=YYYY-MM\|YYYY` | Month or year in review, with the previous period for comparison; defaults to last month |
 | GET | `/me/invite` | The athlete's own invite link (`/i/<slug>`, made on first use) and a message in their language: `{ url, name, message, code, signedUp, taps }`. `code` is the slug in capitals (typed at sign-up); `signedUp` counts accounts that used it, `taps` people who opened the link; never who |
 | GET | `/achievements` | All definitions with unlock dates |
@@ -260,7 +264,7 @@ Opt-in, GDPR Art. 9 data. Everything except `GET/PUT /cycle/settings` and `DELET
 | DELETE | `/organisations/:id` | Owner only: deletes the organisation for good (members, posts, invitations, templates, photo). Challenges it launched stay, detached. 403 for other members, 404 otherwise. |
 | GET | `/staff/organisations?q=` | Staff: every organisation with owner email and counts |
 | DELETE | `/staff/organisations/:id` | Staff: delete any organisation |
-| POST | `/admin/creators/:id/club` | `{ userId, name? }` → the creator's club (`kind: creator`), owned by that account, with the Organisations plan given free. One per creator. |
+| POST | `/admin/creators/:id/club` | `{ userId, name? }` → the creator's club (`kind: creator`), owned by that account, with the Organisations plan given free. One per creator. 409 when the account's email is not verified. |
 
 ## Public
 

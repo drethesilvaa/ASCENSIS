@@ -1,14 +1,19 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { useNotifications } from '@/api/hooks';
 import { DetectedActivitiesPrompt } from '@/components/game/DetectedActivitiesPrompt';
 import { PermissionsPrompt } from '@/components/game/PermissionsPrompt';
 import { Tutorial } from '@/components/game/Tutorial';
+import { takePendingJoin } from '@/lib/pendingJoin';
 import { setAppBadge, usePushTapRouting } from '@/services/push';
 import { colors } from '@/theme';
 
 export default function AppLayout() {
   usePushTapRouting();
+  // A creator club link opened before signing in or finishing setup: offer the club now.
+  useEffect(() => {
+    void takePendingJoin().then((code) => { if (code) router.push({ pathname: '/organisations/join', params: { code } }); });
+  }, []);
   // The app icon badge follows the inbox: it clears once the inbox is read.
   const unread = useNotifications().data?.unread;
   useEffect(() => { if (unread !== undefined) void setAppBadge(unread); }, [unread]);

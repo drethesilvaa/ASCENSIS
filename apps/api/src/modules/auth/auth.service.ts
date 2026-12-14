@@ -5,11 +5,12 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { MailService } from '../../common/mail.service.js';
 import { AppLinks } from '../../common/app-links.js';
 import { type Lang, toLang } from '../../common/i18n.js';
-import { failedSignInsMessage, newSignInMessage, passwordChangedMessage, type RenderedEmail, resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
+import { failedPasswordChecksMessage, failedSignInsMessage, newSignInMessage, passwordChangedMessage, type RenderedEmail, resetPasswordMessage, verifyEmailMessage } from '../../common/mail-templates.js';
 import type { LoginDto, RegisterDto } from './auth.schemas.js';
 import { findActiveInfluencer, findInviter, markReferral } from '../referrals/codes.js';
 import { type TokenPair, TokensService } from './tokens.service.js';
 import { LoginThrottleService } from './login-throttle.service.js';
+import { cancelPendingEmailChanges, emailReserved } from './email-change.rules.js';
 
 /** Kept for older imports; the hash now lives with the other Argon2 helpers. */
 export { DUMMY_HASH };
@@ -72,7 +73,7 @@ export class AuthService {
 
   async register(dto: RegisterDto, userAgent?: string, language: Lang = 'en'): Promise<RegisterResult> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
-    if (existing) throw new ConflictException('An account with this email already exists.');
+    if (existing || (await emailReserved(this.prisma, dto.email))) throw new ConflictException('An account with this email already exists.');
     const influencer = dto.referralCode ? await findActiveInfluencer(this.prisma, dto.referralCode) : null;
     // Not a creator's code: it may be a friend's invite code.
     const inviter = dto.referralCode && !influencer ? await findInviter(this.prisma, dto.referralCode) : null;
@@ -126,15 +127,28 @@ export class AuthService {
     await this.tokens.revoke(refreshToken);
   }
 
-  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  async changePassword(userId: string, currentPassword: string, newPassword: string, ip?: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
-      throw new UnauthorizedException('Your current password is incorrect.');
-    }
+    await this.confirmPassword(user, currentPassword, ip);
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(newPassword) } });
+    await cancelPendingEmailChanges(this.prisma, userId);
     // Changing the password ends every other session.
     await this.tokens.revokeAll(userId);
     this.notify(userId, (p) => passwordChangedMessage({ ...p, at: new Date() }));
+  }
+
+  /**
+   * The current password, asked again from a signed-in person. Wrong answers count, pause and
+   * warn the owner like wrong sign-ins do: a stolen session must not become unlimited guessing.
+   */
+  async confirmPassword(user: { id: string; email: string; passwordHash: string }, password: string, ip?: string): Promise<void> {
+    await this.throttle.assertAllowed(user.email, ip);
+    if (!(await verifyPassword(user.passwordHash, password))) {
+      if (await this.throttle.recordFailure(user.email, ip)) this.notify(user.id, (p) => failedPasswordChecksMessage({ ...p, at: new Date() }));
+      // 400, not 401: the app reads 401 as an expired session and sends the request again.
+      throw new BadRequestException({ message: 'Your current password is incorrect.', code: 'CURRENT_PASSWORD_INCORRECT' });
+    }
+    await this.throttle.recordSuccess(user.email, ip);
   }
 
   async requestPasswordReset(email: string): Promise<void> {
@@ -167,6 +181,7 @@ export class AuthService {
       await tx.passwordResetToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
       await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
+    await cancelPendingEmailChanges(this.prisma, row.userId);
     // A reset also clears any sign-in pause, so the owner can get straight back in.
     const owner = await this.prisma.user.findUnique({ where: { id: row.userId }, select: { email: true } });
     if (owner) await this.throttle.clear(owner.email);

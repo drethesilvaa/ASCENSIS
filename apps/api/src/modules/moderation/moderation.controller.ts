@@ -6,6 +6,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { Role } from '../../generated/prisma/client.js';
 import { resolveActivity, resolveAssessment } from '../assessments/review-decision.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { endCreatorClubMemberships } from '../orgs/creator-club-rules.js';
 import { cardsFor } from '../social/players.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { StaffService } from '../staff/staff.service.js';
@@ -44,6 +45,7 @@ export class ModerationController {
       this.prisma.block.upsert({ where: { blockerId_blockedId: { blockerId: user.id, blockedId: body.userId } }, create: { blockerId: user.id, blockedId: body.userId }, update: {} }),
       this.prisma.friendship.deleteMany({ where: { OR: pair } }),
       this.prisma.rivalry.updateMany({ where: { status: 'pending', OR: rivals }, data: { status: 'cancelled' } }),
+      endCreatorClubMemberships(this.prisma, user.id, body.userId),
     ]);
   }
 

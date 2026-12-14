@@ -10,7 +10,7 @@ import type { Challenge, Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { SOCIAL_REWARDS } from '../progression/social-sync.js';
-import { cardsFor, friendIds } from './players.js';
+import { cardsFor, friendIds, hiddenMemberCard } from './players.js';
 
 export const CHALLENGE_RULES = {
   minDays: 7,
@@ -210,6 +210,7 @@ export class ChallengesController {
     const target = (challenge.objective as { target?: number }).target ?? 0;
     // Staff-made community events have no athlete creator worth naming.
     const creator = challenge.creatorId && challenge.scope !== 'community' ? cards.get(challenge.creatorId) ?? null : null;
+    const visibleIds = await this.visibleClubMembers(user.id, challenge);
     return {
       challenge: { ...challenge, target },
       state: challenge.endsOn < today ? 'ended' : challenge.startsOn > today ? 'upcoming' : 'running',
@@ -220,8 +221,28 @@ export class ChallengesController {
       myProgress: mine?.progress ?? 0,
       /** When you reached the goal (null until then): the date on your medal's share card. */
       myCompletedAt: mine?.completedAt ?? null,
-      standings: entries.map((e, i) => ({ position: i + 1, progress: e.progress, completed: e.status === 'completed', isMe: e.userId === user.id, player: cards.get(e.userId) })).filter((s) => s.player),
+      standings: entries.map((e, i) => {
+        const hidden = visibleIds !== null && !visibleIds.has(e.userId);
+        return { position: i + 1, progress: e.progress, completed: e.status === 'completed', isMe: e.userId === user.id, hidden, player: hidden ? hiddenMemberCard(i + 1) : cards.get(e.userId) };
+      }).filter((s) => s.player),
     };
+  }
+
+  /**
+   * In a creator club, members don't see each other: only the organisers, people who
+   * put themselves on the club leaderboard, and themselves. Organisers see everyone.
+   * Null when nothing is hidden.
+   */
+  private async visibleClubMembers(viewerId: string, challenge: Challenge): Promise<Set<string> | null> {
+    if (challenge.scope !== 'organisation' || !challenge.organisationId) return null;
+    const organisation = await this.prisma.organisation.findUnique({ where: { id: challenge.organisationId }, select: { ownerId: true, influencer: { select: { id: true } } } });
+    if (!organisation?.influencer || organisation.ownerId === viewerId) return null;
+    const rows = await this.prisma.organisationMember.findMany({
+      where: { organisationId: challenge.organisationId, OR: [{ role: 'organiser' }, { showOnLeaderboard: true }, { userId: viewerId }] },
+      select: { userId: true, role: true },
+    });
+    if (rows.some((r) => r.userId === viewerId && r.role === 'organiser')) return null;
+    return new Set([viewerId, organisation.ownerId, ...rows.map((r) => r.userId)]);
   }
 
   @HttpCode(200)

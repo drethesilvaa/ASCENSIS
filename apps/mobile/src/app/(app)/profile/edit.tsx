@@ -1,6 +1,6 @@
 import { DISCIPLINES } from '@ascensis/engine';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useApiMutation, useMe, useOverview, useRemovePhoto, useUploadPhoto } from '@/api/hooks';
@@ -12,6 +12,8 @@ import { BannerPicker } from '@/components/game/BannerPicker';
 import { pickProfilePhoto } from '@/services/photo';
 import { Button, Card, Chip, ErrorState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { tr } from '@/lib/i18n';
+import { groupDisciplines } from '@/lib/disciplineFamilies';
+import { removed, tick } from '@/lib/cycleHaptics';
 import { colors, isDark, radius, space } from '@/theme';
 
 type Sex = 'male' | 'female' | 'unspecified';
@@ -37,8 +39,55 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
   const [birthYear, setBirthYear] = useState<number | null>(p.birthYear);
   const [heightCm, setHeightCm] = useState<number | null>(p.heightCm);
   const [bodyweightKg, setBodyweightKg] = useState<number | null>(p.bodyweightKg);
-  const [selected, setSelected] = useState<Record<string, number | null>>(() => Object.fromEntries(m.disciplines.map((d) => [d.disciplineKey, d.declaredYears])));
-  const [primary, setPrimary] = useState<string | null>(m.disciplines.find((d) => d.isPrimary)?.disciplineKey ?? null);
+  // "Add to paths" from the Disciplines page opens the editor with that path already in the draft.
+  const { add: addParam } = useLocalSearchParams<{ add?: string }>();
+  const add = addParam && DISCIPLINES.some((d) => d.key === addParam) ? addParam : null;
+  const [selected, setSelected] = useState<Record<string, number | null>>(() => {
+    const saved: Record<string, number | null> = Object.fromEntries(m.disciplines.map((d) => [d.disciplineKey, d.declaredYears]));
+    return add && !(add in saved) ? { ...saved, [add]: null } : saved;
+  });
+  const [primary, setPrimary] = useState<string | null>(m.disciplines.find((d) => d.isPrimary)?.disciplineKey ?? add);
+  // Removing a discipline only changes this draft; Save sends it. Each removal stacks; Undo puts back the latest one, then the one before.
+  const [undo, setUndo] = useState<{ key: string; name: string; years: number | null; wasPrimary: boolean }[]>([]);
+  const [askedPrimary, setAskedPrimary] = useState(false);
+  // Derived, so it never outlives the problem: shown after a Save attempt while paths remain and none is main.
+  const missingPrimary = Object.keys(selected).length > 0 && (!primary || !(primary in selected));
+  const needsPrimary = askedPrimary && missingPrimary;
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
+
+  const toggleDiscipline = (key: string, name: string, on: boolean) => {
+    if (on) {
+      setUndo((u) => [...u.filter((r) => r.key !== key), { key, name, years: selected[key] ?? null, wasPrimary: primary === key }]);
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+      undoTimer.current = setTimeout(() => setUndo([]), 6000);
+      removed();
+      const next = { ...selected };
+      delete next[key];
+      setSelected(next);
+      // Never pick a new main path for the athlete: they choose one at Save.
+      if (primary === key) setPrimary(null);
+    } else {
+      // The very first path becomes the main one; otherwise the main path stays a choice.
+      if (Object.keys(selected).length === 0) setPrimary(key);
+      setSelected({ ...selected, [key]: null });
+      // Added back by hand: nothing left to undo for it.
+      setUndo((u) => u.filter((r) => r.key !== key));
+      tick();
+    }
+  };
+
+  const undoRemoval = () => {
+    const last = undo.at(-1);
+    if (!last) return;
+    // Only that removal is undone; other edits stay. Earlier removals stay undoable, with a fresh 6 s.
+    setSelected((s) => ({ ...s, [last.key]: last.years }));
+    if (last.wasPrimary) setPrimary((p) => (p && p in selected ? p : last.key));
+    const rest = undo.slice(0, -1);
+    setUndo(rest);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    if (rest.length) undoTimer.current = setTimeout(() => setUndo([]), 6000);
+  };
 
   const error = saveProfile.error ?? saveCharacter.error ?? saveDisciplines.error;
   const characterIssues = saveCharacter.error instanceof ApiError ? saveCharacter.error : null;
@@ -46,6 +95,11 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
   const issues = saveProfile.error instanceof ApiError ? saveProfile.error : null;
 
   const save = async () => {
+    // The API would quietly make the first one main; ask instead.
+    if (missingPrimary) {
+      setAskedPrimary(true);
+      return;
+    }
     try {
       await saveProfile.mutateAsync({ displayName: displayName.trim(), sex, birthYear, heightCm, bodyweightKg });
       if (characterChanged) await saveCharacter.mutateAsync({ name: characterName.trim() });
@@ -61,7 +115,20 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
   };
 
   return (
-    <Screen title="Edit profile" back footer={<Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveCharacter.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2 || (savedCharacterName !== null && characterName.trim().length < 2)} />}>
+    <Screen title="Edit profile" back footer={<>
+      {undo.length ? (
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm, padding: space.sm, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }}>
+          <T variant="small" style={{ flex: 1 }}>{undo.length === 1 ? tr('{name} removed from draft. Not saved yet.', { name: tr(undo[0]!.name) }) : tr('{count} removed from draft: {names}. Not saved yet.', { count: undo.length, names: undo.map((r) => tr(r.name)).join(', ') })}</T>
+          <Button label={undo.length > 1 ? tr('Undo {name}', { name: tr(undo.at(-1)!.name) }) : 'Undo'} variant="ghost" small onPress={undoRemoval} />
+        </View>
+      ) : null}
+      {needsPrimary ? (
+        <View accessibilityLiveRegion="assertive" style={{ marginBottom: space.sm }}>
+          <Notice tone="warning" title="Choose your main path">Your main path was removed. Pick one in Disciplines with “Make main”, then save.</Notice>
+        </View>
+      ) : null}
+      <Button label="Save" onPress={() => void save()} loading={saveProfile.isPending || saveCharacter.isPending || saveDisciplines.isPending} disabled={displayName.trim().length < 2 || (savedCharacterName !== null && characterName.trim().length < 2)} />
+    </>}>
       <>
             {error && !issues?.issues.length && !characterIssues?.issues.length ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
             <PhotoEditor photoUrl={m.photoUrl} sex={m.profile.sex} />
@@ -81,29 +148,29 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
             </Row>
 
             <Section title="Disciplines">
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                {DISCIPLINES.map((d) => {
-                  const on = d.key in selected;
-                  return (
-                    <Chip
-                      key={d.key}
-                      label={d.name}
-                      selected={on}
-                      onPress={() => {
-                        setSelected((s) => {
-                          const next = { ...s };
-                          if (on) delete next[d.key];
-                          else next[d.key] = null;
-                          return next;
-                        });
-                        if (!on && !primary) setPrimary(d.key);
-                        if (on && primary === d.key) setPrimary(null);
-                      }}
-                    />
-                  );
-                })}
-              </View>
-              <T variant="tiny" style={{ marginTop: space.sm }}>Tap a discipline to add or remove it. Removing one never erases your history; logging that sport again brings it back.</T>
+              {groupDisciplines(DISCIPLINES).map((group) => (
+                <View key={group.key} style={{ marginBottom: space.md }}>
+                  <T variant="tiny" style={{ marginBottom: space.xs }}>{group.title}</T>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                    {group.items.map((d) => {
+                      const on = d.key in selected;
+                      return (
+                        <Chip
+                          key={d.key}
+                          label={d.name}
+                          selected={on}
+                          icon={on ? 'check' : undefined}
+                          accessibilityLabel={`${tr(d.name)}, ${tr(on ? 'selected' : 'not selected')}`}
+                          haptic={false}
+                          onPress={() => toggleDiscipline(d.key, d.name, on)}
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+              <T variant="tiny" style={{ marginTop: space.xs }}>Tap a discipline to add or remove it. Changes are kept when you save. Removing one never erases your history; logging that sport again brings it back.</T>
+              {needsPrimary ? <View style={{ marginTop: space.md }}><Notice tone="warning" title="Choose your main path">Your main path was removed. Pick one below with “Make main”, then save.</Notice></View> : null}
               {Object.keys(selected).map((key) => {
                 const d = DISCIPLINES.find((x) => x.key === key);
                 if (!d) return null;
@@ -113,7 +180,7 @@ function ProfileForm({ me: m, characterName: savedCharacterName }: { me: Me; cha
                       <T variant="heading" style={{ flex: 1 }}>{d.name}</T>
                       <Chip label={primary === key ? 'Main' : 'Make main'} selected={primary === key} onPress={() => setPrimary(key)} />
                     </Row>
-                    <NumberField label="Years of experience before Ascensis" value={selected[key] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [key]: v }))} hint="Recognised as history. It never raises a score." />
+                    <NumberField label="Years of practice before Ascensis" value={selected[key] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [key]: v }))} hint="Count active practice only; do not count breaks. Recognised as history; it never raises a score." />
                   </Card>
                 );
               })}

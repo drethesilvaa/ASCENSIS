@@ -1,4 +1,5 @@
 import { verifyPassword } from '../../common/argon.js';
+import { leaveClubsClosedToMinors } from '../orgs/creator-club-rules.js';
 import { DISCIPLINES, getDiscipline } from '@ascensis/engine';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
@@ -80,6 +81,7 @@ export class UsersController {
   async updateProfile(@CurrentUser() user: AuthUser, @Body(new ZodPipe(profileSchema)) body: z.infer<typeof profileSchema>) {
     const before = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     await this.prisma.profile.update({ where: { userId: user.id }, data: body });
+    await leaveClubsClosedToMinors(this.prisma, user.id);
     await this.afterProfileChange(user.id, before.bodyweightKg, body.bodyweightKg);
     return this.me(user);
   }
@@ -94,6 +96,7 @@ export class UsersController {
       await markReferral(this.prisma, user.id, 'setUpAt');
       await this.creditInviter(user.id);
     }
+    await leaveClubsClosedToMinors(this.prisma, user.id);
     await this.setDisciplines(user.id, disciplines);
     await this.afterProfileChange(user.id, before.bodyweightKg, profile.bodyweightKg);
     return this.me(user);

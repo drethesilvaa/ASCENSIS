@@ -63,6 +63,8 @@ export class RevenueCatService {
 
     // A creator's follower counts as paying once real money moves: not at the start of a free trial.
     if ((event.type === 'INITIAL_PURCHASE' || event.type === 'RENEWAL') && event.period_type === 'NORMAL' && event.app_user_id && UUID.test(event.app_user_id)) {
+      // Kept on the account too, for a creator code added after the purchase.
+      await this.prisma.user.updateMany({ where: { id: event.app_user_id, firstPaidAt: null }, data: { firstPaidAt: new Date() } });
       await markReferral(this.prisma, event.app_user_id, 'firstPaidAt');
     }
   }

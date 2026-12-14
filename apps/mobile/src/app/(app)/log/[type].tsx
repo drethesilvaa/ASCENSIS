@@ -271,7 +271,10 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
         ? { notes: notes.trim() || null }
         : { startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null }
       : { typeKey, startedAt: resolved.startedAt.toISOString(), durationSec: Math.round(resolved.duration), utcOffsetMinutes: -resolved.startedAt.getTimezoneOffset(), metrics, notes: notes.trim() || null, force: forced, indoor, assisted };
-    if (pendingRun?.route && !touchedRecording) body.route = pendingRun.route;
+    if (pendingRun?.route && !touchedRecording) {
+      body.route = pendingRun.route;
+      if (pendingRun.gps) body.gps = pendingRun.gps;
+    }
     if (fromLive && !touchedRecording) body.live = true;
     if (pendingRun?.savedRouteId) body.savedRouteId = pendingRun.savedRouteId;
     if (canTag && tagIds.length > 0) body.tagUserIds = tagIds;

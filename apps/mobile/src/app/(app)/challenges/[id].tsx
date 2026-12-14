@@ -313,14 +313,14 @@ function StandingRow({ s, target, unit, last, gap }: { s: Detail['standings'][nu
   return (
     <>
       {gap ? <T variant="tiny" center color={colors.textFaint} style={{ paddingVertical: 4 }}>···</T> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`${s.position}. ${s.isMe ? tr('You') : s.player.name}, ${amount(round1(s.progress), unit)}`} onPress={() => router.push(`/players/${s.player.userId}`)} style={({ pressed }) => [styles.row, last ? null : styles.rowLine, pressed ? { opacity: 0.7 } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${s.position}. ${s.isMe ? tr('You') : s.hidden ? tr('Club member') : s.player.name}, ${amount(round1(s.progress), unit)}`} disabled={s.hidden} onPress={() => router.push(`/players/${s.player.userId}`)} style={({ pressed }) => [styles.row, last ? null : styles.rowLine, pressed ? { opacity: 0.7 } : null]}>
         <Text style={[styles.pos, { color: s.position <= 3 ? MEDALS[s.position - 1] : colors.textMuted }]}>{s.position}</Text>
         <View style={[styles.rowAvatar, s.isMe ? { borderColor: colors.gold } : null]}>
           <Avatar photoUrl={s.player.photoUrl} appearance={s.player.appearance} raceKey={s.player.raceKey} size={34} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Row style={{ justifyContent: 'space-between' }} gap={space.sm}>
-            <T variant="body" color={s.isMe ? colors.gold : colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{s.isMe ? tr('You') : s.player.name}</T>
+            <T variant="body" color={s.isMe ? colors.gold : colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{s.isMe ? tr('You') : s.hidden ? tr('Club member') : s.player.name}</T>
             <Row gap={4}>
               {s.completed ? <Icon name="check" size={13} color={colors.gold} /> : null}
               <T variant="body" color={s.completed ? colors.gold : colors.text} style={{ fontVariant: ['tabular-nums'] }}>{trMaybe(amount(round1(s.progress), unit))}</T>
@@ -344,12 +344,12 @@ function Podium({ d, unit, finishers }: { d: Detail; unit: string; finishers: nu
           const first = s.position === 1;
           const size = first ? 64 : 52;
           return (
-            <Pressable key={s.player.userId} accessibilityRole="button" accessibilityLabel={`${s.position}. ${s.isMe ? tr('You') : s.player.name}`} onPress={() => router.push(`/players/${s.player.userId}`)} style={{ flex: 1, alignItems: 'center' }}>
+            <Pressable key={s.player.userId} accessibilityRole="button" accessibilityLabel={`${s.position}. ${s.isMe ? tr('You') : s.hidden ? tr('Club member') : s.player.name}`} disabled={s.hidden} onPress={() => router.push(`/players/${s.player.userId}`)} style={{ flex: 1, alignItems: 'center' }}>
               <Icon name="trophy" size={first ? 22 : 18} color={MEDALS[s.position - 1]} />
               <View style={{ marginTop: 6, padding: 2, borderRadius: size, borderWidth: 2, borderColor: s.isMe ? colors.gold : first ? MEDALS[0] : 'transparent' }}>
                 <Avatar photoUrl={s.player.photoUrl} appearance={s.player.appearance} raceKey={s.player.raceKey} size={size} />
               </View>
-              <T variant="small" color={s.isMe ? colors.gold : colors.text} numberOfLines={1} style={{ marginTop: space.xs }}>{s.isMe ? tr('You') : firstName(s.player.name)}</T>
+              <T variant="small" color={s.isMe ? colors.gold : colors.text} numberOfLines={1} style={{ marginTop: space.xs }}>{s.isMe ? tr('You') : s.hidden ? tr('Club member') : firstName(s.player.name)}</T>
               <T variant="tiny">{trMaybe(amount(round1(s.progress), unit))}</T>
             </Pressable>
           );

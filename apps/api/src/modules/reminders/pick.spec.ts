@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localHour, overtaken, pickReminder, type ReminderFacts, type ReminderQuest } from './pick.js';
+import { lastClaimDay, lastReminderDay, localHour, overtaken, pickReminder, type ReminderFacts, type ReminderQuest } from './pick.js';
 
 const words = { one: 'goal', many: 'goals' };
 // 2026-11-24 is a Tuesday; 2026-11-23 is a Monday.
@@ -10,7 +10,25 @@ const quest = (over: Partial<ReminderQuest> = {}): ReminderQuest => ({
   id: 'q1', title: 'Morning Miles', category: 'daily', status: 'active', progress: 0, target: 5, windowEnd: '2026-11-24', xp: 40, ...over,
 });
 
+describe('lastClaimDay', () => {
+  it('adds the grace to a dated window and never expires an open-ended one', () => {
+    expect(lastClaimDay('2026-11-24', 7)).toBe('2026-12-01');
+    expect(lastClaimDay('9999-12-31', 7)).toBeNull();
+  });
+
+  it('reminds about a milestone only for the grace after it was finished', () => {
+    expect(lastReminderDay('2026-11-24', null, 7)).toBe('2026-12-01');
+    expect(lastReminderDay('9999-12-31', '2026-11-24', 7)).toBe('2026-12-01');
+    expect(lastReminderDay('9999-12-31', null, 7)).toBeNull();
+  });
+});
+
 describe('pickReminder', () => {
+  it('reminds about a finished milestone without calling it expiring', () => {
+    const milestone = quest({ category: 'milestone', status: 'completed', progress: 1, target: 1, windowEnd: '9999-12-31', xp: 60, title: 'The First Step' });
+    expect(pickReminder(base({ quests: [milestone] }), words)).toMatchObject({ kind: 'claim_waiting', title: '60 XP waiting for you' });
+  });
+
   it('tells the athlete in the morning about a workout their coach planned for today, before anything else', () => {
     const coachToday = { id: 'w1', name: 'Track intervals', coach: 'Rita', count: 1 };
     const r = pickReminder(base({ hour: 9, today: '2026-11-23', coachToday, lastWeek: { xp: 100, sessions: 3, newWeekly: 1 } }), words);

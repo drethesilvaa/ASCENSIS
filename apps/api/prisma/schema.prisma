@@ -40,6 +40,8 @@ model User {
   /// Accounts created from this flag onward cannot use the app until `emailVerifiedAt` is set.
   /// Existing accounts keep `false`, so nobody who signed up before the rule is locked out.
   emailVerificationRequired Boolean   @default(false)
+  /// First real store payment (not a free trial). Set by the purchase webhook.
+  firstPaidAt               DateTime?
   role                      Role      @default(USER)
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
@@ -112,6 +114,7 @@ model User {
 
   emailVerificationTokens     EmailVerificationToken[]
   passwordResetTokens         PasswordResetToken[]
+  emailChanges                EmailChange[]
   cycleSettings               CycleSettings?
   cycleDays                   CycleDay[]
   cycleEntries                CycleEntry[]
@@ -979,6 +982,9 @@ model ActivityRoute {
   userId     String   @db.Uuid
   polyline   String
   points     Int
+  /// GPS diagnostics of a live phone session (fixes received/refused, gaps, tracking mode,
+  /// live vs route distance). Internal: never sent to clients. Null for imports and older apps.
+  gpsDiagnostics Json?
   createdAt  DateTime @default(now())
 
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
@@ -2298,6 +2304,31 @@ model FriendInvite {
   invitee User @relation("FriendInviteInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
 
   @@index([inviterId])
+}
+
+/// A request to move an account to another email address. The address on User changes only
+/// once the new one is confirmed. Only SHA-256 hashes of the three link tokens are stored.
+model EmailChange {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  oldEmail         String
+  newEmail         String
+  /// Sent to the new address.
+  confirmTokenHash String    @unique
+  /// "This wasn't me", sent to the old address with the request. Null when that address was never verified.
+  cancelTokenHash  String?   @unique
+  /// "This wasn't me", sent to the old address after the change.
+  revertTokenHash  String?   @unique
+  /// Until when the new address can be confirmed.
+  expiresAt        DateTime
+  confirmedAt      DateTime?
+  cancelledAt      DateTime?
+  revertedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([oldEmail])
 }
 
 /// Failed sign-ins, counted twice: per normalised email + client IP (`key` = "<ip> <email>"),

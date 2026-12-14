@@ -4,6 +4,7 @@ import { cachedSession, stopOfflineCache } from '@/services/offlineCache';
 import { api, ApiError, clearTokens, currentRefreshToken, loadTokens, refreshTokens, saveTokens, setSessionLostHandler } from '@/api/client';
 import type { AuthResult, SessionUser } from '@/api/types';
 import { queryClient } from '@/api/query';
+import { clearPendingJoin } from '@/lib/pendingJoin';
 import { identify, track } from '@/services/monitoring';
 import { unregisterPush } from '@/services/push';
 
@@ -75,6 +76,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     // If the verification email could not be sent, the profile shows a notice with a resend button.
     const result = await api<AuthResult>('/auth/register', { method: 'POST', body: { ...input, ...deviceTimezone() }, anonymous: true });
     await saveTokens(result);
+    // The sign-up form asked about the club already.
+    if (input.referralCode) await clearPendingJoin();
     queryClient.clear();
     identify(result.user.id);
     track('signed_up');

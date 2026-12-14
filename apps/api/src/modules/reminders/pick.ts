@@ -18,6 +18,29 @@ export type ReminderKind = 'coach_workout' | 'monthly_report' | 'weekly_recap' |
 export type ReminderSlot = 'morning' | 'evening';
 
 /** Local hours (inclusive start, exclusive end) when each slot may send. */
+/** End date of quests with no window (milestones): they never expire. */
+export const OPEN_ENDED_WINDOW_END = '9999-12-31';
+
+/**
+ * Last day a finished quest can be claimed, or null when it never expires. Date
+ * arithmetic past year 9999 yields "+010000-…", which sorts before every real date
+ * as text, so open-ended quests must never go through addDays.
+ */
+export function lastClaimDay(windowEnd: string, claimGraceDays: number): string | null {
+  return windowEnd >= OPEN_ENDED_WINDOW_END ? null : addDays(windowEnd, claimGraceDays);
+}
+
+/**
+ * Last day a finished quest may still be reminded about, or null for never. A dated quest:
+ * its last claim day. An open-ended one (a milestone) can be claimed forever, but is only
+ * reminded about for the same grace after the day it was finished, so an unclaimed
+ * milestone does not send a push every evening for ever. Without a completion day, never.
+ */
+export function lastReminderDay(windowEnd: string, completedOn: string | null, claimGraceDays: number): string | null {
+  if (windowEnd < OPEN_ENDED_WINDOW_END) return addDays(windowEnd, claimGraceDays);
+  return completedOn ? addDays(completedOn, claimGraceDays) : null;
+}
+
 export const REMINDER_WINDOWS: Record<ReminderSlot, { from: number; to: number }> = {
   morning: { from: 8, to: 11 },
   evening: { from: 18, to: 21 },
@@ -159,7 +182,10 @@ export function pickReminder(f: ReminderFacts, words: ReminderWords): Reminder |
   if (inWindow(f.hour, 'evening') && !slotUsed(f.sentToday, 'evening')) {
     const claimable = f.quests.filter((q) => q.status === 'completed');
     // The last claimable day is windowEnd + grace; warn on the day before and on that day.
-    const expiring = claimable.filter((q) => addDays(q.windowEnd, f.claimGraceDays) <= addDays(f.today, 1));
+    const expiring = claimable.filter((q) => {
+      const last = lastClaimDay(q.windowEnd, f.claimGraceDays);
+      return last !== null && last <= addDays(f.today, 1);
+    });
     const waitingXp = claimable.reduce((sum, q) => sum + q.xp, 0);
 
     if (expiring.length > 0) {

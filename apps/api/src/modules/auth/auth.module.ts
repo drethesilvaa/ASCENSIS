@@ -9,12 +9,14 @@ import { LinksController } from './links.controller.js';
 import { BrandController } from './brand.controller.js';
 import { AppVersionController } from './app-version.controller.js';
 import { LoginThrottleService } from './login-throttle.service.js';
+import { EmailChangeService } from './email-change.service.js';
+import { EmailChangeLinksController } from './email-change-links.controller.js';
 
 @Global()
 @Module({
   imports: [JwtModule.register({})],
-  controllers: [AuthController, LinksController, BrandController, AppVersionController],
-  providers: [AuthService, TokensService, LoginThrottleService, MailService, AppLinks],
+  controllers: [AuthController, LinksController, EmailChangeLinksController, BrandController, AppVersionController],
+  providers: [AuthService, TokensService, LoginThrottleService, EmailChangeService, MailService, AppLinks],
   exports: [AuthService, TokensService, MailService, AppLinks, JwtModule],
 })
 export class AuthModule {}

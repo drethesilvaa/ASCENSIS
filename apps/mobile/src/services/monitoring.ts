@@ -149,6 +149,11 @@ export async function setAnalyticsConsent(allowed: boolean): Promise<void> {
 
 /** Events Ascensis records. Properties must never contain health values or free text. */
 type AnalyticsEvent =
+  // Disciplines overview (decides which paths earn a dedicated hub)
+  | 'disciplines_viewed'
+  | 'discipline_card_opened'
+  | 'discipline_progression_opened'
+  | 'discipline_detail_viewed'
   // Account and setup
   | 'signed_up'
   | 'signed_in'

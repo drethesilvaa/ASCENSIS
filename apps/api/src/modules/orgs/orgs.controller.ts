@@ -256,8 +256,11 @@ export class OrgsController {
   @Get(':id/roster.csv')
   async roster(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Res() response: Response) {
     await this.assertOrganiser(user.id, id);
-    const rows = await this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, include: { user: { select: { id: true, email: true, profile: { select: { displayName: true } } } } } });
-    const lines = ['user_id,display_name,role,joined_at', ...rows.map((row) => [row.user.id, row.user.profile?.displayName, row.role, row.joinedAt.toISOString()].map(csv).join(','))];
+    const organisation = await this.prisma.organisation.findUniqueOrThrow({ where: { id }, select: { influencer: { select: { id: true } } } });
+    const rows = await this.prisma.organisationMember.findMany({ where: { organisationId: id }, orderBy: { joinedAt: 'asc' }, include: { user: { select: { id: true, profile: { select: { displayName: true } }, character: { select: { name: true } } } } } });
+    // A creator is promised character names only, never the name on the account.
+    const nameOf = (row: (typeof rows)[number]) => (organisation.influencer ? row.user.character?.name : row.user.profile?.displayName);
+    const lines = ['user_id,display_name,role,joined_at', ...rows.map((row) => [row.user.id, nameOf(row), row.role, row.joinedAt.toISOString()].map(csv).join(','))];
     response.type('text/csv').send(`${lines.join('\n')}\n`);
   }
 

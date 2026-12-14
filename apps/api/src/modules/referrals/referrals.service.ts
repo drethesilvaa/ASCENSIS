@@ -15,7 +15,7 @@ export interface InfluencerStats {
   deleted: number;
   /** Of those, live accounts that logged at least one workout in the last 30 days. */
   activeLast30Days: number;
-  /** Of those, live accounts with a store subscription right now. */
+  /** Of those, live accounts that have paid and have a store subscription right now (free trials don't count). */
   payingNow: number;
   /** Taps on the creator's store link, by where they were sent. Approximate. */
   linkTaps: { ios: number; android: number; web: number };
@@ -68,7 +68,7 @@ export class ReferralsService {
       this.prisma.referral.count({ where: { ...referred, firstPaidAt: { not: null } } }),
       this.prisma.referral.count({ where: { ...referred, accountDeletedAt: { not: null } } }),
       this.prisma.referral.count({ where: { ...referred, user: { activities: { some: { deletedAt: null, startedAt: { gte: since30 } } } } } }),
-      this.prisma.referral.count({ where: { ...referred, user: { entitlements: { some: { source: 'store', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } } } }),
+      this.prisma.referral.count({ where: { ...referred, firstPaidAt: { not: null }, user: { entitlements: { some: { source: 'store', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } } } }),
       this.prisma.referral.findMany({ where: { ...referred, createdAt: { gte: firstWeek } }, select: { createdAt: true } }),
       this.prisma.referral.findMany({ where: { ...referred, setUpAt: { gte: new Date(firstMonth.getTime() - hold) } }, select: { setUpAt: true, accountDeletedAt: true } }),
     ]);

@@ -152,7 +152,7 @@ export function OrgRoster({ org }: { org: OrganisationDetail }) {
     <Section title="Roster">
       <Card>
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        <T variant="small" style={{ marginBottom: space.md }}>A CSV with each member’s display name, role and join date. No emails or training data.</T>
+        <T variant="small" style={{ marginBottom: space.md }}>{org.creator ? 'A CSV with each member’s character name, role and join date. No emails or training data.' : 'A CSV with each member’s display name, role and join date. No emails or training data.'}</T>
         <Button label="Export roster" icon="scroll" variant="secondary" small loading={exporting} onPress={() => void exportRoster()} style={{ alignSelf: 'flex-start' }} />
       </Card>
     </Section>

@@ -701,7 +701,9 @@ export interface ChallengeDetail {
   myProgress: number;
   /** When you reached the goal. Older API builds omit it. */
   myCompletedAt?: string | null;
-  standings: { position: number; progress: number; completed: boolean; isMe: boolean; player: PlayerCard }[];
+  standings: { position: number; progress: number; completed: boolean; isMe: boolean;
+    /** A creator-club member you can't see: `player` is a blank stand-in. */
+    hidden?: boolean; player: PlayerCard }[];
 }
 
 export interface Leaderboard {

@@ -297,6 +297,17 @@ Identical for manual entries and imports.
 
 **Duplicates.** Two activities of the same family are duplicates when they overlap by ≥ 70% of the shorter one, or start within five minutes with the same type. A manual duplicate is refused (with an explicit "log it anyway"); an imported duplicate is stored for attribution with status `duplicate` and counted nowhere.
 
+## 13b. Live GPS distance — `geo/route.ts` (`addFix`, `gpsQuality`)
+
+Feeds no progression number directly; it decides the distance a live phone session logs.
+
+- A fix counts only with accuracy 0–50 m (missing accuracy is allowed; negative, iOS's "invalid", is not).
+- Fixes in different segments (a manual pause) are never joined.
+- A fix implying more than 12 m/s (cycling 30, handcycling 25), beyond the two fixes' accuracy (at least 10 m), is a GPS jump and is skipped. After 3 jumps in a row the track restarts from the new position without counting the jump.
+- Accepted fixes more than 15 s apart are a gap: the straight line is still counted (the least the athlete covered) and the gap is recorded.
+- `gpsQuality` is `incomplete` when one gap lasts 60 s or more, gaps carry over 5% of the distance, or over half the fixes were refused (sessions under 20 fixes are not judged). The live screen then warns that the distance may be short.
+- `movingLengthM` and per-km splits (`splitsFromSamples`) use the same rule: splits are cut from accepted fixes only, and a track restart is never measured, so live distance and split distance agree. Live sessions pass their sport, so ride speeds are not taken for jumps; imported splits are on-foot only.
+
 ## 14. Versioning and recalculation
 
 - Each `CalculationRun` records its trigger, the engine version and a structured diff (attribute, power and XP changes with the evidence ids behind them). The app's "Why my numbers changed" screen reads it.

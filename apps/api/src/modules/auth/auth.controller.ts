@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Headers, HttpCode, Ip, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Ip, Post } from '@nestjs/common';
 import { Feature } from '../../common/features.js';
 import { Throttle } from '@nestjs/throttler';
 import { AllowUnverified, type AuthUser, CurrentUser, Public } from '../../common/auth.js';
 import { toLang } from '../../common/i18n.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema, requestResetSchema, resetPasswordSchema, tokenSchema } from './auth.schemas.js';
+import { changeEmailSchema, changePasswordSchema, type LoginDto, loginSchema, refreshSchema, type RegisterDto, registerSchema, requestResetSchema, resetPasswordSchema, tokenSchema } from './auth.schemas.js';
 import { AuthService, clientInfo } from './auth.service.js';
+import { EmailChangeService } from './email-change.service.js';
 import type { z } from 'zod';
 
 // Credential endpoints get a much tighter limit than the rest of the API.
@@ -13,7 +14,10 @@ const AUTH_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly emailChanges: EmailChangeService,
+  ) {}
 
   @Public()
   @Throttle(AUTH_LIMIT)
@@ -59,10 +63,29 @@ export class AuthController {
     await this.auth.logout(body.refreshToken);
   }
 
+  @Throttle(AUTH_LIMIT)
   @HttpCode(204)
   @Post('change-password')
-  async changePassword(@CurrentUser() user: AuthUser, @Body(new ZodPipe(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>): Promise<void> {
-    await this.auth.changePassword(user.id, body.currentPassword, body.newPassword);
+  async changePassword(@CurrentUser() user: AuthUser, @Body(new ZodPipe(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>, @Ip() ip: string | undefined): Promise<void> {
+    await this.auth.changePassword(user.id, body.currentPassword, body.newPassword, ip);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('change-email')
+  changeEmail(@CurrentUser() user: AuthUser, @Body(new ZodPipe(changeEmailSchema)) body: z.infer<typeof changeEmailSchema>, @Ip() ip: string | undefined): Promise<{ sent: boolean }> {
+    return this.emailChanges.request(user.id, body.currentPassword, body.newEmail, ip);
+  }
+
+  @Get('change-email')
+  pendingEmailChange(@CurrentUser() user: AuthUser): Promise<{ newEmail: string | null }> {
+    return this.emailChanges.pending(user.id);
+  }
+
+  @HttpCode(204)
+  @Delete('change-email')
+  cancelEmailChange(@CurrentUser() user: AuthUser): Promise<void> {
+    return this.emailChanges.cancel(user.id);
   }
 
   @AllowUnverified()

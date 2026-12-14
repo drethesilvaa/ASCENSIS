@@ -15,6 +15,22 @@ export type GpsReadiness =
 /** Horizontal accuracy good enough to start on, in metres. */
 export const READY_ACCURACY_M = 20;
 const IDLE: GpsReadiness = { state: 'idle' };
+/** A warm-up fix younger than this may seed the session, so its first metres are not lost. */
+const WARM_FIX_MAX_AGE_MS = 10_000;
+
+export type WarmFix = { latitude: number; longitude: number; accuracy: number | null; altitude: number | null; time: number };
+let warmFix: WarmFix | null = null;
+
+/**
+ * The last good warm-up fix, if it is recent and good enough (READY_ACCURACY_M), and forgets it.
+ * The live session starts its track from it instead of waiting for the tracking task's first fix.
+ */
+export function takeWarmFix(now = Date.now()): WarmFix | null {
+  const fix = warmFix;
+  warmFix = null;
+  if (!fix || now - fix.time > WARM_FIX_MAX_AGE_MS || fix.accuracy == null || fix.accuracy < 0 || fix.accuracy > READY_ACCURACY_M) return null;
+  return fix;
+}
 
 export function readinessFromAccuracy(accuracy: number | null | undefined): GpsReadiness {
   if (accuracy == null || !Number.isFinite(accuracy) || accuracy > READY_ACCURACY_M) return { state: 'searching' };
@@ -46,7 +62,10 @@ export function useGpsReadiness(active: boolean): GpsReadiness {
         setReadiness({ state: 'searching' });
         const next = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 2000, distanceInterval: 0 },
-          (fix) => setReadiness(readinessFromAccuracy(fix.coords.accuracy)),
+          (fix) => {
+            warmFix = { latitude: fix.coords.latitude, longitude: fix.coords.longitude, accuracy: fix.coords.accuracy, altitude: fix.coords.altitude, time: fix.timestamp };
+            setReadiness(readinessFromAccuracy(fix.coords.accuracy));
+          },
         );
         if (cancelled) next.remove();
         else subscription = next;

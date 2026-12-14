@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodePolyline, elevationGainFromSamples, encodePolyline, friendVisibleRoute, movingLengthM, routeFromSamples, routeLengthM, simplifyRoute, splitsFromSamples, stepDistanceM, submittedRouteProblem, thinSamples, trimRouteEnds } from '../src/geo/route.js';
+import { addFix, decodePolyline, emptyLiveTrack, GPS_GAP_S, gpsQuality, isUsableFix, elevationGainFromSamples, encodePolyline, friendVisibleRoute, movingLengthM, routeFromSamples, routeLengthM, simplifyRoute, splitsFromSamples, stepDistanceM, submittedRouteProblem, thinSamples, trimRouteEnds } from '../src/geo/route.js';
 
 /** A straight ~2 km line heading north from Lisbon, one point every ~10 m. */
 const line = Array.from({ length: 200 }, (_, i) => ({ latitude: 38.7 + i * 0.00009, longitude: -9.14 }));
@@ -118,6 +118,94 @@ describe('live recording helpers', () => {
     expect(thin[0]).toBe(track[0]);
     expect(thin.at(-1)).toBe(track.at(-1));
     expect(thin).toContain(track[51]);
+  });
+});
+
+describe('live GPS track (addFix)', () => {
+  const at = (i: number, extra: Record<string, unknown> = {}) => ({ ...line[i]!, time: i * 3000, accuracy: 5, ...extra });
+  const feed = (fixes: ReturnType<typeof at>[], typeKey = 'running') => fixes.reduce((t, f) => addFix(t, f, typeKey).track, emptyLiveTrack());
+
+  it('treats accuracy null as usable, and negative or over 50 m as not', () => {
+    expect(isUsableFix({ ...line[0]!, accuracy: null })).toBe(true);
+    expect(isUsableFix({ ...line[0]!, accuracy: -1 })).toBe(false);
+    expect(isUsableFix({ ...line[0]!, accuracy: 50 })).toBe(true);
+    expect(isUsableFix({ ...line[0]!, accuracy: 50.01 })).toBe(false);
+  });
+
+  it('matches the plain length on a clean track and counts every fix', () => {
+    const track = feed(line.map((_, i) => at(i)));
+    expect(track.distanceM).toBeCloseTo(routeLengthM(line), 0);
+    expect(track.stats).toMatchObject({ received: 200, accepted: 200, rejectedAccuracy: 0, rejectedJump: 0, gaps: 0 });
+  });
+
+  it('bridges a rejected fix on a bend with the shorter chord and records the refusal', () => {
+    // Out 100 m east, then 100 m north: the corner fix is inaccurate.
+    const corner = [
+      { latitude: 38.7, longitude: -9.14, time: 0, accuracy: 5 },
+      { latitude: 38.7, longitude: -9.13885, time: 30_000, accuracy: 120 },
+      { latitude: 38.7009, longitude: -9.13885, time: 60_000, accuracy: 5 },
+    ];
+    const track = corner.reduce((t, f) => addFix(t, f, 'running').track, emptyLiveTrack());
+    expect(track.stats.rejectedAccuracy).toBe(1);
+    expect(track.distanceM).toBeLessThan(150); // chord ≈ 141 m, the run was ≈ 200 m
+    expect(track.stats.gaps).toBe(1);
+    expect(track.stats.maxGapSec).toBe(60);
+  });
+
+  it('records a long time gap between accepted fixes', () => {
+    const fixes = [at(0), at(1), { ...at(2), time: 3000 + (GPS_GAP_S + 45) * 1000 }];
+    const track = feed(fixes);
+    expect(track.stats.gaps).toBe(1);
+    expect(track.stats.maxGapSec).toBe(GPS_GAP_S + 45);
+    expect(track.stats.gapM).toBeGreaterThan(0);
+  });
+
+  it('refuses a single GPS jump but follows a real move after three', () => {
+    const jump = { ...at(5), latitude: 38.75, time: 15_000 }; // ~5 km in 3 s
+    const clean = feed([at(0), at(1), at(2), at(3), at(4), jump, at(6), at(7)]);
+    expect(clean.stats.rejectedJump).toBe(1);
+    expect(clean.distanceM).toBeCloseTo(routeLengthM(line.slice(0, 8)), 0);
+    // A wrong first fix: the next ones all look like jumps until the track restarts.
+    const wrongStart = feed([{ ...at(0), latitude: 38.75 }, at(1), at(2), at(3), at(4)]);
+    expect(wrongStart.stats.rejectedJump).toBe(3);
+    expect(wrongStart.distanceM).toBeCloseTo(routeLengthM(line.slice(3, 5)), 0);
+  });
+
+  it('allows cycling speeds a run would refuse', () => {
+    const fast = [at(0), { ...at(50), time: 25_000 }]; // ~450 m in 25 s = 18 m/s
+    expect(feed(fast, 'running').stats.rejectedJump).toBe(1);
+    expect(feed(fast, 'cycling').stats.rejectedJump).toBe(0);
+  });
+
+  it('does not judge speed on fixes with equal or out-of-order timestamps a few metres apart', () => {
+    const track = feed([at(0), { ...at(1), time: 0 }]);
+    expect(track.stats.rejectedJump).toBe(0);
+  });
+
+  it('keeps splits on the same distance as the live track when a GPS jump occurs', () => {
+    const clean = line.map((_, i) => at(i));
+    const jumpy = clean.map((p, i) => (i === 100 ? { ...p, longitude: -9.1 } : p)); // ~3.5 km off for one fix
+    expect(splitsFromSamples(jumpy)).toEqual(splitsFromSamples(clean));
+    // Invalid (negative) accuracy is ignored for splits too.
+    const invalid = clean.map((p, i) => (i === 100 ? { ...p, longitude: -9.1, accuracy: -1 } : p));
+    expect(splitsFromSamples(invalid)).toEqual(splitsFromSamples(clean));
+  });
+
+  it('does not measure the jump when the track restarts', () => {
+    // A wrong first stretch far away, then the real run: the restart must not add the ~4 km between them.
+    const away = line.slice(0, 3).map((p, i) => ({ ...p, latitude: p.latitude + 0.04, time: i * 3000, accuracy: 5 }));
+    const real = line.map((p, i) => ({ ...p, time: (i + 3) * 3000, accuracy: 5 }));
+    const splits = splitsFromSamples([...away, ...real]);
+    expect(splits).toEqual(splitsFromSamples(line.map((_, i) => at(i))));
+  });
+
+  it('calls a session incomplete when gaps carry a real share of its distance', () => {
+    const base = { received: 100, accepted: 100, rejectedAccuracy: 0, rejectedJump: 0, gaps: 0, maxGapSec: 0, gapM: 0 };
+    expect(gpsQuality(base, 5000)).toBe('good');
+    expect(gpsQuality({ ...base, gaps: 1, maxGapSec: 30, gapM: 400 }, 5000)).toBe('incomplete');
+    expect(gpsQuality({ ...base, gaps: 1, maxGapSec: 90, gapM: 50 }, 5000)).toBe('incomplete');
+    expect(gpsQuality({ ...base, rejectedAccuracy: 60 }, 5000)).toBe('incomplete');
+    expect(gpsQuality({ ...base, received: 5, maxGapSec: 90 }, 50)).toBe('good');
   });
 });
 

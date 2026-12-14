@@ -1,4 +1,4 @@
-import { coachInviteMessage, failedSignInsMessage, newSignInMessage, passwordChangedMessage, renderEmail, resetPasswordMessage, verifyEmailMessage } from './mail-templates.js';
+import { coachInviteMessage, failedPasswordChecksMessage, failedSignInsMessage, newSignInMessage, passwordChangedMessage, renderEmail, resetPasswordMessage, verifyEmailMessage } from './mail-templates.js';
 import { assertHasBody } from './mail.service.js';
 
 const URL = 'https://api.example/api/v1/links/reset-password?token=abc_DEF-123456789012345';
@@ -65,4 +65,11 @@ describe('email look', () => {
   it('is declared dark so mail clients do not recolour it', () => {
     expect(failedSignInsMessage({ product: 'Ascensis', at }).html).toContain('<meta name="color-scheme" content="dark">');
   });
+});
+
+it('writes the signed-in password warning in Portuguese too', () => {
+  const mail = failedPasswordChecksMessage({ product: 'Ascensis', at: new Date(), lang: 'pt' });
+  expect(mail.text).toContain('Alguém com sessão iniciada na tua conta');
+  expect(mail.text).toContain('repõe já a palavra-passe');
+  expect(mail.text).not.toContain('Someone signed in');
 });

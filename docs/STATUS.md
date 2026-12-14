@@ -1,5 +1,54 @@
 # Status
 
+## 2026-12-14: Creator club privacy and counting fixes
+
+From an audit of the creator program.
+- A creator's roster CSV gave account names; it now gives character names.
+- Members saw each other's cards in club challenge standings. Those not on the club leaderboard now show as "Club member"; ranks and counts are unchanged.
+- A block between creator and member, either way, now ends the membership.
+- A minor who joined at sign-up (age unknown then) is removed, when their birth year is saved, from a club that hides from minors.
+- A code added during a free trial counted as paid, and "paying now" included trials. New `User.firstPaidAt` (migration `20261214160000_user_first_paid`, additive), set by the purchase webhook; both totals use real payments only.
+- Fixed the stale change-password test (400, not 401).
+- Verified: typecheck, lint (no errors), unit tests, all 429 API integration tests. Not verified: the app screens on a device or web, real store events, pt-PT on screen. Deploy the API first.
+- Existing data: accounts that paid before this migration have no `firstPaidAt`; their referral keeps its date, but a code added later counts only from the next renewal. Trial-only referrals wrongly marked paid before are not corrected and still count in both totals. Blocks and under-age memberships that already exist are not cleaned up.
+- Follow-up, same day: a club link's code now survives sign-in, email verification and setup (kept 7 days on the device, `lib/pendingJoin.ts`); a club can only be given to an account with a verified email (409 otherwise); of simultaneous token refreshes only one succeeds (the rest get 401, without ending the session family). Verified: all 430 API tests, typecheck, lint, unit tests, and on web: club link while signed out → sign-in → join screen. Not verified: the verify-email and setup paths on screen, any of it on iOS or Android.
+
+## 2026-12-14: Change email
+
+- Settings → Account → Change email: current password + new address; the change happens only after the new address confirms in the browser (1 h). The old address is notified at request and after the change, and can undo for 72 h (restores the address, signs everyone out, locks the password, mails a reset). Rules in API.md. Password changes and resets void a waiting request.
+- Additive: `EmailChange` table (migration `20261214150000_email_change`, rows removed after 30 days). Links are plain web pages, so no new app routes. Deploy the API before the app.
+- Verified: typecheck, lint (no errors), unit tests, all 423 API integration tests (8 new), and on web against the local API: open the form, request, waiting state, cancel. Not verified: iOS and Android, haptics (`saved`, `removed`), the emails and web pages as rendered by a real mail client and browser, pt-PT on screen.
+- Also fixed: change password now uses the sign-in pause, and a wrong current password answers 400 instead of 401, so the app no longer sends it twice (old builds included).
+- Also fixed: the fifth wrong password now warns a verified owner by email when it comes from change password or change email too (it used to warn only from sign-in). Verified: typecheck, lint, all 429 API integration tests (1 new). Not verified: the email in a real mail client.
+- That warning has its own wording for a signed-in session (English and pt-PT), without the sign-in email's "nobody got in". Verified: typecheck, lint, unit tests, all 430 API integration tests. Not verified: the email in a real mail client.
+- Not covered: an account still waiting to verify its first email cannot use this to fix a typo.
+
+## 2026-12-14: Milestone XP reminders
+
+- Fixed: a finished milestone with unclaimed XP never triggered the evening "XP waiting" reminder. Milestones end on `9999-12-31`; adding the claim grace gave `"+010000-01"`, which sorts before any real date as text, so the reminder service dropped them as expired. New `lastClaimDay` in `reminders/pick.ts` returns null for open-ended quests and is used by the service filter and by the "expires soon" check (which would otherwise have warned about milestones every evening).
+- A finished milestone is reminded about only for 7 days (the claim grace) after the local day it was finished (`completedAt`; none without it), via `lastReminderDay`. It stays claimable for ever; without this limit, the fix would have sent every reachable athlete with an old unclaimed milestone a push every evening, indefinitely.
+- The integration test `reminders.e2e-spec.ts` had been passing only on days when the daily quest draw included one a 6 km run completes; it failed on 14 Dec on a clean checkout too.
+- Verified: API unit tests (3 new in `pick.spec.ts`), `reminders.e2e-spec.ts` with a new case (a milestone finished 30 days ago gets no reminder), and the full integration suite except one auth test that failed while another session was editing auth (it passes run alone). Not verified: a reminder on a device.
+
+## 2026-12-14: Live GPS distance accuracy
+
+Follow-up to a GPS distance audit (a 10 km target run whose route measured 9.94 km).
+- Engine: one live rule, `addFix`, now drives live distance, `movingLengthM` and per-km splits (a first version left splits on the old rule, so a GPS jump made them too fast; fixed the same day, with tests): refuses fixes with negative accuracy, skips impossible jumps (12 m/s on foot, 30 cycling; 3 in a row restart the track), records gaps over 15 s (still bridged with the straight line) and counts received/accepted/refused fixes. `gpsQuality` flags a session as incomplete. Rules in PROGRESSION §13b. `ENGINE_VERSION` not bumped: no progression output changes, and a bump would recalculate every athlete.
+- App: distance, last fix and GPS counters are written to a small file every 2 s (was 15 s with the whole track) and restored over an older full copy of the same session; the warm-up fix (the green dot) seeds the track so the first metres are not lost; a distance target is reached only on the raw value and "to go" never shows 0.00 before then; the live screen warns "GPS signal incomplete" and, when only foreground location is granted, that locking the phone stops distance (in red with a distance target). pt-PT added.
+- API: additive `ActivityRoute.gpsDiagnostics` (JSONB, migration `20261214120000_activity_route_gps_diagnostics`) from an optional `gps` field on `POST /activities`, stored only with a route, never returned. Old apps send nothing; new apps on the old API have it stripped.
+- Verified: typecheck (all packages), lint (no errors), engine tests (10 new: accuracy null/-1/50/50.01, rejected corner fix, long gap, jump and reset, cycling speed, equal timestamps, quality, splits unchanged by a jump or an invalid fix, splits across a track restart), API and mobile unit tests. Not verified: anything on a device (sampling rate actually delivered, locked-phone behaviour, hard-kill recovery, the warm-up seed, the new lines on the live screen), the migration against a database (`pnpm test:e2e` not run), and that the 2 s tally write has no battery cost worth noting. No haptics changed.
+- Not done: diagnostics are not shown anywhere (query the DB); no platform workout-distance source for phone sessions; distance-target sessions are still allowed without background permission (warned, not blocked).
+
+## 2026-12-14: Disciplines overview
+
+- Profile cleanup: removed the Practice hours and My sports sections from Profile, since the Disciplines overview now covers both (hours, the next-rank progress line, and the hub action). The path card's Mastery figure now also shows the rank name (e.g. "1 h · Beginner"). Verified: typecheck, lint, mobile tests. Not verified on screen.
+
+- Added `/disciplines` (from the Profile tab's stats, a "Disciplines" card): your paths with power, mastery hours, one progress line (belt, next mastery tier) and an explicit action ("Open hub", "View belt path", "View path"); recent progression (≤5 items, 30 local days, hidden when empty); and other paths (removed or practised-only), which always open the detail view read-only, explain the re-enrolment rule and link on to the hub or belt page; "Add to paths" opens the editor with that path already in the draft. Routing: hub (BJJ, Strength, Running, Hybrid, CrossFit), else belt page (Judo, Karate), else a new generic detail view `/disciplines/[key]` (power, mastery, last practised, sessions this week, attributes, milestones, recent activity).
+- API: additive `GET /disciplines/overview`, one aggregated read with a fixed number of queries (no per-discipline calls). Recent progression uses existing milestones and power snapshots only (power measured from the last snapshot before the 30-day window); sessions this week are counted in the database; progression items for a removed path open its read-only detail view; mastery-tier changes are not in the feed because no per-discipline mastery history is stored.
+- Profile editor: discipline chips grouped by family (display only), a checkmark and a spoken "selected / not selected" state; removing shows "X removed from draft. Not saved yet." with Undo (removals stack and are put back one at a time, latest first, for 6 s; other edits stay); removing the main path no longer silently picks another: Save asks you to choose one, next to the Save button. Copy now reads "Years of practice before Ascensis" with "Count active practice only; do not count breaks." pt-PT added for all new text.
+- Telemetry: `disciplines_viewed`, `discipline_card_opened` (discipline, destination, active), `discipline_progression_opened`, `discipline_detail_viewed`: the Phase 4 inputs for deciding new hubs.
+- Verified: typechecks, lint (no new warnings), engine/mobile/API unit tests including week-boundary and timezone cases, and `test/disciplines-overview.e2e-spec.ts` plus `profile.e2e-spec.ts`. Not verified: any screen on web, iOS or Android; haptics (removing a discipline now uses `removed`, adding uses `tick`); pt-PT on screen. Path names (e.g. "The Binding Art") stay untranslated, as elsewhere.
+
 ## 2026-12-13: Integration tests green again
 
 - Fixed stale tests only: imports, detected and route tests used Strava as a source (now skipped by design); the hybrid combo test failed whenever its lifts and run fell in different months.

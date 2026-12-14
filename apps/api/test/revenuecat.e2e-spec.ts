@@ -103,5 +103,18 @@ describe('RevenueCat subscriptions', () => {
     expect((await t.prisma.referral.findFirstOrThrow({ where: { userId } })).firstPaidAt).toBeNull();
     await hook({ id: 'e8', type: 'RENEWAL', app_user_id: userId, period_type: 'NORMAL' }).expect(200);
     expect((await t.prisma.referral.findFirstOrThrow({ where: { userId } })).firstPaidAt).not.toBeNull();
+    expect((await t.prisma.user.findUniqueOrThrow({ where: { id: userId } })).firstPaidAt).not.toBeNull();
+  });
+
+  it('a code added during a free trial is not a payment; one added after paying is', async () => {
+    const code = `LATE${Date.now().toString(36).toUpperCase()}`.slice(0, 12);
+    await t.prisma.influencer.create({ data: { code, name: 'Creator', reportTokenHash: `late-test-${Date.now()}` } });
+    for (const [name, period, paid] of [['Trialist', 'TRIAL', false], ['Payer', 'NORMAL', true]] as const) {
+      const a = await createAthlete(t, name);
+      subscribers[a.id] = { coach: { expires_date: new Date(Date.now() + 7 * DAY).toISOString(), product_identifier: 'ascensis.coach.monthly' } };
+      await hook({ id: `late-${name}`, type: 'INITIAL_PURCHASE', app_user_id: a.id, period_type: period }).expect(200);
+      await t.api().post('/api/v1/me/referral').set(a.auth).send({ code }).expect(201);
+      expect(!!(await t.prisma.referral.findFirstOrThrow({ where: { userId: a.id } })).firstPaidAt).toBe(paid);
+    }
   });
 });

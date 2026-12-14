@@ -118,6 +118,14 @@ describe('authentication', () => {
     await t.api().post('/api/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }).expect(401);
   });
 
+  it('gives only one of several simultaneous refreshes a new session', async () => {
+    const a = await registerAthlete(t, 'Racer');
+    const results = await Promise.all([1, 2, 3].map(() => t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401, 401]);
+    const winner = results.find((r) => r.status === 200)!.body.refreshToken;
+    await t.api().post('/api/v1/auth/refresh').send({ refreshToken: winner }).expect(200);
+  });
+
   it('signs out by revoking the refresh token', async () => {
     const a = await registerAthlete(t, 'Logout');
     await t.api().post('/api/v1/auth/logout').send({ refreshToken: a.refreshToken }).expect(204);
@@ -126,7 +134,7 @@ describe('authentication', () => {
 
   it('changing the password requires the current one and ends other sessions', async () => {
     const a = await registerAthlete(t, 'Change');
-    await t.api().post('/api/v1/auth/change-password').set(a.auth).send({ currentPassword: 'wrong-password-here', newPassword: 'another-long-password' }).expect(401);
+    await t.api().post('/api/v1/auth/change-password').set(a.auth).send({ currentPassword: 'wrong-password-here', newPassword: 'another-long-password' }).expect(400);
     await t.api().post('/api/v1/auth/change-password').set(a.auth).send({ currentPassword: a.password, newPassword: 'another-long-password' }).expect(204);
     await t.api().post('/api/v1/auth/refresh').send({ refreshToken: a.refreshToken }).expect(401);
     await t.api().post('/api/v1/auth/login').send({ email: a.email, password: a.password }).expect(401);

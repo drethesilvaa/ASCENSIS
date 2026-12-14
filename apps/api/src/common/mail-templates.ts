@@ -276,3 +276,84 @@ export function failedSignInsMessage(p: { product: string; logoUrl?: string; nam
     footnote: `You receive this security notice at most once a day, when your ${p.product} account sees several wrong passwords in a row.`,
   });
 }
+
+/** As above, for guesses from a session that is already signed in, so it cannot say nobody got in. */
+export function failedPasswordChecksMessage(p: { product: string; logoUrl?: string; name?: string | null; at: Date; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    logoUrl: p.logoUrl,
+    subject: `Several wrong passwords on your ${p.product} account`,
+    preheader: 'Someone signed in to your account tried your password.',
+    eyebrow: 'Security notice',
+    heading: 'Wrong password while signed in',
+    name: p.name,
+    details: [{ label: 'When', value: when(p.at) }],
+    paragraphs: [
+      'Someone signed in to your account entered the wrong password several times while trying to change your password or email. We paused further attempts for a few minutes.',
+      'If it was you, wait a few minutes. If it was not, reset your password from the sign-in screen now. That signs out every device.',
+    ],
+    footnote: `You receive this security notice at most once a day, when your ${p.product} account sees several wrong passwords in a row.`,
+  });
+}
+
+/** To the new address: nothing changes until the button on that page is pressed. */
+export function confirmNewEmailMessage(p: { product: string; logoUrl?: string; name?: string | null; url: string; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    logoUrl: p.logoUrl,
+    subject: `Confirm your new ${p.product} email`,
+    preheader: 'Your email changes only after you confirm.',
+    eyebrow: 'Account',
+    heading: 'Confirm your new email',
+    name: p.name,
+    paragraphs: [`Confirm that you want to sign in to ${p.product} with this address. Until you do, nothing changes.`],
+    action: { label: 'Confirm new email', url: p.url },
+    expiry: 'This link expires in 1 hour and can be used once.',
+    footnote: 'If you did not ask for this, you can ignore this email.',
+  });
+}
+
+/** To the old address, as soon as a change is asked for. */
+export function emailChangeRequestedMessage(p: { product: string; logoUrl?: string; name?: string | null; newEmail: string; url: string; at: Date; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    logoUrl: p.logoUrl,
+    subject: `Email change requested for your ${p.product} account`,
+    preheader: 'If this was you, there is nothing to do here.',
+    eyebrow: 'Security notice',
+    heading: 'Email change requested',
+    name: p.name,
+    paragraphs: [
+      'Someone signed in to your account asked to change its email and entered your password.',
+      'If this was you, confirm from the email sent to the new address. If it was not, stop it with the button below.',
+    ],
+    details: [{ label: 'New email', value: p.newEmail }, { label: 'When', value: when(p.at) }],
+    action: { label: 'This was not me', url: p.url },
+    footnote: `You receive this security notice whenever an email change is requested for your ${p.product} account.`,
+  });
+}
+
+/** To the old address, after the change: the last place the owner can still be reached. */
+export function emailChangedMessage(p: { product: string; logoUrl?: string; name?: string | null; newEmail: string; url: string; at: Date; lang?: Lang }): RenderedEmail {
+  return renderEmail({
+    lang: p.lang,
+    product: p.product,
+    logoUrl: p.logoUrl,
+    subject: `Your ${p.product} email was changed`,
+    preheader: 'You can undo this for 72 hours.',
+    eyebrow: 'Security notice',
+    heading: 'Your email was changed',
+    name: p.name,
+    paragraphs: [
+      'Your account now signs in with a different email, and every device was signed out.',
+      'If you did this, there is nothing to do. If you did not, undo it with the button below.',
+    ],
+    details: [{ label: 'New email', value: p.newEmail }, { label: 'When', value: when(p.at) }],
+    action: { label: 'This was not me', url: p.url },
+    expiry: 'You can undo this for 72 hours.',
+    footnote: `You receive this security notice whenever the email of your ${p.product} account changes.`,
+  });
+}

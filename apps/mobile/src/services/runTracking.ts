@@ -78,6 +78,7 @@ export async function requestRunLocationPermission(): Promise<{ background: bool
 export async function startRunTracking(): Promise<{ background: boolean }> {
   const permission = await requestRunLocationPermission();
   if (!(await Location.hasServicesEnabledAsync())) throw new Error(tr('Location services are turned off on this device.'));
+  useLiveActivity.getState().setTrackingMode(permission.background ? 'background' : 'foreground');
 
   if (permission.background) {
     const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(RUN_LOCATION_TASK);
@@ -109,6 +110,7 @@ export async function resumeRunTrackingIfPossible(): Promise<boolean> {
   const foreground = await Location.getForegroundPermissionsAsync();
   if (foreground.status !== Location.PermissionStatus.GRANTED || !(await Location.hasServicesEnabledAsync())) return false;
   const background = await Location.getBackgroundPermissionsAsync().catch(() => ({ status: Location.PermissionStatus.DENIED }));
+  useLiveActivity.getState().setTrackingMode(background.status === Location.PermissionStatus.GRANTED ? 'background' : 'foreground');
   if (background.status !== Location.PermissionStatus.GRANTED) {
     if (!foregroundSubscription) {
       foregroundSubscription = await Location.watchPositionAsync(

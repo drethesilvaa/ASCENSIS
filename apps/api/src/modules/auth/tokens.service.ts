@@ -72,7 +72,10 @@ export class TokensService {
       await this.prisma.refreshToken.updateMany({ where: { familyId: stored.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
       throw new UnauthorizedException('This session was ended for your security. Sign in again.');
     }
-    await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+    // Taken only if still unused, so of several requests arriving at once a single one gets a new
+    // token. The others are refused without ending the family: that is two tabs or a retry racing.
+    const { count } = await this.prisma.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (count === 0) throw new UnauthorizedException('Your session has expired. Sign in again.');
     return { userId: stored.userId, familyId: stored.familyId };
   }
 

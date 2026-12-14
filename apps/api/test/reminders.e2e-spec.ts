@@ -32,6 +32,17 @@ describe('daily reminders', () => {
     expect(['claim_waiting', 'almost_there', 'claim_expiring']).toContain((sent[0]!.data as { reminder: string }).reminder);
     expect(await reminders(silent.id)).toHaveLength(0);
 
+    // A milestone finished long ago and never claimed is not reminded about any more.
+    const stale = await createAthlete(t, 'StaleMilestone', { disciplines: [{ key: 'running', isPrimary: true }] });
+    await log(t, stale, run(0, 6, 36));
+    await t.prisma.pushToken.create({ data: { userId: stale.id, token: `ExponentPushToken[reminder-${stale.id}]`, platform: 'ios' } });
+    // Only the milestone is left to claim, whichever dailies today's draw holds.
+    await t.prisma.userQuest.updateMany({ where: { userId: stale.id, status: 'completed', windowEnd: { lt: '9999-12-31' } }, data: { status: 'claimed', claimedAt: new Date() } });
+    await t.prisma.userQuest.updateMany({ where: { userId: stale.id, status: 'completed' }, data: { completedAt: new Date(Date.now() - 30 * 86_400_000) } });
+    const staleEvening = await localTime(t, stale.id, 19);
+    await service.runOnce(staleEvening);
+    expect((await reminders(stale.id)).filter((r) => (r.data as { reminder?: string }).reminder === 'claim_waiting')).toHaveLength(0);
+
     // Nothing at lunchtime.
     const other = await createAthlete(t, 'Lunch', { disciplines: [{ key: 'running', isPrimary: true }] });
     await log(t, other, run(0, 6, 36));

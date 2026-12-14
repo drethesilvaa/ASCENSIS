@@ -81,6 +81,22 @@ export const metricsSchema = metricsObject.default({});
 
 const instant = z.iso.datetime({ offset: true });
 
+
+const count = z.number().int().min(0).max(1_000_000);
+/** How complete a live session's GPS was; recorded by the app, kept for diagnosis only. */
+const gpsDiagnosticsSchema = z.object({
+  received: count,
+  accepted: count,
+  rejectedAccuracy: count,
+  rejectedJump: count,
+  gaps: count,
+  maxGapSec: z.number().int().min(0).max(7 * 86_400),
+  gapM: z.number().min(0).max(1_000_000),
+  trackingMode: z.enum(['background', 'foreground']).nullable(),
+  liveDistanceM: z.number().min(0).max(1_000_000),
+  routeDistanceM: z.number().min(0).max(1_000_000).nullable(),
+});
+
 export const createActivitySchema = z.object({
   typeKey: z.string().min(1).max(40),
   startedAt: instant,
@@ -105,6 +121,8 @@ export const createActivitySchema = z.object({
   savedRouteId: z.uuid().optional(),
   /** Recorded on the app's live screen rather than typed in: stored as source `live` (trusted like a manual entry). */
   live: z.boolean().default(false),
+  /** GPS diagnostics of a live phone session, stored with its route (internal, never shown). */
+  gps: gpsDiagnosticsSchema.optional(),
 });
 
 /**
@@ -114,7 +132,7 @@ export const createActivitySchema = z.object({
  */
 export const batchActivitiesSchema = z
   .object({
-    items: z.array(createActivitySchema.omit({ tagUserIds: true, coachWorkoutId: true, savedRouteId: true, live: true })).min(1).max(21),
+    items: z.array(createActivitySchema.omit({ tagUserIds: true, coachWorkoutId: true, savedRouteId: true, live: true, gps: true })).min(1).max(21),
     brick: z.boolean().default(false),
   })
   .refine((b) => !b.brick || (b.items.length >= 2 && b.items.length <= 6), { message: 'A brick session has 2 to 6 legs.', path: ['items'] });

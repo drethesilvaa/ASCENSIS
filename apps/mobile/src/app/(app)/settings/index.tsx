@@ -1,4 +1,5 @@
 import { ENGINE_VERSION } from '@ascensis/engine';
+import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
@@ -7,6 +8,7 @@ import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { useStaffCounts } from '@/api/staff';
+import { removed, saved } from '@/lib/cycleHaptics';
 import { CreatorCodeCard } from '@/components/game/CreatorCodeCard';
 import { cycleOffered } from '@/components/cycle/CycleCards';
 import { useAuth } from '@/stores/auth';
@@ -36,7 +38,7 @@ const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0
  * Every setting a person might look for, including the ones inside the
  * sub-screens, so "units" or "cheers" lands on the right screen in one tap.
  */
-function settingsIndex(actions: { theme: () => void; password: () => void; signOut: () => void; deleteAccount: () => void; tutorial: () => void }): SettingEntry[] {
+function settingsIndex(actions: { theme: () => void; email: () => void; password: () => void; signOut: () => void; deleteAccount: () => void; tutorial: () => void }): SettingEntry[] {
   const go = (path: Parameters<typeof router.push>[0]) => () => router.push(path);
   const web = (path: string) => () => void openWebPage(webPage(path));
   const health = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
@@ -74,6 +76,7 @@ function settingsIndex(actions: { theme: () => void; password: () => void; signO
     { id: 'support', title: 'Help and support', where: 'Help', icon: 'info', keywords: 'contact faq questions problem bug email', go: web('/support') },
     { id: 'privacy-policy', title: 'Privacy policy', where: 'Help', icon: 'scroll', keywords: 'legal', go: web('/privacy') },
     { id: 'terms', title: 'Terms of use', where: 'Help', icon: 'scroll', keywords: 'legal conditions rules', go: web('/terms') },
+    { id: 'email', title: 'Change email', where: 'Account', icon: 'mail', keywords: 'login security address account', go: actions.email },
     { id: 'password', title: 'Change password', where: 'Account', icon: 'lock', keywords: 'login security', go: actions.password },
     { id: 'sign-out', title: 'Sign out', where: 'Account', icon: 'close', keywords: 'log out logout leave', go: actions.signOut },
     { id: 'delete', title: 'Delete account', where: 'Account', icon: 'trash', keywords: 'remove close erase', go: actions.deleteAccount },
@@ -124,11 +127,13 @@ export default function Settings() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [query, setQuery] = useState('');
+  const [emailing, setEmailing] = useState(false);
 
   const index = useMemo(() => settingsIndex({
     // Settings on this screen open in place once the search is cleared.
     theme: () => setQuery(''),
-    password: () => { setQuery(''); setChanging(true); },
+    email: () => { setQuery(''); setChanging(false); setEmailing(true); },
+    password: () => { setQuery(''); setEmailing(false); setChanging(true); },
     signOut: () => void signOut(),
     deleteAccount: () => { setQuery(''); setDeleting(true); },
     tutorial: showTutorial,
@@ -271,7 +276,9 @@ export default function Settings() {
 
       <Section title="Account">
         <Card>
-          {changing ? (
+          {emailing ? (
+            <ChangeEmail current={me.data?.email} onClose={() => setEmailing(false)} />
+          ) : changing ? (
             <>
               {changePassword.error ? <Notice tone="danger">{errorMessage(changePassword.error)}</Notice> : null}
               <Field label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
@@ -283,6 +290,7 @@ export default function Settings() {
             </>
           ) : (
             <>
+              <ListItem icon="mail" title="Change email" onPress={() => setEmailing(true)} />
               <ListItem icon="lock" title="Change password" onPress={() => setChanging(true)} />
               <ListItem icon="close" title="Sign out" onPress={() => void signOut()} />
             </>
@@ -313,6 +321,53 @@ export default function Settings() {
       <T variant="tiny" center style={{ marginTop: space.xl }}>Ascensis · rules v{ENGINE_VERSION}</T>
       <T variant="tiny" center>{API_URL}</T>
     </Screen>
+  );
+}
+
+/**
+ * The address only changes once the link sent to the new one is confirmed, in the browser.
+ * That signs every device out, so this screen just says what to do next.
+ */
+function ChangeEmail({ current, onClose }: { current?: string; onClose: () => void }) {
+  const [newEmail, setNewEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const pending = useQuery({ queryKey: ['email-change'], queryFn: () => api<{ newEmail: string | null }>('/auth/change-email') });
+  const request = useApiMutation<{ newEmail: string; currentPassword: string }, { sent: boolean }>((body) => ({ path: '/auth/change-email', method: 'POST', body }));
+  const cancel = useApiMutation<void>(() => ({ path: '/auth/change-email', method: 'DELETE' }));
+  const waiting = pending.data?.newEmail;
+  const error = request.error ?? cancel.error;
+
+  return (
+    <>
+      <T variant="heading" style={{ marginBottom: space.sm }}>Change email</T>
+      {current ? <T variant="small" style={{ marginBottom: space.md }}>{`Current email: ${current}`}</T> : null}
+      {error ? <Notice tone="danger">{errorMessage(error)}</Notice> : null}
+      {waiting ? (
+        <>
+          <Notice tone="success">{`Waiting for you to confirm ${waiting}. Open the link we sent there. Then sign in with the new email.`}</Notice>
+          <Row>
+            <Button label="Close" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
+            <Button label="Cancel change" variant="secondary" loading={cancel.isPending} onPress={() => cancel.mutate(undefined, { onSuccess: () => { removed(); request.reset(); void pending.refetch(); } })} style={{ flex: 1 }} />
+          </Row>
+        </>
+      ) : (
+        <>
+          {request.data && !request.data.sent ? <Notice tone="danger">We could not send the email. Try again later.</Notice> : null}
+          <Field label="New email" value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+          <Field label="Current password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" hint="We send a link to the new address. Your email changes once you open it and confirm." />
+          <Row>
+            <Button label="Cancel" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
+            <Button
+              label="Send link"
+              loading={request.isPending}
+              disabled={!newEmail.includes('@') || !password}
+              onPress={() => request.mutate({ newEmail: newEmail.trim(), currentPassword: password }, { onSuccess: (r) => { if (!r.sent) return; saved(); setPassword(''); void pending.refetch(); } })}
+              style={{ flex: 1 }}
+            />
+          </Row>
+        </>
+      )}
+    </>
   );
 }
 

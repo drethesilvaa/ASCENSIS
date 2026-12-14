@@ -30,6 +30,11 @@ describe('creator clubs', () => {
     await t.api().post(`/api/v1/admin/creators/${creatorId}/club`).set(athlete.auth).send({ userId: athlete.id }).expect(403);
     await t.api().post(`/api/v1/admin/creators/${creatorId}/club`).set(admin.auth).send({ userId: '00000000-0000-4000-8000-000000000000' }).expect(404);
 
+    // An address nobody has proved is theirs gets no club.
+    await t.prisma.user.update({ where: { id: creator.id }, data: { emailVerifiedAt: null } });
+    await t.api().post(`/api/v1/admin/creators/${creatorId}/club`).set(admin.auth).send({ email: creator.email }).expect(409);
+    await t.prisma.user.update({ where: { id: creator.id }, data: { emailVerifiedAt: new Date() } });
+
     const club = (await t.api().post(`/api/v1/admin/creators/${creatorId}/club`).set(admin.auth).send({ userId: creator.id }).expect(201)).body;
     expect(club).toMatchObject({ name: "Rita Runs's club", kind: 'creator', ownerId: creator.id, influencerId: creatorId });
     clubId = club.id;
@@ -107,5 +112,61 @@ describe('creator clubs', () => {
     await t.api().post('/api/v1/organisations/join').set(late.auth).send({ code: 'RITA' }).expect(404);
     // Existing members keep their club.
     expect((await t.api().get(`/api/v1/organisations/${clubId}`).set(creator.auth).expect(200)).body.creator.active).toBe(false);
+  });
+
+  const onboard = (a: Athlete, birthYear: number) => t.api().post('/api/v1/me/onboarding').set(a.auth).send({ birthYear, disciplines: [] }).expect((res) => expect(res.status, JSON.stringify(res.body)).toBe(201));
+  const memberships = (userId: string) => t.prisma.organisationMember.count({ where: { userId, organisationId: clubId } });
+
+  it('gives the creator character names, never account names', async () => {
+    const fan = await createAthlete(t, 'Roster Realname');
+    // The test above turned the code off.
+    await t.api().patch(`/api/v1/admin/creators/${creatorId}`).set(admin.auth).send({ active: true }).expect(200);
+    await t.prisma.character.update({ where: { userId: fan.id }, data: { name: 'Shadowfox' } });
+    await t.api().post('/api/v1/organisations/join').set(fan.auth).send({ code: 'RITA' }).expect(200);
+    const roster = (await t.api().get(`/api/v1/organisations/${clubId}/roster.csv`).set(creator.auth).expect(200)).text;
+    expect(roster).toContain('Shadowfox');
+    expect(roster).not.toContain('Roster Realname');
+  });
+
+  it('hides members from each other in club challenges, but not from the creator', async () => {
+    const [one, two, shown] = [await createAthlete(t, 'Hidden One'), await createAthlete(t, 'Hidden Two'), await createAthlete(t, 'Shown Three')];
+    for (const a of [one, two]) await t.api().post('/api/v1/organisations/join').set(a.auth).send({ code: 'RITA' }).expect(200);
+    await t.api().post('/api/v1/organisations/join').set(shown.auth).send({ code: 'RITA', showOnLeaderboard: true }).expect(200);
+    const today = new Date().toISOString().slice(0, 10);
+    const challenge = await t.prisma.challenge.create({ data: { scope: 'organisation', title: 'Club week', objective: { kind: 'activity_count', target: 3 }, creatorId: creator.id, organisationId: clubId, startsOn: today, endsOn: '2999-01-01', rewardXp: 0 } });
+    for (const a of [one, two, shown]) await t.api().post(`/api/v1/challenges/${challenge.id}/join`).set(a.auth).expect(200);
+
+    type Row = { isMe: boolean; hidden: boolean; player: { userId: string; name: string } };
+    const seen = (await t.api().get(`/api/v1/challenges/${challenge.id}`).set(one.auth).expect(200)).body.standings as Row[];
+    expect(seen).toHaveLength(3);
+    expect(seen.filter((s) => s.hidden).map((s) => s.player.name)).toEqual(['Club member']);
+    expect(JSON.stringify(seen)).not.toContain(two.id);
+    expect(seen.map((s) => s.player.userId)).toEqual(expect.arrayContaining([one.id, shown.id]));
+
+    const asCreator = (await t.api().get(`/api/v1/challenges/${challenge.id}`).set(creator.auth).expect(200)).body.standings as Row[];
+    expect(asCreator.map((s) => s.player.userId)).toEqual(expect.arrayContaining([one.id, two.id, shown.id]));
+  });
+
+  it('removes a member on a block, from either side', async () => {
+    for (const fanBlocks of [false, true]) {
+      const fan = await createAthlete(t, fanBlocks ? 'Blocking Fan' : 'Blocked Fan');
+      await t.api().post('/api/v1/organisations/join').set(fan.auth).send({ code: 'RITA' }).expect(200);
+      const [from, to] = fanBlocks ? [fan, creator] : [creator, fan];
+      await t.api().post('/api/v1/safety/block').set(from.auth).send({ userId: to.id }).expect(204);
+      expect(await memberships(fan.id)).toBe(0);
+      await t.api().get(`/api/v1/organisations/${clubId}/posts`).set(fan.auth).expect(404);
+    }
+  });
+
+  it('takes a minor out of a club that hides from minors once their age is known', async () => {
+    const year = new Date().getUTCFullYear();
+    await t.prisma.profile.update({ where: { userId: creator.id }, data: { birthYear: year - 30, hideFromMinors: true } });
+    const minor = await signUpWith('Minor', { referralCode: 'RITA', joinCreatorClub: true });
+    const adult = await signUpWith('Adult', { referralCode: 'RITA', joinCreatorClub: true });
+    await onboard(minor, year - 14);
+    await onboard(adult, year - 25);
+    expect(await memberships(minor.id)).toBe(0);
+    expect(await memberships(adult.id)).toBe(1);
+    await t.prisma.profile.update({ where: { userId: creator.id }, data: { hideFromMinors: false } });
   });
 });

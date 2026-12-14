@@ -17,10 +17,9 @@ import { Avatar } from '@/components/art/Avatar';
 import { useMyBanner } from '@/components/art/banners';
 import type { PlayerCard } from '@/api/types';
 import { copy } from '@/edition';
-import { Async, Button, Card, Chip, Icon, IconButton, ListItem, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
-import { nextTier, profileWords as w, tierName } from '@/lib/profileWords';
+import { Async, Button, Card, Chip, Icon, IconButton, Pill, ProgressBar, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
+import { profileWords as w } from '@/lib/profileWords';
 import { BeltGameLine } from '@/components/game/BjjGameCard';
-import { hubsFor, SPORT_META } from '@/components/game/SportHub';
 import { colors, space } from '@/theme';
 import { dateLocale, useT } from '@/lib/i18n';
 import { catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen } from '@/lib/assessmentLinks';
@@ -132,7 +131,7 @@ function ProgressTab() {
   );
 }
 
-/** Your character in numbers: rank and power, attributes, practice hours, belts, sports, and the tools behind them. */
+/** Your character in numbers: rank and power, attributes, disciplines, belts, and the tools behind them. */
 function StatsTab() {
   const me = useMe();
   const player = usePlayer(me.data?.id);
@@ -145,7 +144,6 @@ function StatsTab() {
         const unlockedClasses = o.classes.filter((c) => c.unlocked);
         const assessed = o.attributes.filter((a) => a.layer === 'core' && a.current !== null).length;
         const toPotential = Math.max(0, POTENTIAL_CONFIG.minAssessedForBand - assessed);
-        const hubs = hubsFor(me.data?.disciplines);
         return (
           <>
             <Card onPress={() => router.push('/power')} label="Power and rank" style={{ marginTop: space.md }}>
@@ -165,33 +163,16 @@ function StatsTab() {
             <EvolutionCard raceKey={o.character.raceKey} evolutions={o.evolutions} style={{ marginTop: space.md }} />
             {player.data ? <AttributesCard player={player.data.player} isMe summary={player.data.publicSummary} /> : null}
 
-            <Section title={w.mastery}>
-              {o.disciplineMastery.length === 0 ? (
-                <Card><T variant="small" center>{w.masteryEmpty}</T></Card>
-              ) : (
-                <Card style={{ paddingVertical: space.sm }}>
-                  {o.disciplineMastery.map((m) => {
-                    const next = nextTier(m.hours);
-                    return (
-                      <View key={m.disciplineKey} style={{ paddingVertical: space.sm }}>
-                        <Row>
-                          <Icon name="book" size={18} color={colors.textMuted} />
-                          <T variant="body" style={{ flex: 1 }}>{m.name}</T>
-                          <T variant="small">{Math.round(m.hours)} h</T>
-                          <Pill label={tierName(m.tier)} color={m.hours >= 100 ? colors.gold : colors.textMuted} />
-                        </Row>
-                        {next ? (
-                          <View style={{ marginTop: space.xs, marginLeft: 18 + space.md }}>
-                            <ProgressBar value={m.hours - next.from} max={next.minHours - next.from} />
-                            <T variant="tiny" style={{ marginTop: 2 }}>{Math.ceil(next.minHours - m.hours)} h to {next.name}</T>
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </Card>
-              )}
-            </Section>
+            <Card onPress={() => router.push('/disciplines')} label="Disciplines" style={{ marginTop: space.md }}>
+              <Row>
+                <Icon name="compass" size={20} color={colors.gold} />
+                <View style={{ flex: 1 }}>
+                  <T variant="heading">Disciplines</T>
+                  <T variant="small">Your paths, their power and mastery, and recent progression</T>
+                </View>
+                <Icon name="chevronRight" size={16} color={colors.textFaint} />
+              </Row>
+            </Card>
 
             {(belts.data?.items ?? []).length ? (
               <Section title="Belts">
@@ -213,13 +194,6 @@ function StatsTab() {
               </Section>
             ) : null}
 
-            {hubs.length ? (
-              <Section title="My sports">
-                <Card style={{ paddingVertical: space.xs }}>
-                  {hubs.map((h) => <ListItem key={h} icon={SPORT_META[h].icon} title={SPORT_META[h].title} detail={SPORT_META[h].sport} onPress={() => router.push(SPORT_META[h].route)} />)}
-                </Card>
-              </Section>
-            ) : null}
 
             <Section title={w.journey}>
               <View style={styles.tiles}>

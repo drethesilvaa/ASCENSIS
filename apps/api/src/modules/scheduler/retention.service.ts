@@ -15,6 +15,7 @@ const MAX_BATCHES = 40;
  * - Refresh tokens until a day past expiry. An expired token's JWT is rejected anyway, so reuse
  *   detection only needs the unexpired ones.
  * - Email verification and password reset tokens until a day past expiry.
+ * - Email changes for 30 days (they hold the old address, for the undo link).
  * - Calculation runs with no changes are dropped (none are written any more; this clears old ones).
  *   Runs older than RUN_DAYS go once no snapshot points at them (snapshots cascade from their run).
  * - Power and attribute snapshots: everything for SNAPSHOT_FULL_DAYS (rivalries, ascent rate and the
@@ -45,6 +46,8 @@ const RULES: Rule[] = [
   { name: 'refresh tokens', sql: batched('RefreshToken', `"expiresAt" < $1`), params: (now) => [ago(now, 1)] },
   { name: 'email verification tokens', sql: batched('EmailVerificationToken', `"expiresAt" < $1`), params: (now) => [ago(now, 1)] },
   { name: 'password reset tokens', sql: batched('PasswordResetToken', `"expiresAt" < $1`), params: (now) => [ago(now, 1)] },
+  // Well past the 72 hours in which a change can be undone.
+  { name: 'email changes', sql: batched('EmailChange', `"createdAt" < $1`), params: (now) => [ago(now, 30)] },
   { name: 'power snapshots', sql: weekly('PowerSnapshot', '"userId"'), params: (now) => [ago(now, SNAPSHOT_FULL_DAYS)] },
   { name: 'attribute snapshots', sql: weekly('AttributeSnapshot', '"userId", "attributeKey"'), params: (now) => [ago(now, SNAPSHOT_FULL_DAYS)] },
   {

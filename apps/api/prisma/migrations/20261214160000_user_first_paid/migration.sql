@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "firstPaidAt" TIMESTAMP(3);

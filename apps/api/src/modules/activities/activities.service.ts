@@ -344,7 +344,7 @@ export class ActivitiesService {
   async create(userId: string, dto: CreateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const { route, savedRouteId, live, ...activityDto } = dto;
+      const { route, savedRouteId, live, gps, ...activityDto } = dto;
       if (route) {
         const problem = submittedRouteProblem(route, dto.typeKey, dto.metrics?.distanceKm);
         if (problem) {
@@ -358,7 +358,7 @@ export class ActivitiesService {
       }
       if (result.outcome !== 'stored') throw new ConflictException('This activity already exists.');
       if (route) {
-        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: decodePolyline(route)!.length } });
+        await tx.activityRoute.create({ data: { activityId: result.activity.id, userId, polyline: route, points: decodePolyline(route)!.length, ...(gps ? { gpsDiagnostics: gps } : {}) } });
       }
       if (savedRouteId) await linkSavedRoute(tx, userId, result.activity.id, savedRouteId);
       const changedDates = await recomputeRecords({ tx, userId }, result.recordKeys);

@@ -37,6 +37,11 @@ export class AppLinks {
     return `${base}/api/v1/links/${action}?token=${encodeURIComponent(token)}${lang === 'pt' ? '&lang=pt' : ''}`;
   }
 
+  /** A link of the email-change flow. These stay in the browser and never open the app. */
+  emailChangeLink(action: 'confirm' | 'undo', token: string, lang: 'en' | 'pt' = 'en'): string {
+    return `${this.apiBase}/api/v1/links/email-change/${action}?token=${encodeURIComponent(token)}${lang === 'pt' ? '&lang=pt' : ''}`;
+  }
+
   /** The emblem at the top of every email (BrandController). */
   get emailLogoUrl(): string {
     return `${this.apiBase}/api/v1/brand/email-logo.png`;

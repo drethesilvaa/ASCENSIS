@@ -147,12 +147,12 @@ export function simplifyRoute(points: readonly LatLng[], maxPoints = ROUTE_MAX_P
 /**
  * Turns the raw GPS samples of a session into a stored route, or null when
  * there is nothing worth drawing (no GPS, under 200 m, or a single spot).
- * Samples with poor accuracy (over 50 m) are dropped.
+ * Samples with poor accuracy (over 50 m) or an invalid one (negative, as iOS reports it) are dropped.
  */
 export function routeFromSamples(samples: readonly RouteSample[]): string | null {
   const clean = samples.filter(
     (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude) && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180
-      && !(s.latitude === 0 && s.longitude === 0) && (s.accuracy == null || s.accuracy < 0 || s.accuracy <= 50),
+      && !(s.latitude === 0 && s.longitude === 0) && (s.accuracy == null || (s.accuracy >= 0 && s.accuracy <= 50)),
   );
   if (clean.length < 5 || routeLengthM(clean) < 200) return null;
   return encodePolyline(simplifyRoute(clean));
@@ -211,12 +211,23 @@ const STOPPED_MIN_GAP_S = 10;
  * kilometre, a split falls outside 2:10–30:00 (bad GPS, not a run) or the
  * splits add up to more than the session lasted.
  */
-export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: number | null, durationSec?: number | null): number[] | null {
-  const pts = samples
+export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: number | null, durationSec?: number | null, typeKey?: string | null): number[] | null {
+  const sorted = samples
     .filter((p) => Number.isFinite(p.time) && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.accuracy == null || p.accuracy <= SPLIT_MAX_ACCURACY_M))
     .sort((a, b) => a.time - b.time);
+  // Same rule as live distance (addFix): only accepted fixes, and a track restart after
+  // repeated jumps starts a new stretch, so the jump itself is never measured.
+  const pts: TimedSample[] = [];
+  let track = emptyLiveTrack();
+  let stretch = 0;
+  for (const p of sorted) {
+    const step = addFix(track, p, typeKey);
+    track = step.track;
+    if (step.verdict === 'reset') stretch += 1;
+    if (step.verdict === 'accepted' || step.verdict === 'reset') pts.push({ ...p, segment: (p.segment ?? 0) * 1_000_000 + stretch });
+  }
   if (pts.length < 2) return null;
-  const gpsM = movingLengthM(pts);
+  const gpsM = track.distanceM;
   if (gpsM < 1000) return null;
   const ratio = totalKm && totalKm > 0 ? (totalKm * 1000) / gpsM : 1;
   const scale = ratio >= 0.85 && ratio <= 1.15 ? ratio : 1;
@@ -251,31 +262,136 @@ export function splitsFromSamples(samples: readonly TimedSample[], totalKm?: num
 /** Fixes less accurate than this are left out of a live session's distance (same bar as routes). */
 export const LIVE_MAX_ACCURACY_M = 50;
 
-/** True when a GPS fix is good enough to count toward distance. */
+/**
+ * True when a GPS fix is good enough to count toward distance. A negative accuracy is
+ * how iOS marks an invalid fix, so it is refused; a missing one (some imports) is allowed.
+ */
 export function isUsableFix(s: RouteSample): boolean {
   return Number.isFinite(s.latitude) && Number.isFinite(s.longitude) && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180
-    && !(s.latitude === 0 && s.longitude === 0) && (s.accuracy == null || s.accuracy < 0 || s.accuracy <= LIVE_MAX_ACCURACY_M);
+    && !(s.latitude === 0 && s.longitude === 0) && (s.accuracy == null || (Number.isFinite(s.accuracy) && s.accuracy >= 0 && s.accuracy <= LIVE_MAX_ACCURACY_M));
 }
+
+/**
+ * Two accepted fixes further apart in time than this are a GPS gap (signal lost, a
+ * locked phone without background location, the app suspended). The straight line
+ * between them is still counted, since it is the least the athlete covered, but the
+ * gap is recorded so the session can say its distance may be short.
+ */
+export const GPS_GAP_S = 15;
+/** Fastest believable speed per sport, in m/s; a fix implying more is a GPS jump. */
+const MAX_SPEED_MS: Record<string, number> = { cycling: 30, handcycling: 25 };
+const DEFAULT_MAX_SPEED_MS = 12;
+export const maxSpeedMs = (typeKey?: string | null): number => (typeKey && MAX_SPEED_MS[typeKey]) || DEFAULT_MAX_SPEED_MS;
+/**
+ * After this many fixes in a row refused as jumps, the earlier position is the wrong
+ * one (the first fix was off, or the athlete really is elsewhere): the track restarts
+ * from the new position without adding distance for the jump.
+ */
+const JUMP_RESET_FIXES = 3;
+
+/** Counters describing how complete a live session's GPS was. */
+export interface GpsStats {
+  /** Fixes delivered by the device. */
+  received: number;
+  /** Fixes that counted toward distance. */
+  accepted: number;
+  /** Refused for poor or invalid accuracy. */
+  rejectedAccuracy: number;
+  /** Refused as an impossible jump. */
+  rejectedJump: number;
+  /** Gaps of more than GPS_GAP_S between accepted fixes. */
+  gaps: number;
+  /** Longest gap, in seconds. */
+  maxGapSec: number;
+  /** Straight-line metres counted across gaps (the part of the distance that may be short). */
+  gapM: number;
+}
+
+export const EMPTY_GPS_STATS: GpsStats = { received: 0, accepted: 0, rejectedAccuracy: 0, rejectedJump: 0, gaps: 0, maxGapSec: 0, gapM: 0 };
+
+export interface LiveTrack {
+  distanceM: number;
+  /** Last fix that counted toward the distance. */
+  lastFix: TimedSample | null;
+  /** Jumps refused in a row since the last accepted fix. */
+  jumpStreak: number;
+  stats: GpsStats;
+}
+
+export type FixVerdict = 'accepted' | 'accuracy' | 'jump' | 'reset';
+
+/**
+ * Feeds one fix into a live track. The one rule for live distance, also used to
+ * measure a recorded track afterwards, so both always agree:
+ * - fixes with poor accuracy are refused;
+ * - two fixes in different segments (a pause) are never joined;
+ * - a fix implying an impossible speed is refused, unless several in a row do;
+ * - a long time gap is bridged with a straight line and recorded.
+ */
+export function addFix(track: LiveTrack, fix: TimedSample, typeKey?: string | null): { track: LiveTrack; verdict: FixVerdict } {
+  const stats = { ...track.stats, received: track.stats.received + 1 };
+  if (!isUsableFix(fix)) return { track: { ...track, stats: { ...stats, rejectedAccuracy: stats.rejectedAccuracy + 1 } }, verdict: 'accuracy' };
+  const last = track.lastFix;
+  const sameSegment = !!last && (last.segment ?? 0) === (fix.segment ?? 0);
+  if (!last || !sameSegment) {
+    return { track: { ...track, lastFix: fix, jumpStreak: 0, stats: { ...stats, accepted: stats.accepted + 1 } }, verdict: 'accepted' };
+  }
+  const meters = haversineM(last, fix);
+  const seconds = Number.isFinite(fix.time) && Number.isFinite(last.time) ? (fix.time - last.time) / 1000 : 0;
+  // Fixes a few metres apart can come with equal or tiny time steps; only judge speed over a real interval.
+  const speed = seconds > 0 ? meters / seconds : meters > 50 ? Infinity : 0;
+  // Allow GPS error on top of the speed: two fixes 20 m off each other one second apart are noise, not a sprint.
+  const slackM = Math.max(10, (fix.accuracy ?? 0) + (last.accuracy ?? 0));
+  if (speed > maxSpeedMs(typeKey) && meters > slackM) {
+    if (track.jumpStreak + 1 >= JUMP_RESET_FIXES) {
+      return { track: { ...track, lastFix: fix, jumpStreak: 0, stats: { ...stats, accepted: stats.accepted + 1, rejectedJump: stats.rejectedJump + 1 } }, verdict: 'reset' };
+    }
+    return { track: { ...track, jumpStreak: track.jumpStreak + 1, stats: { ...stats, rejectedJump: stats.rejectedJump + 1 } }, verdict: 'jump' };
+  }
+  if (seconds > GPS_GAP_S) {
+    stats.gaps += 1;
+    stats.maxGapSec = Math.max(stats.maxGapSec, Math.round(seconds));
+    stats.gapM += meters;
+  }
+  stats.accepted += 1;
+  return { track: { distanceM: track.distanceM + meters, lastFix: fix, jumpStreak: 0, stats }, verdict: 'accepted' };
+}
+
+export const emptyLiveTrack = (): LiveTrack => ({ distanceM: 0, lastFix: null, jumpStreak: 0, stats: { ...EMPTY_GPS_STATS } });
 
 /**
  * Metres added by `next` to a live distance whose last usable fix was `last`.
  * Zero across a pause (different segments) or when either fix is unusable.
+ * Kept for callers that only need one step; it applies no jump rule.
  */
 export function stepDistanceM(last: TimedSample | null | undefined, next: TimedSample): number {
   if (!last || !isUsableFix(last) || !isUsableFix(next) || (last.segment ?? 0) !== (next.segment ?? 0)) return 0;
   return haversineM(last, next);
 }
 
-/** Length of a track, skipping unusable fixes and never joining points across a pause. */
-export function movingLengthM(samples: readonly TimedSample[]): number {
-  let total = 0;
-  let last: TimedSample | null = null;
-  for (const s of samples) {
-    if (!isUsableFix(s)) continue;
-    total += stepDistanceM(last, s);
-    last = s;
-  }
-  return total;
+/** Length of a track under the live rule (addFix): unusable fixes and jumps skipped, pauses never joined. */
+export function movingLengthM(samples: readonly TimedSample[], typeKey?: string | null): number {
+  let track = emptyLiveTrack();
+  for (const s of samples) track = addFix(track, s, typeKey).track;
+  return track.distanceM;
+}
+
+/** A gap share above this, or one gap longer than GPS_GAP_LONG_S, makes the distance "incomplete". */
+const GPS_GAP_SHARE = 0.05;
+const GPS_GAP_LONG_S = 60;
+/** Below this many accepted fixes the session is too short to judge. */
+const GPS_MIN_FIXES = 20;
+
+/**
+ * Whether a session's GPS distance can be trusted: `incomplete` when gaps make up a
+ * real part of it (signal lost, phone locked) or most fixes were refused.
+ */
+export function gpsQuality(stats: GpsStats, distanceM: number): 'good' | 'incomplete' {
+  if (stats.received < GPS_MIN_FIXES) return 'good';
+  if (stats.maxGapSec >= GPS_GAP_LONG_S) return 'incomplete';
+  if (distanceM > 0 && stats.gapM / distanceM > GPS_GAP_SHARE) return 'incomplete';
+  if ((stats.rejectedAccuracy + stats.rejectedJump) / stats.received > 0.5) return 'incomplete';
+  return 'good';
 }
 
 /** Climb smaller than this is treated as GPS altitude noise. */

@@ -887,16 +887,16 @@ export function DurationField({ label, seconds, onChange, error, showHours = tru
   );
 }
 
-export function Chip({ label, selected, onPress, color = colors.text, icon }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
+export function Chip({ label, selected, onPress, color = colors.text, icon, accessibilityLabel, haptic = true }: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName; /** Overrides the spoken label, e.g. to say the selected state outright. */ accessibilityLabel?: string; /** false: the caller gives its own feedback (e.g. `removed`). */ haptic?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={trMaybe(label)}
+      accessibilityLabel={trMaybe(accessibilityLabel ?? label)}
       accessibilityState={{ selected: !!selected }}
       disabled={!onPress}
       // 36 pt tall to keep rows compact; the slop brings the touch area to the 44 pt minimum.
       hitSlop={(HIT - 36) / 2}
-      onPress={() => { tap(); onPress?.(); }}
+      onPress={() => { if (haptic) tap(); onPress?.(); }}
       style={[styles.chip, selected ? { borderColor: `${color}AA`, backgroundColor: `${color}14` } : null]}>
       {icon ? <Icon name={icon} size={14} color={selected ? color : colors.textMuted} /> : null}
       <Text style={[styles.chipLabel, selected ? { color: readable(color) } : null]}>{label}</Text>

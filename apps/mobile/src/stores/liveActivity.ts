@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { elevationGainFromSamples, isUsableFix, routeFromSamples, splitsFromSamples, stepDistanceM, thinSamples, type StrengthSet } from '@ascensis/engine';
+import { addFix, decodePolyline, elevationGainFromSamples, EMPTY_GPS_STATS, routeFromSamples, routeLengthM, splitsFromSamples, thinSamples, type GpsStats, type StrengthSet } from '@ascensis/engine';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import type { WatchEnded, WatchMetrics } from '../../modules/ascensis-watch';
@@ -28,6 +28,12 @@ export interface LiveSession {
   distanceM: number;
   /** Last fix that counted toward the distance. */
   lastFix: TimedRouteSample | null;
+  /** Fixes refused as GPS jumps in a row since the last accepted one. */
+  jumpStreak?: number;
+  /** How complete the GPS was: fixes received, refused, gaps. */
+  gpsStats?: GpsStats;
+  /** How the phone records: in the background (screen may lock) or only while the app is open. */
+  trackingMode?: 'background' | 'foreground' | null;
   /** A finished GPS session (run, walk or ride) waiting for the log form to be submitted. */
   pendingRun: PendingRun | null;
   /**
@@ -63,22 +69,43 @@ export interface PendingRun {
   splitsSecPerKm: number[] | null;
   elevationGainM: number | null;
   savedRouteId?: string | null;
+  /** GPS diagnostics sent with the session (not shown to the athlete). */
+  gps?: GpsDiagnostics | null;
+}
+
+/** What the API stores about a live session's GPS, to explain a distance that looks short. */
+export interface GpsDiagnostics extends GpsStats {
+  trackingMode: 'background' | 'foreground' | null;
+  /** Live distance in metres (the session's distance before rounding). */
+  liveDistanceM: number;
+  /** Length of the stored, simplified route in metres. */
+  routeDistanceM: number | null;
 }
 
 const KEY = 'ascensis.live-session';
 const file = () => new File(Paths.document, 'ascensis-live-session.json');
+/**
+ * The small, fast-changing part of a GPS session (distance, last fix, counters), written
+ * every couple of seconds so a hard kill loses almost nothing; the whole track is heavier
+ * and written less often. On restore, the tally wins when it belongs to the same session.
+ */
+const TALLY_KEY = 'ascensis.live-tally';
+const tallyFile = () => new File(Paths.document, 'ascensis-live-tally.json');
+type Tally = Pick<LiveSession, 'startedAt' | 'distanceM' | 'lastFix' | 'jumpStreak' | 'gpsStats'>;
 /** Sports whose distance and route the phone records itself with GPS (on a watch, the watch does). */
 export const PHONE_GPS_TYPES: readonly string[] = ['running', 'walking', 'cycling', 'wheelchair_racing', 'handcycling'];
 /** GPS sports read as speed (km/h, mph) rather than pace. */
 export const SPEED_TYPES: readonly string[] = ['cycling', 'handcycling'];
 export const tracksPhoneGps = (typeKey: string): boolean => PHONE_GPS_TYPES.includes(typeKey);
 
-const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], rounds: 0, pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, pendingRun: null, device: 'phone' };
+const EMPTY: LiveSession = { startedAt: null, typeKey: 'strength_training', sets: [], rounds: 0, pausedAt: null, pausedMs: 0, routeSamples: [], segment: 0, distanceM: 0, lastFix: null, jumpStreak: 0, gpsStats: EMPTY_GPS_STATS, trackingMode: null, pendingRun: null, device: 'phone' };
 /** Track points kept in memory; past this the track is thinned (the distance is kept separately). */
 const MAX_ROUTE_SAMPLES = 6_000;
-/** GPS samples are written to disk at most this often; any other change is written at once. */
+/** The whole track is written to disk at most this often; any other change is written at once. */
 const SAMPLE_WRITE_INTERVAL_MS = 15_000;
-const RESET_TRACK = { routeSamples: [], segment: 0, distanceM: 0, lastFix: null } satisfies Partial<LiveSession>;
+/** Distance and last fix are written at most this often (a small file). */
+const TALLY_WRITE_INTERVAL_MS = 2_000;
+const RESET_TRACK = { routeSamples: [], segment: 0, distanceM: 0, lastFix: null, jumpStreak: 0, gpsStats: EMPTY_GPS_STATS, trackingMode: null } satisfies Partial<LiveSession>;
 const samplesBeforeHydration: TimedRouteSample[] = [];
 
 async function read(): Promise<LiveSession | null> {
@@ -109,6 +136,34 @@ async function write(session: LiveSession): Promise<void> {
   }
 }
 
+async function readTally(): Promise<Tally | null> {
+  try {
+    if (Platform.OS === 'web') {
+      const raw = globalThis.localStorage?.getItem(TALLY_KEY);
+      return raw ? (JSON.parse(raw) as Tally) : null;
+    }
+    const f = tallyFile();
+    return f.exists ? (JSON.parse(await f.text()) as Tally) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeTally(tally: Tally): Promise<void> {
+  try {
+    const json = JSON.stringify(tally);
+    if (Platform.OS === 'web') {
+      globalThis.localStorage?.setItem(TALLY_KEY, json);
+      return;
+    }
+    const f = tallyFile();
+    if (!f.exists) f.create();
+    await f.write(json);
+  } catch {
+    // As for the session file: only matters if the app is also killed.
+  }
+}
+
 /** Active (unpaused) seconds of a session at `now`. */
 export function activeSeconds(s: Pick<LiveSession, 'startedAt' | 'pausedAt' | 'pausedMs'>, now = Date.now()): number {
   if (!s.startedAt) return 0;
@@ -130,6 +185,7 @@ interface LiveActivityState extends LiveSession {
   setSets: (sets: StrengthSet[]) => void;
   setRounds: (rounds: number) => void;
   addRouteSample: (sample: TimedRouteSample) => void;
+  setTrackingMode: (mode: 'background' | 'foreground') => void;
   finishRun: () => PendingRun | null;
   clearPendingRun: () => void;
   clear: () => void;
@@ -157,14 +213,22 @@ interface LiveActivityState extends LiveSession {
 
 const snapshot = (s: LiveSession): LiveSession => ({
   startedAt: s.startedAt, typeKey: s.typeKey, sets: s.sets, pausedAt: s.pausedAt, pausedMs: s.pausedMs,
-  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null, target: s.target ?? null, rounds: s.rounds ?? 0,
+  routeSamples: s.routeSamples, segment: s.segment, distanceM: s.distanceM, lastFix: s.lastFix, jumpStreak: s.jumpStreak ?? 0, gpsStats: s.gpsStats ?? EMPTY_GPS_STATS, trackingMode: s.trackingMode ?? null, pendingRun: s.pendingRun, device: s.device, savedRouteId: s.savedRouteId ?? null, target: s.target ?? null, rounds: s.rounds ?? 0,
 });
 let sampleWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let tallyWriteTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useLiveActivity = create<LiveActivityState>((set, get) => {
+  const flushTally = () => {
+    if (tallyWriteTimer) clearTimeout(tallyWriteTimer);
+    tallyWriteTimer = null;
+    const s = get();
+    void writeTally({ startedAt: s.startedAt, distanceM: s.distanceM, lastFix: s.lastFix, jumpStreak: s.jumpStreak ?? 0, gpsStats: s.gpsStats ?? EMPTY_GPS_STATS });
+  };
   const flush = () => {
     if (sampleWriteTimer) clearTimeout(sampleWriteTimer);
     sampleWriteTimer = null;
+    flushTally();
     void write(snapshot(get()));
   };
   const change = (patch: Partial<LiveSession>) => {
@@ -172,14 +236,16 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
     flush();
   };
   // A GPS fix arrives about every second; rewriting the whole track each time would be wasteful,
-  // so samples are batched. Losing up to SAMPLE_WRITE_INTERVAL_MS of track on a hard kill is acceptable.
+  // so the track is batched. The distance itself is written to a small file every couple of
+  // seconds, so a hard kill loses at most that much distance (and up to 15 s of drawn track).
   const changeSamples = (patch: Partial<LiveSession>) => {
     set(patch);
+    tallyWriteTimer ??= setTimeout(flushTally, TALLY_WRITE_INTERVAL_MS);
     sampleWriteTimer ??= setTimeout(flush, SAMPLE_WRITE_INTERVAL_MS);
   };
   // Going to the background is when the OS may kill the app: write what is pending now.
   AppState.addEventListener('change', (state) => {
-    if (state !== 'active' && sampleWriteTimer) flush();
+    if (state !== 'active' && (sampleWriteTimer || tallyWriteTimer)) flush();
   });
   return {
     ...EMPTY,
@@ -203,17 +269,22 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       }
       if (!current.startedAt || current.pausedAt || !tracksPhoneGps(current.typeKey)) return;
       const previous = current.routeSamples.at(-1);
-      // Ignore duplicate callbacks and obviously invalid coordinates. The engine performs the
-      // stricter accuracy filtering when the route is encoded for upload.
-      if (!Number.isFinite(sample.latitude) || !Number.isFinite(sample.longitude) || (previous && sample.time <= previous.time)) return;
+      // Ignore duplicate callbacks, out-of-order or invalid timestamps and invalid coordinates.
+      // The engine's live rule (accuracy, jumps, gaps) decides what counts toward distance.
+      if (!Number.isFinite(sample.latitude) || !Number.isFinite(sample.longitude) || !Number.isFinite(sample.time) || (previous && sample.time <= previous.time)) return;
       const fix = { ...sample, segment: current.segment };
-      const usable = isUsableFix(fix);
+      const { track } = addFix({ distanceM: current.distanceM, lastFix: current.lastFix, jumpStreak: current.jumpStreak ?? 0, stats: current.gpsStats ?? EMPTY_GPS_STATS }, fix, current.typeKey);
       const appended = [...current.routeSamples, fix];
       changeSamples({
         routeSamples: appended.length > MAX_ROUTE_SAMPLES ? thinSamples(appended) : appended,
-        distanceM: current.distanceM + (usable ? stepDistanceM(current.lastFix, fix) : 0),
-        lastFix: usable ? fix : current.lastFix,
+        distanceM: track.distanceM,
+        lastFix: track.lastFix as TimedRouteSample | null,
+        jumpStreak: track.jumpStreak,
+        gpsStats: track.stats,
       });
+    },
+    setTrackingMode: (trackingMode) => {
+      if (get().startedAt && get().trackingMode !== trackingMode) change({ trackingMode });
     },
     finishRun: () => {
       const state = get();
@@ -221,13 +292,21 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
       const { routeSamples } = state;
       const km = state.distanceM / 1000;
       const distanceKm = km > 0 ? Math.round(km * 1000) / 1000 : null;
+      const route = routeFromSamples(routeSamples);
+      const routePoints = route ? decodePolyline(route) : null;
       const pendingRun: PendingRun = {
         sessionStartedAt: state.startedAt,
-        route: routeFromSamples(routeSamples),
+        route,
         distanceKm,
-        splitsSecPerKm: splitsFromSamples(routeSamples, distanceKm, activeSeconds(state)),
+        splitsSecPerKm: splitsFromSamples(routeSamples, distanceKm, activeSeconds(state), state.typeKey),
         elevationGainM: elevationGainFromSamples(routeSamples) || null,
         savedRouteId: state.savedRouteId ?? null,
+        gps: {
+          ...(state.gpsStats ?? EMPTY_GPS_STATS),
+          trackingMode: state.trackingMode ?? null,
+          liveDistanceM: Math.round(state.distanceM),
+          routeDistanceM: routePoints ? Math.round(routeLengthM(routePoints)) : null,
+        },
       };
       change({ startedAt: null, sets: [], rounds: 0, pausedAt: null, pausedMs: 0, ...RESET_TRACK, pendingRun, savedRouteId: null, target: null });
       return pendingRun;
@@ -278,7 +357,11 @@ export const useLiveActivity = create<LiveActivityState>((set, get) => {
 });
 
 // Restore a session that survived an app kill.
-void read().then((saved) => {
+void Promise.all([read(), readTally()]).then(([saved, tally]) => {
+  // The tally is written more often: a newer distance for the same session replaces the one in the full copy.
+  if (saved && tally && saved.startedAt && tally.startedAt === saved.startedAt && tally.distanceM > (saved.distanceM ?? 0)) {
+    saved = { ...saved, distanceM: tally.distanceM, lastFix: tally.lastFix, jumpStreak: tally.jumpStreak, gpsStats: tally.gpsStats };
+  }
   const current = useLiveActivity.getState();
   // A session begun in this launch before the read finished wins over the copy on disk.
   if (saved && current.startedAt === null) useLiveActivity.setState({
@@ -288,6 +371,9 @@ void read().then((saved) => {
     segment: saved.segment ?? 0,
     distanceM: saved.distanceM ?? 0,
     lastFix: saved.lastFix ?? null,
+    jumpStreak: saved.jumpStreak ?? 0,
+    gpsStats: saved.gpsStats ?? EMPTY_GPS_STATS,
+    trackingMode: saved.trackingMode ?? null,
     device: saved.device ?? 'phone',
     // A pending run saved before pending runs named their session cannot be matched safely.
     pendingRun: saved.pendingRun?.sessionStartedAt ? saved.pendingRun : null,
