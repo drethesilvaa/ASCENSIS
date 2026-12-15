@@ -22,19 +22,23 @@
   <string name="avg_pace">Ritmo médio</string>
   <string name="pace">Ritmo</string>
   <string name="heart_rate">Freq. cardíaca</string>
+  <string name="hr_searching">A medir o pulso…</string>
+  <string name="hr_no_contact">Ajusta o relógio</string>
+  <string name="hr_denied">Ritmo cardíaco off: permite nas Definições</string>
   <string name="distance">Distância</string>
   <string name="route">Percurso</string>
   <string name="energy">Energia</string>
   <string name="time">Tempo</string>
   <string name="zone">Zona %d</string>
-  <string name="end_workout">Terminar o treino?</string>
-  <string name="end_and_save">Terminar e guardar</string>
+  <string name="short_workout_hint">Menos de um minuto não rende XP.</string>
+  <string name="discard">Descartar</string>
   <string name="keep_going">Continuar</string>
   <string name="session_complete">Sessão concluída</string>
   <string name="avg_heart_rate">Freq. cardíaca média</string>
   <string name="waiting_gps">À espera do GPS</string>
   <string name="gps_route">Percurso GPS e distância</string>
   <string name="distance_motion">Distância pelo movimento</string>
+  <string name="indoor_no_gps">Interior: sem GPS</string>
   <string name="sport_running">Corrida</string>
   <string name="sport_walking">Caminhada</string>
   <string name="sport_cycling">Ciclismo</string>
@@ -65,4 +69,9 @@
   <string name="start_route">Começar percurso</string>
   <string name="climb">Subida</string>
   <string name="new_best">Novo recorde neste percurso</string>
+  <string name="review_title">Terminar o treino?</string>
+  <string name="save">Guardar</string>
+  <string name="discard_title">Descartar o treino?</string>
+  <string name="discard_hint">Será apagado e não pode ser recuperado.</string>
+  <string name="keep_workout">Manter treino</string>
 </resources>

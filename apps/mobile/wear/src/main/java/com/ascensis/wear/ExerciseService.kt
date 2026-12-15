@@ -21,6 +21,7 @@ import androidx.health.services.client.ExerciseUpdateCallback
 import androidx.health.services.client.HealthServices
 import androidx.health.services.client.data.Availability
 import androidx.health.services.client.data.DataType
+import androidx.health.services.client.data.DataTypeAvailability
 import androidx.health.services.client.data.ExerciseConfig
 import androidx.health.services.client.data.ExerciseLapSummary
 import androidx.health.services.client.data.ExerciseState
@@ -48,6 +49,9 @@ import java.util.UUID
 import kotlin.math.max
 
 enum class Phase { IDLE, STARTING, RUNNING, PAUSED, ENDING }
+
+/** What the heart-rate sensor is doing, so the watch can say why there is no number. */
+enum class HeartRateSensor { OK, SEARCHING, NO_CONTACT, DENIED }
 
 data class Summary(
   val sport: WearSport,
@@ -91,10 +95,16 @@ data class WorkoutUi(
   val routeCompleted: Boolean = false,
   /** For heart-rate zones: 220 − age from the Ascensis profile (sent by the phone), else a common default. */
   val maxHeartRate: Double = ExerciseService.DEFAULT_MAX_HEART_RATE,
+  /** The workout records with GPS (outdoor). */
+  val outdoor: Boolean = false,
+  val heartRateSensor: HeartRateSensor = HeartRateSensor.SEARCHING,
   val summary: Summary? = null,
   val error: String? = null,
 ) {
   val isActive get() = phase != Phase.IDLE
+
+  /** Distance is recorded: always for run/walk/ride, for field sports only outdoors. */
+  val tracksDistance get() = sport?.tracksDistance == true || (sport?.outdoorTracking == true && outdoor)
 
   val routeRemainingM: Double? get() = plannedRoute?.let { max(0.0, routeTotalM - routeAlongM) }
 
@@ -144,6 +154,8 @@ class ExerciseService : LifecycleService() {
     private const val PREFS = "ascensis.workout"
     private const val PROFILE_PREFS = "ascensis.profile"
     const val DEFAULT_MAX_HEART_RATE = 190.0
+    /** Under this a workout earns no XP (paid per minute) and the sensor has barely started: the watch asks before saving it. */
+    const val SHORT_WORKOUT_SEC = 60
     /** Points kept for drawing the route on the watch (the full route goes to the phone). */
     private const val DRAWN_ROUTE_POINTS = 600
     /** How often the live route goes to the phone: the whole drawn route, a few kB, so a phone that missed messages catches up. */
@@ -214,6 +226,8 @@ class ExerciseService : LifecycleService() {
   private var pausedAt: Long? = null
   private var endRequestedAt: Long? = null
   private var finishing = false
+  /** The athlete dropped a too-short workout: nothing is sent to the phone. */
+  private var discarding = false
   private var lastSentAt = 0L
   /** The drawn route last sent to the phone, and when (it goes at most every ROUTE_SEND_MS). */
   private var sentRoute: List<Pair<Double, Double>>? = null
@@ -245,7 +259,7 @@ class ExerciseService : LifecycleService() {
         stopSelf()
         return START_NOT_STICKY
       }
-      val gps = outdoor && sport.tracksDistance && granted(Manifest.permission.ACCESS_FINE_LOCATION)
+      val gps = outdoor && sport.hasOutdoorChoice && granted(Manifest.permission.ACCESS_FINE_LOCATION)
       if (!goForeground(sport, gps)) return START_NOT_STICKY
       RouteStore.load(this)
       val route = RouteStore.route(intent.getStringExtra(EXTRA_ROUTE))?.takeIf { gps && sameRouteFamily(it.typeKey, sport.typeKey) }
@@ -272,11 +286,15 @@ class ExerciseService : LifecycleService() {
         emptySet()
       }
       val gps = gpsWanted && DataType.LOCATION in supported
+      // Without the heart-rate permission the workout still records time, energy and distance.
+      val heartAllowed = granted(heartRatePermission)
       val wanted = buildSet {
-        add(DataType.HEART_RATE_BPM)
-        add(DataType.HEART_RATE_BPM_STATS)
+        if (heartAllowed) {
+          add(DataType.HEART_RATE_BPM)
+          add(DataType.HEART_RATE_BPM_STATS)
+        }
         add(DataType.CALORIES_TOTAL)
-        if (sport.tracksDistance) add(DataType.DISTANCE_TOTAL)
+        if (sport.tracksDistance || gps) add(DataType.DISTANCE_TOTAL)
         if (gps) add(DataType.LOCATION)
         if (gps) add(DataType.ELEVATION_GAIN_TOTAL)
       }.filter { it in supported }.toSet()
@@ -293,7 +311,7 @@ class ExerciseService : LifecycleService() {
       sessionId = id
       prefs.edit().putString("sessionId", id).putString("typeKey", sport.typeKey).putBoolean("outdoor", gps)
         .putString("routeId", route?.takeIf { gps }?.id).putBoolean("barometricClimb", barometricClimb).apply()
-      state.update { it.copy(sport = sport, phase = Phase.RUNNING, startedAt = System.currentTimeMillis(), checkpointAt = System.currentTimeMillis()) }
+      state.update { it.copy(heartRateSensor = if (heartAllowed) HeartRateSensor.SEARCHING else HeartRateSensor.DENIED, sport = sport, outdoor = gps, phase = Phase.RUNNING, startedAt = System.currentTimeMillis(), checkpointAt = System.currentTimeMillis()) }
       follow(route?.takeIf { gps })
       sendState("running")
       sendMetrics(force = true)
@@ -325,7 +343,7 @@ class ExerciseService : LifecycleService() {
       if (!goForeground(sport, outdoor)) return
       // Heart rate and route samples from before the restart are not recovered; the totals are.
       // Route guidance starts again from the next fix (the guide finds its place on the route).
-      state.update { it.copy(sport = sport, phase = Phase.RUNNING) }
+      state.update { it.copy(sport = sport, outdoor = outdoor, phase = Phase.RUNNING, heartRateSensor = if (granted(heartRatePermission)) HeartRateSensor.SEARCHING else HeartRateSensor.DENIED) }
       RouteStore.load(this)
       follow(RouteStore.route(prefs.getString("routeId", null)))
       setCallback()
@@ -351,6 +369,7 @@ class ExerciseService : LifecycleService() {
     pausedAt = null
     endRequestedAt = null
     finishing = false
+    discarding = false
     lastSentAt = 0
     sentRoute = null
     routeSentAt = 0
@@ -391,6 +410,12 @@ class ExerciseService : LifecycleService() {
     runCatching { client.endExercise() }.onFailure { Log.w(TAG, "end", it) }
   }
 
+  /** Ends the workout without saving it (offered for a workout too short to count). */
+  fun discard() {
+    discarding = true
+    end()
+  }
+
   /** The phone asks after a relaunch so it can show a workout already in progress. */
   fun ping() = sendMetrics(force = true)
 
@@ -405,7 +430,16 @@ class ExerciseService : LifecycleService() {
     override fun onRegistrationFailed(throwable: Throwable) {
       Log.w(TAG, "callback registration failed", throwable)
     }
-    override fun onAvailabilityChanged(dataType: DataType<*, *>, availability: Availability) {}
+    override fun onAvailabilityChanged(dataType: DataType<*, *>, availability: Availability) {
+      if (dataType != DataType.HEART_RATE_BPM) return
+      val sensor = when (availability) {
+        DataTypeAvailability.AVAILABLE -> HeartRateSensor.OK
+        DataTypeAvailability.ACQUIRING -> HeartRateSensor.SEARCHING
+        DataTypeAvailability.UNAVAILABLE_DEVICE_OFF_BODY, DataTypeAvailability.UNAVAILABLE -> HeartRateSensor.NO_CONTACT
+        else -> return
+      }
+      state.update { if (it.heartRateSensor == HeartRateSensor.DENIED) it else it.copy(heartRateSensor = sensor) }
+    }
   }
 
   private fun handle(update: ExerciseUpdate) {
@@ -530,6 +564,12 @@ class ExerciseService : LifecycleService() {
     if (finishing) return
     finishing = true
     val ui = state.value
+    if (discarding) {
+      state.value = WorkoutUi(maxHeartRate = ui.maxHeartRate)
+      prefs.edit().clear().apply()
+      stopWorking()
+      return
+    }
     val sport = ui.sport ?: WearSport.all.last()
     val endedAt = endRequestedAt ?: System.currentTimeMillis()
     pausedAt?.let { pauses += longArrayOf(it, endedAt) }
@@ -597,7 +637,7 @@ class ExerciseService : LifecycleService() {
       .put("heartRate", ui.heartRate)
       .put("distanceM", ui.distanceM)
       .put("energyKcal", ui.energyKcal)
-      .put("tracksDistance", sport.tracksDistance)
+      .put("tracksDistance", ui.tracksDistance)
     // The route so far as an encoded polyline: when it has changed, and always on a forced send (a phone ping, pause or resume).
     if (ui.route.size > 1 && (force || (ui.route !== sentRoute && now - routeSentAt >= ROUTE_SEND_MS))) {
       body.put("route", encodePolyline(ui.route))
@@ -615,6 +655,9 @@ class ExerciseService : LifecycleService() {
   // endregion
 
   // region foreground
+
+  /** Wear OS 6 (API 36) replaced BODY_SENSORS with the Health Connect-style permission (same rule as MainActivity). */
+  private val heartRatePermission get() = if (Build.VERSION.SDK_INT >= 36) "android.permission.health.READ_HEART_RATE" else Manifest.permission.BODY_SENSORS
 
   private fun granted(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 

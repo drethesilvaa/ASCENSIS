@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.LinearEasing
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Route
@@ -179,7 +181,7 @@ class MainActivity : ComponentActivity() {
     val wanted = buildList {
       add(heartRatePermission)
       add(Manifest.permission.ACTIVITY_RECOGNITION)
-      if (outdoor && sport.tracksDistance) add(Manifest.permission.ACCESS_FINE_LOCATION)
+      if (outdoor && sport.hasOutdoorChoice) add(Manifest.permission.ACCESS_FINE_LOCATION)
       if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }.filter { !granted(it) }
     if (wanted.isEmpty()) return then()
@@ -408,7 +410,7 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
   /** Starts now or after the countdown; a route is always followed outdoors. */
   fun begin(withRoute: SavedRoute?) {
     route = withRoute
-    val gps = (outdoor || withRoute != null) && sport.tracksDistance
+    val gps = (outdoor || withRoute != null) && sport.hasOutdoorChoice
     requestStart(sport, gps) {
       if (sport.countsDown) countdown = 3 else ExerciseService.start(context, sport, gps, withRoute)
     }
@@ -423,7 +425,7 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
       countdown = n - 1
     } else {
       haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-      ExerciseService.start(context, sport, (outdoor || route != null) && sport.tracksDistance, route)
+      ExerciseService.start(context, sport, (outdoor || route != null) && sport.hasOutdoorChoice, route)
     }
   }
 
@@ -449,7 +451,7 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
           if (routeChoices.isNotEmpty()) {
             RoundAction(icon = Icons.Rounded.Route, label = stringResource(R.string.route), filled = false, tint = Palette.lume, size = buttonSize) { pickingRoute = true }
           }
-          if (sport.tracksDistance) {
+          if (sport.hasOutdoorChoice) {
             RoundAction(
               icon = if (outdoor) Icons.Rounded.LocationOn else Icons.Rounded.Home,
               label = stringResource(if (outdoor) R.string.outdoor else R.string.indoor),
@@ -459,8 +461,8 @@ private fun PreStartScreen(sport: WearSport, onBack: () -> Unit, requestStart: R
           }
           RoundAction(icon = Icons.Rounded.FiberManualRecord, label = stringResource(R.string.start), filled = true, size = buttonSize) { begin(null) }
         }
-        if (sport.tracksDistance) {
-          Text(stringResource(if (outdoor) R.string.gps_route else R.string.distance_motion), fontSize = 12.sp, color = Palette.textFaint)
+        if (sport.hasOutdoorChoice) {
+          Text(stringResource(if (outdoor) R.string.gps_route else if (sport.tracksDistance) R.string.distance_motion else R.string.indoor_no_gps), fontSize = 12.sp, color = Palette.textFaint)
         }
       }
     }
@@ -525,6 +527,7 @@ private enum class MetricPage(val title: Int) {
 @Composable
 private fun RecordingScreen(ui: WorkoutUi) {
   val pages = when {
+    ui.sport?.outdoorTracking == true && ui.outdoor -> listOf(MetricPage.HEART_RATE, MetricPage.DISTANCE, MetricPage.MAP, MetricPage.ENERGY, MetricPage.TIME)
     ui.sport?.tracksDistance != true -> listOf(MetricPage.HEART_RATE, MetricPage.ENERGY, MetricPage.TIME)
     // Following a route: where you are on it first, then the map (as on Apple Watch).
     ui.plannedRoute != null -> listOf(MetricPage.ROUTE_PROGRESS, MetricPage.MAP, MetricPage.AVERAGE_PACE, MetricPage.CURRENT_PACE, MetricPage.HEART_RATE, MetricPage.DISTANCE)
@@ -545,27 +548,99 @@ private fun RecordingScreen(ui: WorkoutUi) {
     }
     PageDots(count = pages.size, current = pager.currentPage, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 5.dp))
   }
-  Dialog(showDialog = confirmEnd, onDismissRequest = { confirmEnd = false }) {
-    Alert(
-      backgroundColor = Palette.bg,
-      title = { Text(stringResource(R.string.end_workout), textAlign = TextAlign.Center, color = Palette.text) },
-      negativeButton = {
-        Button(onClick = { confirmEnd = false }, colors = ButtonDefaults.secondaryButtonColors()) {
-          Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.keep_going))
-        }
+  if (confirmEnd) {
+    // The exercise is still paused underneath (End only shows while paused), so nothing is lost until Save or Discard.
+    EndReviewScreen(
+      ui = ui,
+      elapsedSec = ui.elapsedMs(now) / 1000,
+      onSave = {
+        confirmEnd = false
+        ExerciseService.instance?.end()
       },
-      positiveButton = {
-        Button(
-          onClick = {
-            confirmEnd = false
-            ExerciseService.instance?.end()
-          },
-          colors = ButtonDefaults.buttonColors(backgroundColor = Palette.danger),
-        ) {
-          Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.end_and_save), tint = Palette.bg)
-        }
+      onKeepGoing = { confirmEnd = false },
+      onDiscard = {
+        confirmEnd = false
+        ExerciseService.instance?.discard()
       },
     )
+  }
+}
+
+private enum class ReviewStage { REVIEW, CONFIRM_DISCARD }
+
+/**
+ * Shown when the athlete taps End: what they did, then three labelled choices. Save is the one big gold button on top;
+ * Discard is last, red and outlined, and asks once more. Back never destroys anything: it keeps going.
+ */
+@Composable
+private fun EndReviewScreen(ui: WorkoutUi, elapsedSec: Long, onSave: () -> Unit, onKeepGoing: () -> Unit, onDiscard: () -> Unit) {
+  var stage by remember { mutableStateOf(ReviewStage.REVIEW) }
+  BackHandler { if (stage == ReviewStage.CONFIRM_DISCARD) stage = ReviewStage.REVIEW else onKeepGoing() }
+  val tooShort = elapsedSec < ExerciseService.SHORT_WORKOUT_SEC
+  ScalingLazyColumn(
+    modifier = Modifier.fillMaxSize().background(Palette.bg),
+    autoCentering = null,
+    contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 40.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    if (stage == ReviewStage.REVIEW) {
+      item { TrackedLabel(stringResource(R.string.review_title), color = Palette.gold) }
+      item { Text(Format.clock(elapsedSec.toDouble()), style = Type.number(30.sp)) }
+      item {
+        val parts = buildList {
+          if (ui.tracksDistance && ui.distanceM > 0) Format.distance(ui.distanceM).let { (v, u) -> add("$v $u") }
+          add("${ui.energyKcal.toInt()} kcal")
+        }
+        Text(parts.joinToString("  ·  "), fontSize = 13.sp, color = Palette.textMuted, textAlign = TextAlign.Center)
+      }
+      if (tooShort) item {
+        Text(stringResource(R.string.short_workout_hint), fontSize = 12.sp, color = Palette.textFaint, textAlign = TextAlign.Center)
+      }
+      item { ReviewButton(stringResource(R.string.save), Icons.Rounded.Check, ReviewTone.PRIMARY, onSave) }
+      item { ReviewButton(stringResource(R.string.keep_going), Icons.Rounded.PlayArrow, ReviewTone.NEUTRAL, onKeepGoing) }
+      // Apart from the others, so a thumb aiming at Save or Keep going does not land on it.
+      item { Spacer(Modifier.height(10.dp)) }
+      item { ReviewButton(stringResource(R.string.discard), Icons.Rounded.Delete, ReviewTone.DANGER) { stage = ReviewStage.CONFIRM_DISCARD } }
+    } else {
+      item { TrackedLabel(stringResource(R.string.discard_title), color = Palette.danger) }
+      item { Text(stringResource(R.string.discard_hint), fontSize = 13.sp, color = Palette.textMuted, textAlign = TextAlign.Center) }
+      // The safe answer is first and gold; the destructive one is last.
+      item { ReviewButton(stringResource(R.string.keep_workout), Icons.Rounded.Check, ReviewTone.PRIMARY) { stage = ReviewStage.REVIEW } }
+      item { Spacer(Modifier.height(10.dp)) }
+      item { ReviewButton(stringResource(R.string.discard), Icons.Rounded.Delete, ReviewTone.DANGER, onDiscard) }
+    }
+  }
+}
+
+private enum class ReviewTone { PRIMARY, NEUTRAL, DANGER }
+
+@Composable
+private fun ReviewButton(label: String, icon: ImageVector, tone: ReviewTone, onClick: () -> Unit) {
+  val fill = if (tone == ReviewTone.PRIMARY) Palette.gold else Color.Transparent
+  val content = when (tone) {
+    ReviewTone.PRIMARY -> Palette.bg
+    ReviewTone.NEUTRAL -> Palette.text
+    ReviewTone.DANGER -> Palette.danger
+  }
+  val border = when (tone) {
+    ReviewTone.PRIMARY -> Palette.gold
+    ReviewTone.NEUTRAL -> Palette.lineStrong
+    ReviewTone.DANGER -> Palette.danger
+  }
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(44.dp)
+      .clip(RoundedCornerShape(50))
+      .background(fill)
+      .border(1.5.dp, border, RoundedCornerShape(50))
+      .clickable(role = Role.Button, onClick = onClick),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+  ) {
+    Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = content, maxLines = 1)
   }
 }
 
@@ -643,6 +718,15 @@ private fun HeartRateBlock(ui: WorkoutUi) {
       if (zone > 0) TrackedLabel(stringResource(R.string.zone, zone), color = Palette.zones[zone - 1], modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp))
       BigValue(if (ui.heartRate > 0) "${ui.heartRate.toInt()}" else "--", "bpm")
     }
+    // No number: say why (permission off, watch loose, or still looking).
+    if (ui.heartRate <= 0 || ui.heartRateSensor == HeartRateSensor.NO_CONTACT) {
+      val hint = when (ui.heartRateSensor) {
+        HeartRateSensor.DENIED -> R.string.hr_denied
+        HeartRateSensor.NO_CONTACT -> R.string.hr_no_contact
+        else -> R.string.hr_searching
+      }
+      Text(stringResource(hint), fontSize = 11.sp, color = if (ui.heartRateSensor == HeartRateSensor.SEARCHING) Palette.textFaint else Palette.danger, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
       for (z in 1..5) {
         val color = Palette.zones[z - 1]
@@ -663,7 +747,7 @@ private fun BottomRow(ui: WorkoutUi, onEnd: () -> Unit, modifier: Modifier = Mod
     return
   }
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    if (ui.sport?.tracksDistance == true) {
+    if (ui.tracksDistance) {
       val (value, unit) = Format.distance(ui.distanceM)
       SmallFigure(value, unit, heart = false)
     } else {
@@ -741,7 +825,8 @@ private fun SummaryScreen(summary: Summary) {
         val (value, unit) = Format.distance(summary.distanceM)
         SummaryStat(stringResource(R.string.distance)) { SmallFigure(value, unit, heart = false) }
       }
-      item {
+      // Pace is for run, walk and ride; a football match shows distance covered only.
+      if (summary.sport.tracksDistance) item {
         val (value, unit) = Format.pace(summary.durationSec / (summary.distanceM / 1000))
         SummaryStat(stringResource(R.string.avg_pace)) { SmallFigure(value, unit, heart = false) }
       }

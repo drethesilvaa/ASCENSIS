@@ -22,19 +22,23 @@
   <string name="avg_pace">Avg pace</string>
   <string name="pace">Pace</string>
   <string name="heart_rate">Heart rate</string>
+  <string name="hr_searching">Finding your pulse…</string>
+  <string name="hr_no_contact">Check watch fit</string>
+  <string name="hr_denied">Heart rate off: allow in Settings</string>
   <string name="distance">Distance</string>
   <string name="route">Route</string>
   <string name="energy">Energy</string>
   <string name="time">Time</string>
   <string name="zone">Zone %d</string>
-  <string name="end_workout">End workout?</string>
-  <string name="end_and_save">End and save</string>
+  <string name="short_workout_hint">Under a minute earns no XP.</string>
+  <string name="discard">Discard</string>
   <string name="keep_going">Keep going</string>
   <string name="session_complete">Session complete</string>
   <string name="avg_heart_rate">Avg heart rate</string>
   <string name="waiting_gps">Waiting for GPS</string>
   <string name="gps_route">GPS route and distance</string>
   <string name="distance_motion">Distance from motion</string>
+  <string name="indoor_no_gps">Indoors: no GPS</string>
   <string name="sport_running">Running</string>
   <string name="sport_walking">Walking</string>
   <string name="sport_cycling">Cycling</string>
@@ -65,4 +69,9 @@
   <string name="start_route">Start route</string>
   <string name="climb">Climb</string>
   <string name="new_best">New best on this route</string>
+  <string name="review_title">Finish workout?</string>
+  <string name="save">Save</string>
+  <string name="discard_title">Discard workout?</string>
+  <string name="discard_hint">It will be deleted and cannot be recovered.</string>
+  <string name="keep_workout">Keep workout</string>
 </resources>
