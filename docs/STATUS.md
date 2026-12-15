@@ -1,5 +1,12 @@
 # Status
 
+## 2026-12-15: Baseline card on Home shows the XP
+
+The Home "Find your baseline" card now reads "10 min · +240 XP · 6 attributes" (pt-PT: "10 min · +240 XP · 6 atributos"). The figure is computed from `XP_RULES.assessment` (`xp` × `baselineMaxPerDay`), not hard-coded, and shown only while the first-day exemption is open (`baselineXpOpen`, same flag as the baseline screen); after that the card keeps the old line "10 min · unlocks 6 attributes", since only 3 tests pay per day then. The Resume state is unchanged. Mobile only, no API change.
+- A first, longer wording ("up to +240 XP · unlocks 6 attributes") truncated at 375 px; shortened after checking.
+- Verified: mobile typecheck and unit tests; Expo web build at 375 px against the local API with a new local test athlete: the line renders in full in English, and the pt-PT string measures the same width (checked by swapping the text in the element, not by switching the app language).
+- Not verified: smaller phones (320 px), larger system font sizes, a real device.
+
 ## 2026-12-14: Creator club privacy and counting fixes
 
 From an audit of the creator program.

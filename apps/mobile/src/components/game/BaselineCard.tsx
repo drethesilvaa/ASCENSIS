@@ -1,7 +1,8 @@
+import { XP_RULES } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useId } from 'react';
 import { Pressable } from 'react-native';
-import { useDaily, useMe, useOverview } from '@/api/hooks';
+import { useAssessmentCatalog, useDaily, useMe, useOverview } from '@/api/hooks';
 import { Button, Card, Icon, Row, T } from '@/components/ui';
 import { BASELINE_UNTIL, baselineHref, trackPromptTap, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 import { canResume, cardHidden, daysSince, dismissCard, totals } from '@/lib/baselineProgress';
@@ -40,6 +41,8 @@ export function BaselineCard() {
   const standardized = useStandardizedCore();
   const overview = useOverview().data;
   const daily = useDaily().data;
+  // Same flag as the baseline screen: only the first baseline day pays all six tests (older APIs omit it).
+  const xpOpen = useAssessmentCatalog().data?.baselineXpOpen ?? true;
   const now = new Date();
   const resumable = canResume(state.progress) ? state.progress : null;
   const trainedToday = (daily?.days.find((d) => d.date === overview?.today)?.sessions ?? 0) > 0;
@@ -58,7 +61,7 @@ export function BaselineCard() {
         <Pressable accessibilityRole="button" onPress={open} style={{ flex: 1 }}>
           <T variant="bodyStrong" numberOfLines={1}>{resumable ? t('a.base.cardResume') : t('a.base.cardTitle')}</T>
           <T variant="tiny" numberOfLines={1}>
-            {resumable ? t('a.base.cardResumeShort', { done: totals(resumable).done, count: resumable.battery.length }) : t('a.base.cardShort')}
+            {resumable ? t('a.base.cardResumeShort', { done: totals(resumable).done, count: resumable.battery.length }) : xpOpen ? t('a.base.cardShortXp', { xp: XP_RULES.assessment.xp * XP_RULES.assessment.baselineMaxPerDay }) : t('a.base.cardShort')}
           </T>
         </Pressable>
         <Button label={resumable ? t('a.base.resumeShort') : t('a.base.startShort')} small onPress={open} />
