@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-15: Release: iOS 40, Android 41, Wear OS 1000041
+
+Built locally from a clean worktree of `main` at `469d024` (team-sport tracking, heart-rate curve, match results, opt-in match sharing). The API with the three new migrations was deployed first.
+- iOS build 40 (includes the Apple Watch app): uploaded to App Store Connect; Apple processing, then TestFlight.
+- Android phone build 41 (versionCode 41): submitted to Google Play closed testing (alpha) with `eas submit`.
+- Wear OS: separate artifact. `wear:bundleRelease` signed with the phone app's upload key (certificate SHA-256 matches the phone bundle), versionCode 1000041. Uploaded by hand in the Play Console (Play has a separate Wear OS form factor; `eas submit` cannot target it); accepted. Warning only: no native debug symbols.
+- Testers told through `POST /app/releases` (Android 41 now, iOS 40 with the usual 30 minute delay).
+- Recipe to repeat: the Android signing key is written to `EAS_LOCAL_BUILD_WORKINGDIR/build/` during a local EAS build; I copied it to `~/.ascensis-signing/` (owner-only) to sign the watch bundle. The Wear OS gradle properties need `ascensis.wear.versionCode` set to 1,000,000 plus the phone's real versionCode, because the config plugin does not see the remote-incremented code.
+- Not verified: anything on a real phone or watch, the iOS build after Apple's processing, and the Wear OS release going live to testers.
+
 ## 2026-12-15: Opt-in sharing of match results with friends
 
 New privacy switch, "Share match results", off by default (Settings, Privacy). When on, accepted friends see the result and score of your match sessions: a "Win 3–1" line in the feed, on the session page and in recent activities on your profile.
