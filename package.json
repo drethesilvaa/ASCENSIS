@@ -26,5 +26,8 @@
     "db:validate": "pnpm --filter @ascensis/api db:validate",
     "release:mobile": "node tools/release-mobile.mjs",
     "load:test": "node tools/load-test.mjs"
+  },
+  "dependencies": {
+    "@mapbox/polyline": "^1.2.1"
   }
 }

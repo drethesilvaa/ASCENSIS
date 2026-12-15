@@ -8,6 +8,7 @@ import { useLogBatch, type BatchItem, type BatchResponse } from '@/api/training'
 import { cleanBjj } from '@/components/game/BjjEditor';
 import { WeekRecap } from '@/components/game/GroupRecap';
 import { unlockedTrophies } from '@/components/share/group';
+import { matchFromDraft } from '@/components/game/MatchFields';
 import { ActivityFieldsEditor, distanceDraftToKm, metricsHaveContent, type ActivityMetricsDraft } from '@/components/session/ActivityFields';
 import { EntryCard, EntryFooter, SheetGroup } from '@/components/session/EntryCard';
 import { sessionKicker, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
@@ -120,10 +121,12 @@ export default function LogTheWeek() {
       const [h, m] = r.time.split(':').map(Number);
       const day = new Date(`${dateFor(r.daysAgo)}T12:00:00`);
       const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h ?? 18, m ?? 0);
-      const { sets, bjj, meals, label, rounds, ...rest } = r.metrics;
+      const { sets, bjj, meals, label, rounds, match, ...rest } = r.metrics;
       const metrics: Record<string, unknown> = { ...rest };
       const distanceKm = distanceDraftToKm(r.typeKey, r.distance, units);
       if (distanceKm != null) metrics.distanceKm = distanceKm;
+      const cleanedMatch = matchFromDraft(match);
+      if (cleanedMatch) metrics.match = cleanedMatch;
       if (sets?.length) metrics.sets = sets;
       if (bjj) {
         // A roll count the athlete never types: it always matches the rolls logged, the same way the single-event form and a later roll edit (activities.service.ts's setBjj) derive it.

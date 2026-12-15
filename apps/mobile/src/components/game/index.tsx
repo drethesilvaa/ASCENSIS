@@ -15,7 +15,8 @@ import { daysUntil, formatClock, formatDate, formatDuration, formatNumber, forma
 import { colors, confidenceColor, confidenceLabel, radius, space } from '@/theme';
 import { copy } from '@/edition';
 import { className, raceName, rankName } from '@/lib/names';
-import { trMaybe } from '@/lib/i18n';
+import { tr, trMaybe } from '@/lib/i18n';
+import { useWaterTargetMl } from '@/api/training';
 export { EventPhoto } from './EventPhoto';
 
 /**
@@ -208,6 +209,7 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style, c
   const claimed = quest.status === 'claimed';
   const justClaimed = useJustBecame(claimed);
   const testTarget = useTestTarget();
+  const waterMl = useWaterTargetMl();
   const action = quest.status === 'active' ? objectiveAction(quest.objective, testTarget) : null;
   const details = !compact || open;
   const runAction = action ? () => { if (quest.objective?.kind === 'assessment_completed') trackPromptTap('quest', testTarget === 'baseline' ? 'baseline' : testTarget ? 'test' : 'catalogue'); router.push(action.href as never); } : undefined;
@@ -218,7 +220,7 @@ export function QuestCard({ quest, onClaim, claiming, onSwap, swapping, style, c
       <Row align={compact ? 'center' : 'flex-start'}>
         <View style={{ flex: 1 }}>
           <T variant={compact ? 'bodyStrong' : 'heading'} color={claimed ? colors.textMuted : colors.text} numberOfLines={details ? undefined : 1}>{quest.title}</T>
-          {details ? <T variant="small" style={{ marginTop: 2 }}>{quest.description}</T> : null}
+          {details ? <T variant="small" style={{ marginTop: 2 }}>{quest.objective?.kind === 'habit_days' && quest.objective.habit === 'hydration_goal' && waterMl ? `${tr(quest.description)} ${tr('Your target: {ml} ml.', { ml: waterMl })}` : quest.description}</T> : null}
         </View>
         {/* Keyed on the status so the pill pops when the reward is claimed. */}
         <Animated.View key={claimed ? 'claimed' : 'open'} entering={justClaimed ? motion.pop : undefined}>

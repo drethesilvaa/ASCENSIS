@@ -1,6 +1,6 @@
 import { getRace } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, usePlayer, usePlayerProgress } from '@/api/hooks';
 import { ProgressChart, TrainingCalendar } from '@/components/profile/charts';
@@ -15,6 +15,7 @@ import type { HubSport } from '@/api/sports';
 import { formatDate } from '@/lib/format';
 import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /** Another climber's profile. Friends also see their photos and journey. */
 export default function Player() {
@@ -44,10 +45,10 @@ export default function Player() {
               <>
                 <Row gap={space.sm}>
                   {friendship?.status === 'accepted' ? (
-                    <Button label="Friends" icon="check" variant="secondary" small loading={unfriend.isPending} onPress={() => Alert.alert(`Remove ${p.name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
+                    <Button label="Friends" icon="check" variant="secondary" small loading={unfriend.isPending} onPress={() => dialog.alert(`Remove ${p.name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
                   ) : friendship?.status === 'pending' ? (
                     friendship.outgoing
-                      ? <Button label="Requested" icon="clock" variant="secondary" small loading={unfriend.isPending} onPress={() => Alert.alert('Cancel your request?', `${p.name} will no longer see it.`, [{ text: 'Keep it', style: 'cancel' }, { text: 'Cancel request', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
+                      ? <Button label="Requested" icon="clock" variant="secondary" small loading={unfriend.isPending} onPress={() => dialog.alert('Cancel your request?', `${p.name} will no longer see it.`, [{ text: 'Keep it', style: 'cancel' }, { text: 'Cancel request', style: 'destructive', onPress: () => unfriend.mutate() }])} style={{ flex: 1 }} />
                       : <Button label="Accept request" small loading={befriend.isPending} onPress={() => befriend.mutate()} style={{ flex: 1 }} />
                   ) : (
                     <Button label="Add friend" icon="plus" small loading={befriend.isPending} onPress={() => befriend.mutate()} style={{ flex: 1 }} />

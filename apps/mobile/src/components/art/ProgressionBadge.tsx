@@ -45,7 +45,7 @@ export function ProgressionBadge({ kind, badgeKey, size, label }: { kind: BadgeK
   if (!art) return kind === 'class' && getClass(badgeKey) ? <DrawnClassBadge classKey={badgeKey} size={size} label={label} /> : null;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(`${label} badge`)} style={{ width: size, height: size }}>
-      <Image source={art.source} style={{ width: size, height: size }} />
+      <Image source={art.source} resizeMode="contain" style={{ width: size, height: size }} />
     </View>
   );
 }

@@ -11,6 +11,17 @@ export interface XpExplanation {
   reason: string;
 }
 
+/**
+ * A session this short earns next to nothing: XP is paid per minute played, so a
+ * few seconds rounds to nothing. Null when the session is long enough or the
+ * sport pays no XP by the minute.
+ */
+export function shortSessionNote(typeKey: string, durationSec: number): string | null {
+  const type = getActivityType(typeKey);
+  if (!type || type.xpPerMinute <= 0 || !(durationSec >= 0) || durationSec >= type.limits.minDurationSec) return null;
+  return 'XP is paid for the minutes you play, so a very short session earns little or nothing.';
+}
+
 export interface XpExplainInput {
   typeKey: string;
   status: 'accepted' | 'flagged' | 'rejected' | 'duplicate';

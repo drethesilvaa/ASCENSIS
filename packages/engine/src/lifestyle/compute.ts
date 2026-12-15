@@ -7,7 +7,13 @@ import { addDays, circularStdMinutes, clamp, localDateToMs, mean, round, toMs, D
 
 const counted = (a: ActivityRecord): boolean => a.validationStatus === 'accepted' || a.validationStatus === 'flagged';
 
+/** Bounds for a personal water target, in ml. */
+export const MIN_HYDRATION_TARGET_ML = 500;
+export const MAX_HYDRATION_TARGET_ML = 6000;
+
 export function hydrationTargetMl(profile: AthleteProfile): number {
+  const own = profile.hydrationTargetMl;
+  if (own) return clamp(Math.round(own), MIN_HYDRATION_TARGET_ML, MAX_HYDRATION_TARGET_ML);
   return profile.bodyweightKg ? Math.round(profile.bodyweightKg * C.hydrationMlPerKg) : C.defaultHydrationMl;
 }
 

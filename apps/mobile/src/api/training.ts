@@ -16,6 +16,10 @@ export interface TrainingPreferences {
   swimUnit: 'm' | 'yd' | null;
   hideBodyweightViews: boolean;
   sleepTargetHours: number | null;
+  /** Personal daily water target in ml; null follows bodyweight. */
+  hydrationTargetMl: number | null;
+  /** Effective target in ml; null when it would come from a hidden bodyweight. */
+  hydrationTargetResolvedMl: number | null;
   ageGrading: boolean;
   birthYear: number | null;
   adaptiveAthlete: boolean;
@@ -27,7 +31,10 @@ export const useTrainingPreferences = () =>
   useQuery<TrainingPreferences, Error>({ queryKey: ['training-preferences'], queryFn: () => api<TrainingPreferences>('/progression/preferences') });
 
 export const useUpdateTrainingPreferences = () =>
-  useApiMutation<Partial<Omit<TrainingPreferences, 'resolved'>>, TrainingPreferences>((body) => ({ path: '/progression/preferences', method: 'PATCH', body }));
+  useApiMutation<Partial<Omit<TrainingPreferences, 'resolved' | 'hydrationTargetResolvedMl'>>, TrainingPreferences>((body) => ({ path: '/progression/preferences', method: 'PATCH', body }));
+
+/** Effective daily water target in ml, or null while loading or when it would come from a hidden bodyweight. */
+export const useWaterTargetMl = (): number | null => useTrainingPreferences().data?.hydrationTargetResolvedMl ?? null;
 
 export interface WellbeingSignal {
   key: 'rest_day' | 'many_sessions_today' | 'fuel';

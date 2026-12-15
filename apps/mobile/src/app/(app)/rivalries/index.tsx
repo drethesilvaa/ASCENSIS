@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useRivalries } from '@/api/hooks';
 import type { RivalryView } from '@/api/types';
@@ -8,6 +8,7 @@ import { Stat } from '@/components/game';
 import { formatRivalryScore, leadLine, RIVAL_COLORS, rivalryStatusColor, rivalryStatusLabel, TugBar } from '@/components/game/Rivalry';
 import { Appear, Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 export function RivalryCard({ rivalry, children }: { rivalry: RivalryView; children?: React.ReactNode }) {
   const scored = (rivalry.status === 'active' && !rivalry.notStarted) || rivalry.status === 'completed';
@@ -42,11 +43,11 @@ export default function Rivalries() {
   const rivalries = useRivalries();
   const respond = useApiMutation<{ id: string; action: 'accept' | 'decline' | 'cancel' }>(({ id, action }) => ({ path: `/rivalries/${id}/${action}`, method: 'POST' }));
 
-  const decline = (x: RivalryView) => Alert.alert('Decline this challenge?', 'This cannot be undone. You can always challenge them yourself later.', [
+  const decline = (x: RivalryView) => dialog.alert('Decline this challenge?', 'This cannot be undone. You can always challenge them yourself later.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Decline', style: 'destructive', onPress: () => respond.mutate({ id: x.id, action: 'decline' }) },
   ]);
-  const withdraw = (x: RivalryView) => Alert.alert('Withdraw your challenge?', `${x.rival?.name ?? 'Your rival'} will no longer be able to accept it.`, [
+  const withdraw = (x: RivalryView) => dialog.alert('Withdraw your challenge?', `${x.rival?.name ?? 'Your rival'} will no longer be able to accept it.`, [
     { text: 'Keep it', style: 'cancel' },
     { text: 'Withdraw', style: 'destructive', onPress: () => respond.mutate({ id: x.id, action: 'cancel' }) },
   ]);

@@ -1,7 +1,7 @@
 import { isLadderAssessment } from '@ascensis/engine';
 import { useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useAttribute } from '@/api/hooks';
 import type { Assessment } from '@/api/types';
@@ -11,6 +11,7 @@ import { formatAssessmentValue, formatDate, sourceLabel } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, confidenceColor, confidenceLabel, freshnessLabel, space } from '@/theme';
 import { confirmHref, isProvisional, testHref } from '@/lib/assessmentLinks';
+import { dialog } from '@/lib/dialog';
 
 function ValueBlock({ label, value, hint, color = colors.text }: { label: string; value: string; hint?: string; color?: string }) {
   return (
@@ -40,14 +41,15 @@ export default function AttributeDetail() {
       options.push({
         text: 'Delete this result',
         style: 'destructive',
-        onPress: () => Alert.alert('Delete this result?', `${label} will be removed and your numbers recalculated. Any XP it earned is taken back.`, [
+        onPress: () => dialog.alert('Delete this result?', `${label} will be removed and your numbers recalculated. Any XP it earned is taken back.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete', style: 'destructive', onPress: () => removeResult.mutate(e.id) },
         ]),
       });
     }
     const from = e.activityId ? ' It comes from an activity: delete the activity to remove it.' : e.milestoneId ? ' It comes from a milestone: delete the milestone to remove it.' : '';
-    Alert.alert(label, options.length ? undefined : `Nothing to change here.${from}`, [...options, { text: options.length ? 'Cancel' : 'OK', style: 'cancel' }]);
+    if (options.length) dialog.menu(label, undefined, [...options, { text: 'Cancel', style: 'cancel' }]);
+    else dialog.alert(label, `Nothing to change here.${from}`, [{ text: 'OK', style: 'cancel' }]);
   };
 
   return (

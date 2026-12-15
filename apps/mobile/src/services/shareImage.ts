@@ -86,7 +86,13 @@ export async function saveViewAsImage(ref: RefObject<HostInstance | null>, forma
 async function captureCard(ref: RefObject<HostInstance | null>, format: ShareFormat) {
   const { captureRef } = await import('react-native-view-shot');
   const { width, height } = SHARE_FORMATS[format];
-  return captureRef(ref, { format: 'jpg', quality: 0.92, result: 'tmpfile', width, height });
+  // Scale by the view's own laid-out aspect: forcing a size that differs from it stretches the picture.
+  const laid = await new Promise<{ w: number; h: number } | null>((resolve) => {
+    const node = ref.current;
+    if (!node || typeof node.measure !== 'function') return resolve(null);
+    node.measure((_x, _y, w, h) => resolve(w > 0 && h > 0 ? { w, h } : null));
+  });
+  return captureRef(ref, { format: 'jpg', quality: 0.92, result: 'tmpfile', width, height: laid ? Math.round(width * (laid.h / laid.w)) : height });
 }
 
 /** Snapshot a view at the format's full resolution and open the system share sheet. */

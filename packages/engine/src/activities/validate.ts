@@ -122,6 +122,9 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
       error('heart_rate_out_of_range', `Heart rate must be between ${heartRate.min} and ${heartRate.max} bpm.`, field);
     }
   }
+  if (m.hrSeries?.some((p) => !Array.isArray(p) || !isFiniteNumber(p[0]) || !isFiniteNumber(p[1]) || p[0] < 0 || p[1] < heartRate.min || p[1] > heartRate.max)) {
+    error('heart_rate_out_of_range', `Heart rate must be between ${heartRate.min} and ${heartRate.max} bpm.`, 'hrSeries');
+  }
   if (isFiniteNumber(m.avgHeartRate) && isFiniteNumber(m.maxHeartRate) && m.avgHeartRate > m.maxHeartRate) {
     error('heart_rate_inconsistent', 'Average heart rate cannot be higher than the maximum.', 'avgHeartRate');
   }

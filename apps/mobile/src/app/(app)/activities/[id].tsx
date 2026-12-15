@@ -1,9 +1,9 @@
-import { ACTIVITY_TYPES, canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, sourceAppName } from '@ascensis/engine';
+import { ACTIVITY_TYPES, canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, maxHeartRateForAge, shortSessionNote, sourceAppName } from '@ascensis/engine';
 import { tr, trMaybe, useT } from '@/lib/i18n';
-import { useQueuedMutation } from '@/api/training';
+import { useQueuedMutation, useTrainingPreferences } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useActivities, useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto, useUpdateActivity } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
@@ -17,16 +17,19 @@ import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/c
 import { rankName } from '@/lib/names';
 import { confirmHref, trackPromptTap, usePromptSeen } from '@/lib/assessmentLinks';
 import { canShareImages } from '@/services/shareImage';
+import { MatchCard, matchCardApplies } from '@/components/game/MatchCard';
+import { HeartRateMissingNotice, heartRateMissing } from '@/components/game/HeartRateMissingNotice';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
 import type { ActivityDetail as ActivityData } from '@/api/types';
 import { ProfilePhoto } from '@/components/art/Avatar';
 import { activityIcon, Async, Button, Card, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
-import { HeaderButton, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, SplitsCard, SummaryRing, ZoneCard } from '@/components/session/SessionKit';
+import { HeaderButton, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, HeartRateCurveCard, SplitsCard, SummaryRing, ZoneCard } from '@/components/session/SessionKit';
 import { formatAssessmentValue, formatClock, formatDate, formatTime, sourceLabel } from '@/lib/format';
 import { formatWeight, useUnits } from '@/lib/units';
 import { pickEventPhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 import { ACTIVITY_GROUPS, matchesQuery } from '@/lib/activityPicker';
+import { dialog } from '@/lib/dialog';
 
 function Line({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
@@ -54,6 +57,7 @@ export default function ActivityDetail() {
   const [sharing, setSharing] = useState<ShareCardData | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const me = useMe();
+  const prefs = useTrainingPreferences();
   const player = usePlayer(me.data?.id);
   const p = player.data?.player;
   const athlete = p ? { name: p.name, rank: `${rankName(p.rankKey, p.rankName)} · Lv ${p.level}` } : null;
@@ -88,7 +92,7 @@ export default function ActivityDetail() {
 
   const confirmRemovePhoto = (photoId: string) => {
     if (!id) return;
-    Alert.alert(t('a.act.removePhotoTitle'), t('a.act.removePhotoBody'), [
+    dialog.alert(t('a.act.removePhotoTitle'), t('a.act.removePhotoBody'), [
       { text: t('a.common.cancel'), style: 'cancel' },
       { text: t('a.act.removePhoto'), style: 'destructive', onPress: () => { setPhotoProblem(null); removePhoto.mutate({ id, photoId }, { onError: (error) => setPhotoProblem(errorMessage(error)) }); } },
     ]);
@@ -112,7 +116,7 @@ export default function ActivityDetail() {
   const chooseImportedSport = (typeKey: string) => {
     const selected = sportTypes.find((item) => item.key === typeKey);
     if (!selected || typeKey === a.typeKey) return;
-    Alert.alert(
+    dialog.alert(
       t('a.act.confirmSportTitle'),
       t('a.act.confirmSportBody', { sport: tr(selected.name) }),
       [
@@ -122,6 +126,9 @@ export default function ActivityDetail() {
     );
   };
   const m = a.metrics ?? {};
+  // Zones are read against 220 − age; a missing birth year uses the common default (the watch does the same).
+  const birthYear = prefs.data?.birthYear;
+  const zoneMax = maxHeartRateForAge(birthYear ? new Date().getFullYear() - birthYear : null);
   const exercises = [...new Set((a.sets ?? []).map((s) => s.exerciseKey))];
   const hero = a.photos?.[0];
   const xp = a.xp ?? 0;
@@ -202,7 +209,9 @@ export default function ActivityDetail() {
       ) : null}
 
       {m.splitsSecPerKm?.length ? <SplitsCard splitsSecPerKm={m.splitsSecPerKm} units={units} /> : null}
-      {m.avgHeartRate ? <ZoneCard heartRate={m.avgHeartRate} max={m.maxHeartRate} caption={tr('Average heart rate')} /> : null}
+      {m.hrSeries && m.hrSeries.length >= 3 ? <HeartRateCurveCard series={m.hrSeries} avg={m.avgHeartRate} max={m.maxHeartRate} maxHeartRate={zoneMax} /> : m.avgHeartRate ? <ZoneCard heartRate={m.avgHeartRate} max={m.maxHeartRate} caption={tr('Average heart rate')} zoneMax={zoneMax} /> : heartRateMissing(a) ? <HeartRateMissingNotice activity={a} onLoaded={() => void activity.refetch()} /> : null}
+
+      {matchCardApplies(a) ? <MatchCard activity={a} onSaved={() => void activity.refetch()} /> : null}
 
       <Together activity={a} />
       {a.typeKey === 'bjj' ? <BjjSessionDetail activity={a} /> : null}
@@ -265,6 +274,9 @@ export default function ActivityDetail() {
             <T variant="small">{explainActivityXp({ typeKey: a.typeKey, status: a.status as 'accepted' | 'flagged' | 'rejected' | 'duplicate' }).reason}</T>
           )}
         </SessionCard>
+        {a.status === 'accepted' && xp === 0 && shortSessionNote(a.typeKey, a.durationSec) ? (
+          <T variant="small" color={colors.textMuted} style={{ marginTop: space.sm }}>{tr(shortSessionNote(a.typeKey, a.durationSec)!)}</T>
+        ) : null}
       </SessionSection>
 
       {a.assessments.length > 0 ? (

@@ -29,6 +29,7 @@ import { queryClient } from '@/api/query';
 import { CelebrationHost } from '@/components/game/Celebration';
 import { RewardToastHost } from '@/components/game/RewardToast';
 import { Button, Glow, Icon, T } from '@/components/ui';
+import { DialogHost } from '@/components/ui/Dialog';
 import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { startOfflineCache } from '@/services/offlineCache';
@@ -38,9 +39,13 @@ import { colors, isDark, scheme, space, themePreference } from '@/theme';
 import { isReloading, onReloadingChange, reloadApp } from '@/theme/scheme';
 import { BrandLoader } from '@/components/BrandLoader';
 import { startReviewClock } from '@/services/review';
+import { installNavGuard } from '@/lib/installNavGuard';
 import { homeHref } from '@/lib/homeHref';
 import { useAppUpdate } from '@/services/appUpdate';
 import { UpdateAvailableCard, UpdateRequiredScreen } from '@/components/AppUpdatePrompt';
+
+// Before any screen renders: a double tap must open a screen once, not stack it.
+installNavGuard();
 
 // The window behind the app (seen during transitions and keyboard animations) matches the theme.
 void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
@@ -174,6 +179,7 @@ function RootLayout() {
         </Stack>
         <RewardToastHost />
         <CelebrationHost />
+        <DialogHost />
         {update.state.kind === 'available' ? <UpdateAvailableCard state={update.state} onDismiss={update.dismiss} /> : null}
       </QueryClientProvider>
     </GestureHandlerRootView>

@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { Button, Row, T } from '@/components/ui';
 import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /**
  * Under the athlete's own route map: says who can see the route and, when route maps are
@@ -20,7 +21,7 @@ export function RouteSharingNote() {
   const openPrivacy = () => router.push('/settings/privacy');
 
   const turnOn = () => {
-    Alert.alert(
+    dialog.alert(
       tr('Share route maps with friends?'),
       tr('Accepted friends will see the GPS route of your runs, rides and walks. The first and last 200 m are always cut off so your start and finish stay private. You can turn this off in Privacy.'),
       [

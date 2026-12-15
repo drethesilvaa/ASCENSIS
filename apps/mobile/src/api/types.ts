@@ -75,6 +75,8 @@ export interface Profile {
   publicActivityPhotos: boolean;
   /** Friends see GPS route maps, with the first and last 200 m cut off. Off by default. */
   publicActivityRoutes: boolean;
+  /** Friends see the result and score of your matches (not the opponent). Off by default. */
+  publicMatchResults?: boolean;
   publicRecentActivities: boolean;
   discoverable: boolean;
   hideFromMinors: boolean;
@@ -254,6 +256,8 @@ export interface ActivityPhoto {
     };
     /** Working sets by exercise, in logged order: a WOD's movements or the lifts. */
     exercises?: PublicExercise[];
+    /** Match result and score, only when the athlete shares match results with friends. Never the opponent. */
+    match?: { result: 'win' | 'draw' | 'loss' | null; scoreFor: number | null; scoreAgainst: number | null } | null;
     /** BJJ sessions: counts and belt colours, never a partner. */
     bjj?: PublicBjj | null;
   };

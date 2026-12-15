@@ -37,8 +37,10 @@ export const MUSCLE_NAMES: Record<Muscle, string> = {
   calves: 'Calves',
 };
 
-/** A custom exercise may name this many muscles. */
+/** A custom exercise may name this many main muscles (a full set each). */
 export const MAX_CUSTOM_MUSCLES = 4;
+/** ...and this many helping muscles (half a set each), like the catalogue. */
+export const MAX_CUSTOM_SECONDARY_MUSCLES = 8;
 
 export interface ExerciseMuscles {
   primary: readonly Muscle[];
@@ -137,17 +139,28 @@ export const GROUP_MUSCLES: Record<ExerciseDef['group'], ExerciseMuscles> = {
 
 export const isMuscle = (value: string): value is Muscle => (MUSCLES as readonly string[]).includes(value);
 
+/** What the owner picked for a custom exercise. A bare list is main muscles only (how it was saved before helpers existed). */
+export type PickedMuscles = readonly string[] | { primary?: readonly string[] | null; secondary?: readonly string[] | null };
+
 /**
  * The muscles an exercise works. `picked` is what the owner chose for a
- * custom exercise; unknown names are ignored.
+ * custom exercise; unknown names are ignored, and a muscle named as both main
+ * and helper counts as main.
  */
-export function musclesFor(exerciseKey: string, picked?: readonly string[] | null): ExerciseMuscles | undefined {
+export function musclesFor(exerciseKey: string, picked?: PickedMuscles | null): ExerciseMuscles | undefined {
   const own = EXERCISE_MUSCLES[exerciseKey];
   if (own) return own;
-  const chosen = (picked ?? []).filter(isMuscle);
-  if (chosen.length > 0) return { primary: [...new Set(chosen)], secondary: [] };
+  const lists = Array.isArray(picked) ? { primary: picked as readonly string[], secondary: [] as readonly string[] } : (picked as { primary?: readonly string[] | null; secondary?: readonly string[] | null } | null | undefined) ?? {};
+  const primary = [...new Set((lists.primary ?? []).filter(isMuscle))];
+  if (primary.length > 0) {
+    const secondary = [...new Set((lists.secondary ?? []).filter(isMuscle))].filter((k) => !primary.includes(k));
+    return { primary, secondary };
+  }
   const group = getExercise(exerciseKey)?.group;
-  return group ? GROUP_MUSCLES[group] : undefined;
+  if (!group) return undefined;
+  // Helpers with no main muscle picked: the group's main muscles, plus the helpers the owner chose.
+  const helpers = [...new Set((lists.secondary ?? []).filter(isMuscle))].filter((k) => !GROUP_MUSCLES[group].primary.includes(k));
+  return helpers.length > 0 ? { primary: GROUP_MUSCLES[group].primary, secondary: helpers } : GROUP_MUSCLES[group];
 }
 
 /**
@@ -155,7 +168,7 @@ export function musclesFor(exerciseKey: string, picked?: readonly string[] | nul
  * works, half a set for each one that helps. Warm-ups don't count.
  * `custom` maps a custom exercise key to the muscles its owner picked.
  */
-export function muscleSets(sets: readonly { exerciseKey: string; isWarmup: boolean }[], custom: ReadonlyMap<string, readonly string[]> = new Map()): Record<Muscle, number> {
+export function muscleSets(sets: readonly { exerciseKey: string; isWarmup: boolean }[], custom: ReadonlyMap<string, PickedMuscles> = new Map()): Record<Muscle, number> {
   const out = Object.fromEntries(MUSCLES.map((k) => [k, 0])) as Record<Muscle, number>;
   for (const s of sets) {
     if (s.isWarmup) continue;

@@ -12,7 +12,7 @@ export type RouteSample = LatLng & { accuracy?: number | null };
 /** Activity types whose sessions can carry a GPS route worth importing. */
 export const ROUTE_ACTIVITY_TYPES: readonly string[] = [
   'running', 'walking', 'hiking', 'cycling', 'swimming', 'rowing', 'skiing', 'surfing',
-  'wheelchair_racing', 'handcycling', 'para_swimming', 'other_sport',
+  'wheelchair_racing', 'handcycling', 'para_swimming', 'football', 'rugby', 'other_sport',
 ];
 
 /** On-foot types whose imported routes are turned into per-km splits. */

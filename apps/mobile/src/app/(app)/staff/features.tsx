@@ -1,8 +1,8 @@
-import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { type FeatureSwitchRow, useFeatureSwitches, useSetFeatureSwitch } from '@/api/staff';
 import { Async, Button, Card, Notice, Pill, Row, Screen, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const LABEL: Record<string, string> = {
   coach: 'Coaching', organisations: 'Organisations and clubs', maintenance: 'Maintenance (whole app)', read_only: 'Read-only (no writes)', registration: 'New sign-ups',
@@ -17,7 +17,7 @@ export default function StaffFeatures() {
   const toggle = (f: FeatureSwitchRow) => {
     const apply = () => set.mutate({ key: f.key, enabled: !f.enabled });
     if (!f.enabled) return apply();
-    Alert.alert(`Turn off ${LABEL[f.key] ?? f.key}?`, 'Nobody except staff can use it until you turn it back on. Takes effect within about 15 seconds.', [
+    dialog.alert(`Turn off ${LABEL[f.key] ?? f.key}?`, 'Nobody except staff can use it until you turn it back on. Takes effect within about 15 seconds.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Turn off', style: 'destructive', onPress: apply },
     ]);

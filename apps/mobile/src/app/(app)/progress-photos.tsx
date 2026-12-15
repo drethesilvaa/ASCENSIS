@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useCoaching, useDeleteProgressPhoto, useMyProgressPhotos, useShareProgressPhoto, useUnshareProgressPhoto, useUploadProgressPhoto, type ProgressPhoto } from '@/api/community';
 import { Async, Button, Card, EmptyState, Notice, Row, Screen, Section, T, Toggle } from '@/components/ui';
@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { pickProfilePhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const uri = (photo: ProgressPhoto) => (photo.imageData ? `data:${photo.mimeType};base64,${photo.imageData}` : undefined);
 
@@ -58,7 +59,7 @@ function PhotoCard({ photo, coaches, selected, onCompare }: { photo: ProgressPho
   const share = useShareProgressPhoto();
   const unshare = useUnshareProgressPhoto();
   const error = remove.error ?? share.error ?? unshare.error;
-  const confirmDelete = () => Alert.alert('Delete this photo?', 'It is removed for you and for any coach you shared it with.', [
+  const confirmDelete = () => dialog.alert('Delete this photo?', 'It is removed for you and for any coach you shared it with.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(photo.id) },
   ]);

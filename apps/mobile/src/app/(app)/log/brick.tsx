@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useLogBatch, type BatchItem, type BatchResponse } from '@/api/training';
 import { BrickRecap } from '@/components/game/GroupRecap';
+import { matchFromDraft } from '@/components/game/MatchFields';
 import { ActivityFieldsEditor, distanceDraftToKm, type ActivityMetricsDraft } from '@/components/session/ActivityFields';
 import { EntryCard, EntryFooter, SheetGroup } from '@/components/session/EntryCard';
 import { sessionKicker, SessionPage, SessionSection, SummaryRing } from '@/components/session/SessionKit';
@@ -66,10 +67,12 @@ export default function BrickSession() {
     const items: BatchItem[] = legs.map((l) => {
       const startedAt = new Date(cursor);
       cursor += (l.durationSec ?? 0) * 1000 + 60_000;
-      const { sets, bjj, meals, label, ...rest } = l.metrics;
+      const { sets, bjj, meals, label, match, ...rest } = l.metrics;
       const metrics: Record<string, unknown> = { ...rest };
       const distanceKm = distanceDraftToKm(l.typeKey, l.distance, units);
       if (distanceKm != null) metrics.distanceKm = distanceKm;
+      const cleanedMatch = matchFromDraft(match);
+      if (cleanedMatch) metrics.match = cleanedMatch;
       if (sets?.length) metrics.sets = sets;
       if (bjj) metrics.bjj = bjj;
       if (meals?.length) metrics.meals = meals.filter((x) => x.name.trim());

@@ -1,6 +1,6 @@
 import { CYCLE_CONTEXTS } from '@ascensis/engine';
 import { Redirect, router } from 'expo-router';
-import { Alert, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useCycleSettings, useUpdateCycleSettings, useWipeCycle } from '@/api/cycle';
 import { errorMessage } from '@/api/client';
 import { cyclePalette as P } from '@/components/cycle/Blossom';
@@ -9,6 +9,7 @@ import { Async, Card, Chip, ListItem, Notice, Screen, T, Toggle } from '@/compon
 import { useT } from '@/lib/i18n';
 import { cancelCycleReminders } from '@/services/cycleReminders';
 import { space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /** Cycle settings, kept off the calendar so that screen stays about the month. */
 export default function CycleSettingsScreen() {
@@ -28,7 +29,7 @@ export default function CycleSettingsScreen() {
       if (globalThis.confirm?.(t('c.deleteAllConfirm'))) go();
       return;
     }
-    Alert.alert(t('c.deleteAll'), t('c.deleteAllConfirm'), [
+    dialog.alert(t('c.deleteAll'), t('c.deleteAllConfirm'), [
       { text: t('c.cancel'), style: 'cancel' },
       { text: t('c.delete'), style: 'destructive', onPress: go },
     ]);

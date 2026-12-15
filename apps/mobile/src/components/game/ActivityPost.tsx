@@ -41,9 +41,11 @@ export const PRIVATE_STATS = new Set(['Avg heart rate', 'Max heart rate', 'Effor
 
 /** "1h 20m · 25 sets · 10,604 kg": the shareable numbers on one line, a bare count taking its label. */
 export function statsLine(a: ActivityPhoto['activity'], max = 3): string {
+  // A match result is the headline and does not use up one of the numbers.
+  const lead = a.match?.result ? 1 : 0;
   return photoStats(a)
     .filter((s) => !PRIVATE_STATS.has(s.label) && !(a.bjj && s.label === 'Rounds'))
-    .slice(0, max)
+    .slice(0, max + lead)
     .map((s) => (/^[\d.,]+$/.test(s.value) ? `${s.value} ${trMaybe(s.label).toLowerCase()}` : s.value))
     .join(' · ');
 }
@@ -257,6 +259,7 @@ export function photoStats(a: ActivityPhoto['activity'], units: UnitPrefs = METR
   if (st.rounds) out.push({ label: 'Rounds', value: String(st.rounds) });
   if (st.steps) out.push({ label: 'Steps', value: formatNumber(Math.round(st.steps)) });
   if (st.rpe) out.push({ label: 'Effort', value: `${st.rpe}/10` });
+  if (a.match?.result) out.unshift({ label: 'Result', value: `${tr(a.match.result === 'win' ? 'Win' : a.match.result === 'draw' ? 'Draw' : 'Loss')}${a.match.scoreFor != null && a.match.scoreAgainst != null ? ` ${a.match.scoreFor}–${a.match.scoreAgainst}` : ''}` });
   return out;
 }
 

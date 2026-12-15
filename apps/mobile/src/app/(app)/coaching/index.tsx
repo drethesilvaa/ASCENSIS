@@ -1,7 +1,7 @@
 import { getDiscipline } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useCoachClients, useCoaching, useGrantCoachAccess, useMyMealPlans, useRespondToCoach, useRevokeCoachAccess, type CoachRelationship } from '@/api/community';
 import { useEntitlements } from '@/api/hooks';
@@ -13,6 +13,7 @@ import { Async, Button, Card, EmptyState, Field, ListItem, Notice, Pill, Row, Sc
 import { formatDate } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: 'Invited', color: colors.warning },
@@ -254,7 +255,7 @@ function CoachCard({ relationship: r }: { relationship: CoachRelationship }) {
           value={r.sessionAccess}
           onChange={(on) => {
             if (on) {
-              Alert.alert(`Share your sessions with ${name}?`, 'They will see your last 100 activities, including notes, until you turn this off.', [
+              dialog.alert(`Share your sessions with ${name}?`, 'They will see your last 100 activities, including notes, until you turn this off.', [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Share', onPress: () => grant.mutate(r.coachId) },
               ]);

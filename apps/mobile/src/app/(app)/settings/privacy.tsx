@@ -99,6 +99,12 @@ export default function PrivacySettings() {
                   value={m.profile.publicActivityRoutes ?? false}
                   onChange={(v) => saveProfile.mutate({ publicActivityRoutes: v })}
                 />
+                <Toggle
+                  label="Share match results"
+                  description="Accepted friends see the result and score of your football, basketball, tennis and other match sessions. Needs “Share recent activities” on. The opponent's name and your heart rate stay private."
+                  value={m.profile.publicMatchResults ?? false}
+                  onChange={(v) => saveProfile.mutate({ publicMatchResults: v })}
+                />
               </>
             )}
           </Async>

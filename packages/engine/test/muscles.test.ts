@@ -35,4 +35,14 @@ describe('muscles', () => {
     expect(musclesFor(key, [])!.primary).toEqual(['chest', 'shoulders', 'triceps']);
     expect(muscleSets([{ exerciseKey: key, isWarmup: false }], new Map([[key, ['chest']]]))).toMatchObject({ chest: 1, shoulders: 0 });
   });
+
+  it('counts helping muscles at half a set, and a muscle in both lists as main', () => {
+    const key = customExerciseKey('push', 'load', 'Cable crossover');
+    const picked = { primary: ['chest'], secondary: ['shoulders', 'chest', 'nonsense'] };
+    expect(musclesFor(key, picked)).toEqual({ primary: ['chest'], secondary: ['shoulders'] });
+    expect(muscleSets([{ exerciseKey: key, isWarmup: false }], new Map([[key, picked]]))).toMatchObject({ chest: 1, shoulders: 0.5, triceps: 0 });
+    // Helpers alone (no main muscle) keep the group's main muscles and the helpers picked.
+    expect(musclesFor(key, { primary: [], secondary: ['abs', 'chest'] })).toEqual({ primary: ['chest', 'shoulders', 'triceps'], secondary: ['abs'] });
+    expect(musclesFor(key, { primary: [], secondary: [] })).toEqual(musclesFor(key, []));
+  });
 });

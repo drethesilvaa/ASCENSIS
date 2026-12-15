@@ -500,7 +500,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
       ) : (
         <Animated.View key="label" entering={swap} style={styles.buttonInner}>
           {icon ? <Icon name={icon} size={18} color={fg} /> : null}
-          <Text style={[styles.buttonLabel, small ? { fontSize: 13 } : null, { color: fg }]}>{label}</Text>
+          <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.buttonLabel, small ? { fontSize: 13 } : null, { color: fg }]}>{label}</Text>
         </Animated.View>
       )}
     </AnimatedPressable>
@@ -1077,9 +1077,9 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.bg, width: '100%', maxWidth: 640, alignSelf: 'center' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg + 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
-  button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  button: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, flexShrink: 1 },
-  buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, fontWeight: '600', letterSpacing: 0.1 },
+  buttonLabel: { fontFamily: typography.body.fontFamily, fontSize: 15, lineHeight: 20, fontWeight: '600', letterSpacing: 0.1, textAlign: 'center', flexShrink: 1 },
   fieldAccessory: { position: 'absolute', right: space.sm, top: 0, bottom: 0, justifyContent: 'center' },
   input: { minHeight: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.surfaceRaised, paddingHorizontal: space.md, paddingVertical: space.sm, color: colors.text, fontSize: 16, textAlignVertical: 'center' },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.field },

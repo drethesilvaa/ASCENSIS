@@ -330,3 +330,13 @@ describe('deriveFromActivity', () => {
     expect(isNewRecord({ key: 'e1rm:deadlift', label: '', value: 180, unit: 'kg', better: 'higher' }, null)).toBe(true);
   });
 });
+
+describe('personal water target', () => {
+  it('prefers the athlete target, clamped, over the bodyweight formula', async () => {
+    const { hydrationTargetMl } = await import('../src/index.js');
+    expect(hydrationTargetMl({ sex: 'male', bodyweightKg: 80 })).toBe(2400);
+    expect(hydrationTargetMl({ sex: 'male', bodyweightKg: 80, hydrationTargetMl: 3000 })).toBe(3000);
+    expect(hydrationTargetMl({ sex: 'male', hydrationTargetMl: null })).toBe(2000);
+    expect(hydrationTargetMl({ sex: 'male', hydrationTargetMl: 99999 })).toBe(6000);
+  });
+});

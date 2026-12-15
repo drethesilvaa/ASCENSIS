@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BJJ_LIMITS, ROUTE_MAX_LENGTH } from '@ascensis/engine';
+import { BJJ_LIMITS, MATCH_LIMITS, ROUTE_MAX_LENGTH } from '@ascensis/engine';
 import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
@@ -56,12 +56,21 @@ export const bjjSchema = z.object({
   }).nullish(),
 });
 
+/** How a match went (engine activities/match.ts cleans it and checks it against the sport). */
+export const matchSchema = z.object({
+  result: z.enum(['win', 'draw', 'loss']).nullish(),
+  scoreFor: z.number().int().min(0).max(MATCH_LIMITS.scoreMax).nullish(),
+  scoreAgainst: z.number().int().min(0).max(MATCH_LIMITS.scoreMax).nullish(),
+  opponent: z.string().trim().max(MATCH_LIMITS.opponentMax).nullish(),
+});
+
 const metricsObject = z
   .object({
     steps: num(0, 2_000_000).nullish(),
     distanceKm: num(0, 5000).nullish(),
     avgHeartRate: num(0, 400).nullish(),
     maxHeartRate: num(0, 400).nullish(),
+    hrSeries: z.array(z.tuple([num(0, 7 * 86_400), num(0, 400)])).max(400).nullish(),
     rpe: num(0, 20).nullish(),
     elevationGainM: num(0, 100_000).nullish(),
     avgPowerW: num(0, 10_000).nullish(),
@@ -74,6 +83,7 @@ const metricsObject = z
     label: z.string().trim().max(80).nullish(),
     rounds: num(0, 500).nullish(),
     bjj: bjjSchema.nullish(),
+    match: matchSchema.nullish(),
   });
 
 /** Metrics of a new activity: absent means "none". */
@@ -162,6 +172,9 @@ export const listActivitiesSchema = z.object({
 
 /** Roll details on their own: the one edit an imported session (a watch workout) allows. */
 export const bjjUpdateSchema = z.object({ bjj: bjjSchema });
+
+/** The match result on its own: like rolls, it can be added to an imported session. Null clears it. */
+export const matchUpdateSchema = z.object({ match: matchSchema.nullable() });
 
 export type CreateActivityDto = z.infer<typeof createActivitySchema>;
 export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;

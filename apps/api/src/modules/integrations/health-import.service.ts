@@ -126,11 +126,11 @@ export class HealthImportService {
 
   /** Adds what the stored session lacks; nothing it already has is changed. */
   private async backfill(tx: Tx, userId: string, source: HealthProviderKey, externalId: string, read: HealthWorkoutInput['metrics']) {
-    if (!read.splitsSecPerKm?.length && !read.caloriesKcal) return;
+    if (!read.splitsSecPerKm?.length && !read.caloriesKcal && !read.hrSeries?.length) return;
     const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true, metrics: true, durationSec: true } });
     if (!activity) return;
     const metrics = (activity.metrics ?? {}) as ActivityMetrics;
-    const { metrics: next, filled } = fillFromDuplicate(metrics, { splitsSecPerKm: read.splitsSecPerKm, caloriesKcal: read.caloriesKcal }, activity.durationSec);
+    const { metrics: next, filled } = fillFromDuplicate(metrics, { splitsSecPerKm: read.splitsSecPerKm, caloriesKcal: read.caloriesKcal, hrSeries: read.hrSeries }, activity.durationSec);
     // The same bound a new session is held to.
     if (!filled.length || (next.caloriesKcal ?? 0) > 20_000) return;
     await tx.activity.update({ where: { id: activity.id }, data: { metrics: json(next) } });

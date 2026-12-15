@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, downsampleHeartRate, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { TurboModuleRegistry } from 'react-native';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
@@ -154,6 +154,16 @@ export const healthProvider: HealthProvider = {
           const hr = await proxy.getStatistic('HKQuantityTypeIdentifierHeartRate', 'count/min');
           if (hr?.averageQuantity) metrics.avgHeartRate = Math.round(hr.averageQuantity.quantity);
           if (hr?.maximumQuantity) metrics.maxHeartRate = Math.round(hr.maximumQuantity.quantity);
+          // The beats themselves, averaged into a short series for the curve and the time in each zone:
+          // the ones tied to the workout, else any recorded between its start and end.
+          if (hr?.averageQuantity) {
+            const startDate = new Date(w.startDate);
+            const endDate = new Date(w.endDate);
+            let beats = await hk.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter: { workout: proxy } });
+            if (beats.length < 3) beats = await hk.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter: { date: { startDate, endDate } } });
+            const series = downsampleHeartRate(beats.map((b) => ({ timeMs: new Date(b.startDate).getTime(), bpm: b.quantity })), startDate.getTime(), (endDate.getTime() - startDate.getTime()) / 1000);
+            if (series.length >= 3) metrics.hrSeries = series;
+          }
         } catch {
           // Heart rate is optional detail; a workout without it is still a workout.
         }

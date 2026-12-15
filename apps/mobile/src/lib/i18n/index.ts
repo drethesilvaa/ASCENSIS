@@ -2,7 +2,7 @@ import { fillTemplate, toLang, translate } from '@ascensis/engine';
 import { getLocales } from 'expo-localization';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { isReality } from '@/edition';
 import { catalogs, realityCatalogs, type Locale, type TranslationKey } from '@/locales';
 import { reloadApp } from '@/theme/scheme';
@@ -78,13 +78,6 @@ export function useT() {
     return () => { off(); };
   }, []);
   return { t, tr, locale: getLocale(), setLocale };
-}
-
-// Alerts are the one piece of text that never passes through a UI primitive: translate them here once.
-if (getLocale() !== 'en') {
-  const alert = Alert.alert.bind(Alert);
-  Alert.alert = (title, message, buttons, options) =>
-    alert(trMaybe(title), trMaybe(message), buttons?.map((b) => ({ ...b, text: trMaybe(b.text) })), options);
 }
 
 type Child = string | number | boolean | null | undefined | object;

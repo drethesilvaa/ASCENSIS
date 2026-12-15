@@ -1,17 +1,17 @@
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
 import { useLibrary, useRemoveFromLibrary, type WorkoutInput } from '@/api/coachWorkouts';
 import { PaidGate } from '@/components/billing/PaidGate';
 import { KIND_ICON, KIND_LABEL } from '@/components/coach/WorkoutView';
 import { Async, Card, EmptyState, IconButton, ListItem, Screen, Section } from '@/components/ui';
 import { space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /** Workouts and plans the coach saved, to send again in two taps. */
 function Library() {
   const library = useLibrary();
   const remove = useRemoveFromLibrary();
   const confirm = (id: string, name: string) =>
-    Alert.alert(`Remove ${name}?`, 'Athletes who already have it keep it.', [
+    dialog.alert(`Remove ${name}?`, 'Athletes who already have it keep it.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => remove.mutate(id) },
     ]);

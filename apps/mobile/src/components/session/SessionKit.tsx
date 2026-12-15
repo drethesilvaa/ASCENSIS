@@ -1,4 +1,4 @@
-import { KM_PER_MI } from '@ascensis/engine';
+import { heartRateZoneOf, KM_PER_MI, timeInHeartRateZones } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Image, type ImageSourcePropType, KeyboardAvoidingView, PanResponder, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -10,6 +10,7 @@ import { sportHeader } from '@/components/art/sportHeaders';
 import { RouteOutline } from '@/components/game/RouteMap';
 import { rowSplit, showsRate } from '@/components/share/logic';
 import { Button, Icon, Row, T, Text } from '@/components/ui';
+import { LineChart } from '@/components/ui/Chart';
 import { formatClock } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { formatDistance, formatPaceIn, formatSpeedIn, formatSwim, type UnitPrefs } from '@/lib/units';
@@ -388,12 +389,13 @@ export function RouteTraceCard({ route, distanceKm, units, finished = false }: {
   );
 }
 
-const zoneOf = (bpm: number) => (bpm <= 0 ? 0 : bpm < 120 ? 1 : bpm < 140 ? 2 : bpm < 160 ? 3 : bpm < 175 ? 4 : 5);
+/** Zones as a share of max heart rate, the same bands as the watch (50/60/70/80/90 %). */
+const zoneOf = (bpm: number, maxHeartRate: number) => heartRateZoneOf(bpm, maxHeartRate);
 const ZONE_WORDS = ['waiting for heart rate', 'easy effort', 'steady effort', 'tempo effort', 'hard effort', 'peak effort'] as const;
 
 /** Heart-rate zone: five segments, the current (or average) one in gold. */
-export function ZoneCard({ heartRate, max, caption }: { heartRate: number; max?: number | null; caption?: string }) {
-  const zone = zoneOf(heartRate);
+export function ZoneCard({ heartRate, max, caption, zoneMax = 190 }: { heartRate: number; max?: number | null; caption?: string; /** Max heart rate the zones are read against (220 − age). */ zoneMax?: number }) {
+  const zone = zoneOf(heartRate, zoneMax);
   const words = tr(ZONE_WORDS[zone]);
   return (
     <SessionCard tone="plain" style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line }}>
@@ -411,6 +413,54 @@ export function ZoneCard({ heartRate, max, caption }: { heartRate: number; max?:
         <View style={styles.zoneSegments}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.zoneSegment, { backgroundColor: item === zone ? colors.gold : colors.lumeSoft }]} />)}</View>
         <View style={styles.zoneScale}><T variant="tiny" color={colors.textMuted}>{tr('Z1 · EASY')}</T><T variant="tiny" color={colors.textMuted}>{tr('Z5 · PEAK')}</T></View>
       </View>
+    </SessionCard>
+  );
+}
+
+const ZONE_TONES = [colors.lumeSoft, colors.lume, colors.gold, colors.warning, colors.danger];
+
+/**
+ * Heart rate through the session: the curve, then how long was spent in each zone
+ * (zones are shares of the athlete's max heart rate, 220 − age).
+ */
+export function HeartRateCurveCard({ series, avg, max, maxHeartRate }: { series: ReadonlyArray<readonly [number, number]>; avg?: number | null; max?: number | null; maxHeartRate: number }) {
+  const seconds = useMemo(() => timeInHeartRateZones(series, maxHeartRate), [series, maxHeartRate]);
+  if (series.length < 3) return null;
+  const total = seconds.slice(1).reduce((a, b) => a + b, 0);
+  const values = series.map((p) => p[1]);
+  const lo = Math.floor((Math.min(...values) - 5) / 5) * 5;
+  const hi = Math.ceil((Math.max(...values) + 5) / 5) * 5;
+  const length = series[series.length - 1]![0];
+  const minutes = (s: number) => Math.round(s / 60);
+  return (
+    <SessionCard tone="plain" style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line }}>
+      <View style={styles.cardHeader}>
+        <T variant="label" color={colors.lume}>{tr('HEART RATE OVER TIME')}</T>
+        <T variant="tiny" color={colors.textMuted}>{[avg ? tr('avg {bpm}', { bpm: Math.round(avg) }) : null, max ? tr('max {bpm}', { bpm: Math.round(max) }) : null].filter(Boolean).join(' · ')}</T>
+      </View>
+      <LineChart series={[{ values, color: colors.danger }]} height={110} min={lo} max={hi} label={tr('Heart rate over the session')} />
+      <View style={styles.zoneScale}>
+        <T variant="tiny" color={colors.textMuted}>{`${lo} bpm`}</T>
+        <T variant="tiny" color={colors.textMuted}>{`${formatClock(length)}`}</T>
+        <T variant="tiny" color={colors.textMuted}>{`${hi} bpm`}</T>
+      </View>
+      {total > 0 ? (
+        <View style={{ marginTop: space.lg }} accessible accessibilityLabel={[1, 2, 3, 4, 5].map((z) => `${tr('Zone')} ${z}: ${minutes(seconds[z]!)} min`).join(', ')}>
+          <T variant="label" color={colors.lume}>{tr('TIME IN ZONES')}</T>
+          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: space.sm, gap: 2 }}>
+            {[1, 2, 3, 4, 5].map((z) => (seconds[z]! > 0 ? <View key={z} style={{ flex: seconds[z]!, backgroundColor: ZONE_TONES[z - 1] }} /> : null))}
+          </View>
+          <View style={[styles.zoneScale, { marginTop: space.sm }]}>
+            {[1, 2, 3, 4, 5].map((z) => (
+              <View key={z} style={{ alignItems: 'center' }}>
+                <T variant="tiny" color={colors.textMuted}>{`Z${z}`}</T>
+                <T variant="small" color={colors.text}>{seconds[z]! > 0 && seconds[z]! < 60 ? '<1' : String(minutes(seconds[z]!))}</T>
+              </View>
+            ))}
+          </View>
+          <T variant="tiny" color={colors.textFaint} style={{ marginTop: space.xs }}>{tr('Minutes per zone, from a max heart rate of {bpm}', { bpm: maxHeartRate })}</T>
+        </View>
+      ) : null}
     </SessionCard>
   );
 }

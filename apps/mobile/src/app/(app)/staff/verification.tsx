@@ -1,6 +1,6 @@
 import { getActivityType, getAssessmentType, getDiscipline } from '@ascensis/engine';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { type StaffAssessment, useRejectMilestone, useReviewActivity, useReviewAssessment, useVerificationQueue, useVerifyAssessment, useVerifyMilestone } from '@/api/staff';
 import { SnoozeButton } from '@/components/staff/actions';
@@ -8,6 +8,7 @@ import { Async, Button, Card, Field, Notice, Row, Screen, Section, T } from '@/c
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
 import { track } from '@/services/monitoring';
+import { dialog } from '@/lib/dialog';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(dateLocale());
 const assessmentName = (key: string) => getAssessmentType(key)?.name ?? key;
@@ -23,7 +24,7 @@ export default function StaffVerification() {
   const reviewActivity = useReviewActivity();
   const error = verifyAssessment.error ?? reviewAssessment.error ?? verifyMilestone.error ?? rejectMilestone.error ?? reviewActivity.error;
   const confirmReject = (id: string, label: string) =>
-    Alert.alert(`Reject ${label}?`, 'It stays on the athlete’s record marked rejected, and the results attached to it stop counting.', [
+    dialog.alert(`Reject ${label}?`, 'It stays on the athlete’s record marked rejected, and the results attached to it stop counting.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Reject', style: 'destructive', onPress: () => rejectMilestone.mutate(id) },
     ]);

@@ -87,6 +87,12 @@ export class NotificationsService {
    */
   async create(items: NewNotification[], tx: Tx = this.prisma): Promise<PendingPush[]> {
     if (items.length === 0) return [];
+    // Recipients whose account is gone (e.g. a guild leader id with no foreign key) are skipped, not a failure.
+    const existing = new Set((await tx.user.findMany({ where: { id: { in: [...new Set(items.map((i) => i.userId))] } }, select: { id: true } })).map((u) => u.id));
+    const missing = [...new Set(items.filter((i) => !existing.has(i.userId)).map((i) => i.userId))];
+    if (missing.length) this.logger.warn(`Skipped notifications for ${missing.length} recipient(s) with no account: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}`);
+    items = items.filter((i) => existing.has(i.userId));
+    if (items.length === 0) return [];
     const userIds = [...new Set(items.map((i) => i.userId))];
     const prefs = await tx.notificationPreference.findMany({ where: { userId: { in: userIds } } });
     const prefOf = (userId: string, category: NotificationCategory) =>

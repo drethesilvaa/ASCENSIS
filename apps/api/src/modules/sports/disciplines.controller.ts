@@ -1,5 +1,5 @@
-import { addDays, localDateFor, weekStart, type ProgressionResult } from '@ascensis/engine';
-import { Controller, Get } from '@nestjs/common';
+import { addDays, localDateFor, matchRecord, MATCH_SPORTS, weekStart, type MatchDetails, type ProgressionResult } from '@ascensis/engine';
+import { Controller, Get, Param } from '@nestjs/common';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
 import { Clock } from '../../common/dates.js';
 import { PrismaService } from '../../common/prisma.service.js';
@@ -17,6 +17,20 @@ export class DisciplinesController {
     private readonly progression: ProgressionService,
     private readonly clock: Clock,
   ) {}
+
+  /**
+   * Win/loss record of a match sport (football, basketball, tennis…): results the athlete added to
+   * their sessions of it. Other disciplines have none (record: null).
+   */
+  @Get(':key/record')
+  async record(@CurrentUser() user: AuthUser, @Param('key') key: string) {
+    const rows = await this.prisma.activity.findMany({
+      where: { userId: user.id, deletedAt: null, status: 'accepted', disciplineKey: key, typeKey: { in: [...MATCH_SPORTS] } },
+      select: { startedAt: true, metrics: true },
+    });
+    if (rows.length === 0) return { record: null };
+    return { record: matchRecord(rows.map((r) => ({ startedAt: r.startedAt.toISOString(), match: (r.metrics as { match?: MatchDetails | null } | null)?.match ?? null }))) };
+  }
 
   @Get('overview')
   async overview(@CurrentUser() user: AuthUser) {

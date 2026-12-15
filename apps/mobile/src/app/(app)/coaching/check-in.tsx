@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useMyCheckIns, useSaveCheckIn, type CoachCheckIn } from '@/api/community';
 import { Async, Button, Card, EmptyState, Field, Notice, NumberField, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const scaleOptions = [1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: String(value) }));
 
@@ -39,7 +39,7 @@ function Form({ weekStart, current, items }: { weekStart: string; current: Coach
   const replies = items.filter((item) => item.comments?.length);
   const submit = () => save.mutate(
     { energy, sleep, soreness, stress, adherence, bodyweightKg: weight, win: win || null, struggle: struggle || null, note: note || null },
-    { onSuccess: () => Alert.alert('Check-in saved', 'Your coaches can see it now.', [{ text: 'Done', onPress: () => router.back() }]) },
+    { onSuccess: () => dialog.alert('Check-in saved', 'Your coaches can see it now.', [{ text: 'Done', onPress: () => router.back() }]) },
   );
 
   return (

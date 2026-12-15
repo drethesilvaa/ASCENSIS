@@ -234,6 +234,23 @@ describe('track A, core loop', () => {
       await t.api().patch('/api/v1/progression/preferences').set(a.auth).send({ sleepTargetHours: 4 }).expect(400);
     });
 
+    it('stores a personal water target and validates its range', async () => {
+      const patch = (body: object) => t.api().patch('/api/v1/progression/preferences').set(a.auth).send(body);
+      const set = await patch({ hydrationTargetMl: 3000 }).expect(200);
+      expect(set.body).toMatchObject({ hydrationTargetMl: 3000, hydrationTargetResolvedMl: 3000 });
+      await patch({ hydrationTargetMl: 100 }).expect(400);
+      await patch({ hydrationTargetMl: 9000 }).expect(400);
+      await patch({ hydrationTargetMl: 2500.5 }).expect(400);
+      const cleared = await patch({ hydrationTargetMl: null }).expect(200);
+      expect(cleared.body.hydrationTargetMl).toBeNull();
+      expect(cleared.body.hydrationTargetResolvedMl).toBeGreaterThan(0);
+      // A target derived from a hidden bodyweight would reveal it, so it is withheld.
+      const hidden = await patch({ hideBodyweightViews: true }).expect(200);
+      expect(hidden.body.hydrationTargetResolvedMl).toBeNull();
+      expect((await patch({ hydrationTargetMl: 2200 }).expect(200)).body.hydrationTargetResolvedMl).toBe(2200);
+      await patch({ hideBodyweightViews: false }).expect(200);
+    });
+
     it('pays daily steps and offers the steps quest', async () => {
       const res = await log(t, a, { typeKey: 'steps', startedAt: ago(0, 1), durationSec: 0, metrics: { steps: 8200 } });
       expect(res.xpExplanation).toMatchObject({ amount: 10, reason: 'Daily steps: 7,000+' });
@@ -320,6 +337,12 @@ describe('track A, core loop', () => {
       await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ muscles: ['wings'] }).expect(400);
       await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({}).expect(400);
       await t.api().post('/api/v1/catalog/exercises/custom').set(a.auth).send({ name: 'x', group: 'arms', mode: 'load' }).expect(400);
+      // Helping muscles count half a set; one named as main too is dropped from the helpers; a one-sided patch is checked against what is stored.
+      const helped = await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ secondaryMuscles: ['triceps', 'upper_back'] }).expect(200);
+      expect(helped.body).toMatchObject({ muscles: ['shoulders', 'upper_back'], secondaryMuscles: ['triceps'] });
+      expect(await body()).toMatchObject({ shoulders: 1, upper_back: 1, triceps: 0.5 });
+      await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ secondaryMuscles: ['chest', 'abs', 'glutes', 'quads', 'hamstrings', 'calves', 'forearms', 'biceps', 'lower_back'] }).expect(400);
+      await t.api().patch(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).send({ muscles: ['chest', 'shoulders', 'triceps', 'biceps', 'abs'] }).expect(400);
       await t.api().delete(`/api/v1/catalog/exercises/custom/${first.body.id}`).set(a.auth).expect(204);
     });
 

@@ -758,8 +758,8 @@ const styles = StyleSheet.create({
   roundsCount: { fontSize: 40, lineHeight: 46, fontWeight: '300', color: colors.text, fontVariant: ['tabular-nums'] },
   roundMinus: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
   roundMinusText: { fontSize: 26, lineHeight: 30, color: colors.textMuted },
-  roundBig: { flex: 1, height: 64, borderRadius: 32, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  roundBigText: { fontSize: 18, fontWeight: '700', letterSpacing: 2, color: colors.textInverse },
-  roundSmall: { height: 40, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  roundSmallText: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2, color: colors.textInverse },
+  roundBig: { flex: 1, minHeight: 64, paddingHorizontal: space.md, borderRadius: 32, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  roundBigText: { textAlign: 'center', fontSize: 18, fontWeight: '700', letterSpacing: 2, color: colors.textInverse },
+  roundSmall: { minHeight: 40, paddingVertical: space.xs, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  roundSmallText: { textAlign: 'center', fontSize: 12, fontWeight: '700', letterSpacing: 1.2, color: colors.textInverse },
 });

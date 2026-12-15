@@ -1,7 +1,7 @@
 import { ACTIVITY_TYPES, getActivityType } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useActivities, useConfirmAllDetected, useConfirmDetected, useDetectedActivities, useDiscardDetected } from '@/api/hooks';
 import type { DetectedActivity } from '@/api/types';
@@ -15,6 +15,7 @@ import { tr, useT } from '@/lib/i18n';
 import { distanceIn, useUnits } from '@/lib/units';
 import { healthProvider } from '@/services/health/provider';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /** Types a held workout can become: sessions only, never daily totals, sleep, water or meals. */
 const SESSION_TYPES = ACTIVITY_TYPES.filter((type) => type.category !== 'lifestyle' && type.key !== 'steps');
@@ -63,7 +64,7 @@ function DetectedCard({ item, last, recentTypes }: { item: DetectedActivity; las
   };
 
   const askDiscard = () =>
-    Alert.alert(t('a.detected.discardTitle'), t('a.detected.discardBody', { provider: healthProvider.name }), [
+    dialog.alert(t('a.detected.discardTitle'), t('a.detected.discardBody', { provider: healthProvider.name }), [
       { text: t('a.detected.cancel'), style: 'cancel' },
       { text: t('a.detected.discard'), style: 'destructive', onPress: () => discard.mutate(item.id, { onError: (e) => setError(errorMessage(e)) }) },
     ]);

@@ -78,6 +78,11 @@ export interface HealthProvider {
    * tells an app whether read access was granted.
    */
   routeAccess?(): Promise<'granted' | 'denied' | 'unknown'>;
+  /**
+   * Whether exercise heart rate may be read, and whether the watch app may write it
+   * (Android only; Apple Health hides both, so it leaves this out).
+   */
+  heartRateAccess?(): Promise<{ read: boolean; write: boolean } | null>;
   /** Look at what is there without importing it (last 30 days of workouts). */
   check?(): Promise<HealthCheck>;
 }

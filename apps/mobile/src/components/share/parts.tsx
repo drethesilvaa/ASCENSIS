@@ -130,9 +130,13 @@ export function RoundTally({ rounds, u, color, width, center = false }: { rounds
 
 /** A trophy's medal: its painted art where the app has it, the drawn medal otherwise. Never locked: only earned trophies are shared. */
 export function TrophyArt({ trophy, size }: { trophy: { key: string; title: string; category: string; icon: string; medal?: 'challenge' | 'profile' | 'class' }; size: number }) {
-  if (trophy.medal === 'challenge') return <TrophyMedal kind="challenge" category={trophy.category} icon="flag" size={size} label={trMaybe(trophy.title)} />;
-  if (trophy.medal === 'profile' || trophy.medal === 'class') return <ProgressionBadge kind={trophy.medal} badgeKey={trophy.key} size={size} label={trMaybe(trophy.title)} />;
-  return <TrophyMedal kind="achievement" category={trophy.category} icon={trophy.icon} size={size} label={trMaybe(trophy.title)} artKey={trophy.key} />;
+  // A fixed square that never shrinks, so no layout can squeeze the medal into an oval.
+  const art = trophy.medal === 'challenge'
+    ? <TrophyMedal kind="challenge" category={trophy.category} icon="flag" size={size} label={trMaybe(trophy.title)} />
+    : trophy.medal === 'profile' || trophy.medal === 'class'
+      ? <ProgressionBadge kind={trophy.medal} badgeKey={trophy.key} size={size} label={trMaybe(trophy.title)} />
+      : <TrophyMedal kind="achievement" category={trophy.category} icon={trophy.icon} size={size} label={trMaybe(trophy.title)} artKey={trophy.key} />;
+  return <View accessible accessibilityRole="image" accessibilityLabel={trMaybe(trophy.title)} style={{ width: size, height: size, flexGrow: 0, flexShrink: 0, aspectRatio: 1 }}>{art}</View>;
 }
 
 /** A week can hold 21 sessions: the card lists the first ones and counts the rest. */

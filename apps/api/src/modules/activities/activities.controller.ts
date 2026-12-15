@@ -12,6 +12,7 @@ import {
   type BatchActivitiesDto,
   batchActivitiesSchema,
   bjjUpdateSchema,
+  matchUpdateSchema,
   type CreateActivityDto,
   createActivitySchema,
   type ListActivitiesDto,
@@ -115,6 +116,12 @@ export class ActivitiesController {
   @Put(':id/bjj')
   async setBjj(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(bjjUpdateSchema)) body: z.infer<typeof bjjUpdateSchema>) {
     return { activity: await this.activities.setBjj(user.id, id, body.bjj) };
+  }
+
+  /** How a match went (result, score, opponent), imported sessions included. */
+  @Put(':id/match')
+  async setMatch(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(matchUpdateSchema)) body: z.infer<typeof matchUpdateSchema>) {
+    return { activity: await this.activities.setMatch(user.id, id, body.match) };
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

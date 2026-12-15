@@ -389,4 +389,15 @@ describe('guilds: the weekly loop', () => {
     await api().delete('/api/v1/me').set(leaver.auth).send({ password: leaver.password }).expect(204);
     expect(await t.prisma.guildLog.count({ where: { actorId: leaver.id } })).toBe(0);
   });
+
+  it('joining still works when the guild leader account no longer exists', async () => {
+    const founder = await createAthlete(t, 'Founder');
+    const id = (await api().post('/api/v1/guilds').set(founder.auth).send({ name: 'Orphan Club', tag: 'ORP' }).expect(201)).body.guild.id;
+    // Guild.leaderId has no foreign key, so a deleted leader leaves a dangling id.
+    await t.prisma.guild.update({ where: { id }, data: { leaderId: '00000000-0000-4000-8000-000000000001' } });
+    const joiner = await createAthlete(t, 'Joiner');
+    await api().post(`/api/v1/guilds/${id}/join`).set(joiner.auth).send({}).expect(201);
+    expect(await t.prisma.guildMember.count({ where: { guildId: id, userId: joiner.id } })).toBe(1);
+    expect(await t.prisma.notification.count({ where: { userId: '00000000-0000-4000-8000-000000000001' } })).toBe(0);
+  });
 });

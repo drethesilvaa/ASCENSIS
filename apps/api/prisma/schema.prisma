@@ -713,6 +713,8 @@ model Profile {
   publicActivityPhotos    Boolean   @default(true)
   /// Controls whether accepted friends can see GPS route maps (ends trimmed). Off by default: a route shows where someone lives.
   publicActivityRoutes    Boolean   @default(false)
+  /// Accepted friends see the result and score of matches (not the opponent). Off by default.
+  publicMatchResults      Boolean   @default(false)
   /// Controls whether accepted friends can see a list of recent fitness and sport events (no notes, heart rate or location).
   publicRecentActivities  Boolean   @default(true)
   /// Accepted friends see this athlete's standardized test scores (feed item, "friends who took this test"). Never raw values. Off by default.
@@ -728,6 +730,8 @@ model Profile {
   restNudgeDismissedAt    DateTime?
   /// Personal sleep target in hours (engine default applies when null).
   sleepTargetHours        Float?
+  /// Personal daily water target in ml (bodyweight formula applies when null).
+  hydrationTargetMl       Int?
   /// Show age-graded scores next to raw scores.
   ageGrading              Boolean   @default(true)
   /// Adaptive athletes: attribute keys marked "not applicable"; excluded from power.
@@ -2146,6 +2150,8 @@ model CustomExercise {
   movementGroup String
   /// Muscles the owner picked for the body map. Empty: the movement group's.
   muscles       String[] @default([])
+  /// Muscles that help, for the body map (half a set each).
+  secondaryMuscles String[] @default([])
   createdAt     DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

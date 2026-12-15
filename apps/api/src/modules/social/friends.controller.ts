@@ -30,7 +30,7 @@ const num = (value: unknown): number | null => (typeof value === 'number' && Num
  * headline numbers. Friends get the numbers only when the athlete shares their activity
  * summary, and heart rate is only ever shown to the athlete themselves.
  */
-export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate: boolean }) {
+export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; heartRate: boolean; match?: boolean }) {
   const base = { typeKey: a.typeKey, startedAt: a.startedAt, localDate: a.localDate };
   if (!allow.details) return base;
   const m = (a.metrics ?? {}) as Record<string, unknown>;
@@ -54,12 +54,22 @@ export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; he
       sets: working.length || null,
       volumeKg: num(working.reduce((sum, set) => sum + set.reps * set.weightKg, 0)),
     },
+    // The result and score only, and only when the athlete shares match results: the opponent's name stays private.
+    ...(allow.match ? publicMatch(m.match) : {}),
     // What was done, exercise by exercise (working sets only, in logged order): the WOD's movements
     // or the lifts. Per-set effort stays private, like the session's own RPE.
     exercises: exerciseBreakdown(working),
     // Counts and belt colours only: who tapped whom stays in the athlete's own journal.
     ...(a.typeKey === 'bjj' ? { bjj: publicBjj(m.bjj as BjjSession | undefined) } : {}),
   };
+}
+
+/** A match result as friends see it: result and score, never the opponent. */
+export function publicMatch(raw: unknown): { match: { result: string | null; scoreFor: number | null; scoreAgainst: number | null } } | Record<string, never> {
+  const m = raw as { result?: unknown; scoreFor?: unknown; scoreAgainst?: unknown } | null | undefined;
+  if (!m || (m.result !== 'win' && m.result !== 'draw' && m.result !== 'loss')) return {};
+  const score = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  return { match: { result: m.result, scoreFor: score(m.scoreFor), scoreAgainst: score(m.scoreAgainst) } };
 }
 
 /** Working sets grouped by exercise, keeping the order the athlete logged them in. */
@@ -166,7 +176,7 @@ export class FriendsController {
     const withDaily = includes.has('daily');
     const withTests = includes.has('tests');
     const [profiles, mutes, blocks] = await Promise.all([
-      this.prisma.profile.findMany({ where: { userId: { in: friends }, OR: [{ publicRecentActivities: true }, ...(withTests ? [{ publicTestResults: true }] : [])] }, select: { userId: true, publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true, publicTestResults: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: friends }, OR: [{ publicRecentActivities: true }, ...(withTests ? [{ publicTestResults: true }] : [])] }, select: { userId: true, publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true, publicMatchResults: true, publicTestResults: true } }),
       this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: friends } }, select: { mutedId: true } }),
       this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: friends } }, { blockedId: user.id, blockerId: { in: friends } }] }, select: { blockerId: true, blockedId: true } }),
     ]);
@@ -177,6 +187,7 @@ export class FriendsController {
     if (sharing.length === 0 && testSharers.length === 0 && !withDaily) return { items: [], nextCursor: null, friends: friends.length };
     const photosShared = new Set(sharing.filter((p) => p.publicActivityPhotos).map((p) => p.userId));
     const routesShared = new Set(sharing.filter((p) => p.publicActivityRoutes).map((p) => p.userId));
+    const matchesShared = new Set(sharing.filter((p) => p.publicMatchResults).map((p) => p.userId));
 
     const [cursorAt, cursorId] = query.cursor ? query.cursor.split('_') as [string, string] : [null, null];
     const after = cursorAt ? new Date(cursorAt) : null;
@@ -293,7 +304,7 @@ export class FriendsController {
           ...(withDaily || withTests ? { kind: 'activity' as const } : {}),
           id: row.id,
           player: cards.get(row.userId)!,
-          activity: photoActivity(row, { details: true, heartRate: false }),
+          activity: photoActivity(row, { details: true, heartRate: false, match: matchesShared.has(row.userId) }),
           photo: photo ? { id: photo.id, photoId: photo.id, caption: photo.caption, createdAt: photo.createdAt } : null,
           route: routesShared.has(row.userId) ? friendVisibleRoute(row.route?.polyline) : null,
           reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
@@ -346,7 +357,7 @@ export class FriendsController {
       this.prisma.friendship.findFirst({ where: { OR: [{ requesterId: user.id, addresseeId: userId }, { requesterId: userId, addresseeId: user.id }] } }),
       this.prisma.rivalry.findMany({ where: { status: 'completed', OR: [{ challengerId: user.id, opponentId: userId }, { challengerId: userId, opponentId: user.id }] }, select: { winnerId: true } }),
       this.prisma.character.findUnique({ where: { userId }, select: { evolutions: { orderBy: { createdAt: 'asc' }, select: { toRaceKey: true, createdAt: true } }, ranks: { orderBy: { achievedAt: 'asc' }, select: { rankKey: true, achievedAt: true, revokedAt: true } } } }),
-      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true, publicRecentActivities: true } }),
+      this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true, publicActivitySummary: true, publicRecognition: true, publicRecords: true, publicActivityPhotos: true, publicRecentActivities: true, publicMatchResults: true } }),
       this.prisma.userDiscipline.findMany({ where: { userId }, select: { disciplineKey: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
       this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true, referral: { select: { influencer: { select: { code: true, name: true } } } } } }),
     ]);
@@ -363,6 +374,7 @@ export class FriendsController {
       records: profile?.publicRecords ?? false,
       photos: profile?.publicActivityPhotos ?? true,
         recentActivities: profile?.publicRecentActivities ?? true,
+        matches: profile?.publicMatchResults ?? false,
       })
       : null;
     return {
@@ -396,7 +408,7 @@ export class FriendsController {
       if (!friendship || blocked) throw notFound;
     }
     const [profile, row, cards] = await Promise.all([
-      this.prisma.profile.findUnique({ where: { userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true } }),
+      this.prisma.profile.findUnique({ where: { userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, publicActivityRoutes: true, publicMatchResults: true } }),
       this.prisma.activity.findFirst({
         where: { id: activityId, userId, status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } },
         select: {
@@ -414,7 +426,7 @@ export class FriendsController {
     return {
       id: row.id,
       player: cards.get(userId)!,
-      activity: photoActivity(row, { details: true, heartRate: isMe }),
+      activity: photoActivity(row, { details: true, heartRate: isMe, match: isMe || (profile?.publicMatchResults ?? false) }),
       photo: photo ? { id: photo.id, photoId: photo.id, caption: photo.caption, createdAt: photo.createdAt } : null,
       route: isMe || profile?.publicActivityRoutes ? friendVisibleRoute(row.route?.polyline) : null,
       reactions: summariseReactions(reactionRows, user.id).get(activityId) ?? EMPTY_REACTIONS,
@@ -483,7 +495,7 @@ export class FriendsController {
     disciplines: { disciplineKey: string; isPrimary: boolean }[],
     evolutions: { toRaceKey: string; createdAt: Date }[],
     ranks: { rankKey: string; achievedAt: Date; revokedAt: Date | null }[],
-    visibility: { activity: boolean; recognition: boolean; records: boolean; photos: boolean; recentActivities: boolean },
+    visibility: { activity: boolean; recognition: boolean; records: boolean; photos: boolean; recentActivities: boolean; matches: boolean },
   ) {
     const today = localDateFor(new Date(), utcOffsetMinutes);
     const start = new Date(Date.now() - 27 * 86_400_000);
@@ -577,12 +589,12 @@ export class FriendsController {
       activity,
       recognition: visibility.recognition ? recentRecognition : null,
       records: visibility.records ? records : null,
-      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id, activityId: photo.activity.id, reactions: reactions.get(photo.activity.id) ?? EMPTY_REACTIONS, activity: photoActivity(photo.activity, { details: viewerId === userId || visibility.activity, heartRate: viewerId === userId }) })) : null,
+      photos: visibility.photos ? eventPhotos.map((photo) => ({ ...photo, photoId: photo.id, activityId: photo.activity.id, reactions: reactions.get(photo.activity.id) ?? EMPTY_REACTIONS, activity: photoActivity(photo.activity, { details: viewerId === userId || visibility.activity, heartRate: viewerId === userId, match: viewerId === userId || visibility.matches }) })) : null,
       timeline: visibility.recognition ? timeline : null,
       recentActivities: visibility.recentActivities
         ? recentRows.map((row) => ({
           id: row.id,
-          activity: photoActivity(row, { details: true, heartRate: viewerId === userId }),
+          activity: photoActivity(row, { details: true, heartRate: viewerId === userId, match: viewerId === userId || visibility.matches }),
           reactions: reactions.get(row.id) ?? EMPTY_REACTIONS,
           photo: 'photos' in row && Array.isArray(row.photos) && row.photos[0] ? { id: row.photos[0].id, photoId: row.photos[0].id, caption: row.photos[0].caption, createdAt: row.photos[0].createdAt } : null,
         }))

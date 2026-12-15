@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { REPORT_CATEGORIES, useBlock, useReport, type ReportCategory } from '@/api/community';
 import { useMe } from '@/api/hooks';
 import { Button, Field, IconButton, ListItem, Notice, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
 /** What a report is about: the athlete, or one of their posts or photos. */
 export interface ReportTarget { userId: string; name: string; activityId?: string; photoId?: string }
@@ -86,7 +87,7 @@ export function ContentMenu({ target, onBlocked }: { target: ReportTarget; onBlo
 
   const close = () => setSheet(null);
   const confirmBlock = () =>
-    Alert.alert(trMaybe(`Block ${name}?`), trMaybe(`You will no longer see each other in Ascensis: no profile, posts, photos, friend requests or notifications. Your friendship ends. ${name} is not told. You can unblock them in Settings → Privacy.`), [
+    dialog.alert(trMaybe(`Block ${name}?`), trMaybe(`You will no longer see each other in Ascensis: no profile, posts, photos, friend requests or notifications. Your friendship ends. ${name} is not told. You can unblock them in Settings → Privacy.`), [
       { text: trMaybe('Cancel'), style: 'cancel' },
       { text: trMaybe('Block'), style: 'destructive', onPress: () => block.mutate(target.userId, { onSuccess: () => { close(); onBlocked?.(); } }) },
     ]);

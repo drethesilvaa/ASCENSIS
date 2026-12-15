@@ -1,7 +1,7 @@
 import { WELLBEING_RESOURCE } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Platform, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import {
   EARLIER_KEY,
   forgetCycleQueries,
@@ -23,6 +23,7 @@ import { useT } from '@/lib/i18n';
 import { cancelCycleReminders, syncCycleReminders } from '@/services/cycleReminders';
 import { colors, space } from '@/theme';
 import { Blossom, cyclePalette as P } from './Blossom';
+import { dialog } from '@/lib/dialog';
 
 /** On, with a consent that still holds: the data routes will answer. */
 export const cycleUsable = (s: CycleSettings | undefined): boolean => !!s?.enabled && (s.consent.status === 'current' || s.consent.status === 'notice');
@@ -76,7 +77,7 @@ export function confirmTurnOff(t: ReturnType<typeof useT>['t'], update: (change:
     if (globalThis.confirm?.(`${t('c.off.title')}\n\n${t('c.off.body')}\n\n${t('c.off.keep')}?`)) update({ enabled: false, keepData: true }, done);
     return;
   }
-  Alert.alert(t('c.off.title'), t('c.off.body'), [
+  dialog.alert(t('c.off.title'), t('c.off.body'), [
     { text: t('c.off.keep'), onPress: () => update({ enabled: false, keepData: true }, done) },
     { text: t('c.off.delete'), style: 'destructive', onPress: () => update({ enabled: false, keepData: false }, done) },
     { text: t('c.cancel'), style: 'cancel' },

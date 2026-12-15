@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useBulkClassify, useClassificationReview, useHealthStatus, useSetHealthReview } from '@/api/hooks';
 import { DetectedBanner } from '@/components/game/DetectedBanner';
@@ -13,6 +13,7 @@ import { cancelBackgroundHealthSync, scheduleBackgroundHealthSync } from '@/serv
 import { syncHealth, type SyncSummary } from '@/services/health/sync';
 import type { HealthAvailability } from '@/services/health/types';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 export default function Integrations() {
   const { t } = useT();
@@ -38,7 +39,7 @@ export default function Integrations() {
   const classifyAllAsPadel = () => {
     const items = review.data ?? [];
     if (!items.length) return;
-    Alert.alert(t('a.health.classifyTitle'), `${t('a.health.classifyBody', { count: items.length })}\n\n${t('a.health.classifyWarning')}`, [
+    dialog.alert(t('a.health.classifyTitle'), `${t('a.health.classifyBody', { count: items.length })}\n\n${t('a.health.classifyWarning')}`, [
       { text: t('a.common.cancel'), style: 'cancel' },
       { text: t('a.health.classifyPadel'), onPress: () => bulkClassify.mutate({ activityIds: items.map((item) => item.id), typeKey: 'padel' }, { onSuccess: () => void review.refetch() }) },
     ]);

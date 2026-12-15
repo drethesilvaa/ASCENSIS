@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { addDays, useDeletePlan, useSaveToLibrary, useSentPlan, type CoachWorkout, type PlanInput } from '@/api/coachWorkouts';
 import { PaidGate } from '@/components/billing/PaidGate';
@@ -9,6 +8,7 @@ import { Async, Button, Card, Notice, Row, Screen, T } from '@/components/ui';
 import { localToday } from '@/lib/challenges';
 import { formatDate } from '@/lib/format';
 import { space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const asInput = (w: CoachWorkout) => ({ kind: w.kind, name: w.name, payload: w.payload, note: w.note, restSec: w.restSec }) as PlanInput['items'][number]['workout'];
 
@@ -50,7 +50,7 @@ function SentPlan() {
                 small
                 loading={remove.isPending}
                 onPress={() =>
-                  Alert.alert('End this plan?', 'Workouts not done yet are removed. Done ones stay in your athlete’s history.', [
+                  dialog.alert('End this plan?', 'Workouts not done yet are removed. Done ones stay in your athlete’s history.', [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'End plan', style: 'destructive', onPress: () => remove.mutate(p.id, { onSuccess: () => router.back() }) },
                   ])

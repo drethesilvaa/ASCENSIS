@@ -2,7 +2,7 @@ import { APPEARANCE_OPTIONS, type QuestObjective } from '@ascensis/engine';
 import { shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { api, errorMessage } from '@/api/client';
 import {
   type ClubLinks,
@@ -27,6 +27,7 @@ import { pickProfilePhoto } from '@/services/photo';
 import { colors, space } from '@/theme';
 import { ClubAvatar, InsightTile } from './Club';
 import { PlayerRow } from './index';
+import { dialog } from '@/lib/dialog';
 
 /** Lengths offered when launching a template. The API takes 1–31 days. */
 export const DURATIONS = [3, 7, 14, 21, 30];
@@ -83,7 +84,7 @@ export function OrgTemplates({ org }: { org: OrganisationDetail }) {
           ) : (
             <Row style={{ marginTop: space.sm }}>
               <Button label="Launch" icon="flag" small onPress={() => { setOpen(t.id); setStartsOn(localToday()); }} style={{ flex: 1 }} />
-              <Button label="Retire" variant="ghost" small onPress={() => Alert.alert(`Retire “${t.title}”?`, 'It will no longer be offered. Challenges already launched keep running.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Retire', style: 'destructive', onPress: () => retire.mutate(t.id) }])} style={{ flex: 1 }} />
+              <Button label="Retire" variant="ghost" small onPress={() => dialog.alert(`Retire “${t.title}”?`, 'It will no longer be offered. Challenges already launched keep running.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Retire', style: 'destructive', onPress: () => retire.mutate(t.id) }])} style={{ flex: 1 }} />
             </Row>
           )}
         </Card>
@@ -108,7 +109,7 @@ export function OrgMembers({ org }: { org: OrganisationDetail }) {
               key={m.userId}
               player={m.player}
               right={right}
-              onPress={removable ? () => Alert.alert(m.player!.name, undefined, [
+              onPress={removable ? () => dialog.menu(m.player!.name, undefined, [
                 { text: 'View profile', onPress: () => router.push(`/players/${m.userId}`) },
                 { text: 'Remove from organisation', style: 'destructive', onPress: () => remove.mutate(m.userId) },
                 { text: 'Cancel', style: 'cancel' },

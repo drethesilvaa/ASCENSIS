@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { tr } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
 /**
  * Open one of our web pages (privacy policy, terms, support) inside the app.
@@ -22,6 +23,6 @@ export async function openWebPage(url: string): Promise<void> {
   try {
     await Linking.openURL(url);
   } catch {
-    Alert.alert(tr('Could not open the link'), url);
+    dialog.alert(tr('Could not open the link'), url);
   }
 }

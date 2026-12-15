@@ -68,7 +68,7 @@ export class ProfileController {
       this.prisma.userAchievement.findMany({ where: { userId: user.id }, select: { key: true } }),
       this.prisma.achievementDefinition.findMany({ where: { active: true }, select: { key: true, title: true, description: true, icon: true, category: true, condition: true } }),
       this.puzzleFriends(user.id, today),
-      this.prisma.customExercise.findMany({ where: { userId: user.id }, select: { key: true, muscles: true } }),
+      this.prisma.customExercise.findMany({ where: { userId: user.id }, select: { key: true, muscles: true, secondaryMuscles: true } }),
     ]);
 
     const facts = character?.achievementFacts as unknown as AchievementFacts | null;
@@ -89,7 +89,7 @@ export class ProfileController {
       : [];
 
     // `sets` (four regions) is kept for app versions from before the muscle map.
-    const muscles = muscleSets(sets, new Map(custom.map((c) => [c.key, c.muscles])));
+    const muscles = muscleSets(sets, new Map(custom.map((c) => [c.key, { primary: c.muscles, secondary: c.secondaryMuscles }])));
     return { ...progress, body: { days: BODY_DAYS, sets: bodyMap(sets), muscles }, nextTrophies, puzzleFriends: puzzle };
   }
 

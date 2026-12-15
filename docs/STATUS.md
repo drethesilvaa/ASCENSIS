@@ -1,11 +1,167 @@
 # Status
 
+## 2026-12-15: Opt-in sharing of match results with friends
+
+New privacy switch, "Share match results", off by default (Settings, Privacy). When on, accepted friends see the result and score of your match sessions: a "Win 3–1" line in the feed, on the session page and in recent activities on your profile.
+- Never shared: the opponent's name, heart rate, the heart-rate curve, and the win/loss record. Guild feeds never show results, switch or not.
+- DB (additive): `Profile.publicMatchResults BOOLEAN NOT NULL DEFAULT false`, migration `20261215130000_public_match_results`. API: accepted by `PATCH /me/profile`, returned with the profile; `photoActivity` adds `match` only when allowed (`publicMatch` keeps just result and score). Old app builds ignore the new field.
+- Mobile: toggle in Privacy, `Result` stat first in `photoStats`; en and pt-PT strings.
+- Verified: API e2e `match.e2e-spec.ts` (6, new: hidden by default in feed and session page, visible after opting in, no opponent or heart rate in the payload, hidden again after opting out), plus the feed, social, photo, guild and routes suites (59); typecheck, lint, engine and mobile tests; `prisma validate`.
+- Not verified: the migration against a production-sized database (it is a single additive column), the toggle and the feed row on a device. Not done: the win/loss record is not shown to friends.
+
+## 2026-12-15: Review of the team-sports work: one fix, full suites run
+
+- Fix: the heart-rate series helper accepted readings up to 250 bpm but `validateActivity` rejects above 230, so one stray reading would have failed a whole health import. The helper now uses `ACTIVITY_LIMITS.heartRate` (30 to 230); new test case.
+- Privacy checked in code: friends, the feed, guild feeds and tag invitations only get whitelisted fields (`photoActivity`, `SHARED_METRICS`), so `match`, `hrSeries` and the record are not visible to friends; heart rate stays visible only to the athlete. The football GPS route is new data under the existing route-sharing setting (`publicActivityRoutes`, first and last 200 m cut).
+- Verified: engine (462), API unit (85), mobile (188), typecheck, lint (0 errors), and the whole API e2e suite: 437 of 438 pass. The one failure, `auth.e2e-spec.ts` "simultaneous refreshes", passed 3 of 3 when run alone, so it looks like a timing flake under full-suite load; not investigated further.
+- Not verified: anything on a device or real watch.
+
+## 2026-12-15: Match result in the manual log form
+
+The result, score and opponent can now be entered while logging a match, not only afterwards on the activity screen.
+- One shared `MatchFields` component (result chips, score by sport, opponent) now backs the Match card, the single log/edit form, and the log-the-week and brick rows. A full score decides the result, so the two cannot disagree; `matchFromDraft` turns the draft into what is sent (nothing when empty).
+- Editing a logged match: changing or clearing the result in the form is sent (clearing sends `match: null`); the API keeps the stored result for a form that sends none. Imported sessions still add theirs from the activity screen.
+- Verified: mobile typecheck, tests (188) and lint (0 errors); API e2e `match.e2e-spec.ts` (5), now including clearing a result through PATCH.
+- Not verified: the forms on a device; no unit test for the form wiring.
+
+## 2026-12-15: Wear OS: review screen before a workout is saved
+
+Audit of ending a workout on the watch: End opened an icon-only dialog (no words), the "save" check was red in the normal prompt but grey in the short one, Discard existed only under 60 s, and nothing was ever cancellable once saved.
+- Wear OS: End (shown while paused) now opens a full-screen review: time, distance, energy, then labelled buttons. **Save** (big, gold, first), **Keep going** (outlined), **Discard** (red outline, set apart, last). Discard asks again ("Discard workout?") with **Keep workout** first and gold. Back never destroys: from the review it keeps going, from the confirm it returns to the review. The exercise stays paused under the screen, so nothing is lost until Save or Discard. Discard now works for any length. en and pt-PT strings; the old end and short-workout dialogs and their strings are gone.
+- Verified on the Wear_Round emulator (454 px): review fits Save and Keep going without scrolling; Discard reached by scrolling; confirm step; Back from the confirm; Discard returns to the sport ring; Save shows "Session complete". `:wear:assembleDebug` builds.
+- Not verified: pt-PT on the watch; a small (<1.4") or large-font watch; a long workout's review; that a discarded workout leaves nothing on the phone's live view; a physical watch.
+- Not changed (found in the audit): ending from the phone sends `end` straight to the watch and saves with no review; the Apple Watch app still has its old end prompt; the 60 s hint uses one rule for every sport.
+
+## 2026-12-15: Win/loss record per match sport
+
+The Match card stores results; nothing added them up. A match sport's discipline page (Disciplines, then Football, Basketball, Tennis…) now shows a Match record card: wins – draws – losses, win rate, the last five results as W/D/L dots, the current streak (from two in a row), goals / sets / points for and against, and how many sessions still have no result.
+- Engine: `matchRecord` in `activities/match.ts`; only sessions with a result count as played, ordered by start time.
+- API (additive, read-only): `GET /disciplines/:key/record` (accepted, non-deleted sessions of that discipline), documented in `docs/API.md`. `record: null` for non-match disciplines.
+- Mobile: `MatchRecordCard` on `disciplines/[key]`, hidden for removed paths and non-match sports; en and pt-PT strings.
+- Verified: engine tests (462), API e2e `match.e2e-spec.ts` (5, new record case) and `disciplines-overview.e2e-spec.ts`, mobile typecheck and tests (188).
+- Not verified: how the card looks on a device; the full e2e suite was not run. Not done: no record on the public profile or friends' view, no per-opponent or per-month breakdown, and the record is not on the sport's share card.
+
+## 2026-12-15: Match result card for team and racket sports
+
+Football, basketball, volleyball, rugby, handball, tennis, padel and the wheelchair variants are logged like a gym session: a watch records the time and heart rate, not how the match went. The activity screen now has a Match card to add the result, score and opponent.
+- Engine: `activities/match.ts` (`cleanMatch`, `hasMatch`, `matchCanDraw`, `matchScoreUnit`). Draws only in football, rugby, handball and wheelchair rugby; the result follows from a full score; half a score is dropped. `ActivityMetrics.match`. Display only, nothing is scored, so no rules change and no version bump.
+- API (additive): `PUT /activities/:id/match` (imported sessions allowed, like BJJ rolls; null clears it), `match` accepted when logging, and a manual session edited from a form that does not carry the result keeps the one stored. Documented in `docs/API.md`.
+- Mobile: `MatchCard` under the heart-rate card: a prompt, then result chips, score (goals / sets won / points by sport), opponent, and a saved summary. en and pt-PT strings; `saved` haptic on save (not checked, haptics cannot be tested on web).
+- Verified: engine tests (460, new `match.test.ts`), API e2e `match.e2e-spec.ts` (4: result on a watch session, refused cases, edit keeps the result, heart-rate series stored and filled on a later import) plus bjj, detected-activities and integrations e2e (32), mobile typecheck and tests (188).
+- Not verified: how the card looks and feels on a device; the full API e2e suite was not run. Not done: the match fields are not in the manual log form (add them from the activity screen after logging), not on share cards or the friends' feed, and no win/loss record per sport yet.
+
+## 2026-12-15: Shared trophy medal no longer squeezed into an oval
+
+The medal on a shared trophy card looked narrow in Android's share sheet. Root cause not reproduced; three likely causes closed off.
+- `TrophyArt` now sits in a fixed square that cannot shrink (`flexShrink: 0`, `aspectRatio: 1`); the painted badge uses `resizeMode="contain"`.
+- `TrophyCard`: the medal/title column clips instead of overflowing and the medal size is unchanged.
+- `captureCard` (`shareImage.ts`) scales to the view's measured aspect instead of forcing 1080×1350/1920.
+- Verified: mobile typecheck. Not verified: on an Android device, whether the squeeze is gone; the capture change is untested natively.
+
+## 2026-12-15: Buttons no longer break in longer pt-PT labels
+
+Long Portuguese labels (e.g. "Registar passos diários") wrapped to two lines, left-aligned and cramped, in the shared `Button`.
+- `Button` (`apps/mobile/src/components/ui/index.tsx`): label is centred, allowed two lines, shrinks down to 85 % font before wrapping badly, `flexShrink` so the icon never squeezes it; side padding 24 to 16, vertical padding added. Fixes every screen using it.
+- `start.tsx` round buttons: fixed `height` became `minHeight`, label centred.
+- Audited: other fixed heights found are icons, bars and circles, not text buttons.
+- Verified: mobile typecheck. Not verified: how it looks on a device in pt-PT; haptics unchanged.
+
+## 2026-12-15: Heart-rate curve and time in zones on the activity screen
+
+Team and racket sports (football, basketball, rugby…) showed one average heart rate and nothing else. A session with a heart-rate record now keeps a compact series and the activity screen draws it.
+- Engine: new `activities/heartRate.ts` (`downsampleHeartRate`, `timeInHeartRateZones`, `heartRateZoneOf`, `maxHeartRateForAge`; zones are 50/60/70/80/90 % of max, 220 − age, the same bands as the watch). `ActivityMetrics.hrSeries` is `[seconds from start, bpm]`, at most 180 averaged points. Validated for range; `fillFromDuplicate` can fill it on a session imported earlier without one. No rules or coefficients changed, so no version bump.
+- API (additive): `hrSeries` added to the metrics schema (max 400 points) and to the re-import backfill, so sessions already imported get their series the next time Health Connect is read. Old app builds ignore the field.
+- Android import reads the session's `HeartRate` records and sends the series. Needs read access for heart rate, as before.
+- iOS import (added later the same day): reads the heart-rate samples tied to the workout in Apple Health (else those recorded between its start and end) and sends the same series. Verified: mobile typecheck, tests (188) and lint. Not verified: on an iPhone or simulator with a real workout (query speed on long workouts, whether samples are tied to the workout); the iOS build was not run.
+- Activity screen: new `HeartRateCurveCard` (curve, min/max, minutes in each of the five zones). The average-only card now reads zones against the athlete's own max (birth year from training preferences; 190 without one) instead of fixed 120/140/160/175 bpm, which matches the watch.
+- Verified: engine tests (456, new `heart-rate.test.ts`), API tests (85) and typecheck, mobile typecheck and tests (188).
+- Not verified: how the card looks on a device; a real Health Connect session end to end; the API e2e suite (not run). Not done: a score/result card for team sports.
+
+## 2026-12-15: App-styled dialogs and action sheets replace the system ones
+
+The friend menu (and 54 other prompts) opened the phone's own dialog, which ignored the app's theme.
+- `src/lib/dialog.ts` is the one API: `dialog.alert` (centred confirmation or notice, same arguments as `Alert.alert`), `dialog.menu` (bottom sheet of choices, Cancel apart at the bottom), `dialog.prompt` (confirmation with a text field). `ConfirmDialog`, `ActionSheet` and `DialogHost` live in `src/components/ui/Dialog.tsx`; the host is mounted once in `src/app/_layout.tsx`. Text is translated to pt-PT in the host, so the old `Alert.alert` patch in `lib/i18n` is gone.
+- All 55 `Alert.alert` / `Alert.prompt` calls in 37 files now use it. Menus became sheets: friends, attribute result, organisation member, club post, staff snooze. The two iOS-only `Alert.prompt` note fields (staff reports, rejections) now work on Android too. Back button or a tap outside closes a dialog and runs its Cancel action (or `onDismiss`).
+- Haptics: `removed` on a destructive choice, `tick` on any other choice, none on Cancel. Not verified (cannot be checked on web).
+- Verified: typecheck, lint, mobile tests (188), including `test/dialog-native.test.ts`, which fails if `Alert.alert`, `Alert.prompt` or `ActionSheetIOS` come back.
+- Verified in the web build against the local API: the friends menu opens as a sheet, Remove friend swaps to a themed confirm with no gap, and confirming removes the friend, in both the dark and light themes. Tapping outside a confirm closes it (found and fixed: the centring wrapper was swallowing the tap).
+- Not verified: iOS or Android (the simulator build failed on a stale `expo-updates` Pod path, so no device run); the text prompt, pt-PT text, Android back button and dialogs taller than the screen. Info-only alerts (such as "Check-in saved") are still blocking dialogs; a toast would suit them better. Date and time pickers, the share sheet and image/file pickers stay native.
+
+## 2026-12-15: Double taps no longer stack the same screen
+
+A player reported that tapping a button very fast opened the same page several times, and they had to go back once per tap.
+- Cause: every screen navigates through the global `router` (412 `push`, 48 `back`, 38 `replace`) with no guard, so each tap in the ~300 ms before the transition finished pushed another copy.
+- Fix: `src/lib/navGuard.ts` drops a call identical to the previous one (same method and href) within 700 ms. `src/lib/installNavGuard.ts` wraps `router` once at startup from `src/app/_layout.tsx`, so every existing call site is covered without editing them. Different destinations are never blocked. Back, replace and dismiss are covered too, so a double tap on back no longer pops two screens. expo-router overwrites the router's methods when the root layout mounts, so the wrapper is installed as accessors that keep whatever is assigned and still call it through the guard (a plain wrapper was wiped on first render).
+- Verified: `test/nav-guard.test.ts` (5 tests), mobile tests (187), typecheck. In the web build against the local API, three clicks fired in the same tick on the home Settings button reached the guard three times and added one history entry; one back press returned to home; a later single tap still opened Settings.
+- Not verified: iOS or Android (web uses the same `router`, but no device or simulator run); the 700 ms window is a judgement call. Tab bar taps and native back gestures do not use `router`, so they are not guarded. A modal opened from state rather than `router` can still double-fire; none found in this pass.
+
+## 2026-12-15: Short workouts: watch asks first, phone explains the 0 XP
+
+A 17-second football session was saved like any other and showed "0 XP" with no reason.
+- Wear OS: ending a workout under 60 s of active time (`ExerciseService.SHORT_WORKOUT_SEC`) asks "Very short workout" with Save or Discard (a swipe back keeps going). Discard ends the exercise and sends nothing to the phone. en and pt-PT strings. Longer workouts keep the old end prompt.
+- Engine: `shortSessionNote(typeKey, durationSec)` returns a plain-language note when a sport that pays XP per minute is under its minimum session length. The activity screen shows it under the XP card when an accepted session earned 0 XP (pt-PT in `i18n/pt.ts`). No rules or coefficients changed, so no version bump.
+- Verified: engine tests (451, one new), mobile typecheck and tests (182), and the Wear module now compiles (`./gradlew :wear:compileDebugKotlin --offline`), which also covers the football GPS and heart-rate hint changes from earlier today.
+- Not verified: any of the watch screens on a device or emulator; that a discarded workout leaves nothing on the phone's live view; the 60 s threshold is one rule for every sport, while the phone note uses each sport's own minimum.
+
+## 2026-12-15: Watch and phone say why heart rate is missing
+
+A watch session with no heart rate used to look the same as one that never had it. Now:
+- Wear OS: the heart-rate page says why there is no number: "Finding your pulse…" while the sensor starts, "Check watch fit" when it loses skin contact (from Health Services availability updates), and "Heart rate off: allow in Settings" when the permission is missing. Without the permission the workout now still starts and records time, energy and distance, instead of asking Health Services for heart rate it may not read. en and pt-PT strings.
+- Phone (Android): an Ascensis watch session imported without heart rate shows a notice on the activity. If Health Connect read or write access for heart rate is off, it says so with an "Allow heart rate" button (requests access, opens Health Connect settings if the dialog no longer appears, then re-reads the session). Otherwise it says the session was too short (under 60 s) or that the watch recorded none, with a fit tip. New `heartRateAccess()` on the Android health provider; the notice does not show on iOS.
+- Verified: mobile typecheck and unit tests (182).
+- Not verified: neither the watch hints nor the phone notice were seen on a device; the exact `sourceApp` value for watch sessions (the check matches "ascensis" in the package name); the 60 s threshold is a guess at the sensor warm-up time. Still open from the audit: the watch does not warn before saving a very short workout, and the 0 XP explanation.
+
+## 2026-12-15: Data export covers everything the athlete owns
+
+`GET /me/export` left out about twenty kinds of data while the screen promised "everything". It now also returns: `bodyweight`, `customExercises`, `workoutTemplates`, `activityPhotos` (base64), `activityRoutes`, `savedRoutes`, `records`, `gameResults`, `progressionEvents`, `attributeHistory`, `specializationRatings`, `detectedActivities`, `notifications` (`preferences`, `items`), `connections` (`external`, `health`), `importJobs`, `challenges`, `friendQuests`, `organisations`, `reactionsGiven`, `entitlements`. Additive only: existing keys are unchanged.
+- Left out on purpose: OAuth tokens, push tokens, password-reset and email-change tokens, refresh tokens, and the creator `Referral` row (it belongs to the creator's attribution, not the athlete).
+- Verified: new `apps/api/test/export.e2e-spec.ts` (every new section is seeded and checked, another athlete's data and secrets are absent, `grantedBy` is not exposed, JSON round-trips); the 9 existing export-related e2e files still pass; typecheck and lint clean.
+- The export screen text (en, pt-PT) now lists the wider contents and says sign-in tokens are left out.
+- Not verified: export size and time for an account with many photos (everything is still built in one request); the mobile share sheet with the larger file.
+
+## 2026-12-15: Football and rugby record distance and GPS on Wear OS
+
+A football session on the watch showed no distance, route or pace, because football was flagged as "no distance" like gym sports. Football and rugby now offer the same Outdoor / Indoor choice as running (outdoor by default): outdoors the watch turns on GPS and Health Services distance, shows Heart rate, Distance, Map, Energy and Time pages, and asks for location permission. Indoors they record as before. No pace for these sports (distance only).
+- Wear only: `outdoorTracking` on `WearSport` (football, rugby), `WorkoutUi.outdoor`, new string `indoor_no_gps` (en, pt-PT). The Health Connect writer and the phone import already carry distance, so distance covered reaches the activity screen with no phone or API change. Football and rugby are now in the engine's `ROUTE_ACTIVITY_TYPES` (`geo/route.ts`), so the phone imports the route and the API accepts a route submitted with these sessions. No per-km splits for them (not in `SPLIT_ACTIVITY_TYPES`). Engine rebuilt; no rules or coefficients changed, so no version bump. `tracksDistance` is unchanged, so the sports lists stay in step with the Apple Watch app.
+- Not done: the Apple Watch football app still records no distance.
+- Verified: engine tests (450), mobile tests (182, including the watch sports lists), mobile and API typecheck. The Kotlin compiles (checked later the same day).
+- Not verified: a real outdoor football session on a watch (GPS lock, distance, permission prompt, phone import).
+
 ## 2026-12-15: Baseline card on Home shows the XP
 
 The Home "Find your baseline" card now reads "10 min · +240 XP · 6 attributes" (pt-PT: "10 min · +240 XP · 6 atributos"). The figure is computed from `XP_RULES.assessment` (`xp` × `baselineMaxPerDay`), not hard-coded, and shown only while the first-day exemption is open (`baselineXpOpen`, same flag as the baseline screen); after that the card keeps the old line "10 min · unlocks 6 attributes", since only 3 tests pay per day then. The Resume state is unchanged. Mobile only, no API change.
 - A first, longer wording ("up to +240 XP · unlocks 6 attributes") truncated at 375 px; shortened after checking.
 - Verified: mobile typecheck and unit tests; Expo web build at 375 px against the local API with a new local test athlete: the line renders in full in English, and the pt-PT string measures the same width (checked by swapping the text in the element, not by switching the app language).
 - Not verified: smaller phones (320 px), larger system font sizes, a real device.
+
+## 2026-12-15: Guild join no longer fails when the leader's account is gone
+
+Sentry ASCENSIS-SERVER-G: `POST /guilds/:id/join` returned 500 after the member was already added, because the "joined" notification went to a leader id with no matching user (`Guild.leaderId` has no foreign key) and broke `Notification_userId_fkey`.
+- API: `NotificationsService.create` now skips recipients whose account no longer exists, for every caller. No schema change.
+- Skipped recipients are logged as a warning. `GuildsController.addMember` now treats the leader notification as best-effort (try/catch + log), so a notification failure can't fail a join that already committed.
+- Tests: unit spec `notifications.service.spec.ts`; e2e case in `guilds.e2e-spec.ts` joining a guild whose leader id has no user.
+- Verified: typecheck, lint, API unit tests, `guilds.e2e-spec.ts` (17) against the local database. Not verified: the rest of the e2e suite, the real production case. Open question: guilds whose leader was deleted stay leaderless; check with `SELECT g.id FROM "Guild" g LEFT JOIN "User" u ON u.id = g."leaderId" WHERE u.id IS NULL`.
+
+## 2026-12-15: Main and helping muscles on custom exercises
+
+A user asked for more than four muscles. Instead of a bigger cap, custom exercises now split muscles like the catalogue: up to 4 main (a full set each) and up to 8 helping (half a set each), so a long list can't inflate the body map.
+- Engine 1.9.4: `MAX_CUSTOM_SECONDARY_MUSCLES`, `musclesFor`/`muscleSets` accept `{ primary, secondary }` (a bare list still means main only). `docs/PROGRESSION.md` section 11b3.
+- API: `CustomExercise.secondaryMuscles` (additive migration `20261215120000_custom_exercise_secondary_muscles`), accepted by POST and PATCH and returned in the view; a one-sided PATCH is checked against what is stored so the lists never overlap. Old app builds keep working (they send main only). Deploy the API first.
+- App: the picker cycles each tap off, main, helping, off (`lib/musclePick.ts`); figure taps give a `tick`. Fixed along the way: create now needs a 2-character name like the API, and one pending exercise the server refuses no longer blocks the rest of the sync.
+- Verified: typecheck, lint (0 errors), engine tests (450, one new), mobile tests (182, three new), engine build, API e2e for `track-a` and `profile` (44). Not verified: the full API e2e suite, the picker on a device or in the browser, pt-PT on screen, haptics (not checkable on web), the migration on production data.
+
+## 2026-12-15: Personal water target
+
+- Athletes can set their daily water target (1.5–4 L, or "From bodyweight") under Training preferences > Water. It replaces the 30 ml/kg formula for the daily and weekly water quests and the +10 XP grant; a new target recalculates today only. The hydration log screen and the water quest card now show the target. The target chips include a custom value (500–6000 ml); re-picking the current value saves nothing and gives no haptic. New API e2e test for the field.
+- API: nullable `Profile.hydrationTargetMl` (additive migration `20261215100000_hydration_target`), accepted by `PATCH /progression/preferences` (500–6000 ml) and returned with `hydrationTargetResolvedMl`, which is null when it would be derived from a hidden bodyweight. Engine 1.9.3 (no change to default numbers).
+- Verified: typecheck, lint (0 errors), engine tests (449, one new for the target), mobile tests (179), engine build, Prisma client regenerated. Not verified: the migration against a database, API e2e tests, the screens on a device; haptics (`saved` on choosing a target) can't be checked on web; pt-PT on screen.
+
+## 2026-12-15: pt-PT translation audit
+
+- Added pt-PT for 7 strings with no entry (week log "{count} TO GO", "Finish every session to log them.", "Recent", "Loading", "Saved to your library.", two coaching placeholders) and for "goal"/"goals" (meta/metas).
+- Fixed a mixed-language sentence on the Together card ("…paired with a friend em one shared goal. Adicionar friend to join in."): a multi-sentence text is now matched by a template that spells out most of it before being split into sentences (`packages/engine/src/i18n/index.ts`).
+- New `apps/mobile/test/pt-coverage.test.ts` fails when a literal `tr('…')` text has no pt-PT entry.
+- Verified: engine (447) and mobile (179) tests, engine build, the Together sentence in Node. Not verified: pt-PT on screen; text built at runtime or outside `tr(`.
 
 ## 2026-12-14: Creator club privacy and counting fixes
 

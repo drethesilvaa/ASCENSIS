@@ -1,18 +1,19 @@
-import { canHavePhoto, getActivityType, isEditableSource, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type Meal, type StrengthSet } from '@ascensis/engine';
+import { canHavePhoto, getActivityType, hasMatch, isEditableSource, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type MatchDetails, type Meal, type StrengthSet } from '@ascensis/engine';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { dateLocale, tr, useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, Image, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { ApiError, errorMessage } from '@/api/client';
 import { useActivity, useLogActivity, useMe, useUpdateActivity, useUploadActivityPhoto } from '@/api/hooks';
 import type { ActivityWriteResponse } from '@/api/types';
-import { useLastActivity, type XpReport } from '@/api/training';
+import { useLastActivity, useTrainingPreferences, type XpReport } from '@/api/training';
 import { TagFriendsPicker } from '@/components/game/Kudos';
 import { LogReward } from '@/components/game/LogReward';
 import { SessionRecap } from '@/components/game/SessionRecap';
 import { BaselineNudge } from '@/components/game/BaselineCard';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
+import { MatchFields, matchFromDraft } from '@/components/game/MatchFields';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
 import { useMyCoachWorkout, type CoachWorkout } from '@/api/coachWorkouts';
@@ -26,6 +27,7 @@ import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
 import { colors, radius, space } from '@/theme';
 import { pickEventPhoto, type PickedPhoto } from '@/services/photo';
 import { canShareImages } from '@/services/shareImage';
+import { dialog } from '@/lib/dialog';
 
 type When = 'now' | 'today' | 'yesterday' | 'custom';
 
@@ -124,11 +126,14 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const [rpe, setRpe] = useState<number | null>(m0.rpe ?? null);
   const [sleepQuality, setSleepQuality] = useState<number | null>(m0.sleepQuality ?? null);
   const [steps, setSteps] = useState<number | null>(m0.steps ?? null);
+  const waterTargetMl = useTrainingPreferences().data?.hydrationTargetResolvedMl ?? null;
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? (coachWorkout?.kind === 'hybrid' || coachWorkout?.kind === 'bjj' ? coachWorkout.name : ''));
   // BJJ: rolls, gi or no-gi, technique of the day, competition (replaces the bare rounds count).
   const isBjj = typeKey === 'bjj';
   const [bjj, setBjj] = useState<BjjSession>(() => m0.bjj ?? { gi: 'gi', kind: 'class', rolls: [] });
+  // Team and racket sports: how the match went (the result and score also decide each other).
+  const [match, setMatch] = useState<MatchDetails>(() => m0.match ?? {});
   const [notes, setNotes] = useState(existing?.notes ?? '');
   // Friends who trained too (new workouts and sports only).
   const canTag = !existing && type.isTraining;
@@ -256,6 +261,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       put('bjj', cleaned);
       put('rounds', cleaned.rolls?.length || rounds);
     } else if (has('rounds')) put('rounds', rounds);
+    if (hasMatch(typeKey)) {
+      const cleaned = matchFromDraft(match);
+      if (cleaned) metrics.match = cleaned;
+      // Clearing it on an edit has to say so: a form without a match keeps the stored one.
+      else if (existing?.metrics?.match) metrics.match = null;
+    }
     if (has('splits') && splitsParsed.length && !touchedRecording) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
     if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
@@ -442,7 +453,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const pill = fromLive
     ? { label: tr(touchedRecording ? 'CHANGED' : 'COMPLETE'), tone: touchedRecording ? colors.lume : colors.success }
     : { label: tr(imported ? 'IMPORTED' : existing ? 'EDITING' : 'BY HAND'), tone: colors.lume };
-  const closeLive = () => Alert.alert(tr('Discard this session?'), tr('It has not been saved. Close it without saving, or keep it to save.'), [
+  const closeLive = () => dialog.alert(tr('Discard this session?'), tr('It has not been saved. Close it without saving, or keep it to save.'), [
     { text: tr('Keep it'), style: 'cancel' },
     { text: tr('Discard'), style: 'destructive', onPress: () => { if (pendingRun) clearPendingRun(); router.canGoBack() ? router.back() : router.replace('/'); } },
   ]);
@@ -575,6 +586,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
             </View>
           ) : null}
           {isBjj ? <BjjEditor value={bjj} onChange={setBjj} /> : null}
+          {hasMatch(typeKey) && !imported ? <MatchFields typeKey={typeKey} value={match} onChange={setMatch} /> : null}
           {editable && INDOOR_TYPES.has(typeKey) && !(fromLive && pendingRun?.route) ? (
             <Toggle label={typeKey === 'swimming' ? t('a.form.pool') : typeKey === 'cycling' ? t('a.form.indoorTrainer') : t('a.form.indoorMachine')} description={typeKey === 'cycling' ? t('a.form.trainerNote') : undefined} value={indoor} onChange={setIndoor} />
           ) : null}
@@ -615,6 +627,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
                 {WATER_STEPS.map((ml) => <Chip key={ml} label={`${ml} ml`} icon="drop" selected={waterMl === ml} onPress={() => setWaterMl(waterMl === ml && typeKey === 'nutrition' ? null : ml)} />)}
               </Row>
               <NumberField label={t('a.form.amount')} unit="ml" value={waterMl} onChange={setWaterMl} decimals={false} error={apiError?.issueFor('waterMl')} />
+              {waterTargetMl ? <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.form.waterTarget', { ml: waterTargetMl })}</T> : null}
             </SessionSection>
           ) : null}
 

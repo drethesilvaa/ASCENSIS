@@ -1,6 +1,7 @@
-import { getActivityType, type ActivityField, type BjjSession, type Meal, type StrengthSet } from '@ascensis/engine';
+import { getActivityType, hasMatch, type ActivityField, type BjjSession, type MatchDetails, type Meal, type StrengthSet } from '@ascensis/engine';
 import { View } from 'react-native';
 import { BjjEditor } from '@/components/game/BjjEditor';
+import { MatchFields } from '@/components/game/MatchFields';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { Chip, Field, NumberField, Row, T } from '@/components/ui';
 import { useT } from '@/lib/i18n';
@@ -24,6 +25,7 @@ export interface ActivityMetricsDraft {
   label?: string;
   sets?: StrengthSet[];
   bjj?: BjjSession;
+  match?: MatchDetails;
   meals?: Meal[];
 }
 
@@ -104,6 +106,7 @@ export function ActivityFieldsEditor({
       ) : null}
 
       {isBjj ? <BjjEditor value={metrics.bjj ?? { gi: 'gi', kind: 'class', rolls: [] }} onChange={(v) => set({ bjj: v })} /> : null}
+      {hasMatch(type.key) ? <MatchFields typeKey={type.key} value={metrics.match ?? {}} onChange={(v) => set({ match: v })} /> : null}
 
       {has('sleepQuality') ? (
         <View>

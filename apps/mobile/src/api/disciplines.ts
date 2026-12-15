@@ -2,6 +2,7 @@
  * The Disciplines overview (API: GET /disciplines/overview): every path in one
  * call, composed on the server from enrolments, progression, belts and milestones.
  */
+import type { MatchRecord } from '@ascensis/engine';
 import type { Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
@@ -73,3 +74,7 @@ export function destinationLabel(d: Destination): string {
 
 /** The profile editor with this path already added to its draft. */
 export const addToPathsHref = (key: string): Href => ({ pathname: '/profile/edit', params: { add: key } });
+
+/** Win/loss record of a match sport (API: GET /disciplines/:key/record); `record` is null without sessions. */
+export const useMatchRecord = (key: string, enabled = true) =>
+  useQuery<{ record: MatchRecord | null }, Error>({ queryKey: ['match-record', key], queryFn: () => api(`/disciplines/${key}/record`), enabled });

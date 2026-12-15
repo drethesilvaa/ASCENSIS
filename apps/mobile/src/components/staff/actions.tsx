@@ -1,36 +1,22 @@
-import { Alert, Platform } from 'react-native';
 import { type SnoozeDays, type StaffKind, useSnooze } from '@/api/staff';
 import { Button } from '@/components/ui';
-import { trMaybe } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
-/**
- * Ask how long to put an item off. Android dialogs hold at most three buttons,
- * so there the three lengths are the buttons and tapping outside cancels.
- */
+/** Ask how long to put an item off. */
 export function askSnooze(onPick: (days: SnoozeDays) => void) {
   const lengths = [
     { text: '1 day', onPress: () => onPick(1) },
     { text: '3 days', onPress: () => onPick(3) },
     { text: '1 week', onPress: () => onPick(7) },
   ];
-  Alert.alert('Snooze', 'It leaves the queue and comes back with a notification.', Platform.OS === 'ios' ? [...lengths, { text: 'Cancel', style: 'cancel' }] : lengths, { cancelable: true });
+  dialog.menu('Snooze', 'It leaves the queue and comes back with a notification.', [...lengths, { text: 'Cancel', style: 'cancel' }]);
 }
 
-/**
- * Confirm a rejection. On iOS staff can add a note for the person (Alert.prompt
- * is iOS only); on Android it is a plain confirmation.
- */
+/** Confirm a rejection, with an optional note for the person. */
 export function confirmReject(title: string, message: string, onConfirm: (note?: string) => void) {
-  if (Platform.OS === 'ios') {
-    Alert.prompt(trMaybe(title), trMaybe(`${message} Add an optional note.`), [
-      { text: trMaybe('Cancel'), style: 'cancel' },
-      { text: trMaybe('Reject'), style: 'destructive', onPress: (note?: string) => onConfirm(note?.trim() || undefined) },
-    ], 'plain-text');
-    return;
-  }
-  Alert.alert(title, message, [
+  dialog.prompt(title, `${message} Add an optional note.`, [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Reject', style: 'destructive', onPress: () => onConfirm() },
+    { text: 'Reject', style: 'destructive', onPress: (note) => onConfirm(note.trim() || undefined) },
   ]);
 }
 

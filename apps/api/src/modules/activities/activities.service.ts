@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
+  cleanMatch,
   deriveFromActivity,
+  hasMatch,
+  type MatchDetails,
   ENGINE_VERSION,
   explainActivityXp,
   fillFromDuplicate,
@@ -85,6 +88,15 @@ export interface ActivityWriteResponse {
 
 export const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
 
+/** The match result as stored: cleaned for the sport, or a 400 saying why it cannot be. */
+function storedMatch(typeKey: string, match: MatchDetails | null | undefined): MatchDetails | null {
+  try {
+    return cleanMatch(typeKey, match);
+  } catch (e) {
+    throw new BadRequestException((e as Error).message);
+  }
+}
+
 @Injectable()
 export class ActivitiesService {
   constructor(
@@ -135,6 +147,7 @@ export class ActivitiesService {
     const { sets, ...metrics } = input.metrics;
     // A BJJ session keeps the belt worn that day, so the card shows it even after a promotion.
     if (type.key === 'bjj') metrics.bjj = await storedBjj(tx, userId, metrics.bjj, { at: start });
+    if (metrics.match) metrics.match = storedMatch(type.key, metrics.match);
     const activity = await tx.activity.create({
       data: {
         userId,
@@ -435,6 +448,8 @@ export class ActivitiesService {
 
       const current = toEngineActivity(existing);
       const metrics: ActivityMetrics = dto.metrics ? { ...dto.metrics } : current.metrics;
+      // The edit form does not carry the match result: keep the one already stored.
+      if (dto.metrics && dto.metrics.match === undefined && current.metrics.match) metrics.match = current.metrics.match;
       const startedAt = dto.startedAt ?? current.startedAt;
       const durationSec = dto.durationSec ?? current.durationSec;
       const typeKey = dto.typeKey ?? existing.typeKey;
@@ -459,6 +474,7 @@ export class ActivitiesService {
 
       const { sets, ...rest } = metrics;
       if (typeKey === 'bjj') rest.bjj = await storedBjj(tx, userId, rest.bjj, { keepBelt: current.metrics.bjj?.belt ?? null });
+      if (rest.match) rest.match = storedMatch(typeKey, rest.match);
       const activity = await tx.activity.update({
         where: { id },
         data: {
@@ -504,6 +520,19 @@ export class ActivitiesService {
     const metrics = (existing.metrics ?? {}) as ActivityMetrics;
     const stored = await storedBjj(this.prisma, userId, bjj, { keepBelt: metrics.bjj?.belt ?? null });
     return this.prisma.activity.update({ where: { id }, data: { metrics: json({ ...metrics, bjj: stored, rounds: stored.rolls?.length || metrics.rounds || undefined }), editedAt: this.clock.now() } });
+  }
+
+  /**
+   * Set (or clear, with null) how a match went. Allowed on imported sessions too: a watch
+   * records the time and heart rate, never the result. Display only, so nothing is recalculated.
+   */
+  async setMatch(userId: string, id: string, match: MatchDetails | null): Promise<Activity> {
+    const existing = await this.prisma.activity.findFirst({ where: { id, userId, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Activity not found.');
+    if (!hasMatch(existing.typeKey)) throw new ConflictException('This sport has no match result.');
+    const { match: _old, ...metrics } = (existing.metrics ?? {}) as ActivityMetrics;
+    const stored = storedMatch(existing.typeKey, match);
+    return this.prisma.activity.update({ where: { id }, data: { metrics: json(stored ? { ...metrics, match: stored } : metrics), editedAt: this.clock.now() } });
   }
 
   /**

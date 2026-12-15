@@ -18,7 +18,8 @@ import {
   MAX_GUILD_FOCUS,
   questWindow,
 } from '@ascensis/engine';
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -113,6 +114,8 @@ function publicGuild(g: GuildRow, members: number) {
 @Feature('guilds')
 @Controller('guilds')
 export class GuildsController {
+  private readonly logger = new Logger('Guilds');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
@@ -472,8 +475,14 @@ export class GuildsController {
       this.prisma.guildInvite.deleteMany({ where: { guildId: guild.id, inviteeId: userId } }),
     ]);
     await logGuild(this.prisma, guild.id, 'joined', { via }, userId);
-    const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: guild.id }, actorId: userId }]);
-    void this.notifications.push(pending);
+    // The member is already in: telling the leader must never fail the join.
+    try {
+      const pending = await this.notifications.create([{ userId: guild.leaderId, category: 'guild', title: guild.name, body: `${character.name} joined the guild.`, data: { screen: 'guild', guildId: guild.id }, actorId: userId }]);
+      void this.notifications.push(pending);
+    } catch (err) {
+      Sentry.captureException(err);
+      this.logger.warn(`Could not notify the leader of guild ${guild.id} about a new member: ${err instanceof Error ? err.message : String(err)}`);
+    }
     await this.progression.recalculate(userId, { type: 'guild_joined', ref: guild.id });
   }
 

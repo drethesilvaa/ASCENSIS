@@ -1,8 +1,9 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, hasMatch } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { addToPathsHref, destinationHref, destinationLabel, useDisciplinesOverview } from '@/api/disciplines';
+import { MatchRecordCard } from '@/components/game/MatchRecordCard';
 import { Async, Button, Card, EmptyState, ListItem, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { tierName } from '@/lib/profileWords';
@@ -52,6 +53,8 @@ export default function DisciplineDetailScreen() {
                   {d.isRemoved ? null : <ListItem icon="flame" title="Sessions this week" detail={String(d.sessionsThisWeek)} />}
                 </Card>
               </Section>
+
+              {hasMatch(d.discipline) && !d.isRemoved ? <MatchRecordCard discipline={d.discipline} /> : null}
 
               {d.destination.kind !== 'detail' ? (
                 <Button label={destinationLabel(d.destination)} icon="compass" variant="secondary" onPress={() => router.push(destinationHref(d.destination))} style={{ marginTop: space.md }} />

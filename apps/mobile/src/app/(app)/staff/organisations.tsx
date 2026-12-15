@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useStaffDeleteOrganisation, useStaffOrganisations } from '@/api/staff';
 import { Async, Button, Card, Field, Notice, Pill, Screen, T } from '@/components/ui';
 import { space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 export default function StaffOrganisations() {
   const [search, setSearch] = useState('');
   const query = useStaffOrganisations(search.trim());
   const del = useStaffDeleteOrganisation();
   const confirm = (id: string, name: string) =>
-    Alert.alert(`Delete ${name}?`, 'Its members, posts, invitations, templates and coach plans or workouts sent to it are removed for good. This cannot be undone.', [
+    dialog.alert(`Delete ${name}?`, 'Its members, posts, invitations, templates and coach plans or workouts sent to it are removed for good. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => del.mutate(id) },
     ]);

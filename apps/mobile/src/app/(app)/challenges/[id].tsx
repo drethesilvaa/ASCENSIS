@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useChallenge } from '@/api/hooks';
@@ -14,6 +14,7 @@ import { amount, challengePace, challengeState, daysBetween, localToday, objecti
 import { formatDate } from '@/lib/format';
 import { tr, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const MEDALS = [colors.gold, '#C0C6CF', '#C58B5A'];
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -56,7 +57,7 @@ export default function ChallengeDetail() {
   const d = challenge.data;
 
   const confirmLeave = (invited: boolean) =>
-    Alert.alert(
+    dialog.alert(
       tr(invited ? 'Decline this invitation?' : 'Leave this challenge?'),
       tr(invited ? 'You can only join again if you are invited again.' : 'You drop out of the standings. Your activities stay logged.'),
       [{ text: tr('Cancel'), style: 'cancel' }, { text: tr(invited ? 'Decline' : 'Leave'), style: 'destructive', onPress: () => leave.mutate(undefined, { onSuccess: () => router.back() }) }],

@@ -1,6 +1,6 @@
 import { getExercise } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useDeleteWorkout, useWorkoutResult, type RunPayload, type WorkoutResult } from '@/api/coachWorkouts';
 import { PaidGate } from '@/components/billing/PaidGate';
@@ -12,6 +12,7 @@ import { formatDate, formatDuration } from '@/lib/format';
 import { dateLocale } from '@/lib/i18n/state';
 import { formatPaceIn, formatWeight, useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 /** The fastest target pace in a run workout, to compare the athlete's splits with. */
 function targetPace(p: RunPayload): number | null {
@@ -53,7 +54,7 @@ function SentWorkoutScreen() {
                 <Row style={{ marginTop: space.md }} gap={space.sm}>
                   <Button label="Edit" icon="edit" variant="secondary" small onPress={() => router.push({ pathname: '/coaching/workout', params: { id: w.id } })} style={{ flex: 1 }} />
                   <Button label="Delete" icon="trash" variant="ghost" small loading={remove.isPending}
-                    onPress={() => Alert.alert('Delete this workout?', 'It disappears from your athlete’s list.', [
+                    onPress={() => dialog.alert('Delete this workout?', 'It disappears from your athlete’s list.', [
                       { text: 'Cancel', style: 'cancel' },
                       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(w.id, { onSuccess: () => router.back() }) },
                     ])} style={{ flex: 1 }} />

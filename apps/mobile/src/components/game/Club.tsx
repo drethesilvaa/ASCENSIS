@@ -2,7 +2,7 @@ import type { QuestObjective } from '@ascensis/engine';
 import { shareText } from '@/lib/share';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, type HostInstance, Image, Linking, Modal, Pressable, View } from 'react-native';
+import { type HostInstance, Image, Linking, Modal, Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import {
@@ -32,6 +32,7 @@ import { track } from '@/services/monitoring';
 import { canShareImages, shareViewAsImage } from '@/services/shareImage';
 import { colors, fonts, radius, space } from '@/theme';
 import { formatProgress, PlayerRow } from './index';
+import { dialog } from '@/lib/dialog';
 
 /** The club's brand colour: the organiser's pick, or gold. */
 export const clubAccent = (org: Pick<OrganisationDetail, 'profile'>): string => (org.profile?.accentColor ? accentColor(org.profile.accentColor) : colors.gold);
@@ -214,7 +215,7 @@ export function PostCard({ orgId, post, canManage, accent }: { orgId: string; po
     react.mutate({ postId: post.id, on }, { onSuccess: (r) => setMine(r), onError: () => setMine(null) });
   };
   const manage = () => {
-    Alert.alert('Post', undefined, [
+    dialog.menu('Post', undefined, [
       { text: post.pinned ? 'Unpin' : 'Pin to the top', onPress: () => pin.mutate({ postId: post.id, pinned: !post.pinned }) },
       { text: 'Delete post', style: 'destructive', onPress: () => remove.mutate(post.id) },
       { text: 'Cancel', style: 'cancel' },

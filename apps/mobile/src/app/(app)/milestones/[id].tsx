@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useDeleteMilestone, useMilestones, useUpdateMilestone } from '@/api/hooks';
 import type { CompetitionResult, Milestone } from '@/api/types';
@@ -10,6 +10,7 @@ import { Async, Button, Card, Chip, DateField, EmptyState, Field, Icon, ListItem
 import { formatDate } from '@/lib/format';
 import { competitionLabel, dateKey, dayToIso, formatResult, isFlagged, isVerified, kindMeta, MEDALS, RESULT_TYPES, resultComplete, validDay } from '@/lib/milestones';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 function Detail({ m }: { m: Milestone }) {
   const update = useUpdateMilestone(m.id);
@@ -42,7 +43,7 @@ function Detail({ m }: { m: Milestone }) {
   };
 
   const confirmRemove = () =>
-    Alert.alert(`Remove ${m.label}?`, `${verified ? 'Its verification is lost too. ' : ''}${m.kind === 'belt' ? 'Your belt journey and Technical Mastery are recalculated. ' : ''}Any XP it earned is taken back. This cannot be undone.`, [
+    dialog.alert(`Remove ${m.label}?`, `${verified ? 'Its verification is lost too. ' : ''}${m.kind === 'belt' ? 'Your belt journey and Technical Mastery are recalculated. ' : ''}Any XP it earned is taken back. This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => remove.mutate(m.id, { onSuccess: () => router.back() }) },
     ]);

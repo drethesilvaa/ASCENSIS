@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useRivalry } from '@/api/hooks';
@@ -19,6 +19,7 @@ import { shareText } from '@/lib/share';
 import { canShareImages } from '@/services/shareImage';
 import { tr, trMaybe } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 const isDuel = (r: Pick<Detail, 'metric'>) => r.metric === 'test';
 
@@ -72,11 +73,11 @@ export default function RivalryDetail() {
   const rivalName = r?.rival?.name ?? tr('Your rival');
   const rivalShort = firstName(rivalName);
 
-  const confirmDecline = () => Alert.alert(tr('Decline this challenge?'), tr('This cannot be undone. You can always challenge them yourself later.'), [
+  const confirmDecline = () => dialog.alert(tr('Decline this challenge?'), tr('This cannot be undone. You can always challenge them yourself later.'), [
     { text: tr('Cancel'), style: 'cancel' },
     { text: tr('Decline'), style: 'destructive', onPress: () => respond.mutate('decline', { onSuccess: () => router.back() }) },
   ]);
-  const confirmWithdraw = () => Alert.alert(tr('Withdraw your challenge?'), tr('{name} will no longer be able to accept it.', { name: rivalName }), [
+  const confirmWithdraw = () => dialog.alert(tr('Withdraw your challenge?'), tr('{name} will no longer be able to accept it.', { name: rivalName }), [
     { text: tr('Keep it'), style: 'cancel' },
     { text: tr('Withdraw'), style: 'destructive', onPress: () => respond.mutate('cancel', { onSuccess: () => router.back() }) },
   ]);

@@ -296,7 +296,7 @@ function TrophyCard({ data, format, width }: { data: ShareCardData; format: Shar
           <Text allowFontScaling={false} style={{ flex: 1, fontFamily: fonts.wordmark, fontSize: 11 * u, letterSpacing: 2.8 * u, color: INK.text }}>ASCENSIS</Text>
           <Text allowFontScaling={false} style={{ fontFamily: fonts.bodySemiBold, fontSize: 10.5 * u, letterSpacing: 1.4 * u, color: INK.muted }}>{formatDate(data.startedAt, false).toUpperCase()}</Text>
         </Row>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
           {trophy ? <TrophyArt trophy={trophy} size={(story ? 250 : 170) * u} /> : null}
           <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 12 * u, letterSpacing: 2.4 * u, color: INK.gold, marginTop: (story ? 26 : 14) * u }}>{`✦ ${tr(trophy ? medalEyebrow(trophy) : 'Trophy unlocked').toUpperCase()}`}</Text>
           <Text allowFontScaling={false} numberOfLines={2} style={{ fontFamily: fonts.poster, fontSize: fitHero(title, '', (story ? 44 : 34) * u, width - pad * 2), color: INK.text, textAlign: 'center', marginTop: 6 * u }}>{title}</Text>

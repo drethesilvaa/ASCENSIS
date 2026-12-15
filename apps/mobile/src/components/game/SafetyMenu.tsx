@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useBlock, useMute, useSafety, useUnmute } from '@/api/community';
 import { Button, IconButton, ListItem, Notice, T } from '@/components/ui';
 import { ReportForm } from './ReportContent';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
 type Sheet = 'menu' | 'report' | null;
 
@@ -28,7 +29,7 @@ export function SafetyMenu({ userId, name }: { userId: string; name: string }) {
   };
 
   const confirmBlock = () =>
-    Alert.alert(`Block ${name}?`, `You will no longer see each other in Ascensis: no profile, search, friend requests, rivalries or notifications. Your friendship ends. ${name} is not told. You can unblock them in Settings → Privacy.`, [
+    dialog.alert(`Block ${name}?`, `You will no longer see each other in Ascensis: no profile, search, friend requests, rivalries or notifications. Your friendship ends. ${name} is not told. You can unblock them in Settings → Privacy.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Block', style: 'destructive', onPress: () => block.mutate(userId, { onSuccess: () => { close(); router.back(); } }) },
     ]);

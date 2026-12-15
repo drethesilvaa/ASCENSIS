@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Platform, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { type StaffReport, useRemoveReportedPhoto, useReportDecision, useStaffReports } from '@/api/staff';
 import { EventPhoto } from '@/components/game/EventPhoto';
@@ -7,6 +7,7 @@ import { SnoozeButton } from '@/components/staff/actions';
 import { Async, Button, Card, EmptyState, Notice, Pill, Row, Screen, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { dateLocale, trMaybe } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
 const CATEGORY: Record<string, string> = { harassment: 'Harassment', spam: 'Spam', unsafe: 'Unsafe', impersonation: 'Impersonation', other: 'Other' };
 const STATUS_COLOR: Record<StaffReport['status'], string> = { open: colors.warning, triaged: colors.warning, resolved: colors.success, dismissed: colors.textFaint };
@@ -24,7 +25,7 @@ export default function StaffReports() {
   const { width } = useWindowDimensions();
 
   const removePhoto = (id: string) =>
-    Alert.alert(trMaybe('Remove this photo?'), trMaybe('It is deleted for good. Every open report about it is resolved, and the athlete is told a photo broke the rules.'), [
+    dialog.alert(trMaybe('Remove this photo?'), trMaybe('It is deleted for good. Every open report about it is resolved, and the athlete is told a photo broke the rules.'), [
       { text: trMaybe('Cancel'), style: 'cancel' },
       { text: trMaybe('Remove photo'), style: 'destructive', onPress: () => removal.mutate({ id }) },
     ]);
@@ -32,16 +33,9 @@ export default function StaffReports() {
   const decide = (id: string, outcome: 'resolved' | 'dismissed') => {
     const title = outcome === 'resolved' ? 'Mark as resolved?' : 'Dismiss this report?';
     const message = outcome === 'resolved' ? 'Use this when you took action, such as removing content or contacting the user.' : 'Use this when nothing breaks the rules.';
-    if (Platform.OS === 'ios') {
-      Alert.prompt(trMaybe(title), trMaybe(`${message} Add an optional private note.`), [
-        { text: trMaybe('Cancel'), style: 'cancel' },
-        { text: trMaybe(outcome === 'resolved' ? 'Resolve' : 'Dismiss'), onPress: (note?: string) => decision.mutate({ id, status: outcome, note: note?.trim() || undefined }) },
-      ], 'plain-text');
-      return;
-    }
-    Alert.alert(title, message, [
+    dialog.prompt(title, `${message} Add an optional private note.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: outcome === 'resolved' ? 'Resolve' : 'Dismiss', onPress: () => decision.mutate({ id, status: outcome }) },
+      { text: outcome === 'resolved' ? 'Resolve' : 'Dismiss', onPress: (note) => decision.mutate({ id, status: outcome, note: note.trim() || undefined }) },
     ]);
   };
 

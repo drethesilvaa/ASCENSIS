@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { shareText } from '@/lib/share';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { type Creator, type CreatorStats, useCreateCreator, useCreateCreatorClub, useCreators, useRotateCreatorLink, useUpdateCreator } from '@/api/staff';
 import { Async, Button, Card, EmptyState, Field, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
 import { dateLocale } from '@/lib/i18n/state';
+import { dialog } from '@/lib/dialog';
 
 const CODE = /^[A-Z0-9]{3,20}$/;
 
@@ -80,7 +81,7 @@ function ClubSection({ creator }: { creator: Creator }) {
   }
   const valid = /^\S+@\S+\.\S+$/.test(email.trim());
   const submit = () =>
-    Alert.alert('Create the club?', `${creator.name}'s account (${email.trim()}) will own it and get the Organisations plan free. One club per creator.`, [
+    dialog.alert('Create the club?', `${creator.name}'s account (${email.trim()}) will own it and get the Organisations plan free. One club per creator.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Create club', onPress: () => create.mutate({ id: creator.id, email: email.trim(), ...(name.trim() ? { name: name.trim() } : {}) }, { onSuccess: () => { setOpen(false); setEmail(''); setName(''); } }) },
     ]);
@@ -113,13 +114,13 @@ function CreatorCard({ creator }: { creator: Creator }) {
   const [link, setLink] = useState<string | null>(null);
   const s = creator.stats;
   const newLink = () =>
-    Alert.alert('New report link?', `${creator.name}'s current link stops working. Send them the new one.`, [
+    dialog.alert('New report link?', `${creator.name}'s current link stops working. Send them the new one.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Make new link', onPress: () => rotate.mutate(creator.id, { onSuccess: (r) => setLink(r.reportUrl) }) },
     ]);
   const toggle = () =>
     creator.active
-      ? Alert.alert(`Turn off ${creator.code}?`, 'New sign-ups can no longer use this code. Everyone who already used it keeps counting.', [
+      ? dialog.alert(`Turn off ${creator.code}?`, 'New sign-ups can no longer use this code. Everyone who already used it keeps counting.', [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Turn off', style: 'destructive', onPress: () => update.mutate({ id: creator.id, active: false }) },
         ])

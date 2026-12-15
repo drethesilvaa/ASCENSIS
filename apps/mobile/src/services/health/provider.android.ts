@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, correctedPlatformType, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, correctedPlatformType, downsampleHeartRate, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { Linking } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
@@ -165,6 +165,19 @@ export const healthProvider: HealthProvider = {
             const hr = await hc.aggregateRecord({ recordType: 'HeartRate', timeRangeFilter: session, dataOriginFilter });
             if (hr.BPM_AVG > 0) metrics.avgHeartRate = Math.round(hr.BPM_AVG);
             if (hr.BPM_MAX > 0) metrics.maxHeartRate = Math.round(hr.BPM_MAX);
+            // The beats themselves, averaged into a short series for the curve and the time in each zone.
+            if (hr.BPM_AVG > 0) {
+              const beats: { timeMs: number; bpm: number }[] = [];
+              let pageToken: string | undefined;
+              for (let page = 0; page < 6; page += 1) {
+                const read = await hc.readRecords('HeartRate', { timeRangeFilter: session, dataOriginFilter, pageSize: 1000, pageToken });
+                for (const rec of read.records) for (const s of rec.samples ?? []) beats.push({ timeMs: Date.parse(s.time), bpm: s.beatsPerMinute });
+                pageToken = read.pageToken;
+                if (!pageToken) break;
+              }
+              const series = downsampleHeartRate(beats, Date.parse(r.startTime), (Date.parse(r.endTime) - Date.parse(r.startTime)) / 1000);
+              if (series.length >= 3) metrics.hrSeries = series;
+            }
           }
         } catch {
           // Distance and heart rate are optional detail.
@@ -305,6 +318,19 @@ export const healthProvider: HealthProvider = {
       if (name) sources.add(name);
     }
     return { exerciseAllowed: true, workouts: records.length, sources: [...sources], newest: records[0]?.startTime };
+  },
+
+  async heartRateAccess() {
+    const hc = load();
+    if (!hc) return null;
+    try {
+      await hc.initialize();
+      const granted = await hc.getGrantedPermissions();
+      const has = (accessType: 'read' | 'write') => granted.some((p) => p.accessType === accessType && p.recordType === 'HeartRate');
+      return { read: has('read'), write: has('write') };
+    } catch {
+      return null;
+    }
   },
 
   async routeAccess() {

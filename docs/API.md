@@ -60,7 +60,7 @@ Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kin
 | PATCH | `/me/profile` | `displayName, sex, birthYear, heightCm, bodyweightKg, utcOffsetMinutes, timezone, units, leaderboardVisible, publicActivitySummary, publicRecognition, publicRecords` |
 | POST | `/me/onboarding` | Profile fields + `disciplines: [{ key, isPrimary, declaredYears }]` |
 | PUT | `/me/disciplines` | Replace declared disciplines. Practised ones are kept unless named in the optional `remove: [key]` |
-| GET | `/me/export` | Everything stored about the athlete |
+| GET | `/me/export` | Everything stored about the athlete, except secrets (tokens). Includes bodyweight, custom exercises, templates, photos, routes, records, notifications, connections (no tokens) and more |
 | GET | `/me/event-photos` | Latest event-photo metadata for the signed-in athlete |
 | DELETE | `/me` | `{ password }`. Permanent. |
 | GET | `/me/referral` | `{ code, name, referredAt, canAdd, club }` — the creator code used, whether one can still be added, and that creator's club (`{ id, name, member }` or null) |
@@ -100,6 +100,9 @@ Event types (`challenge_completed` carries `challengeId`, `title`, `xp` and `kin
 | GET | `/activities/daily?days=7` | Per-day sessions, minutes and XP |
 | GET | `/activities/:id` | With sets, derived evidence, records and XP entries |
 | PATCH | `/activities/:id` | Manual activities fully; imported ones notes only |
+| PUT | `/activities/:id/match` | `{ match: { result?, scoreFor?, scoreAgainst?, opponent? } \| null }`: how a match went, for football, basketball, volleyball, rugby, handball, tennis, padel and the wheelchair variants. Allowed on imported sessions. The result follows from a full score; 400 for a result that cannot happen (a draw in a sport without draws, a result against the score), 409 for other sports. Display only. `metrics.hrSeries` (`[seconds, bpm][]`, at most 400 points) is accepted on health imports and returned with the activity. |
+| PATCH | `/me/profile` `publicMatchResults` | Opt-in, off by default. When on, accepted friends see `activity.match` (`{ result, scoreFor, scoreAgainst }`, never the opponent) on the athlete's sessions in the feed, on a friend's session page and in their recent activities. Needs `publicRecentActivities`. Guild feeds never show it. |
+| GET | `/disciplines/:key/record` | `{ record }`: win/loss record of a match sport from the results on its sessions (`played, wins, draws, losses, winRate, scored{matches,for,against}, form` (last five, newest first)`, streak, withoutResult`); `record: null` for other disciplines or without sessions. |
 | DELETE | `/activities/:id` | Soft-deletes and recalculates everything derived |
 
 `metrics`: `distanceKm, avgHeartRate, maxHeartRate, rpe, elevationGainM, avgPowerW, caloriesKcal, splitsSecPerKm[], sets[{ exerciseKey, reps, weightKg, holdSec?, rpe?, restSec?, isWarmup? }], sleepQuality, meals[{ name, items[{ name, kcal?, proteinG?, carbsG?, fatG? }] }], waterMl, label, rounds`. `caloriesKcal` is active energy measured by the recording device: shown to the athlete, never scored, not sent to friends. A health re-sync adds it (and splits) to sessions that lack them.
@@ -141,8 +144,8 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 | POST | `/quests/:id/claim` | Pays a completed quest once |
 | POST | `/quests/claim-all` | Pays every completed quest in one recalculation; 409 when nothing is ready |
 | GET | `/me/profile-stats` | Profile tab: 12-week chart (top 3 sports), ~6-month calendar, 4-week body map, closest trophies, shared puzzle streaks. `body.muscles` gives working sets per muscle (12 muscles: a full set for each muscle an exercise mainly works, half for helpers). `body.sets` (4 regions) stays for older apps. |
-| GET, POST | `/catalog/exercises/custom` | The athlete's custom exercises. POST `{ name, group, mode, muscles? }`, where `muscles` is up to 4 muscle keys for the body map; with none, the group's muscles are used. |
-| PATCH | `/catalog/exercises/custom/:id` | `{ name?, muscles? }`. The key never changes, so past sets follow the new muscles. |
+| GET, POST | `/catalog/exercises/custom` | The athlete's custom exercises. POST `{ name, group, mode, muscles?, secondaryMuscles? }`: `muscles` is up to 4 main muscle keys (a full set each) and `secondaryMuscles` up to 8 helping ones (half a set each) for the body map; a muscle in both counts as main; with no main muscle, the group's muscles are used. |
+| PATCH | `/catalog/exercises/custom/:id` | `{ name?, muscles?, secondaryMuscles? }`. The key never changes, so past sets follow the new muscles. |
 | GET | `/players/:id/progress` | A friend's 12-week chart and calendar (404 for non-friends; `{shared:false}` when they hide their activity summary) |
 | GET | `/disciplines/overview` | The Disciplines page in one call: `today, weekStart, active[], other[], recentProgression[≤5]`. Each entry: `discipline, name, pathName, isPrimary, isRemoved, removedAt, power, masteryHours, masteryTier, lastPracticedAt, sessionsThisWeek` (local Monday–Sunday), `attributes, hasBeltLadder, beltProgress, milestones, recentActivity[≤5], destination {kind: hub\|belt\|detail, key}`. `other` = removed or practised-but-not-enrolled. `recentProgression` = belt and other milestones plus specialization power changes of 25 or more, from the last 30 local days; `destination.kind` may also be `milestone`. Composed from existing data; stores nothing. |
 | GET | `/me/report?period=YYYY-MM\|YYYY` | Month or year in review, with the previous period for comparison; defaults to last month |

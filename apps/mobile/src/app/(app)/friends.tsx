@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { friendInviteText, shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useFriends, useInvite, usePlayerSearch } from '@/api/hooks';
 import { PlayerRow } from '@/components/game';
 import { Appear, Async, Button, Card, EmptyState, Field, IconButton, ListItem, Notice, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { dialog } from '@/lib/dialog';
 
 type Relation = { kind: 'friend' } | { kind: 'outgoing' } | { kind: 'incoming'; requestId: string };
 
@@ -28,9 +29,9 @@ export default function Friends() {
   const drop = (userId: string) => { setFailure(null); remove.mutate(userId, { onError }); };
   const share = () => { if (invite.data) void shareText('friend', friendInviteText(invite.data)); };
   const confirmRemove = (userId: string, name: string) =>
-    Alert.alert(`Remove ${name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => drop(userId) }]);
+    dialog.alert(`Remove ${name}?`, 'You will stop seeing each other\'s photos and journey.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => drop(userId) }]);
   const options = (userId: string, name: string) =>
-    Alert.alert(name, undefined, [
+    dialog.menu(name, undefined, [
       { text: 'View profile', onPress: () => router.push(`/players/${userId}`) },
       { text: 'Remove friend', style: 'destructive', onPress: () => confirmRemove(userId, name) },
       { text: 'Cancel', style: 'cancel' },

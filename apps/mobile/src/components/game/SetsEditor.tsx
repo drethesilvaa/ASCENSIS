@@ -1,4 +1,4 @@
-import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type Muscle, type StrengthSet } from '@ascensis/engine';
+import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
 import { useT, trMaybe } from '@/lib/i18n';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -9,6 +9,7 @@ import { fetchLastSets } from '@/api/training';
 import type { TrackAKey } from '@/locales/track-a';
 import { type CustomExercise, useCustomExercises } from '@/stores/exercises';
 import { MusclePicker } from '@/components/game/MusclePicker';
+import { emptyPick, type MusclePick } from '@/lib/musclePick';
 import { parseWeight, useUnits, weightIn, weightLabel } from '@/lib/units';
 import { getSecret, setSecret } from '@/api/storage';
 import { focusTarget, insertSet, type FocusRequest } from '@/lib/setRows';
@@ -151,7 +152,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const [customName, setCustomName] = useState('');
   const [customGroup, setCustomGroup] = useState<ExerciseDef['group']>('full_body');
   const [customMode, setCustomMode] = useState<ExerciseMode>('load');
-  const [customMuscles, setCustomMuscles] = useState<Muscle[]>([]);
+  const [customMuscles, setCustomMuscles] = useState<MusclePick>(emptyPick());
   const customExercises = useCustomExercises((s) => s.items);
   const addCustomExercise = useCustomExercises((s) => s.add);
   const updateCustomExercise = useCustomExercises((s) => s.update);
@@ -162,19 +163,19 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
   const openEdit = (e: CustomExercise) => {
     setEditing(e);
     setCustomName(e.name);
-    setCustomMuscles(e.muscles ?? []);
+    setCustomMuscles({ primary: e.muscles ?? [], secondary: e.secondaryMuscles ?? [] });
     setEditError(false);
   };
   const closeEdit = () => {
     setEditing(null);
     setCustomName('');
-    setCustomMuscles([]);
+    setCustomMuscles(emptyPick());
   };
   const saveEdit = () => {
     if (!editing?.id) return;
     setSaving(true);
     setEditError(false);
-    updateCustomExercise(editing.id, { name: customName.trim(), muscles: customMuscles })
+    updateCustomExercise(editing.id, { name: customName.trim(), muscles: customMuscles.primary, secondaryMuscles: customMuscles.secondary })
       .then(closeEdit)
       .catch(() => setEditError(true))
       .finally(() => setSaving(false));
@@ -357,16 +358,16 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 </View>
                 <Button
                   label={t('a.sets.saveAdd')}
-                  disabled={!customName.trim()}
+                  disabled={(parsedName && customMode !== 'hold' ? parsedName.name : customName).trim().length < 2}
                   onPress={() => {
                     const parsed = customMode !== 'hold' ? parsedName : null;
-                    void addCustomExercise({ name: parsed?.name ?? customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles }).then((created) => {
+                    void addCustomExercise({ name: parsed?.name ?? customName.trim(), group: customGroup, mode: customMode, muscles: customMuscles.primary, secondaryMuscles: customMuscles.secondary }).then((created) => {
                       if (parsed) {
                         onChange([...sets, ...Array.from({ length: parsed.sets }, () => ({ exerciseKey: created.key, reps: parsed.reps, weightKg: 0, holdSec: null, isWarmup: false }))]);
                         focusRequest.current = { index: sets.length, exerciseKey: created.key, ...fromSheet() };
                       } else addSet(created.key, fromSheet());
                       setCustomName('');
-                      setCustomMuscles([]);
+                      setCustomMuscles(emptyPick());
                       setCreating(false);
                       setPicking(false);
                       setSearch('');

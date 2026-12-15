@@ -1,8 +1,9 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { tr } from '@/lib/i18n';
 import { useLiveActivity, type TimedRouteSample } from '@/stores/liveActivity';
+import { dialog } from '@/lib/dialog';
 
 export const RUN_LOCATION_TASK = 'ascensis-live-run-location';
 
@@ -17,7 +18,7 @@ let backgroundDeclined = false;
  */
 function discloseBackgroundLocation(): Promise<boolean> {
   return new Promise((resolve) => {
-    Alert.alert(
+    dialog.alert(
       tr('Keep recording with the screen locked'),
       tr('Ascensis uses your location in the background to keep recording your route, distance and pace while the phone is locked or in your pocket. It is used only while a session is running, with a notification showing, and stops when you end the session.'),
       [

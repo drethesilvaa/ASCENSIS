@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explainActivityXp, xpDayMeter } from '../src/xp/explain.js';
+import { explainActivityXp, shortSessionNote, xpDayMeter } from '../src/xp/explain.js';
 
 describe('XP explanations', () => {
   it('passes the ledger reason through', () => {
@@ -10,6 +10,11 @@ describe('XP explanations', () => {
     expect(explainActivityXp({ typeKey: 'nutrition', status: 'accepted' }).reason).toMatch(/first meal/);
     expect(explainActivityXp({ typeKey: 'hydration', status: 'accepted' }).reason).toMatch(/target/);
     expect(explainActivityXp({ typeKey: 'steps', status: 'accepted' }).reason.length).toBeGreaterThan(10);
+  });
+  it('says why a very short session earns nothing', () => {
+    expect(shortSessionNote('football', 17)).toMatch(/very short/);
+    expect(shortSessionNote('football', 45 * 60)).toBeNull();
+    expect(shortSessionNote('nutrition', 5)).toBeNull();
   });
   it('meters the day', () => {
     expect(xpDayMeter({ activityXp: 120, lifestyleXp: 20, trainingSessions: 1 })).toMatchObject({ activity: { earned: 120, cap: 300 }, lifestyle: { cap: 60 }, nextSessionMultiplier: 0.5 });

@@ -2,7 +2,7 @@ import { CLASSES, CORE_ATTRIBUTES, getClass, type ClassAffinity, type ClassDef }
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Platform, Pressable, type ScrollViewInstance, View } from 'react-native';
+import { Platform, Pressable, type ScrollViewInstance, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useCharacterHistory, useOverview } from '@/api/hooks';
 import type { Overview } from '@/api/types';
@@ -15,6 +15,7 @@ import { tr } from '@/lib/i18n';
 import { classWords as w } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
 import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
+import { dialog } from '@/lib/dialog';
 
 const CORE_KEYS = new Set(CORE_ATTRIBUTES.map((a) => a.key));
 
@@ -83,7 +84,7 @@ export default function Classes() {
         },
       });
     if (!switching) return run();
-    Alert.alert(w.confirmTitle(def.name), w.confirmBody, [
+    dialog.alert(w.confirmTitle(def.name), w.confirmBody, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Switch', onPress: run },
     ]);

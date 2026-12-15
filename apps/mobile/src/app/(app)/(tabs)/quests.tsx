@@ -3,7 +3,7 @@ import { useT, trMaybe } from '@/lib/i18n';
 import { OfflineBanner } from '@/components/game/OfflineBanner';
 import { useQueuedMutation } from '@/api/training';
 import { useState } from 'react';
-import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useChallenges, useClaimAllQuests, useClaimQuest, useQuests, useSwapQuest } from '@/api/hooks';
 import type { Quest } from '@/api/types';
@@ -14,6 +14,7 @@ import Animated from 'react-native-reanimated';
 import { Appear, Async, Button, Card, EmptyState, Icon, ListItem, motion, Notice, Pill, Row, Screen, Section, Segmented, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 import { copy } from '@/edition';
+import { dialog } from '@/lib/dialog';
 
 type Tab = 'daily' | 'weekly' | 'monthly' | 'milestones';
 
@@ -35,7 +36,7 @@ export default function Quests() {
   const onClaim = (id: string) => claim.mutate(id);
   const claiming = (id: string | undefined) => claim.isPending && claim.variables === id;
   const confirmSwap = (quest: Quest) =>
-    Alert.alert(`Swap "${quest.title}"?`, `You get a different daily ${copy.questWord} instead. One swap a day.`, [
+    dialog.alert(`Swap "${quest.title}"?`, `You get a different daily ${copy.questWord} instead. One swap a day.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Swap', onPress: () => swap.mutate(quest.id) },
     ]);

@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert } from 'react-native';
 import { useMe } from '@/api/hooks';
 import { type OrganisationDetail, useDeleteOrganisation, useOrganisation, useOrganisationTotals, useRemoveMember } from '@/api/community';
 import { Stat } from '@/components/game';
@@ -7,6 +6,7 @@ import { ChallengeHero, ClubHero, ClubLeaderboardSection, ClubPosts, clubAccent,
 import { ClubGuilds, OrgChallenges, OrgInvited, OrgMembers, OrgRoster, OrgTemplates } from '@/components/game/OrgAdmin';
 import { Async, Button, Card, ListItem, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
+import { dialog } from '@/lib/dialog';
 
 export default function OrganisationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,7 +119,7 @@ function LeaveButton({ org }: { org: OrganisationDetail }) {
         label={`Delete ${kind}`}
         variant="ghost"
         loading={del.isPending}
-        onPress={() => Alert.alert(`Delete ${org.organisation.name}?`, 'Every member is removed, along with its posts, invitations, templates and any coach plans or workouts sent to it. This cannot be undone.', [
+        onPress={() => dialog.alert(`Delete ${org.organisation.name}?`, 'Every member is removed, along with its posts, invitations, templates and any coach plans or workouts sent to it. This cannot be undone.', [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete', style: 'destructive', onPress: () => del.mutate(undefined, { onSuccess: () => router.replace('/organisations') }) },
         ])}
@@ -131,7 +131,7 @@ function LeaveButton({ org }: { org: OrganisationDetail }) {
     <Button
       label={org.creator ? 'Leave club' : 'Leave organisation'}
       variant="ghost"
-      onPress={() => Alert.alert(`Leave ${org.organisation.name}?`, org.creator ? `You stop counting toward its challenges and totals. You can join again with the code ${org.creator.code}.` : 'You stop counting toward its challenges and totals. An organiser can invite you again.', [
+      onPress={() => dialog.alert(`Leave ${org.organisation.name}?`, org.creator ? `You stop counting toward its challenges and totals. You can join again with the code ${org.creator.code}.` : 'You stop counting toward its challenges and totals. An organiser can invite you again.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Leave', style: 'destructive', onPress: () => me.data && remove.mutate(me.data.id, { onSuccess: () => router.back() }) },
       ])}

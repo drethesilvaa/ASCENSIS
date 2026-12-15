@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { shareText } from '@/lib/share';
 import { useState } from 'react';
-import { Alert, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useApiMutation, useGuild, useGuildDuels, useGuildEvents, useGuildFeed, useGuildRequests, useMyGuilds } from '@/api/hooks';
 import type { GuildDetail, GuildDuelView, GuildEventView, GuildFeedItem, GuildMemberView } from '@/api/types';
@@ -15,6 +15,7 @@ import { useAuth } from '@/stores/auth';
 import { colors, radius, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
 import { removed, saved } from '@/lib/cycleHaptics';
+import { dialog } from '@/lib/dialog';
 
 type Tab = 'week' | 'feed' | 'members' | 'events';
 const TABS: { value: Tab; label: string }[] = [
@@ -77,7 +78,7 @@ function Hero({ d }: { d: GuildDetail }) {
   };
   const openChat = () => {
     if (!g.chatUrl) return;
-    Linking.openURL(g.chatUrl).catch(() => Alert.alert('Could not open the link', g.chatUrl ?? ''));
+    Linking.openURL(g.chatUrl).catch(() => dialog.alert('Could not open the link', g.chatUrl ?? ''));
   };
   return (
     <Card style={{ alignItems: 'center' }}>
@@ -551,7 +552,7 @@ function ManageSheet({ d, m, onClose }: { d: GuildDetail; m: GuildMemberView; on
   const kick = useApiMutation<void>(() => ({ path: `/guilds/${id}/members/${m.player.userId}`, method: 'DELETE' }));
   const leader = d.myRole === 'leader';
   const confirm = (title: string, body: string, action: string, run: () => void, destructive = false) =>
-    Alert.alert(title, body, [{ text: 'Cancel', style: 'cancel' }, { text: action, style: destructive ? 'destructive' : 'default', onPress: run }]);
+    dialog.alert(title, body, [{ text: 'Cancel', style: 'cancel' }, { text: action, style: destructive ? 'destructive' : 'default', onPress: run }]);
   const done = { onSuccess: onClose };
   const error = setRole.error ?? kick.error;
   return (
@@ -607,7 +608,7 @@ function EventsTab({ id }: { id: string }) {
 function EventCard({ e }: { e: GuildEventView }) {
   const go = useApiMutation<void>(() => ({ path: `/guilds/events/${e.id}/rsvp`, method: e.imGoing ? 'DELETE' : 'PUT' }));
   const cancel = useApiMutation<void>(() => ({ path: `/guilds/events/${e.id}`, method: 'DELETE' }));
-  const confirmCancel = () => Alert.alert(`Cancel ${e.title}?`, 'Everyone who said they are going will be told.', [{ text: 'Keep it', style: 'cancel' }, { text: 'Cancel session', style: 'destructive', onPress: () => cancel.mutate() }]);
+  const confirmCancel = () => dialog.alert(`Cancel ${e.title}?`, 'Everyone who said they are going will be told.', [{ text: 'Keep it', style: 'cancel' }, { text: 'Cancel session', style: 'destructive', onPress: () => cancel.mutate() }]);
   const error = go.error ?? cancel.error;
   return (
     <Card style={{ marginBottom: space.sm, opacity: e.past ? 0.75 : 1 }} accent={e.imGoing && !e.past ? colors.gold : undefined}>

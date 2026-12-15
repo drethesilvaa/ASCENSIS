@@ -86,10 +86,30 @@ const CACHE_MAX = 4000;
 const SENTENCE = /(?<=[.!?]) (?=\S)/;
 const NUMERIC = /^[\s\d.,:%+\-−–/×x]*$/;
 
+function applyTemplate(t: Template, core: string, depth: number): string | undefined {
+  const m = t.re.exec(core);
+  if (!m) return undefined;
+  const values: Record<string, string> = {};
+  t.slots.forEach((slot, i) => {
+    const v = m[i + 1] ?? '';
+    values[slot] = NUMERIC.test(v) ? v : translateCore(v, depth + 1);
+  });
+  return t.out.replace(PLACEHOLDER, (whole, slot: string) => values[slot] ?? whole);
+}
+
 function lookup(core: string, depth: number): string | undefined {
   const hit = exact.get(core);
   if (hit !== undefined) return hit;
   if (depth > 5) return undefined;
+  // A template that spells out most of a multi-sentence text is the whole entry, not a loose match:
+  // "Each week … shared {0}. Add a friend to join in." must not be taken apart sentence by sentence.
+  if (SENTENCE.test(core)) {
+    for (const t of templates) {
+      if (t.weight < core.length * 0.6 || !core.includes(t.anchor)) continue;
+      const whole = applyTemplate(t, core, depth);
+      if (whole !== undefined) return whole;
+    }
+  }
   // Several sentences built separately, each with its own entry: translate them one by one.
   // Tried before templates, so a template like "{0}: {1} of {2}." cannot swallow the sentences before it.
   const sentences = core.split(SENTENCE);
@@ -99,14 +119,8 @@ function lookup(core: string, depth: number): string | undefined {
   }
   for (const t of templates) {
     if (t.anchor && !core.includes(t.anchor)) continue;
-    const m = t.re.exec(core);
-    if (!m) continue;
-    const values: Record<string, string> = {};
-    t.slots.forEach((slot, i) => {
-      const v = m[i + 1] ?? '';
-      values[slot] = NUMERIC.test(v) ? v : translateCore(v, depth + 1);
-    });
-    return t.out.replace(PLACEHOLDER, (whole, slot: string) => values[slot] ?? whole);
+    const done = applyTemplate(t, core, depth);
+    if (done !== undefined) return done;
   }
   // A trailing note in brackets: "Bodyweight (kg)", "Notes (optional)".
   const bracket = /^(.+?) \(([^()]+)\)$/.exec(core);

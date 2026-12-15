@@ -53,7 +53,7 @@ Discipline, Sleep Consistency, Recovery Habits, Nutrition Consistency. These mea
 | Discipline | Per 7-day window: `min(1, activeDays / 3)`. Training a fourth or seventh day adds nothing; three sessions and four rest days is a perfect week. Only windows since the first logged session count. |
 | Sleep Consistency | Half duration score (1.0 inside 7–9 h, falling to 0 at 4 h and at 12 h), half bedtime regularity (circular SD of bedtimes: 30 min = full, 120 min = none). |
 | Recovery Habits | Per week: half for taking a rest day and never exceeding six consecutive training days, half for deliberate recovery sessions (saturates at two). Protected days (below) count as rest days and break a run of training days. |
-| Nutrition Consistency | Per week: 60% logging meals on five days, 40% reaching the water target (30 ml/kg, or 2 L) on five days. **Calories are never scored.** |
+| Nutrition Consistency | Per week: 60% logging meals on five days, 40% reaching the water target on five days. The target is the athlete's own (Training preferences, 500–6000 ml), else 30 ml/kg, else 2 L. A new target applies from today: earlier days keep their XP, but quest progress is recomputed against the current target, so a mid-week change can move the weekly water quest by a day. **Calories are never scored.** |
 
 #### Protected days — `lifestyle/protected.ts` (engine 1.9.0)
 
@@ -375,6 +375,13 @@ Mascot stickers are expression, never progression: they give no XP, power or ran
 - **Ownership is computed, never stored** (`ownedStickerIds`): owned when any rule holds, either the days in one of its families or the matching `practice_<family>_<tier>` trophy. Existing athletes get everything they qualify for at once. Like the practice trophies, deleting the sessions can take a sticker back.
 - Sports without art are still listed in the book ("art on the way"). When their art ships, anyone who qualifies already owns it.
 - PATCH bump: no numeric output changed, so no recalculation.
+
+## 11b3. Body map muscles — `config/muscles.ts` (engine 1.9.4)
+
+Working sets per muscle: a full set for each muscle an exercise mainly works, half a set for each one that helps. Warm-ups don't count.
+- A custom exercise carries what its owner picked: up to **4 main muscles** (`MAX_CUSTOM_MUSCLES`) and up to **8 helping muscles** (`MAX_CUSTOM_SECONDARY_MUSCLES`), the same split the catalogue uses. A muscle in both lists counts as main. With no main muscle picked it falls back to its movement group.
+- Exercises saved before helpers existed have main muscles only and count as before.
+- PATCH bump: no persisted calculation changed, so no recalculation.
 
 ## 11c. Signature trophies — `content/signature.ts`
 

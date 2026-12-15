@@ -17,6 +17,8 @@ export interface AthleteProfile {
   heightCm?: number | null;
   /** Personal sleep target in hours (A8); the healthy band follows it. */
   sleepTargetHours?: number | null;
+  /** Personal daily water target in ml; the bodyweight formula applies when null. */
+  hydrationTargetMl?: number | null;
 }
 
 // ───────────────────────── Activities ─────────────────────────
@@ -64,6 +66,10 @@ export interface ActivityMetrics {
   distanceKm?: number | null;
   avgHeartRate?: number | null;
   maxHeartRate?: number | null;
+  /** Heart rate through the session, [seconds from start, bpm], at most 180 averaged points (activities/heartRate.ts). */
+  hrSeries?: ReadonlyArray<readonly [number, number]> | null;
+  /** How a match went, for team and racket sports (activities/match.ts). */
+  match?: import('./activities/match.js').MatchDetails | null;
   /** Rate of perceived exertion, 1–10. */
   rpe?: number | null;
   elevationGainM?: number | null;
