@@ -6,6 +6,7 @@ import { Platform, Pressable, TextInput, View } from 'react-native';
 import { openWebPage } from '@/lib/openWebPage';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
+import { usePlansOnSale } from '@/components/billing/PaidGate';
 import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { useStaffCounts } from '@/api/staff';
 import { removed, saved } from '@/lib/cycleHaptics';
@@ -115,6 +116,7 @@ export default function Settings() {
   const me = useMe();
   const signOut = useAuth((s) => s.signOut);
   const outbox = useOutbox();
+  const plansOnSale = usePlansOnSale();
   const showTutorial = useTutorial((s) => s.show);
   const changePassword = useApiMutation<{ currentPassword: string; newPassword: string }>((body) => ({ path: '/auth/change-password', method: 'POST', body }));
 
@@ -140,7 +142,7 @@ export default function Settings() {
   }), [signOut, showTutorial]);
   const staffCounts = useStaffCounts(me.data?.role === 'ADMIN');
   const searching = query.trim().length > 0;
-  const results = searchSettings(index.filter((e) => (!e.staff || me.data?.role === 'ADMIN') && (e.id !== 'cycle' || cycleOffered(me.data?.profile.sex))), query);
+  const results = searchSettings(index.filter((e) => (!e.staff || me.data?.role === 'ADMIN') && (e.id !== 'plans' || plansOnSale) && (e.id !== 'cycle' || cycleOffered(me.data?.profile.sex))), query);
 
   const deleteAccount = async () => {
     setDeleteError(null);
@@ -197,7 +199,7 @@ export default function Settings() {
           <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
-          <ListItem icon="star" title="Plans" detail="Coach and Organisations subscriptions" onPress={() => router.push('/plans')} />
+          {plansOnSale ? <ListItem icon="star" title="Plans" detail="Coach and Organisations subscriptions" onPress={() => router.push('/plans')} /> : null}
         </Card>
         <CreatorCodeCard />
       </Section>

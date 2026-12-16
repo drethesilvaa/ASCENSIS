@@ -1,7 +1,8 @@
+import { Redirect } from 'expo-router';
 import { View, Platform } from 'react-native';
 import { useEntitlements } from '@/api/hooks';
 import { INCLUDED_WITH_APP, PlanCard, PurchaseLinks } from '@/components/billing/PaidGate';
-import { Card, Icon, Screen, Section, T } from '@/components/ui';
+import { Card, Icon, Loading, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
 /** Each phone hears only about its own store. */
@@ -19,6 +20,10 @@ export default function Plans() {
   const entitlements = useEntitlements();
   const features = entitlements.data?.features;
   const subscribed = !!features && Object.values(features).some((f) => f.active && f.source === 'store');
+
+  // Reached only by a typed link while the plans are not on sale.
+  if (entitlements.isLoading) return <Screen back><Loading /></Screen>;
+  if (entitlements.data?.enforced !== true) return <Redirect href="/settings" />;
 
   return (
     <Screen title="Plans" subtitle="Everything for athletes comes with the app. Two optional plans are for people who coach or run a group." back refreshing={entitlements.isRefetching} onRefresh={() => void entitlements.refetch()}>

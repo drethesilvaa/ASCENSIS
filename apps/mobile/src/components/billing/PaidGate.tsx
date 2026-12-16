@@ -71,6 +71,14 @@ export function useFeatureAccess(feature: PaidFeature): boolean {
   return entitlements.data?.features[feature].active ?? true;
 }
 
+/**
+ * Whether the plans are on sale in the stores. While they are not, the app shows no plans,
+ * prices or "coming soon" (App Review rejects those). Unknown means no.
+ */
+export function usePlansOnSale(): boolean {
+  return useEntitlements().data?.enforced === true;
+}
+
 /** A short label for the user's access to a plan, or null when they have none. */
 export function accessLabel(access: FeatureAccess | undefined): string | null {
   if (!access?.active) return null;
@@ -244,6 +252,13 @@ export function PurchaseLinks({ manage = false }: { manage?: boolean }) {
 
 export function Paywall({ feature }: { feature: PaidFeature }) {
   const info = PAID_FEATURES[feature];
+  if (!usePlansOnSale()) {
+    return (
+      <Screen title={info.title} back>
+        <Notice title="Not available">This isn’t available on your account.</Notice>
+      </Screen>
+    );
+  }
   return (
     <Screen title={`Unlock ${info.title}`} subtitle="A plan for people who coach or run a group." back>
       <PlanCard feature={feature} showHome={false} picker />

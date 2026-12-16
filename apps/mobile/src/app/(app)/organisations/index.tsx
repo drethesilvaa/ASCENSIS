@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useMyOrganisations } from '@/api/community';
-import { useOrganisationInvitations } from '@/api/hooks';
-import { useFeatureAccess } from '@/components/billing/PaidGate';
+import { useEntitlements, useOrganisationInvitations } from '@/api/hooks';
+import { useFeatureAccess, usePlansOnSale } from '@/components/billing/PaidGate';
 import { Async, Button, Card, EmptyState, Field, ListItem, Screen, Section, T } from '@/components/ui';
 import { space } from '@/theme';
 
@@ -29,6 +29,8 @@ export default function Organisations() {
   const invitations = useOrganisationInvitations();
   const pending = invitations.data?.length ?? 0;
   const canCreate = useFeatureAccess('organisations');
+  const plansOnSale = usePlansOnSale();
+  const showCreate = useEntitlements().data?.features.organisations.active === true || plansOnSale;
 
   return (
     <Screen
@@ -37,7 +39,7 @@ export default function Organisations() {
       back
       refreshing={mine.isRefetching}
       onRefresh={() => { void mine.refetch(); void invitations.refetch(); }}
-      footer={<Button label="Create an organisation" icon={canCreate ? 'plus' : 'lock'} variant="secondary" onPress={() => router.push('/organisations/new')} />}>
+      footer={showCreate ? <Button label="Create an organisation" icon={canCreate ? 'plus' : 'lock'} variant="secondary" onPress={() => router.push('/organisations/new')} /> : undefined}>
       {pending > 0 ? (
         <Card style={{ paddingVertical: space.xs, marginBottom: space.md }}>
           <ListItem icon="bell" title={`${pending} invitation${pending === 1 ? '' : 's'} waiting`} detail="Accept or decline" onPress={() => router.push('/organisation-invitations')} />
@@ -46,7 +48,7 @@ export default function Organisations() {
       <Async query={mine}>
         {(list) =>
           list.length === 0 ? (
-            <EmptyState icon="banner" title="No organisations yet" body="Join one when an organiser invites you or with a creator’s code, or create one for your club or team." />
+            <EmptyState icon="banner" title="No organisations yet" body={showCreate ? 'Join one when an organiser invites you or with a creator’s code, or create one for your club or team.' : 'Join one when an organiser invites you or with a creator’s code.'} />
           ) : (
             <Section title="Yours" style={{ marginTop: 0 }}>
               <Card style={{ paddingVertical: space.xs }}>
@@ -65,11 +67,13 @@ export default function Organisations() {
         }
       </Async>
       <JoinCreatorClub />
-      <Section title="Run your own">
-        <Card style={{ paddingVertical: space.xs }}>
-          <ListItem icon="banner" title="Organisations plan" detail="For clubs, teams, gyms, academies, schools and companies" onPress={() => router.push('/plans')} />
-        </Card>
-      </Section>
+      {plansOnSale ? (
+        <Section title="Run your own">
+          <Card style={{ paddingVertical: space.xs }}>
+            <ListItem icon="banner" title="Organisations plan" detail="For clubs, teams, gyms, academies, schools and companies" onPress={() => router.push('/plans')} />
+          </Card>
+        </Section>
+      ) : null}
     </Screen>
   );
 }

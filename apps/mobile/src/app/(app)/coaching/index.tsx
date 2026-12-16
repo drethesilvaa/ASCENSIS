@@ -7,6 +7,7 @@ import { useCoachClients, useCoaching, useGrantCoachAccess, useMyMealPlans, useR
 import { useEntitlements } from '@/api/hooks';
 import { addDays, useMyCoachPlans, useMyCoachWorkouts } from '@/api/coachWorkouts';
 import { localToday } from '@/lib/challenges';
+import { usePlansOnSale } from '@/components/billing/PaidGate';
 import { KIND_ICON } from '@/components/coach/WorkoutView';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, EmptyState, Field, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, Toggle } from '@/components/ui';
@@ -59,6 +60,7 @@ export default function Coaching() {
   const coaching = useCoaching();
   // Unlike useFeatureAccess, unknown means no: the coach side never flashes up for athletes.
   const hasCoachPlan = useEntitlements().data?.features.coach.active === true;
+  const plansOnSale = usePlansOnSale();
   const rows = coaching.data ?? [];
   const myCoaches = rows.filter((r) => r.role === 'athlete' && r.status !== 'declined' && !r.expired).sort((a, b) => rank(a, true) - rank(b, true));
   const myAthletes = rows.filter((r) => r.role === 'coach' && r.status !== 'declined').sort((a, b) => rank(a, false) - rank(b, false));
@@ -86,7 +88,7 @@ export default function Coaching() {
       back
       refreshing={coaching.isRefetching}
       onRefresh={() => { void coaching.refetch(); if (hasCoachPlan) void coachClients.refetch(); }}
-      footer={side === 'athletes' ? <Button label="Invite an athlete" icon={hasCoachPlan ? 'plus' : 'lock'} onPress={() => router.push('/coaching/invite')} /> : undefined}>
+      footer={side === 'athletes' && (hasCoachPlan || plansOnSale) ? <Button label="Invite an athlete" icon={hasCoachPlan ? 'plus' : 'lock'} onPress={() => router.push('/coaching/invite')} /> : undefined}>
       <Async query={coaching}>
         {() => (
           <>
@@ -156,7 +158,7 @@ export default function Coaching() {
               </>
             )}
 
-            {!coachMode ? (
+            {!coachMode && plansOnSale ? (
               <Section title="Are you a coach?">
                 <Card style={{ paddingVertical: space.xs }}>
                   <ListItem icon="ruler" title="Coach plan" detail="Invite your athletes and record their verified results" onPress={() => router.push('/plans')} />

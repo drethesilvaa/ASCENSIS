@@ -1,5 +1,10 @@
 # Status
 
+## 2026-12-16 — Plans hidden while not on sale (App Store)
+
+- While `BILLING_ENFORCED` is off the app shows no Plans entry, price or “coming soon”: Settings, `/plans` (redirects), Coaching, Organisations and the paywall. App only; no API change.
+- Verified: typecheck, lint (no errors), mobile (196) and engine (496) tests; on web against a local API, English: Settings, `/plans`, Coaching, Organisations, New organisation. Not verified: pt-PT on screen, an account with free access, billing on, a device.
+
 ## 2026-12-16 — Feed and profile cards: speed and pace no longer cut off
 
 - Cards label cycling speed “Speed”, and put a long unit (“/100 m”) under its number.
