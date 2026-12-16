@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Image, type ImageSourcePropType, KeyboardAvoidingView, PanResponder, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useHeaderEndPadding } from '@/lib/screenInsets';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, SvgXml } from 'react-native-svg';
 import { monoEmblemXml } from '@/components/art/ascensisMonoXml';
 import { sportHeader } from '@/components/art/sportHeaders';
@@ -67,6 +68,7 @@ export function SessionHeader({
   /** Compact control-only version used while the detail content is scrolled. */
   compact?: boolean;
 }) {
+  const endPadding = useHeaderEndPadding(space.lg);
   const goBack = onLeading ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
     <View style={{ height: compact ? topInset + 68 : HEADER_HEIGHT + topInset, overflow: 'hidden', backgroundColor: colors.bg }}>
@@ -83,7 +85,7 @@ export function SessionHeader({
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#sessionFade)" />
       </Svg> : null}
-      <View style={[styles.headerRow, { marginTop: topInset + 14 }]}>
+      <View style={[styles.headerRow, { marginTop: topInset + 14, paddingRight: endPadding }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={leadingLabel ?? tr(leading === 'back' ? 'Back' : 'Close')} hitSlop={6} onPress={goBack} style={styles.roundGlass}>
           {leading === 'back' ? (
             <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M15 5l-7 7 7 7" stroke={colors.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useHeaderEndPadding, useScreenInsets } from '@/lib/screenInsets';
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 import { Avatar } from '@/components/art/Avatar';
 import { monoEmblemXml } from '@/components/art/ascensisMonoXml';
@@ -63,12 +64,15 @@ export function HomeHero({ typeKey, banner, name, kicker, photoUrl, sex, unread,
 }) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
+  // What the screen padded the page by: more than the safe area under the Duo's status bubble.
+  const screenTop = useScreenInsets().top;
+  const endPadding = useHeaderEndPadding(space.lg);
   const trained = sessionsToday > 0;
   const sport = tr(getActivityType(typeKey)?.name ?? typeKey);
   return (
     <View>
       {/* Bleeds to the screen edges and under the status bar, like the session header. */}
-      <View style={[styles.photo, { height: PHOTO_HEIGHT + insets.top, marginTop: -(insets.top + space.sm) }]}>
+      <View style={[styles.photo, { height: PHOTO_HEIGHT + insets.top, marginTop: -(screenTop + space.sm) }]}>
         <Image source={sportHeaderArt(banner, isDark ? 'dark' : 'light')} style={styles.art} resizeMode="cover" accessibilityIgnoresInvertColors />
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
@@ -81,9 +85,9 @@ export function HomeHero({ typeKey, banner, name, kicker, photoUrl, sex, unread,
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#homeFade)" />
         </Svg>
-        <View style={[styles.controls, { marginTop: insets.top + 8 }]}>
-          {/* Centred on the screen, whatever sits on either side. */}
-          <View pointerEvents="none" style={styles.brand} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={[styles.controls, { marginTop: insets.top + 8, paddingRight: endPadding }]}>
+          {/* Centred on the screen; between the buttons when they move beside a corner region. */}
+          <View pointerEvents="none" style={[styles.brand, endPadding > space.lg && { left: space.lg + 44, right: endPadding + 96 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <SvgXml xml={monoEmblemXml(colors.text)} width={22} height={22} />
             <Text style={styles.brandWord}>ASCENSIS</Text>
           </View>
