@@ -12,6 +12,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { trMaybe } from '@/lib/i18n';
 import { colors, radius, space } from '@/theme';
 import { copy, isReality } from '@/edition';
+import { ProGate, useHasPro } from '@/components/billing/ProPaywall';
 
 const STAGE = copy.stages;
 const DAY_MS = 86_400_000;
@@ -34,6 +35,8 @@ interface Step {
 export default function Evolution() {
   const overview = useOverview();
   const history = useCharacterHistory();
+  // The whole tree, later profiles and your history are Pro; where you are, what you qualify for and the next steps stay free.
+  const hasPro = useHasPro();
   const heroes = useHeroes();
   const invite = useInvite();
   const evolve = useApiMutation<string>((raceKey) => ({ path: '/character/evolve', method: 'POST', body: { raceKey } }));
@@ -97,15 +100,17 @@ export default function Evolution() {
                 <T variant="tiny" center style={{ marginTop: space.md }}>A profile changes your badge and colour. Your XP, rank, attributes and history stay exactly as they are.</T>
               </Card>
 
-              <ProfileTree steps={steps} current={current} />
+              {hasPro ? <ProfileTree steps={steps} current={current} /> : null}
 
               {evolve.error ? <View style={{ marginTop: space.md }}><Notice tone="danger">{errorMessage(evolve.error)}</Notice></View> : null}
 
               {ready.length ? <Section title="You qualify">{ready.map(card)}</Section> : null}
               {next.length ? <Section title="Your next steps">{next.map(card)}</Section> : null}
-              {later.length ? <Section title="Further along">{later.map(card)}</Section> : null}
-              {behind.length ? <Section title="Behind you">{behind.map(card)}</Section> : null}
+              {hasPro && later.length ? <Section title="Further along">{later.map(card)}</Section> : null}
+              {hasPro && behind.length ? <Section title="Behind you">{behind.map(card)}</Section> : null}
+              {hasPro ? null : <ProGate>{null}</ProGate>}
 
+              {hasPro ? (
               <Section title={isReality ? 'Your profile history' : 'Forms you have held'}>
                 <Card style={{ paddingVertical: space.sm }}>
                   <HistoryRow raceKey="human" date={history.data?.createdAt ?? o.character.createdAt} />
@@ -115,6 +120,7 @@ export default function Evolution() {
                 </Card>
                 <T variant="tiny" center style={{ marginTop: space.sm }}>Nothing here is ever erased.</T>
               </Section>
+              ) : null}
             </>
           );
         }}

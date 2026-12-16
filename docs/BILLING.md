@@ -1,5 +1,9 @@
 # Billing: business model and paid features
 
+> **2026-12-16: the app is becoming a free download.** Athletes pay for **Ascensis Pro** (€3.99/month, €29.99/year, 7-day trial) or **Lifetime** (one-time: "Founder's" €49.99 for 3 months after launch, then €79.99). The full plan, free/Pro split and paywall copy: `docs/plan/pro-and-lifetime.md`. The model, creator commission and legal texts below were updated for it.
+>
+> Built in the API (2026-12-16): `PaidFeature` value `pro`, products `ascensis.pro.monthly` / `.yearly` / `.lifetime` → RevenueCat entitlement and offering `pro`. Env `PRO_ENFORCED` (default `false`: everyone is Pro, no limits) and `LIFETIME_FOUNDER_UNTIL` (ISO date: label only, the price is always the store's). A store `pro` row with no expiry is Lifetime. An active Coach or Organisations plan includes Pro for the payer (`source: 'plan'`), never for organisation members. `FREE_LIMITS` in `entitlements.service.ts` (60 days history, 2 rivalries, 1 challenge created, 3 guilds joined / 1 created, 10 routes, 10 photos, 3 practice games a day) are enforced by the API since 2026-12-16 while `PRO_ENFORCED` is on (409 `pro_limit`; history endpoints return `historyFloor`). See `docs/STATUS.md`.
+
 Status as of 2026-11-24: **subscriptions built (RevenueCat), billing still switched off.** `BILLING_ENFORCED=false` until the store products, RevenueCat and the Render variables are live.
 
 Prices: Coach €9.99/month or €99.99/year; Organisations €19.99/month or €199.99/year; 7-day free trial on each. Product ids: `ascensis.coach.monthly`, `ascensis.coach.yearly`, `ascensis.organisations.monthly`, `ascensis.organisations.yearly` (Play: subscriptions `ascensis.coach` / `ascensis.organisations` with base plans `monthly` / `yearly`).
@@ -12,29 +16,31 @@ Not done yet: per-payment revenue rows for creator commission on subscriptions (
 
 | What | Who pays | How | Price |
 |---|---|---|---|
-| **The app** (everything athletes use, challenges included) | Everyone | Paid download in the App Store and Google Play. Set in App Store Connect / Play Console, not in code. | **€1.99** |
-| **Coach** | Coaches | Monthly auto-renewing subscription, bought in the app | to decide |
-| **Organisations** | Whoever runs a club, team, gym, school or company | Monthly auto-renewing subscription, bought in the app | to decide |
+| **The app** | Nobody | Free download in the App Store and Google Play. Free accounts get the whole game with limits (`FREE_LIMITS`) and 60 days of history. | Free |
+| **Ascensis Pro** | Athletes who want full history, no limits, stickers, leaderboard filters, exports, every class and profile path | Monthly or yearly auto-renewing subscription (7-day trial), or a one-time Lifetime purchase, bought in the app | €3.99 / month, €29.99 / year; Lifetime €49.99 "Founder's" for 3 months after launch, then €79.99 |
+| **Coach** | Coaches (includes Pro) | Monthly or yearly subscription, bought in the app | €9.99 / month, €99.99 / year |
+| **Organisations** | Whoever runs a club, team, gym, school or company (includes Pro for the owner only) | Monthly or yearly subscription, bought in the app | €19.99 / month, €199.99 / year |
 
-- Athletes never pay for the professional side: being coached, joining an organisation, or co-organising one is free. The **organisation owner's** subscription covers the whole organisation.
-- Net per download at €1.99 in Portugal: ≈ €1.62 after 23% VAT, ≈ **€1.38** after the 15% store fee (Small Business Program). Other countries differ by VAT.
-- Paid downloads cannot be discounted with codes (Apple and Google promo codes only give the app away free). Price cuts for campaigns are temporary store sales, which apply to everyone.
-- Subscriptions bought in the app use Apple and Google billing (15% in the Small Business Program, 15% after a subscriber's first year). Selling organisation plans on the web instead is only allowed in narrow cases; check the current App Store rules before relying on it.
+- Being coached, joining an organisation or co-organising one stays free. The organisation owner's plan covers the organisation's tools, not Pro for its members.
+- Prices are set in App Store Connect / Play Console; the app always shows the store's `priceString`. `LIFETIME_FOUNDER_UNTIL` only switches the "Founder's" label.
+- Net per €29.99 yearly in Portugal: ≈ €24.38 after 23% VAT, ≈ **€20.72** after the 15% store fee (Small Business Program; 15% also after a subscriber's first year). Other countries differ by VAT.
+- Store promo codes and offer codes can give Pro away or discount it for campaigns; free grants for testers and partners use `comp` rows (`POST /admin/entitlements/comp`).
+- Terms (sections 3 and 4) and the privacy policy (RevenueCat) were updated on 2026-12-16 for this model, in EN and PT.
 
 ## Creators (influencers)
 
 Creators are paid by us (commission and/or flat fee). Followers get no discount; they get a "Joined with <creator>" badge for entering the code.
 
-**Two ways to count a creator's buyers, used together:**
+**Two ways to count a creator's people, used together:**
 
-1. **Store link** `…/api/v1/r/<code>` (in the creator's bio and posts). Phones go straight to their store with the creator's campaign tag: Apple `ct=creator-<CODE>` (needs `APP_STORE_PROVIDER_TOKEN`), Google `utm_campaign=<CODE>`. App Store Connect → App Analytics and Play Console → acquisition reports then show downloads and proceeds per creator (totals only). Taps are counted per platform (link previews excluded; approximate).
-2. **Creator code** typed at sign-up (or within 7 days, in Settings). Every account has paid for the download, so sign-ups with a code ≈ buyers from that creator. Catches people who searched the store instead of tapping the link.
+1. **Store link** `…/api/v1/r/<code>` (in the creator's bio and posts). Phones go straight to their store with the creator's campaign tag: Apple `ct=creator-<CODE>` (needs `APP_STORE_PROVIDER_TOKEN`), Google `utm_campaign=<CODE>`. App Store Connect and Play Console then show downloads and proceeds per creator (totals only). Taps are counted per platform (link previews excluded; approximate).
+2. **Creator code** typed at sign-up (or within 7 days, in Settings). The download is free, so a sign-up is not a sale: a referral counts as paying once `firstPaidAt` is set (first paid Pro, Coach or Organisations period, from the webhook).
 
-Attribution lives in `Referral` rows, which outlive deleted accounts: a follower who signed up, or paid for a subscription, keeps counting.
+Attribution lives in `Referral` rows, which outlive deleted accounts: a follower who signed up, or paid, keeps counting.
 
 **Where:** staff screen Settings → Staff → Creators (create, store link, report link, totals, turn a code off); creators' private report page (`/creators/report/<token>`); API in `src/modules/referrals/`; routes in `docs/API.md`.
 
-**Commission (decision, not code):** start at 20% of net per buyer (≈ €0.28 at €1.99), 25–30% for creators above an agreed volume (e.g. 500 buyers a month). Pay monthly, on sales older than the refund window (≈ 30 days). A small flat fee per post plus a percentage is often easier for small creators.
+**Commission (decision, not code):** a share of the first year of net revenue from the creator's paying referrals (Pro, Coach and Organisations), for example 20%, rising to 25–30% above an agreed volume. Pay monthly, on payments older than the refund window (≈ 30 days). Until per-payment revenue rows exist (RevenueCat webhook `INITIAL_PURCHASE`, `RENEWAL`, `NON_RENEWING_PURCHASE`), take the amounts from RevenueCat's dashboard. A small flat fee per post plus a percentage is often easier for small creators.
 
 ## What exists
 
@@ -42,7 +48,7 @@ Attribution lives in `Referral` rows, which outlive deleted accounts: a follower
 
 | Piece | Where |
 |---|---|
-| `Entitlement` model, `PaidFeature` (`coach`, `organisations`; `challenges` is retired but kept in the enum) and `EntitlementSource` (`store`, `comp`) | `prisma/schema.prisma`, migrations `20261120010000_entitlements`, `20261121160000_organisations_subscription` |
+| `Entitlement` model, `PaidFeature` (`coach`, `organisations`, `pro`; `challenges` is retired but kept in the enum) and `EntitlementSource` (`store`, `comp`) | `prisma/schema.prisma`, migrations `20261120010000_entitlements`, `20261121160000_organisations_subscription` |
 | `BILLING_ENFORCED` env flag (default `false`) | `src/config/env.ts`, `render.yaml` |
 | `EntitlementsService`: `summary(user)`, `has(user, feature)` | `src/modules/billing/entitlements.service.ts` |
 | `@RequiresFeature('coach' \| 'organisations')`, `subscriptionRequired()`: 402 `{ code: 'subscription_required', feature }` | `src/modules/billing/requires-feature.ts` |
@@ -88,7 +94,7 @@ POST /api/v1/admin/entitlements/comp
 - [ ] Subscription group with monthly auto-renewing products, e.g. `ascensis.coach.monthly`, `ascensis.organisations.monthly`; matching Play subscriptions and base plans. Decide prices (and whether a yearly plan or free trial exists).
 - [ ] Set `APP_STORE_ID` and `APP_STORE_PROVIDER_TOKEN` on the API (Render dashboard) so creator links open the App Store with the campaign tag.
 
-### 2. RevenueCat (subscriptions only; the paid download needs nothing in the app)
+### 2. RevenueCat
 - [ ] Create the project, add the iOS and Android apps, link store credentials.
 - [ ] Entitlements in RevenueCat named exactly `coach` and `organisations`, mapped to the products.
 - [ ] Use the API user id as the RevenueCat **App User ID** (`Purchases.logIn(user.id)` after sign-in, `logOut()` on sign-out), so webhooks map straight to `Entitlement.userId`.

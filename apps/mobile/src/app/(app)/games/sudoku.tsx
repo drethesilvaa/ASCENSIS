@@ -11,6 +11,7 @@ import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGat
 import { saveSlot, useGameSaves, type SudokuSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { startPractice } from '@/lib/practiceLimit';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 
@@ -57,10 +58,10 @@ function GameHost({ levelKey, daily, slot }: { levelKey: GameLevelKey; daily?: s
       daily={daily}
       slot={slot}
       saved={resume?.seed === seed ? resume : undefined}
-      onNext={() => {
+      onNext={() => startPractice(() => {
         remove(slot);
         setSeed(newSeed());
-      }}
+      })}
     />
   );
 }

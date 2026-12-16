@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { ProgressionService } from '../progression/progression.service.js';
 import { SOCIAL_REWARDS } from '../progression/social-sync.js';
 import { cardsFor, friendIds, hiddenMemberCard } from './players.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 export const CHALLENGE_RULES = {
   minDays: 7,
@@ -93,6 +94,7 @@ export function assertSafeChallenge(objective: QuestObjective, days: number, rew
 export class ChallengesController {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly entitlements: EntitlementsService,
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -143,6 +145,10 @@ export class ChallengesController {
     await this.assertCapacity(user.id, todayFor(profile.utcOffsetMinutes));
     const createdThisWeek = await this.prisma.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } });
     if (createdThisWeek >= CHALLENGE_RULES.maxCreatedPerWeek) throw new ConflictException(`You can create ${CHALLENGE_RULES.maxCreatedPerWeek} challenges a week. Join an open one in the meantime.`);
+    // Free: one challenge of your own running at a time. Joining others' is always free.
+    const today = todayFor(profile.utcOffsetMinutes);
+    await this.entitlements.assertFreeLimit(user, 'activeChallengesCreated', () =>
+      this.prisma.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, endsOn: { gte: today } } }));
 
     let guildId: string | null = null;
     let invitees: string[] = [];

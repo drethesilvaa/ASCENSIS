@@ -13,6 +13,8 @@ import { useScreenInsets } from '@/lib/screenInsets';
 import { colors, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
 import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
+import { useHasPro } from '@/components/billing/ProPaywall';
+import { showProLimit } from '@/lib/proLimit';
 
 type Scope = 'realm' | 'friends' | 'guild';
 
@@ -48,6 +50,8 @@ export default function Leaderboards() {
   const [belt, setBelt] = useState<string | undefined>(undefined);
   const [pickedGuild, setPickedGuild] = useState<string | undefined>(undefined);
   const [sheet, setSheet] = useState<'measure' | 'filters' | 'how' | null>(null);
+  // Filters (realm, sport, belt, bracket, age group) are Pro; friends, guild and the global board stay free.
+  const hasPro = useHasPro();
 
   const guildId = scope === 'guild' ? (pickedGuild ?? guilds[0]?.id) : undefined;
   const noGuild = scope === 'guild' && !!myGuilds.data && guilds.length === 0;
@@ -88,7 +92,7 @@ export default function Leaderboards() {
           </View>
           <Icon name="chevronDown" size={16} color={colors.textMuted} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(changed ? `Filters, ${changed} changed` : 'Filters')} onPress={() => setSheet('filters')} style={styles.picker}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(changed ? `Filters, ${changed} changed` : 'Filters')} onPress={() => (hasPro ? setSheet('filters') : showProLimit('leaderboardFilters', 0))} style={styles.picker}>
           <Icon name="search" size={16} color={changed ? colors.gold : colors.textMuted} />
           <T variant="bodyStrong" color={changed ? colors.gold : colors.text}>{changed ? `Filters · ${changed}` : 'Filters'}</T>
         </Pressable>

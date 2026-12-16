@@ -1,5 +1,4 @@
-import { isPitchSport, setGround } from '@ascensis/engine';
-import { formatSetScores, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
+import { isPitchSport, setGround , formatSetScores, getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -20,9 +19,10 @@ import { SaveRouteButton } from '@/components/game/SaveRouteButton';
 import { HEADER_HEIGHT, MetricGrid, sessionKicker, sessionMetrics, SessionCard, SessionPage, SessionSection, SplitsCard } from '@/components/session/SessionKit';
 import { EmptyState, Icon, Loading, Row, Screen, T } from '@/components/ui';
 import { formatClock, formatDate, formatNumber, formatTime, relativeTime, sourceLabel } from '@/lib/format';
-import { dateLocale, tr, trMaybe } from '@/lib/i18n';
+import { dateLocale, tr, trMaybe , t } from '@/lib/i18n';
 import { formatDistance, formatWeight, useUnits, weightIn, type WeightUnit } from '@/lib/units';
 import { colors, space } from '@/theme';
+import { ExportButton } from '@/components/billing/ExportButton';
 
 /** Sports done to cover ground, where an average pace or speed means something. */
 const DISTANCE_TYPES = ['running', 'walking', 'cycling', 'swimming', 'rowing', 'wheelchair_racing', 'handcycling', 'para_swimming'];
@@ -161,6 +161,7 @@ export default function FriendSession() {
       {s.route ? (
         <SessionSection label={tr('Route')}>
           <RoutePreview route={s.route} title={title} height={200} sport={a.typeKey} heatmap={s.heatmap} pitchFormat={st?.pitchFormat} />
+          {isMe ? <ExportButton path={`/activities/${s.id}/route.gpx`} label={t('pro.export.gpx')} style={{ marginTop: space.sm }} /> : null}
           {!isMe ? <SaveRouteButton activityId={s.id} typeKey={a.typeKey} startedAt={a.startedAt} ownerName={s.player.name} style={{ marginTop: space.sm }} /> : null}
         </SessionSection>
       ) : null}

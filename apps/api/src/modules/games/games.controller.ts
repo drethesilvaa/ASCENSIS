@@ -35,6 +35,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { cardsFor, friendIds } from '../social/players.js';
+import { EntitlementsService, proLimitReached, FREE_LIMITS } from '../billing/entitlements.service.js';
 
 const LEVEL = z.enum(['easy', 'medium', 'hard']);
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -119,6 +120,7 @@ export class GamesController {
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
     private readonly clock: Clock,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   private dailySudoku(date: string): string {
@@ -149,6 +151,9 @@ export class GamesController {
       this.prisma.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { gameKey: true, dailyDate: true, durationSeconds: true, score: true, wrong: true, hints: true } }),
     ]);
     const daysPlayed = await this.prisma.gameResult.findMany({ where: { userId, localDate: { gte: since } }, distinct: ['localDate'], select: { localDate: true } });
+    // Free accounts: practice games (not the daily) played today against the free limit. Null limit: no limit.
+    const practiceLimit = (await this.entitlements.limited(user)) ? FREE_LIMITS.practiceGamesPerDay : null;
+    const practiceToday = practiceLimit === null ? 0 : await this.prisma.gameResult.count({ where: { userId, dailyDate: null, localDate: today } });
     const trait = (key: string) => traits.find((t) => t.attributeKey === key);
     const streak = dailyStreak(dailies.map((d) => d.dailyDate!), today);
 
@@ -189,6 +194,7 @@ export class GamesController {
       traits: MIND_ATTRIBUTES.map((a) => ({ key: a.key, name: a.name, description: a.description, current: trait(a.key)?.current ?? null, peak: trait(a.key)?.peak ?? null })),
       window: { days: GAMES_CONFIG.windowDays, pointsForFull: GAMES_CONFIG.pointsForFull, daysForFull: GAMES_CONFIG.daysForFull, daysPlayed: daysPlayed.length },
       streak,
+      practice: { today: practiceToday, limit: practiceLimit },
       xp: { today: xpToday._sum.amount ?? 0, dailyCap: GAMES_CONFIG.dailyXpCap },
       // Kept for app versions from before the Mind traits.
       focus: { current: trait('focus')?.current ?? null, peak: trait('focus')?.peak ?? null, windowPoints: recent.reduce((s, r) => s + (r._sum.points ?? 0), 0), windowDays: GAMES_CONFIG.windowDays, pointsForFull: GAMES_CONFIG.pointsForFull },
@@ -227,7 +233,7 @@ export class GamesController {
       if (durationSeconds < GAMES_CONFIG.minSolveSeconds) reject(REJECTED.too_fast!);
     }
 
-    return this.credit(user.id, {
+    return this.credit(user, {
       game: SUDOKU,
       levelKey: level.key,
       puzzle: body.puzzle,
@@ -254,7 +260,7 @@ export class GamesController {
     if (!r.ok) reject(REJECTED[r.reason]!);
     const scored = r as Extract<typeof r, { ok: true }>;
 
-    return this.credit(user.id, {
+    return this.credit(user, {
       game: MATH_SPRINT,
       levelKey: level.key,
       puzzle: `${level.key}:${body.seed}`,
@@ -322,7 +328,10 @@ export class GamesController {
     return at > now ? now : at;
   }
 
-  private async credit(userId: string, c: Checked) {
+  private async credit(user: AuthUser, c: Checked) {
+    const userId = user.id;
+    // Practice games (not the daily) are limited per day for free accounts.
+    const limited = c.daily === undefined && (await this.entitlements.limited(user));
     const levelName = getGameLevel(c.game.key, c.levelKey)!.name;
     try {
       const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
@@ -331,6 +340,7 @@ export class GamesController {
         const localDate = localDateFor(c.playedAt, profile.utcOffsetMinutes);
         if (c.daily !== undefined && c.daily !== localDate) reject('The daily puzzle counts only on its own day.');
         // The daily is played once: the first result stands, so its time can never be played over.
+        if (limited && (await tx.gameResult.count({ where: { userId, dailyDate: null, localDate } })) >= FREE_LIMITS.practiceGamesPerDay) throw proLimitReached('practiceGamesPerDay');
         if (c.daily !== undefined && (await tx.gameResult.findFirst({ where: { userId, gameKey: c.game.key, dailyDate: c.daily }, select: { id: true } }))) {
           throw new ConflictException({ message: 'You have already played today’s daily. A new one is dealt tomorrow.', code: 'daily_done' });
         }

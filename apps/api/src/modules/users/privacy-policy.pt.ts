@@ -61,7 +61,8 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Expo</b>, <b>Apple</b> e <b>Google</b>: entregam as notificações push.</li>
   <li><b>Resend</b>: envia os emails da conta.</li>
   <li><b>Google Maps</b> (Android) e <b>Apple Maps</b> (iOS): desenham os mapas dos percursos no teu telemóvel.</li>
-  <li><b>Apple</b> e <b>Google</b>: downloads da app e pagamentos. Não recebemos os dados do teu cartão.</li>
+  <li><b>Apple</b> e <b>Google</b>: downloads da app e compras na app. Não recebemos os dados do teu cartão.</li>
+  <li><b>RevenueCat</b>: regista as tuas compras do Pro, Treinador e Organizações, ligadas ao identificador da tua conta, para a app saber o que tens.</li>
 </ul>
 <p>Alguns destes prestadores tratam dados fora do Espaço Económico Europeu, incluindo nos Estados Unidos. Essas transferências estão protegidas pelas Cláusulas Contratuais-Tipo da Comissão Europeia ou por uma decisão de adequação.</p>
 <p>Só partilhamos dados com as autoridades quando a lei o exige.</p>

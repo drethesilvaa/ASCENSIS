@@ -7,6 +7,7 @@ import { copy } from '@/edition';
 import { formatDate, formatMonth, formatNumber } from '@/lib/format';
 import { classWords } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 type Tab = 'xp' | 'highlights';
 const RANGES = [14, 30, 90];
@@ -30,6 +31,7 @@ export default function ProgressLog() {
   const [tab, setTab] = useState<Tab>('xp');
   return (
     <Screen title="Progress history" back>
+      <ProHistoryNotice />
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'xp', label: 'XP' }, { value: 'highlights', label: 'Highlights' }]} />
       <View style={{ height: space.md }} />
       {tab === 'xp' ? <XpTab /> : <HighlightsTab />}

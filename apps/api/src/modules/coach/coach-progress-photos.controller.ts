@@ -10,17 +10,19 @@ import { assertNotBlocked } from '../moderation/safety.js';
 import { RequiresFeature } from '../billing/requires-feature.js';
 import { decodePhoto } from '../users/photo.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 const uploadSchema = z.object({ takenOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().trim().max(80).nullable().optional(), mimeType: z.literal('image/jpeg'), data: z.string().min(1) }).strict();
 const photo = { id: true, athleteId: true, takenOn: true, label: true, mimeType: true, byteSize: true, createdAt: true } as const;
 
 @Controller()
 export class CoachProgressPhotosController {
-  constructor(private readonly prisma: PrismaService, private readonly storage: PhotoStorage) {}
+  constructor(private readonly prisma: PrismaService, private readonly storage: PhotoStorage, private readonly entitlements: EntitlementsService) {}
 
   @Feature('photo_uploads')
   @Post('me/progress-photos')
   async upload(@CurrentUser() athlete: AuthUser, @Body(new ZodPipe(uploadSchema)) body: z.infer<typeof uploadSchema>) {
+    await this.entitlements.assertFreeLimit(athlete, 'progressPhotos', () => this.prisma.progressPhoto.count({ where: { athleteId: athlete.id } }));
     const { bytes } = decodePhoto(body.data);
     const id = randomUUID();
     const columns = await this.storage.stash(PhotoStore.progressKey(athlete.id, id), new Uint8Array(bytes));

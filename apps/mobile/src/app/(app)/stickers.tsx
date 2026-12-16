@@ -9,6 +9,7 @@ import { removed, saved } from '@/lib/cycleHaptics';
 import { tr } from '@/lib/i18n';
 import { track } from '@/services/monitoring';
 import { colors, radius, space } from '@/theme';
+import { ProGate, useHasPro } from '@/components/billing/ProPaywall';
 
 const PER_ROW = 4;
 
@@ -18,7 +19,19 @@ const PER_ROW = 4;
  * locked ones as silhouettes with what they still need. Sports without art
  * yet are listed so no sport is left out.
  */
+/** The sticker book is part of Ascensis Pro. Stickers keep being earned either way and show up with Pro. */
 export default function Stickers() {
+  if (!useHasPro()) {
+    return (
+      <Screen title="Stickers" back>
+        <ProGate>{null}</ProGate>
+      </Screen>
+    );
+  }
+  return <StickerBook />;
+}
+
+function StickerBook() {
   const stickers = useStickers();
   const { width } = useWindowDimensions();
   const tile = Math.floor((Math.min(width, 560) - space.lg * 2 - space.sm * (PER_ROW - 1)) / PER_ROW);

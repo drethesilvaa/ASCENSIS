@@ -6,6 +6,7 @@ import { Async, Card, Chip, EmptyState, Icon, Pill, Row, Screen, Section, T, typ
 import { formatAssessmentValue, formatDate, relativeTime } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 type Category = 'strength' | 'running' | 'cycling' | 'swimming' | 'wod' | 'other';
 const CATEGORY: Record<Category, { label: string; icon: IconName }> = {
@@ -41,6 +42,7 @@ export default function Records() {
   const [now] = useState(() => Date.now());
   return (
     <Screen title="Personal records" back refreshing={records.isRefetching} onRefresh={() => void records.refetch()}>
+      <ProHistoryNotice />
       <Async query={records}>
         {({ bests, recent }) => {
           if (bests.length === 0) {

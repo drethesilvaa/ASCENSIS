@@ -1,5 +1,85 @@
 # Status
 
+## 2026-12-16 — Ascensis Pro: docs and legal texts
+
+- Terms of use (EN `terms.controller.ts`, PT `terms.pt.ts`), updated 16 December 2026: section 3 is now "Price, Ascensis Pro and refunds": free download, Pro monthly/yearly auto-renewing and Lifetime one-time, trial, cancelling, what happens when Pro ends, Lifetime doesn't cancel a running subscription, refunds, EU withdrawal. Section 4: Coach and Organisations on the same terms, Coach includes Pro, Organisations gives Pro to the owner only. The liability cap no longer mentions paying for the app.
+- Privacy policy (EN and PT): RevenueCat added as a processor; Apple and Google now say "in-app purchases".
+- `docs/API.md`: 402 and `pro_limit` in Errors, and a new "Ascensis Pro and billing" section (entitlements, exports, free limits, Pro-only features, the 60-day window, the trimmed progression data).
+- `docs/BILLING.md`: the model table (free app, Pro, Lifetime, Coach, Organisations with prices), net-per-year maths, creator counting and commission as a share of first-year revenue.
+- Verified: API typecheck. Not verified: the rendered `/terms` and `/privacy` pages; a lawyer has not reviewed the new text.
+- Note: the terms change goes live with the next API deploy, before Pro is on sale. Fine while only testers use the app; deploy it no later than the launch.
+
+## 2026-12-16 — Ascensis Pro: class and evolution gating moved into the API
+
+While `PRO_ENFORCED` is on, a free account's data is now trimmed on the server, not only hidden in the app:
+- `GET /progression`: classes other than your current one, unlocked ones and the closest locked one come with no `drivers` and no `requirement`, flagged `locked: 'pro'` (additive). `evolutionPath` holds only the profiles reachable now.
+- `GET /character/history`: what's still current (latest profile, current class, ranks held) plus the last 60 days; adds `historyFloor`.
+- Helpers in `billing/pro-trim.ts`, unit spec `pro-trim.spec.ts`; a new case in `pro-limits.e2e-spec.ts`. The app also respects `locked: 'pro'`.
+- Still readable by anyone: the profile and class definitions shipped in the engine (game rules, not account data).
+- Verified: typecheck, lint (0 errors), API unit tests (90), full e2e (61 files, 473 tests), mobile tests (199). On web in pt-PT against a local API with Pro on: as free, a locked class offers Pro while the next class opens with its path; Evolution shows the free sections and the Pro card. As Pro (comp grant): no prompts, "Mais à frente" shows, the sticker book opens, and the CSV export downloads (200).
+- Not verified: CSV/GPX on a phone, a real store purchase, haptics. Fixed the same day: locked classes also carry `measured` and `unlockAffinity`, so the row shows a "Pro" pill and the true score or "Not measured yet".
+
+## 2026-12-16 — Ascensis Pro: stickers, review, charts, classes, evolution, leaderboard filters, exports
+
+All of it applies only while `PRO_ENFORCED` is on.
+- **Stickers are Pro.** The sticker book is a locked card, pinning a sticker answers `pro_limit` (`stickers`; taking a pin off stays allowed), and the share card's "Sticker" format offers Pro. Still free: earning stickers (they appear with Pro), a pin set earlier, friends' sticker books and pins, reaction stickers on kudos, and the story and post share cards.
+- **Review:** free accounts no longer see the "Year" button, and the previous-period arrow stops at the last month inside the 60-day window. The "last 60 days" notice is shown there too.
+- **Attribute and power charts:** the API cuts both to the last 60 days for free accounts (`historyFloor` added) and the screens show the notice. With Pro the full history returns.
+- **Classes:** your class, the next one and classes you've unlocked open as before. Opening any other class's full path offers Pro. Taking an unlocked class stays free. App only: the class data still comes with the overview.
+- **Evolution:** where you are, "You qualify" and "Your next steps" stay free (evolving is progression). The profile tree, "Further along", "Behind you" and the profile history are behind a Pro card. App only.
+- **Leaderboard filters:** friends, guild and the global board in your own bracket stay free. Realm, sport (and so sport boards), belt, another bracket or an age group answer `pro_limit` (`leaderboardFilters`), and the Filters button offers Pro. The under-18 board stays free for minors.
+- **Exports (new):** `GET /activities/export.csv` (every session) and `GET /activities/:id/route.gpx` (your own route, positions only, no times), Pro only (`export`). They return `{ filename, mimeType, content }`. Buttons: "Export sessions (CSV)" on Activity history and "Export route (GPX)" on your own session's route, saved on web and shared as a file on phones. CSV cells starting with = + - @ are neutralised. The GDPR data export stays free.
+- Refusals for Pro-only features have the title "Part of Ascensis Pro" in the app; count limits keep "Free limit reached". EN and pt-PT.
+- Verified: API typecheck, lint, unit tests (87, new `export-files.spec.ts`), full e2e (61 files, 472 tests; new cases in `pro-limits.e2e-spec.ts`). Mobile typecheck, lint, tests (199). On web in pt-PT against a local API with Pro on: Stickers shows the Pro card, Review has only "Mês", Filters on Leaderboards offers Pro, Activity history shows "Exportar sessões (CSV) · Pro".
+- Not verified: the CSV or GPX file on a phone (share sheet, opening in another app), classes and evolution on screen, a Pro account on screen, a device. Not done: Pro themes, frames and titles (which ones isn't decided).
+
+## 2026-12-16 — iPhone Duo outer screen: hero headers clear the status bubble
+
+- On Home and the session, activity and rivalry headers, the right-hand buttons now sit beside the Duo's corner status bubble instead of under it, and Home no longer has a blank band above its photo. The wordmark on Home centres between the buttons there. App only (`useHeaderEndPadding` in `src/lib/screenInsets.ts`); no change where nothing overlaps the header row.
+- Verified: typecheck, lint, mobile tests; in the simulator against a local API, English: Home, a run (with XP badge and share) and a rivalry on iPhone Duo closed and on iPhone 17; on Duo open, upright: Home and the run; open, sideways: all three. The closed activity and rivalry and the sideways checks ran before the last tightening of the overlap rule (now covered by a unit test; Home was rechecked closed and upright after it).
+- Not verified: the live recording screen (same header component), pt-PT, dark mode, a device, Android (the new code returns the old padding there).
+- Seen, not fixed: after folding or rotating with a screen open, the fade over the header photo can keep its old size until the screen reloads.
+
+## 2026-12-16 — Ascensis Pro: warning before a practice game over the free limit
+
+- API: `GET /games` adds `practice: { today, limit }` (limit null with Pro or while Pro isn't on sale).
+- App: the games hub shows "{left} of {limit} free practice games left today" under each game. Starting a practice game from the hub, or "Next puzzle" / "New puzzle" / the next sprint, at the limit offers Pro instead of dealing a game (`lib/practiceLimit.ts`). A game already in progress can still be resumed. Practice games sent or queued offline count at once, so offline play is held to the limit too. EN and pt-PT.
+- Verified: API typecheck, lint, pro-limits and games e2e (13). Mobile typecheck, lint, tests (199). On web in pt-PT against a local API with Pro on, after 3 practice games: the hub shows "Restam 0 de 3", and tapping Easy Math Sprint shows the "Limite gratuito atingido" prompt and doesn't open the game.
+- Not verified: a device (native dialog), offline play. Known: a game resumed after the limit was reached (started earlier, saved) is still refused on upload; and a link straight to `/games/math?level=…` skips the check (the server still refuses).
+
+## 2026-12-16 — Ascensis Pro: free limits applied (only while PRO_ENFORCED is on)
+
+- API (`EntitlementsService.assertFreeLimit` / `historyWindow`, `FREE_LIMITS`): free accounts get 2 open rivalries (test duels don't count), 1 running challenge of their own, 3 guilds joined and 1 led, 10 saved routes (re-saving one you have is fine), 10 progress photos, 3 practice games a day (the daily is always free). Refusals are 409 `{ code: 'pro_limit', feature: 'pro', limit, max, message }`: 409, not 402, so older app builds just show the message. Coach and Organisations payers count as Pro.
+- History: free accounts see the last 60 days (UTC days) of sessions (`GET /activities`), calculation history, the progress log (events, XP), dated PRs (current bests stay free) and body weight. These responses add `historyFloor` (null with Pro). Yearly reviews and months before the window answer `pro_limit` (`historyDays`). Nothing is deleted. Unseen celebration events are never cut.
+- App: any `pro_limit` (query or mutation) offers "Get Pro" in a dialog (`lib/proLimit.ts`), and the 5 history screens show a "last 60 days" notice with "See Pro" (`ProHistoryNotice`). EN and pt-PT.
+- Verified: API typecheck, lint, unit tests, full e2e (61 files, 468 tests, new `pro-limits.e2e-spec.ts`). Mobile typecheck, lint, tests (199). On web in pt-PT against a local API with Pro on: the notice on Activity history.
+- Not verified: the "Get Pro" dialog on screen (web uses the browser's confirm), a device. Not built yet: Pro themes, frames, titles and sticker packs (which ones are Pro isn't defined); the other screens from the audit (attribute, power, class and evolution depth, leaderboard filters, CSV/GPX export). Known: the report screen doesn't hide yearly periods for free users, it offers Pro when one is opened.
+
+## 2026-12-16 — Ascensis Pro and Lifetime: app paywall (shown only once PRO_ENFORCED is on)
+
+- New `/pro` screen (`components/billing/ProPaywall.tsx`): value, Yearly (highlighted, savings and smaller ≈ per-month line), Monthly and Lifetime cards. Every price is the store's `priceString`. "Founder's" badge and note while `founderLifetimeUntil` is set. "Owned · Lifetime" disables buying again. Warning before Lifetime when a store Pro subscription is running, and a reminder to cancel it after purchase. Restore purchases, Manage subscription, renewal terms, Terms (EULA) and Privacy links.
+- Trial text only when the person can get it: iOS asks the store for intro eligibility (unknown counts as not eligible), Android shows the free phase Google offers. `plansFor` also returns the offering's Lifetime package.
+- `useHasPro`, `useProOnSale`, `ProGate` (a locked card that opens the paywall) and `ProCard`. Settings shows "Ascensis Pro" and Plans while Pro is on sale, and Plans shows the Pro card. Coach and Organisations stay hidden until `BILLING_ENFORCED`.
+- Strings in EN and pt-PT (`locales/pro.ts`; "ranks" as the game says it). Haptics: `tick` on choosing a plan, `saved` on purchase or restore.
+- Verified: mobile typecheck, lint, tests (198). On web against a local API with `PRO_ENFORCED=true`: `/pro` in EN and pt-PT, Settings entry, Plans with only the Pro card. On web the store isn't available, so the paywall shows "Pro isn't available right now" instead of plan cards.
+- Not verified: plan cards, purchase, restore, trial eligibility, Lifetime owned and subscription warning (need a device with sandbox store products). Haptics not verified (web). No screen is gated with `ProGate` yet, and the API applies no free limit yet. Plans and Settings labels outside the Pro strings are still English-only, as before.
+
+## 2026-12-16 — Ascensis Pro and Lifetime: API foundation (off by default)
+
+- Plan, free/Pro audit of every screen and paywall copy (EN and pt-PT): `docs/plan/pro-and-lifetime.md`. Decided: €3.99 / €29.99, Founder's Lifetime €49.99 → €79.99, 60 days of free history, Coach and Organisations plans include Pro for the payer, testers get a 1-year comp.
+- API: `PaidFeature` `pro` (additive migration `20261216220000_pro_feature`), env `PRO_ENFORCED` (default off: everyone is Pro) and `LIFETIME_FOUNDER_UNTIL`. `GET /me/entitlements` adds `features.pro` (with `lifetime` and `storeSubscription`), `proEnforced`, `founderLifetimeUntil` and `freeLimits`. Staff can comp `pro`, and the subscriptions report counts it. `@RequiresFeature('pro')` answers 402 "needs Ascensis Pro".
+- Verified: API typecheck, lint, unit tests, billing and referrals e2e (new: Pro open while off, subscription and expiry, Lifetime beats an ended subscription and a comp, Pro included in Coach and Organisations but not for members, founder date).
+- Not done: no endpoint applies the free limits yet; app (types, paywall, gating); store and RevenueCat products; `docs/API.md` has no entitlements section to update. Not run: the full e2e suite.
+
+## 2026-12-16 — Release: iOS 43 on TestFlight; Android 44 built, blocked by Play's health declaration
+
+Built locally from `618b3e1` (clean worktree `~/.ascensis-release`). Production API checked (engine 1.11.1, ready).
+- iOS build 43 (includes the Apple Watch app): accepted by App Store Connect. Builds 41 (`c8b4200`) and 42 (`feceb9f`) were also accepted and are superseded; use 43.
+- Android versionCode 44: built, **not on Google Play**. Play refused 42 and 43 with HTTP 403 "You must complete the health declaration". In Play Console, App content, Health apps: add Elevation gained (`READ_ELEVATION_GAINED`), then upload `~/.ascensis-release/build-out/reality-1216c.aab` to closed testing (alpha).
+- Wear OS: no new artifact (no change under `apps/mobile/wear` or `plugins` since 1000041).
+- Testers not told (`POST /app/releases` not sent). Nothing promoted to production or sent to App Review.
+- Verified: the three iOS uploads were accepted. Not verified: Apple's processing of 43, anything on a phone or watch, the Android release.
+
 ## 2026-12-16 — Under-18s hidden from people search
 
 - `GET /players/search` leaves out athletes under 18 (by birth year; no birth year counts as an adult). API only, so installed apps get it on deploy. Privacy policy (EN and PT) says so again.

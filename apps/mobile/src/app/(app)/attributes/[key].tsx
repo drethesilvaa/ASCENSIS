@@ -12,6 +12,7 @@ import { useUnits } from '@/lib/units';
 import { colors, confidenceColor, confidenceLabel, freshnessLabel, space } from '@/theme';
 import { confirmHref, isProvisional, testHref } from '@/lib/assessmentLinks';
 import { dialog } from '@/lib/dialog';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 function ValueBlock({ label, value, hint, color = colors.text }: { label: string; value: string; hint?: string; color?: string }) {
   return (
@@ -54,6 +55,7 @@ export default function AttributeDetail() {
 
   return (
     <Screen title={detail.data?.attribute.name ?? t('a.attr.title')} back refreshing={detail.isRefetching} onRefresh={() => void detail.refetch()}>
+      <ProHistoryNotice />
       <Async query={detail}>
         {({ attribute: a, definition, assessmentTypes, evidence, history, reassessment }) => {
           const mind = a.layer === 'mind';

@@ -37,6 +37,7 @@ import { decodePhoto, guildPhotoPath, photoUploadSchema } from '../users/photo.j
 import { photoActivity } from './friends.controller.js';
 import { activeGoalKeys, guildGoalTarget, guildWeekStats, hiddenFromMinor, logGuild, sessionsPerMemberWeek, utcToday, weekOf } from './guild-rules.js';
 import { cardsFor, friendIds } from './players.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 /** maxPerUser keeps several-guild membership social rather than a way to farm guild quests. */
 export const GUILD_LIMITS = { maxMembers: 50, maxPerUser: 5, maxCheersPerWeek: 3, inviteDays: 14, maxPendingInvites: 25 } as const;
@@ -118,6 +119,7 @@ export class GuildsController {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly entitlements: EntitlementsService,
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
     private readonly storage: PhotoStorage,
@@ -261,6 +263,8 @@ export class GuildsController {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character first.');
     await this.assertRoomForAnother(user.id, 'found');
+    await this.entitlements.assertFreeLimit(user, 'guildsCreated', () => this.prisma.guild.count({ where: { leaderId: user.id } }));
+    await this.entitlements.assertFreeLimit(user, 'guildsJoined', () => this.prisma.guildMember.count({ where: { userId: user.id } }));
     if (await this.prisma.guild.findFirst({ where: { OR: [{ name: { equals: body.name, mode: 'insensitive' } }, { tag: body.tag }] } })) throw new ConflictException('A guild with that name or tag already exists.');
 
     const guild = await this.prisma.guild.create({
@@ -461,6 +465,9 @@ export class GuildsController {
     if ((await isBlockedBetween(tx, userId, guild.leaderId)) || (await hiddenFromMinor(tx, userId, [guild.leaderId])).size) throw new NotFoundException('Guild not found.');
     const count = await tx.guildMember.count({ where: { userId } });
     if (count >= GUILD_LIMITS.maxPerUser) throw new ConflictException(`You can be in at most ${GUILD_LIMITS.maxPerUser} guilds. Leave one to join another.`);
+    // The joining athlete's free limit (also when a leader accepts their request).
+    const joiner = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+    if (joiner) await this.entitlements.assertFreeLimit(joiner, 'guildsJoined', async () => count);
     if (guild._count.members >= guildMemberCap(guild.level)) throw new ConflictException(`This guild is full (${guildMemberCap(guild.level)} members at level ${guild.level}).`);
   }
 

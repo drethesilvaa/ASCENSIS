@@ -7,6 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { isBlockedBetween } from '../moderation/safety.js';
 import { friendIds } from '../social/players.js';
 import { attemptDistanceM, routeStats, SAVED_ROUTE_LIMIT } from './saved-routes.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 const name = z.string().trim().min(1).max(60);
 const createSchema = z.object({ activityId: z.uuid(), name: name.optional() });
@@ -32,7 +33,7 @@ const view = (r: RouteRow) => {
  */
 @Controller('routes')
 export class RoutesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly entitlements: EntitlementsService) {}
 
   @Get()
   async list(@CurrentUser() user: AuthUser) {
@@ -77,6 +78,7 @@ export class RoutesController {
 
     const existing = await this.prisma.savedRoute.findFirst({ where: { userId: user.id, sourceActivityId: activity.id }, select: routeSelect });
     if (existing) return view(existing);
+    await this.entitlements.assertFreeLimit(user, 'savedRoutes', () => this.prisma.savedRoute.count({ where: { userId: user.id } }));
     if ((await this.prisma.savedRoute.count({ where: { userId: user.id } })) >= SAVED_ROUTE_LIMIT) throw new ConflictException(`You can keep up to ${SAVED_ROUTE_LIMIT} routes. Delete one to save another.`);
 
     const elevation = (activity.metrics as { elevationGainM?: unknown } | null)?.elevationGainM;

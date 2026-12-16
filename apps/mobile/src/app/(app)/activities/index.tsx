@@ -7,6 +7,9 @@ import { ActivityRow } from '@/components/game';
 import { Async, Card, EmptyState, Screen, Segmented, T } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { colors, space } from '@/theme';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
+import { ExportButton } from '@/components/billing/ExportButton';
+import { t } from '@/lib/i18n';
 
 type Filter = 'all' | 'fitness' | 'sport' | 'lifestyle';
 
@@ -16,7 +19,9 @@ export default function ActivityHistory() {
 
   return (
     <Screen title="Activity history" back refreshing={activities.isRefetching} onRefresh={() => void activities.refetch()}>
+      <ProHistoryNotice />
       <DetectedBanner />
+      <ExportButton path="/activities/export.csv" label={t('pro.export.csv')} style={{ marginBottom: space.md }} />
       <Segmented<Filter> value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'fitness', label: 'Training' }, { value: 'sport', label: 'Sports' }, { value: 'lifestyle', label: 'Lifestyle' }]} />
       <View style={{ marginTop: space.lg }}>
         <Async query={activities}>

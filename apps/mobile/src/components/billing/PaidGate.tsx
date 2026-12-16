@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { API_URL, errorMessage } from '@/api/client';
 import { useEntitlements } from '@/api/hooks';
-import type { FeatureAccess, PaidFeature } from '@/api/types';
+import type { FeatureAccess, PaidFeature, ProfessionalFeature } from '@/api/types';
 import { Button, Card, Icon, Loading, Notice, Pill, Row, Screen, T, type IconName } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { buy, manageSubscriptions, plansFor, purchasesAvailable, restore } from '@/services/purchases';
@@ -22,7 +22,7 @@ export interface PlanInfo {
   home: { label: string; route: Href };
 }
 
-export const PAID_FEATURES: Record<PaidFeature, PlanInfo> = {
+export const PAID_FEATURES: Record<ProfessionalFeature, PlanInfo> = {
   coach: {
     title: 'Coach',
     icon: 'ruler',
@@ -68,7 +68,7 @@ export const INCLUDED_WITH_APP = [
  */
 export function useFeatureAccess(feature: PaidFeature): boolean {
   const entitlements = useEntitlements();
-  return entitlements.data?.features[feature].active ?? true;
+  return entitlements.data?.features[feature]?.active ?? true;
 }
 
 /**
@@ -92,18 +92,18 @@ export function accessLabel(access: FeatureAccess | undefined): string | null {
 }
 
 /** Shows the paywall instead of `children` when the user has no access to the feature. */
-export function PaidGate({ feature, children }: { feature: PaidFeature; children: ReactNode }) {
+export function PaidGate({ feature, children }: { feature: ProfessionalFeature; children: ReactNode }) {
   if (useFeatureAccess(feature)) return <>{children}</>;
   return <Paywall feature={feature} />;
 }
 
 /** The store's plans for a feature, in the user's local currency. */
-function usePlans(feature: PaidFeature) {
+export function usePlans(feature: PaidFeature) {
   return useQuery({ queryKey: ['plans', feature], queryFn: () => plansFor(feature), enabled: purchasesAvailable(), staleTime: 5 * 60_000 });
 }
 
 /** One plan: who it's for, price, what it unlocks, the user's status and how to subscribe. */
-export function PlanCard({ feature, access, showHome = true, picker = false }: { feature: PaidFeature; access?: FeatureAccess; showHome?: boolean; picker?: boolean }) {
+export function PlanCard({ feature, access, showHome = true, picker = false }: { feature: ProfessionalFeature; access?: FeatureAccess; showHome?: boolean; picker?: boolean }) {
   const info = PAID_FEATURES[feature];
   const status = accessLabel(access);
   const plans = usePlans(feature);
@@ -146,13 +146,13 @@ export function PlanCard({ feature, access, showHome = true, picker = false }: {
 }
 
 /** Monthly / yearly choice, the buy button and the renewal terms Apple and Google require. */
-function PlanPicker({ feature }: { feature: PaidFeature }) {
+function PlanPicker({ feature }: { feature: ProfessionalFeature }) {
   const plans = usePlans(feature);
   const [selected, setSelected] = useState<'month' | 'year'>('year');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const list = plans.data ?? [];
+  const list = (plans.data ?? []).filter((p): p is typeof p & { period: 'month' | 'year' } => p.period !== 'lifetime');
   const plan = list.find((p) => p.period === selected) ?? list[0];
   const monthly = list.find((p) => p.period === 'month');
   const yearly = list.find((p) => p.period === 'year');
@@ -250,7 +250,7 @@ export function PurchaseLinks({ manage = false }: { manage?: boolean }) {
   );
 }
 
-export function Paywall({ feature }: { feature: PaidFeature }) {
+export function Paywall({ feature }: { feature: ProfessionalFeature }) {
   const info = PAID_FEATURES[feature];
   if (!usePlansOnSale()) {
     return (

@@ -7,6 +7,7 @@ import { formatDate, formatNumber, formatTime, titleCase } from '@/lib/format';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 import { copy } from '@/edition';
 import { trMaybe } from '@/lib/i18n';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 const TRIGGER: Record<string, string> = {
   character_created: 'Character created', activity_created: 'Activity logged', activity_updated: 'Activity edited', activity_deleted: 'Activity deleted', assessment_recorded: 'Assessment recorded',
@@ -107,6 +108,7 @@ export default function CalculationHistory() {
   const [filter, setFilter] = useState<'all' | 'power' | 'attributes'>('all');
   return (
     <Screen title="Why my numbers changed" back refreshing={history.isRefetching} onRefresh={() => void history.refetch()}>
+      <ProHistoryNotice />
       <Async query={history}>
         {({ runs }) => {
           const meaningful = runs.filter((r) => r.changes.length > 0);

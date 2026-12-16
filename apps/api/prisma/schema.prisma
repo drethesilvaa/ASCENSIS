@@ -2224,6 +2224,8 @@ enum PaidFeature {
   challenges
   coach
   organisations
+  /// Ascensis Pro for athletes: monthly or yearly subscription, or Lifetime (store row with no expiry).
+  pro
 }
 
 /// Where an entitlement came from: a store purchase, or granted free by staff.

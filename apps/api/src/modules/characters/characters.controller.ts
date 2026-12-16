@@ -21,6 +21,8 @@ import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
+import { trimCharacterHistoryForFree } from '../billing/pro-trim.js';
 
 const name = z
   .string()
@@ -50,6 +52,7 @@ export class CharactersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /** Every athlete begins as a human. Power, rank and level come from the engine, never from this request. */
@@ -226,11 +229,15 @@ export class CharactersController {
       this.prisma.rankHistory.findMany({ where: { characterId: character.id }, orderBy: { tier: 'asc' } }),
       this.prisma.classHistory.findMany({ where: { characterId: character.id }, orderBy: { selectedAt: 'asc' } }),
     ]);
+    // Free accounts: what's still current plus the last 60 days; older, finished entries are Pro.
+    const window = await this.entitlements.historyWindow(user);
+    const kept = window ? trimCharacterHistoryForFree({ evolutions, ranks, classes }, window.since) : { evolutions, ranks, classes };
     return {
       createdAt: character.createdAt,
-      evolutions: evolutions.map((e) => ({ ...e, from: getRace(e.fromRaceKey)?.name, to: getRace(e.toRaceKey)?.name })),
-      ranks: ranks.map((r) => ({ ...r, name: getRank(r.rankKey)?.name })),
-      classes: classes.map((c) => ({ ...c, name: getClass(c.classKey)?.name })),
+      historyFloor: window?.floor ?? null,
+      evolutions: kept.evolutions.map((e) => ({ ...e, from: getRace(e.fromRaceKey)?.name, to: getRace(e.toRaceKey)?.name })),
+      ranks: kept.ranks.map((r) => ({ ...r, name: getRank(r.rankKey)?.name })),
+      classes: kept.classes.map((c) => ({ ...c, name: getClass(c.classKey)?.name })),
     };
   }
 }

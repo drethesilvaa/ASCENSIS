@@ -16,6 +16,8 @@ import { classWords as w } from '@/lib/profileWords';
 import { colors, space } from '@/theme';
 import { catalogueHref, trackPromptTap } from '@/lib/assessmentLinks';
 import { dialog } from '@/lib/dialog';
+import { useHasPro } from '@/components/billing/ProPaywall';
+import { showProLimit } from '@/lib/proLimit';
 
 const CORE_KEYS = new Set(CORE_ATTRIBUTES.map((a) => a.key));
 
@@ -24,7 +26,9 @@ type Status =
   | { kind: 'unlocked' }
   | { kind: 'untested' }
   | { kind: 'needs'; attributeKeys: string[] }
-  | { kind: 'points'; points: number };
+  | { kind: 'points'; points: number }
+  /** A free account gets this class without its path: only whether it's measured and the score. */
+  | { kind: 'pro'; measured: boolean };
 
 interface Entry {
   affinity: ClassAffinity;
@@ -38,6 +42,8 @@ interface Entry {
 function statusOf(a: ClassAffinity, def: ClassDef, mine: boolean): Status {
   if (mine) return { kind: 'current' };
   if (a.unlocked) return { kind: 'unlocked' };
+  const trimmed = a as { locked?: 'pro'; measured?: boolean };
+  if (trimmed.locked === 'pro') return { kind: 'pro', measured: trimmed.measured ?? true };
   const req = a.requirement;
   const tested = a.drivers.filter((d) => d.assessed);
   if (req && tested.length === 0) return { kind: 'untested' };
@@ -56,7 +62,7 @@ function buildRows(o: Overview): Entry[] {
     const def = getClass(affinity.classKey);
     if (!def) return [];
     const mine = o.character.classKey === def.key;
-    const threshold = affinity.requirement?.unlockAffinity ?? def.unlockAffinity;
+    const threshold = affinity.requirement?.unlockAffinity ?? affinity.unlockAffinity ?? def.unlockAffinity;
     return [{ affinity, def, status: statusOf(affinity, def, mine), closeness: threshold > 0 ? affinity.affinity / threshold : 0 }];
   });
   const rank = (s: Status) => (s.kind === 'current' ? 0 : s.kind === 'unlocked' ? 1 : 2);
@@ -67,6 +73,8 @@ function buildRows(o: Overview): Entry[] {
 export default function Classes() {
   const overview = useOverview();
   const history = useCharacterHistory();
+  // Every class's full path is Pro; your class, the next one and classes you've unlocked stay free.
+  const hasPro = useHasPro();
   const [open, setOpen] = useState<string | null>(null);
   const choose = useApiMutation<string>((classKey) => ({ path: '/character/class', method: 'POST', body: { classKey } }));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -115,7 +123,11 @@ export default function Classes() {
                     key={r.def.key}
                     row={r}
                     expanded={open === r.def.key}
-                    onToggle={() => setOpen(open === r.def.key ? null : r.def.key)}
+                    onToggle={() => {
+                      const free = (r.status.kind === 'current' || r.status.kind === 'unlocked' || r === next) && r.status.kind !== 'pro';
+                      if (!hasPro && !free && open !== r.def.key) { showProLimit('classPaths', 0); return; }
+                      setOpen(open === r.def.key ? null : r.def.key);
+                    }}
                     scores={scores}
                     nameOf={nameOf}
                     loading={choose.isPending && choose.variables === r.def.key}
@@ -212,6 +224,7 @@ function statusPill(r: Entry, nameOf: (k: string) => string) {
     case 'untested': return <Pill label="Not measured yet" color={colors.textMuted} icon="lock" />;
     case 'needs': return <Pill label={`Needs: ${s.attributeKeys.map(nameOf).join(', ')}`} color={colors.warning} icon="lock" />;
     case 'points': return <Pill label={`${s.points} to go`} color={colors.textMuted} icon="lock" />;
+    case 'pro': return <Pill label="Pro" color={colors.textMuted} icon="lock" />;
   }
 }
 
@@ -221,8 +234,8 @@ function ClassRow({ row, expanded, onToggle, scores, nameOf, loading, disabled, 
 }) {
   const { def, affinity, status } = row;
   const reached = status.kind === 'current' || status.kind === 'unlocked';
-  const threshold = affinity.requirement?.unlockAffinity ?? def.unlockAffinity;
-  const measured = status.kind !== 'untested';
+  const threshold = affinity.requirement?.unlockAffinity ?? (affinity as { unlockAffinity?: number }).unlockAffinity ?? def.unlockAffinity;
+  const measured = status.kind !== 'untested' && !(status.kind === 'pro' && !status.measured);
   const score = measured ? `${Math.round(affinity.affinity)} of ${threshold}` : 'Not measured yet';
   return (
     <Card accent={status.kind === 'current' ? def.color : undefined} style={{ marginBottom: space.sm, paddingVertical: space.md }}>

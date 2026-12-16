@@ -7,6 +7,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { rescoreFrom } from './bodyweight.js';
 import { ProgressionService } from './progression.service.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 const entrySchema = z.object({
   kg: z.number().min(PROFILE_LIMITS.bodyweightKg.min).max(PROFILE_LIMITS.bodyweightKg.max),
@@ -22,17 +23,19 @@ const entrySchema = z.object({
 export class BodyweightController {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly entitlements: EntitlementsService,
     private readonly progression: ProgressionService,
     private readonly clock: Clock,
   ) {}
 
   @Get()
   async list(@CurrentUser() user: AuthUser) {
+    const window = await this.entitlements.historyWindow(user);
     const [entries, profile] = await Promise.all([
-      this.prisma.bodyweightEntry.findMany({ where: { userId: user.id }, orderBy: { measuredAt: 'desc' }, take: 200 }),
+      this.prisma.bodyweightEntry.findMany({ where: { userId: user.id, ...(window ? { measuredAt: { gte: window.since } } : {}) }, orderBy: { measuredAt: 'desc' }, take: 200 }),
       this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { bodyweightKg: true, hideBodyweightViews: true } }),
     ]);
-    return { current: profile.bodyweightKg, hidden: profile.hideBodyweightViews, entries };
+    return { current: profile.bodyweightKg, hidden: profile.hideBodyweightViews, entries, historyFloor: window?.floor ?? null };
   }
 
   @Post()

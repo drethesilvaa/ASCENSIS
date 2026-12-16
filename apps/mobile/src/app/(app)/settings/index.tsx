@@ -7,6 +7,7 @@ import { openWebPage } from '@/lib/openWebPage';
 import { api, API_URL, errorMessage } from '@/api/client';
 import { useApiMutation, useMe } from '@/api/hooks';
 import { usePlansOnSale } from '@/components/billing/PaidGate';
+import { useProOnSale } from '@/components/billing/ProPaywall';
 import { Button, Card, EmptyState, Field, Icon, ListItem, Notice, Pill, Row, Screen, Section, Segmented, T, type IconName } from '@/components/ui';
 import { useStaffCounts } from '@/api/staff';
 import { removed, saved } from '@/lib/cycleHaptics';
@@ -16,7 +17,7 @@ import { useAuth } from '@/stores/auth';
 import { useOutbox } from '@/stores/outbox';
 import { useTutorial } from '@/stores/tutorial';
 import { colors, radius, setThemePreference, space, themePreference, type ThemePreference } from '@/theme';
-import { getLocale, languagePreference, setLanguagePreference, tr, trMaybe, type LanguagePreference } from '@/lib/i18n';
+import { getLocale, languagePreference, setLanguagePreference, t, tr, trMaybe, type LanguagePreference } from '@/lib/i18n';
 
 /** Pages served by the API (privacy, terms, support), in the app's language. */
 const webPage = (path: string) => `${API_URL}${path}${getLocale() === 'pt' ? '?lang=pt' : ''}`;
@@ -68,7 +69,7 @@ function settingsIndex(actions: { theme: () => void; email: () => void; password
     { id: 'reviews', title: 'Result reviews', where: 'You', icon: 'flag', keywords: 'held proof verification video evidence', go: go('/reviews') },
     { id: 'import', title: 'Import workout history', where: 'You', icon: 'refresh', keywords: 'fitnotes hevy strong csv transfer', go: go('/settings/import') },
     { id: 'data', title: 'Your data', where: 'You', icon: 'scroll', keywords: 'export download backup gdpr copy', go: go('/settings/data') },
-    { id: 'plans', title: 'Plans', where: 'You', icon: 'star', keywords: 'subscription billing payment coach organisations purchase restore upgrade', go: go('/plans') },
+    { id: 'plans', title: 'Plans', where: 'You', icon: 'star', keywords: 'subscription billing payment coach organisations purchase restore upgrade pro lifetime', go: go('/plans') },
     { id: 'creator', title: 'Creator code', where: 'You', icon: 'star', keywords: 'influencer referral code club', go: go('/organisations') },
     { id: 'language', title: 'App language', where: 'Appearance', icon: 'info', keywords: 'language idioma língua portuguese português english inglês', go: actions.theme },
     { id: 'theme', title: 'Theme', where: 'Appearance', icon: 'sun', keywords: 'dark mode light mode appearance colours system', go: actions.theme },
@@ -116,7 +117,9 @@ export default function Settings() {
   const me = useMe();
   const signOut = useAuth((s) => s.signOut);
   const outbox = useOutbox();
-  const plansOnSale = usePlansOnSale();
+  const proOnSale = useProOnSale();
+  const professionalOnSale = usePlansOnSale();
+  const plansOnSale = professionalOnSale || proOnSale;
   const showTutorial = useTutorial((s) => s.show);
   const changePassword = useApiMutation<{ currentPassword: string; newPassword: string }>((body) => ({ path: '/auth/change-password', method: 'POST', body }));
 
@@ -199,7 +202,8 @@ export default function Settings() {
           <ListItem icon="flag" title="Result reviews" detail="Held results and the proof you sent" onPress={() => router.push('/reviews')} />
           <ListItem icon="refresh" title="Import workout history" detail="From FitNotes, Hevy or Strong" onPress={() => router.push('/settings/import')} />
           <ListItem icon="scroll" title="Your data" detail="Import or export your Ascensis data" onPress={() => router.push('/settings/data')} />
-          {plansOnSale ? <ListItem icon="star" title="Plans" detail="Coach and Organisations subscriptions" onPress={() => router.push('/plans')} /> : null}
+          {proOnSale ? <ListItem icon="star" title={t('pro.card.title')} detail={t('pro.settings.detail')} onPress={() => router.push('/pro')} /> : null}
+          {plansOnSale ? <ListItem icon="star" title="Plans" detail={proOnSale && professionalOnSale ? 'Pro, Coach and Organisations' : proOnSale ? 'Ascensis Pro' : 'Coach and Organisations subscriptions'} onPress={() => router.push('/plans')} /> : null}
         </Card>
         <CreatorCodeCard />
       </Section>

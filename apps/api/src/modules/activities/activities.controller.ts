@@ -27,6 +27,8 @@ import { EMPTY_REACTIONS, summariseReactions } from './reactions.js';
 import { cleanJpeg, MAX_PHOTO_BYTES } from '../users/photo.js';
 import { withEffort } from './effort.js';
 import { photoCapable } from './photo-types.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
+import { routeGpx, sessionsCsv } from './export-files.js';
 
 const activityPhotoSchema = z.object({
   mimeType: z.literal('image/jpeg', { error: 'Send the photo as a JPEG.' }),
@@ -39,7 +41,7 @@ const dailyQuery = z.object({ days: z.coerce.number().int().min(1).max(60).defau
 
 @Controller('activities')
 export class ActivitiesController {
-  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService, private readonly storage: PhotoStorage, private readonly coachWorkouts: CoachWorkoutsService) {}
+  constructor(private readonly activities: ActivitiesService, private readonly prisma: PrismaService, private readonly tags: ActivityTagsService, private readonly storage: PhotoStorage, private readonly coachWorkouts: CoachWorkoutsService, private readonly entitlements: EntitlementsService) {}
 
   // Generous: an offline outbox flushes its queue in one go, and released builds treat a 429 as a refusal.
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -73,8 +75,11 @@ export class ActivitiesController {
   }
 
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query(new ZodPipe(listActivitiesSchema)) query: ListActivitiesDto) {
-    return this.activities.list(user.id, query);
+  async list(@CurrentUser() user: AuthUser, @Query(new ZodPipe(listActivitiesSchema)) query: ListActivitiesDto) {
+    // Free accounts see the last 60 days of sessions; older ones stay saved and come back with Pro.
+    const window = await this.entitlements.historyWindow(user);
+    const from = window && (!query.from || query.from < window.floor) ? window.floor : query.from;
+    return { ...(await this.activities.list(user.id, { ...query, from })), historyFloor: window?.floor ?? null };
   }
 
   @Get('classification-review')
@@ -207,6 +212,32 @@ export class ActivitiesController {
     if (!removed.count) throw new NotFoundException('Photo not found.');
     await this.discard(photo?.storageKey);
     return { removed: true };
+  }
+
+  /** Ascensis Pro: every session as CSV. Returned as text in JSON so the app can save or share it. Not the GDPR export (always free). */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get('export.csv')
+  async exportCsv(@CurrentUser() user: AuthUser) {
+    await this.entitlements.assertPro(user, 'export');
+    const rows = await this.prisma.activity.findMany({
+      where: { userId: user.id, deletedAt: null, status: { in: ['accepted', 'flagged'] } },
+      orderBy: { startedAt: 'asc' },
+      select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, source: true, metrics: true },
+    });
+    return { filename: `ascensis-sessions-${new Date().toISOString().slice(0, 10)}.csv`, mimeType: 'text/csv', content: sessionsCsv(rows) };
+  }
+
+  /** Ascensis Pro: one of your own sessions' route as GPX. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Get(':id/route.gpx')
+  async exportGpx(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.entitlements.assertPro(user, 'export');
+    const activity = await this.prisma.activity.findFirst({ where: { id, userId: user.id, deletedAt: null }, select: { typeKey: true, startedAt: true, localDate: true, route: { select: { polyline: true } } } });
+    if (!activity?.route) throw new NotFoundException('This session has no route.');
+    const name = `${activity.typeKey} ${activity.localDate}`;
+    const content = routeGpx(activity.route.polyline, name, activity.startedAt);
+    if (!content) throw new NotFoundException('This session has no route.');
+    return { filename: `ascensis-${activity.typeKey}-${activity.localDate}.gpx`, mimeType: 'application/gpx+xml', content };
   }
 
   @Get(':id')

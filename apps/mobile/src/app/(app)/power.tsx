@@ -13,6 +13,7 @@ import { trMaybe, useT } from '@/lib/i18n';
 import { BASELINE_UNTIL, baselineHref, catalogueHref, testHref, trackPromptTap, useNextUnlock, usePromptSeen, useStandardizedCore } from '@/lib/assessmentLinks';
 import { colors, confidenceColor, confidenceLabel, space } from '@/theme';
 import { rankEpithet, rankName } from '@/lib/names';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 const BAND: Record<string, { label: string; text: string }> = {
   uncharted: { label: 'Uncharted', text: 'Too little is measured to estimate this yet. Assess three or more physical attributes.' },
@@ -114,6 +115,7 @@ export default function Power() {
   };
   return (
     <Screen title="Power and rank" back refreshing={power.isRefetching} onRefresh={() => void power.refetch()}>
+      <ProHistoryNotice />
       <Async query={power}>
         {({ power: p, rank, potential, history, ladder, notice }) => {
           const current = ladder.find((r) => r.current);

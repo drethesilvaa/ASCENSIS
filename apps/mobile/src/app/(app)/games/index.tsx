@@ -9,6 +9,8 @@ import { Async, Button, Card, Icon, Notice, Pill, ProgressBar, Row, Screen, Sect
 import { deviceToday, mmss, offlineOverview } from '@/lib/games';
 import { saveSlot, useGameSaves } from '@/stores/gameSaves';
 import { colors, space } from '@/theme';
+import { startPractice } from '@/lib/practiceLimit';
+import { t } from '@/lib/i18n';
 
 const TRAIT_COLOR: Record<string, string> = { logic: colors.lume, quickness: colors.gold, focus: colors.success };
 
@@ -48,11 +50,14 @@ export default function Games() {
             {data.games.map((g) => (
               <Section key={g.key} title={g.name}>
                 <T variant="small" style={{ marginBottom: space.md }}>{g.description}</T>
+                {data.practice && data.practice.limit !== null ? (
+                  <T variant="tiny" color={colors.textMuted} style={{ marginBottom: space.sm }}>{t('pro.games.left', { left: Math.max(0, data.practice.limit - data.practice.today), limit: data.practice.limit })}</T>
+                ) : null}
                 {g.levels.map((l) => {
                   const best = g.kind === 'puzzle' ? (l.bestSeconds !== null ? `best ${mmss(l.bestSeconds)}` : null) : l.bestScore !== null ? `best ${l.bestScore}` : null;
                   const resume = Boolean(saves[saveSlot(g.key, l.key)]);
                   return (
-                    <Card key={l.key} onPress={() => router.push({ pathname: `/games/${g.key}`, params: { level: l.key } })} label={`${g.name} ${l.name}`} style={{ marginBottom: space.sm }}>
+                    <Card key={l.key} onPress={() => (resume ? router.push({ pathname: `/games/${g.key}`, params: { level: l.key } }) : startPractice(() => router.push({ pathname: `/games/${g.key}`, params: { level: l.key } })))} label={`${g.name} ${l.name}`} style={{ marginBottom: space.sm }}>
                       <Row>
                         <View style={{ flex: 1 }}>
                           <Row gap={space.sm}>

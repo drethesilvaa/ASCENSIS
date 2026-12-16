@@ -59,10 +59,12 @@ export async function setPurchasesUser(userId: string | null): Promise<void> {
 
 export interface Plan {
   pkg: PurchasesPackage;
-  period: 'month' | 'year';
+  period: 'month' | 'year' | 'lifetime';
   price: string;
   /** e.g. "7-day free trial", when the store offers one to this person. */
   trial: string | null;
+  /** Free-trial length in days, when this person can get one. */
+  trialDays: number | null;
 }
 
 /** The monthly and yearly plans for a feature, in the store's local currency. Empty when unavailable. */
@@ -72,15 +74,50 @@ export async function plansFor(feature: PaidFeature): Promise<Plan[]> {
   const offerings = await Purchases.getOfferings();
   const offering = offerings.all[feature];
   if (!offering) return [];
+  const eligible = await trialEligibility(Purchases, [offering.monthly, offering.annual]);
   const plans: Plan[] = [];
   for (const pkg of [offering.monthly, offering.annual]) {
     if (!pkg) continue;
-    plans.push({ pkg, period: pkg === offering.annual ? 'year' : 'month', price: pkg.product.priceString, trial: trialLabel(pkg) });
+    const days = eligible(pkg) ? trialDays(pkg) : null;
+    plans.push({ pkg, period: pkg === offering.annual ? 'year' : 'month', price: pkg.product.priceString, trial: trialLabel(pkg, days), trialDays: days });
   }
+  // Pro's offering also holds Lifetime (a one-time purchase).
+  if (offering.lifetime) plans.push({ pkg: offering.lifetime, period: 'lifetime', price: offering.lifetime.product.priceString, trial: null, trialDays: null });
   return plans;
 }
 
-function trialLabel(pkg: PurchasesPackage): string | null {
+/**
+ * Whether this person can still get a package's free trial. Apple tells us (returning
+ * subscribers can't); Google only lists the free phase to people who can use it.
+ * Unknown counts as eligible only on Android, so iOS never promises a trial it won't give.
+ */
+async function trialEligibility(Purchases: PurchasesModule, pkgs: (PurchasesPackage | null)[]): Promise<(pkg: PurchasesPackage) => boolean> {
+  if (Platform.OS !== 'ios') return () => true;
+  try {
+    const ids = pkgs.filter((p): p is PurchasesPackage => !!p).map((p) => p.product.identifier);
+    const result = await Purchases.checkTrialOrIntroductoryPriceEligibility(ids);
+    // INTRO_ELIGIBILITY_STATUS_ELIGIBLE = 2
+    return (pkg) => result[pkg.product.identifier]?.status === 2;
+  } catch {
+    return () => false;
+  }
+}
+
+function trialDays(pkg: PurchasesPackage): number | null {
+  const intro = pkg.product.introPrice;
+  if (intro && intro.price === 0) return toDays(intro.periodNumberOfUnits, intro.periodUnit);
+  const free = pkg.product.defaultOption?.freePhase?.billingPeriod;
+  if (free) return toDays(free.value, free.unit);
+  return null;
+}
+
+function toDays(count: number, unit: string): number | null {
+  const u = unit.toLowerCase();
+  return u === 'day' ? count : u === 'week' ? count * 7 : u === 'month' ? count * 30 : null;
+}
+
+function trialLabel(pkg: PurchasesPackage, days: number | null): string | null {
+  if (days === null) return null;
   const intro = pkg.product.introPrice;
   if (intro && intro.price === 0) return periodLabel(intro.periodNumberOfUnits, intro.periodUnit);
   const free = pkg.product.defaultOption?.freePhase?.billingPeriod;

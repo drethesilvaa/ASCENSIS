@@ -17,7 +17,8 @@ Base path: `/api/v1`. JSON in and out. Every route needs `Authorization: Bearer 
 | 401 | Missing, invalid or expired token |
 | 403 | Signed in, but not allowed |
 | 404 | Not found — also returned for another athlete's private resource |
-| 409 | Conflict (duplicate activity, already claimed, already a member…) |
+| 402 | A paid plan is needed: `{ code: "subscription_required", feature: "coach" \| "organisations", comingSoon? }` |
+| 409 | Conflict (duplicate activity, already claimed, already a member…). Also `{ code: "pro_limit", feature: "pro", limit, max, message }` when a free account reaches a free limit or uses a Pro-only feature (see [Ascensis Pro](#ascensis-pro-and-billing)); 409 rather than 402 so older app builds just show the message |
 | 422 | Well-formed but refused by the rules (`issues` explains) |
 | 429 | Rate limited |
 | 503 | A kill switch is off: `{ code: "FEATURE_DISABLED", feature, message }`. Temporary; retry later. |
@@ -249,6 +250,29 @@ Opt-in, GDPR Art. 9 data. Everything except `GET/PUT /cycle/settings` and `DELET
 | PUT | `/integrations/health/:provider` | `{ status, scopes? }` — `apple_health` or `health_connect` |
 | POST | `/integrations/health/sync` | `{ provider, grantedScopes?, workouts[≤500], samples[≤500] }` → `{ summary, rejectedDetails }`. Idempotent on `externalId`. A workout may carry `route` (Google encoded polyline, ≤1500 points); it is stored once per session, also for sessions imported earlier. `GET /activities/:id` returns the full `route` to its owner; `GET /feed` items carry `route` with 200 m trimmed from each end, only when the athlete set `publicActivityRoutes` (default off). |
 | DELETE | `/integrations/health/:provider?purge=true` | Disconnect; optionally remove imported data and recalculate |
+
+## Ascensis Pro and billing
+
+Everything below only bites while `PRO_ENFORCED=true`. While it's off, everyone counts as Pro (`source: "open"`), nothing is trimmed and `historyFloor` is `null`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/me/entitlements` | `{ enforced, proEnforced, founderLifetimeUntil, freeLimits, features: { coach, organisations, pro } }`. Each feature: `active, source (store \| comp \| staff \| plan \| open), expiresAt`; `pro` adds `lifetime` (store row with no expiry) and `storeSubscription`. `freeLimits`: `historyDays 60, activeRivalries 2, activeChallengesCreated 1, guildsJoined 3, guildsCreated 1, savedRoutes 10, progressPhotos 10, practiceGamesPerDay 3` |
+| POST | `/me/entitlements/refresh` | Re-reads RevenueCat after a purchase or restore |
+| POST | `/billing/revenuecat/webhook` | RevenueCat events; `Authorization` must equal `REVENUECAT_WEBHOOK_SECRET` |
+| POST / DELETE | `/admin/entitlements/comp`, `/admin/entitlements/comp/:userId/:feature` | Free grants (`features` may include `pro`), admins only |
+| GET | `/activities/export.csv` | Pro. Every session as CSV: `{ filename, mimeType, content }`. Cells starting with `= + - @` are neutralised |
+| GET | `/activities/:id/route.gpx` | Pro, own sessions only (404 without a route). GPX 1.1 track, positions only |
+
+Pro is active with an own `pro` row (store or comp), or an active Coach or Organisations plan of the user's own (`source: "plan"`); organisation members never get Pro from the owner's plan.
+
+**Free limits** (409 `pro_limit` with `limit` set): opening a 3rd rivalry (create or accept), a 2nd running challenge you created, founding a 2nd guild, joining a 4th, saving an 11th route, uploading an 11th progress photo, recording a 4th practice game on one local day (`GET /games` returns `practice: { today, limit }`).
+
+**Pro-only features** (409 `pro_limit`, `limit` = feature, `max` 0): `stickers` (`PUT /me/stickers/pin` with an id; unpinning stays free), `leaderboardFilters` (`/leaderboards` with a universe, discipline, belt, another bracket or an age group other than `u18`), `export`.
+
+**History window** (free accounts see the last 60 days, UTC; responses add `historyFloor: "YYYY-MM-DD"`, `null` with Pro): `/activities`, `/progression/history`, `/progression/events` (not with `unseen`), `/progression/xp`, `/progression/records` (`recent`), `/progression/attributes/:key` and `/progression/power` history, `/bodyweight`, `/character/history` (keeps what is still current). `/me/report` refuses a year, or a month ending before the floor, with `limit: "historyDays"`.
+
+**Trimmed for free accounts**: `GET /progression` returns classes other than the current, unlocked and closest locked one with `drivers: []`, no `requirement`, and `locked: "pro", measured, unlockAffinity`; `evolutionPath` holds only profiles reachable now.
 
 ## Staff
 

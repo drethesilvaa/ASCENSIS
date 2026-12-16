@@ -7,7 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { EntitlementsService } from './entitlements.service.js';
 import { type RevenueCatEvent, RevenueCatService } from './revenuecat.service.js';
 
-const feature = z.enum(['coach', 'organisations']);
+const feature = z.enum(['coach', 'organisations', 'pro']);
 const compSchema = z.object({
   userId: z.uuid(),
   features: z.array(feature).min(1),
@@ -61,7 +61,7 @@ export class BillingController {
   async subscriptions(@Query(new ZodPipe(z.object({ status: z.enum(['active', 'all']).default('active') }))) query: { status: 'active' | 'all' }) {
     const now = new Date();
     const rows = await this.prisma.entitlement.findMany({
-      where: { feature: { in: ['coach', 'organisations'] }, ...(query.status === 'active' ? { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } : {}) },
+      where: { feature: { in: ['coach', 'organisations', 'pro'] }, ...(query.status === 'active' ? { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } : {}) },
       select: { id: true, feature: true, source: true, reference: true, expiresAt: true, createdAt: true, updatedAt: true, user: { select: { id: true, email: true, profile: { select: { displayName: true } } } } },
       orderBy: { updatedAt: 'desc' },
       take: 1000,
@@ -74,6 +74,7 @@ export class BillingController {
       totals: {
         coach: { total: count('coach'), store: count('coach', 'store'), comp: count('coach', 'comp') },
         organisations: { total: count('organisations'), store: count('organisations', 'store'), comp: count('organisations', 'comp') },
+        pro: { total: count('pro'), store: count('pro', 'store'), comp: count('pro', 'comp') },
       },
       subscriptions,
     };

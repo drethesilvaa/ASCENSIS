@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { View, Platform } from 'react-native';
 import { useEntitlements } from '@/api/hooks';
 import { INCLUDED_WITH_APP, PlanCard, PurchaseLinks } from '@/components/billing/PaidGate';
+import { ProCard } from '@/components/billing/ProPaywall';
 import { Card, Icon, Loading, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -19,14 +20,16 @@ const RENEWAL_NOTE = Platform.select({
 export default function Plans() {
   const entitlements = useEntitlements();
   const features = entitlements.data?.features;
-  const subscribed = !!features && Object.values(features).some((f) => f.active && f.source === 'store');
+  const subscribed = !!features && Object.values(features).some((f) => f?.active && f.source === 'store');
 
   // Reached only by a typed link while the plans are not on sale.
   if (entitlements.isLoading) return <Screen back><Loading /></Screen>;
-  if (entitlements.data?.enforced !== true) return <Redirect href="/settings" />;
+  const proOnSale = entitlements.data?.proEnforced === true;
+  const plansOnSale = entitlements.data?.enforced === true;
+  if (!plansOnSale && !proOnSale) return <Redirect href="/settings" />;
 
   return (
-    <Screen title="Plans" subtitle="Everything for athletes comes with the app. Two optional plans are for people who coach or run a group." back refreshing={entitlements.isRefetching} onRefresh={() => void entitlements.refetch()}>
+    <Screen title="Plans" subtitle={proOnSale ? 'Everything that earns progress is free. Pro adds full history, custom looks and higher limits.' : 'Everything for athletes comes with the app. Two optional plans are for people who coach or run a group.'} back refreshing={entitlements.isRefetching} onRefresh={() => void entitlements.refetch()}>
       <Card style={{ marginBottom: space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <Icon name="mountain" size={28} color={colors.gold} />
@@ -45,10 +48,14 @@ export default function Plans() {
         </View>
       </Card>
 
-      <Section title="For coaches and organisers">
-        <PlanCard feature="coach" access={features?.coach} />
-        <PlanCard feature="organisations" access={features?.organisations} />
-      </Section>
+      {proOnSale ? <ProCard /> : null}
+
+      {plansOnSale ? (
+        <Section title="For coaches and organisers">
+          <PlanCard feature="coach" access={features?.coach} />
+          <PlanCard feature="organisations" access={features?.organisations} />
+        </Section>
+      ) : null}
 
       <Section title="Creators">
         <Card>

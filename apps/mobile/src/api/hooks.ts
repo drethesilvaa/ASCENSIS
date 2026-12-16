@@ -62,6 +62,7 @@ import { SPORT_STICKERS, type AssessmentTypeDef } from '@ascensis/engine';
 import { useCelebrations } from '@/stores/celebrations';
 import { useRewards } from '@/stores/rewards';
 import { useOutbox } from '@/stores/outbox';
+import { notePracticePlayed } from '@/lib/practiceLimit';
 
 type Opts<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>;
 const get = <T>(key: readonly unknown[], path: string, query?: RequestOptions['query'], opts?: Opts<T>) =>
@@ -288,6 +289,7 @@ export function useSubmitGame(gameKey: 'sudoku' | 'math', label: string) {
   return useMutation<{ queued: false; response: GameSolveResponse } | { queued: true }, Error, Record<string, unknown>>({
     mutationFn: async (body) => {
       const path = `/games/${gameKey}/solves`;
+      if (body.daily === undefined) notePracticePlayed();
       try {
         const response = await api<GameSolveResponse>(path, { method: 'POST', body });
         trackWrite('POST', path, body);

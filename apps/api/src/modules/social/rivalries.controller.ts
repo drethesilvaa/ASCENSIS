@@ -13,6 +13,7 @@ import { ProgressionService } from '../progression/progression.service.js';
 import { toAthleteProfile } from '../progression/mappers.js';
 import { rivalryScore, rivalrySeries } from '../progression/social-sync.js';
 import { cardsFor } from './players.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 export const RIVALRY_RULES = { maxActivePerUser: 3 } as const;
 
@@ -77,6 +78,7 @@ function narrative(a: string, b: string, metric: string, days: number, seed: str
 export class RivalriesController {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly entitlements: EntitlementsService,
     private readonly progression: ProgressionService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -173,6 +175,7 @@ export class RivalriesController {
     });
     if (between) throw new ConflictException(duel ? 'You already have an open test duel with this friend.' : 'You already have an open rivalry with this athlete.');
     await this.assertCapacity(user.id, 'self');
+    if (!duel) await this.entitlements.assertFreeLimit(user, 'activeRivalries', () => this.openRivalries(user.id));
 
     const durationDays = duel ? TEST_DUEL.days : body.durationDays!;
     const rivalry = await this.prisma.rivalry.create({
@@ -201,6 +204,8 @@ export class RivalriesController {
     if (rivalry.metric === TEST_DUEL.metric && !(await areFriends(this.prisma, user.id, rivalry.challengerId))) throw new ForbiddenException('You can only duel your friends.');
     await this.assertCapacity(user.id, 'self');
     await this.assertCapacity(rivalry.challengerId, 'other');
+    // The free limit is the accepting athlete's own; the challenger's was checked when they sent it.
+    if (rivalry.metric !== TEST_DUEL.metric) await this.entitlements.assertFreeLimit(user, 'activeRivalries', () => this.openRivalries(user.id, 'active'));
 
     const cards = await cardsFor(this.prisma, [rivalry.challengerId, rivalry.opponentId]);
     const baseline: Record<string, number> = {};
@@ -241,6 +246,11 @@ export class RivalriesController {
     const rivalry = await this.prisma.rivalry.findFirst({ where: { id, challengerId: user.id, status: 'pending' } });
     if (!rivalry) throw new NotFoundException('Challenge not found.');
     return this.view(await this.prisma.rivalry.update({ where: { id }, data: { status: 'cancelled' } }), user.id);
+  }
+
+  /** Rivalries (not test duels) the athlete is in that are running, or also waiting for an answer. Counted for the free limit. */
+  private openRivalries(userId: string, only?: 'active'): Promise<number> {
+    return this.prisma.rivalry.count({ where: { status: only ? 'active' : { in: ['pending', 'active'] }, metric: { not: TEST_DUEL.metric }, OR: [{ challengerId: userId }, { opponentId: userId }] } });
   }
 
   private async assertCapacity(userId: string, who: 'self' | 'other'): Promise<void> {

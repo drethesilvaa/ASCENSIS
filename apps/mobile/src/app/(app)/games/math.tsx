@@ -11,6 +11,7 @@ import { DailyEnded, DailyGate, useDailyEnded } from '@/components/game/DailyGat
 import { saveSlot, useGameSaves, type MathSave } from '@/stores/gameSaves';
 import { colors, fonts, radius, space } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { startPractice } from '@/lib/practiceLimit';
 
 const LEVELS: readonly GameLevelKey[] = ['easy', 'medium', 'hard'];
 const SPRINT_MS = MATH_SPRINT.seconds * 1000;
@@ -69,10 +70,10 @@ function SprintHost({ levelKey, daily, slot }: { levelKey: GameLevelKey; daily?:
       daily={daily}
       slot={slot}
       saved={resume?.seed === seed ? resume : undefined}
-      onNext={() => {
+      onNext={() => startPractice(() => {
         remove(slot);
         setSeed(newSeed());
-      }}
+      })}
     />
   );
 }

@@ -9,12 +9,11 @@ import type { Env } from '../../config/env.js';
 import { termsPt } from './terms.pt.js';
 
 /** Bump when the text below changes in substance. */
-const UPDATED = '23 November 2026';
+const UPDATED = '16 December 2026';
 
 /**
  * The public terms of use (the link in the store listings and in Settings).
- * When subscriptions launch, the "Coach and Organisations plans" section must
- * match what the paywall sells.
+ * Sections 3 and 4 must match what the paywalls sell (Pro, Lifetime, Coach, Organisations).
  */
 @Controller('terms')
 export class TermsController {
@@ -60,21 +59,20 @@ export class TermsController {
   <li>One account per person. Accounts cannot be sold or transferred.</li>
 </ul>
 
-<h2>3. Price, purchases and refunds</h2>
+<h2>3. Price, Ascensis Pro and refunds</h2>
 <ul>
-  <li>${product} is a paid download. The price is shown on the App Store or Google Play and includes all athlete features, challenges and updates to the app.</li>
+  <li>${product} is free to download and use. Some features and higher limits are part of <b>Ascensis Pro</b>, bought in the app through Apple or Google. The app shows which features are Pro before you buy.</li>
+  <li>Pro is offered as a monthly or yearly auto-renewing subscription, and as a one-time Lifetime purchase. The price, billing period and any free trial are shown before you buy, and payment is charged to your Apple or Google account when you confirm.</li>
+  <li>Subscriptions renew automatically at the end of each period unless you turn off auto-renew at least 24 hours before it ends. You can manage or cancel them in your App Store or Google Play account settings. Cancelling stops the next renewal; you keep Pro until the end of the period you paid for. Deleting your account does not cancel a subscription.</li>
+  <li>Free trial: if one is offered and you don't cancel at least 24 hours before it ends, the subscription starts and is charged. Each account can use a trial once.</li>
+  <li>Lifetime is a one-time payment for Pro for as long as ${product} is offered, with no renewals. Buying Lifetime does not cancel a running subscription: cancel it yourself in your store settings to avoid being charged again.</li>
+  <li>When Pro ends, your data stays. Features beyond the free limits stop until you subscribe again, and nothing you created is deleted.</li>
   <li>Purchases are made through Apple or Google and are subject to their terms. Refunds are handled by them: on the App Store at <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a>, on Google Play under Play Store → Payments and subscriptions → Budget and history, or by following Google Play's refund policy.</li>
-  <li>If you live in the EU or the UK: the app is digital content supplied immediately after purchase. By starting the download you agree to immediate supply and acknowledge that you lose the 14-day right of withdrawal once the download begins. Your legal rights if the app is faulty are not affected.</li>
+  <li>If you live in the EU or the UK: Pro is digital content and a digital service supplied immediately after purchase. By confirming the purchase you agree to immediate supply and acknowledge that you lose the 14-day right of withdrawal once it starts. Your legal rights if it is faulty are not affected.</li>
 </ul>
 
 <h2>4. Coach and Organisations plans</h2>
-<p>Tools for coaches and organisations may require a monthly subscription, bought in the app through Apple or Google. When they are offered:</p>
-<ul>
-  <li>The price and what is included are shown before you buy. Payment is charged to your Apple or Google account.</li>
-  <li>Subscriptions renew automatically each month unless you turn off auto-renew at least 24 hours before the end of the current period. You can manage or cancel them in your App Store or Google Play account settings.</li>
-  <li>Cancelling stops the next renewal; you keep access until the end of the period you paid for. Deleting your account does not cancel a subscription.</li>
-  <li>An organisation's plan covers its co-organisers and members while the owner's subscription is active.</li>
-</ul>
+<p>Tools for coaches and organisations require a monthly or yearly subscription, bought in the app through Apple or Google, on the same terms as Pro above. An active Coach plan also includes Pro. An organisation's plan includes Pro for its owner, and covers its co-organisers and members for the organisation's tools while the owner's subscription is active; it does not give them Pro.</p>
 
 <h2>5. Fair play</h2>
 <p>${product} only works if results are real. You agree not to:</p>
@@ -106,7 +104,7 @@ export class TermsController {
 <p>You can stop at any time by deleting your account in Settings or on the <a href="account-deletion">account deletion page</a>. We may suspend or close an account for a serious or repeated breach of these terms, or if the law requires it.</p>
 
 <h2>11. Liability</h2>
-<p>Nothing in these terms limits liability that cannot be limited by law, including for death or personal injury caused by negligence, or for fraud, or your rights as a consumer. Otherwise, we are not liable for losses that were not foreseeable, for injuries from training you choose to do, or for losses caused by your breach of these terms, and our total liability to you is limited to the amount you paid for the app and any subscription in the 12 months before the claim.</p>
+<p>Nothing in these terms limits liability that cannot be limited by law, including for death or personal injury caused by negligence, or for fraud, or your rights as a consumer. Otherwise, we are not liable for losses that were not foreseeable, for injuries from training you choose to do, or for losses caused by your breach of these terms, and our total liability to you is limited to the amount you paid us through the app in the 12 months before the claim.</p>
 
 <h2>12. Changes to these terms</h2>
 <p>If we change these terms, we will update the date at the top and, for important changes, tell you in the app before they apply. If you don't agree, you can delete your account.</p>

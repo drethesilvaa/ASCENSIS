@@ -27,6 +27,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { cardsFor, friendIds } from './players.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 
 const RANKABLE = ['developing', 'established'];
 const PAGE = 50;
@@ -59,6 +60,7 @@ interface Row {
 @Controller()
 export class LeaderboardsController {
   constructor(
+    private readonly entitlements: EntitlementsService,
     private readonly prisma: PrismaService,
     private readonly progression: ProgressionService,
   ) {}
@@ -82,6 +84,13 @@ export class LeaderboardsController {
     const currentYear = new Date().getUTCFullYear();
     const viewerAge = profile.birthYear === null ? null : currentYear - profile.birthYear;
     if (q.ageBracket === 'u18' && (viewerAge === null || viewerAge >= 18)) throw new BadRequestException('The under-18 leaderboard is only available to minors.');
+    // Friends, guild and the global board are free; narrowing it down (realm, sport, belt, another
+    // bracket, an age group) is Pro. The under-18 board stays free for minors.
+    if ((q.universe || q.discipline || q.belt || (q.bracket && q.bracket !== me.bracketKey) || (q.ageBracket && q.ageBracket !== 'u18'))) {
+      const defaultUniverse = q.universe ? await this.prisma.universe.findFirst({ where: { key: q.universe, isDefault: true }, select: { key: true } }) : null;
+      const filtered = (q.universe && !defaultUniverse) || q.discipline || q.belt || (q.bracket && q.bracket !== me.bracketKey) || (q.ageBracket && q.ageBracket !== 'u18');
+      if (filtered) await this.entitlements.assertPro(user, 'leaderboardFilters');
+    }
     const metric = LEADERBOARD_METRICS.find((m) => m.key === q.metric)!;
     const selectedAgeBracket = q.ageBracket ? AGE_BRACKETS.find((b) => b.key === q.ageBracket) : null;
     const ageBirthYear = selectedAgeBracket ? { gte: selectedAgeBracket.maxAge === null ? undefined : currentYear - selectedAgeBracket.maxAge, lte: currentYear - selectedAgeBracket.minAge } : undefined;

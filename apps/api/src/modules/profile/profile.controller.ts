@@ -12,6 +12,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { isBlockedBetween } from '../moderation/safety.js';
 import { cardsFor, friendIds } from '../social/players.js';
 import { bodyMap, byMonth, calendarDays, periodRange, previousPeriod, sharedStreak, totals, weeklyProgress, type StatActivity } from './stats.js';
+import { EntitlementsService, proLimitReached } from '../billing/entitlements.service.js';
 
 /** Letters and digits without look-alikes (no 0/O, 1/I/L). */
 const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -37,7 +38,7 @@ const activitySelect = { localDate: true, durationSec: true, disciplineKey: true
  */
 @Controller()
 export class ProfileController {
-  constructor(private readonly prisma: PrismaService, private readonly links: AppLinks) {}
+  constructor(private readonly prisma: PrismaService, private readonly links: AppLinks, private readonly entitlements: EntitlementsService) {}
 
   private async today(userId: string): Promise<string> {
     const profile = await this.prisma.profile.findUnique({ where: { userId }, select: { utcOffsetMinutes: true } });
@@ -115,6 +116,8 @@ export class ProfileController {
   @Put('me/stickers/pin')
   async pinSticker(@CurrentUser() user: AuthUser, @Body(new ZodPipe(pinBody)) body: z.infer<typeof pinBody>) {
     if (body.id) {
+      // Pinning is Pro. Taking a pin off is always allowed, and a pin set earlier stays visible.
+      await this.entitlements.assertPro(user, 'stickers');
       const { owned } = await this.stickers(user);
       if (!owned.includes(body.id)) throw new ForbiddenException('You have not earned this sticker yet.');
     }
@@ -177,6 +180,9 @@ export class ProfileController {
     const range = periodRange(key);
     if (!range) throw new BadRequestException('Use a month like 2026-10 or a year like 2026.');
     if (range.from > today) throw new BadRequestException('That period has not started yet.');
+    // Free: monthly reports that reach into the last 60 days. Yearly and older reports are Pro.
+    const window = await this.entitlements.historyWindow(user);
+    if (window && (key.length === 4 || range.to < window.floor)) throw proLimitReached('historyDays');
     const prev = periodRange(previousPeriod(key))!;
     const to = range.to < today ? range.to : today;
     const from = new Date(`${range.from}T00:00:00Z`);

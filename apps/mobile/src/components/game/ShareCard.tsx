@@ -30,6 +30,8 @@ import { canCopySticker, canSaveImages, copyViewAsSticker, SHARE_FORMATS, saveVi
 import { colors, fonts, radius, space } from '@/theme';
 import { Belt } from './Belt';
 import { RouteOutline } from './RouteMap';
+import { useHasPro } from '@/components/billing/ProPaywall';
+import { showProLimit } from '@/lib/proLimit';
 
 export { shareDataFromAssessment, shareDataFromBaseline, shareDataFromBrick, shareDataFromDetail, shareDataFromWeek, shareDataFromPhoto, shareDataFromTrophy, type ShareCardData } from '@/components/share/data';
 
@@ -428,6 +430,8 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
   const insets = useScreenInsets();
   const { width: sw, height: sh } = useWindowDimensions();
   const [mode, setMode] = useState<ShareMode>('story');
+  // Sticker exports are part of Ascensis Pro (the story and post cards stay free).
+  const hasPro = useHasPro();
   const format: ShareFormat = mode === 'sticker' ? 'story' : mode;
   const sticker = mode === 'sticker';
   const stickerRef = useRef<HostInstance>(null);
@@ -614,7 +618,7 @@ function SheetBody({ data, onClose }: { data: ShareCardData; onClose: () => void
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
           <Segmented<ShareMode>
             value={mode}
-            onChange={(m) => { setMode(m); setCopied(false); setSaved(null); setProblem(null); }}
+            onChange={(m) => { if (m === 'sticker' && !hasPro) { showProLimit('stickers', 0); return; } setMode(m); setCopied(false); setSaved(null); setProblem(null); }}
             options={[{ value: 'story', label: 'Story' }, { value: 'post', label: 'Post' }, ...(canCopySticker ? [{ value: 'sticker' as const, label: 'Sticker' }] : [])]}
           />
           {(hasPhoto || hasMaps) && !sticker ? (

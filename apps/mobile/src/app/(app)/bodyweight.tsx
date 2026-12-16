@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/format';
 import { formatWeight, parseWeight, useUnits, weightIn } from '@/lib/units';
 import { useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
+import { ProHistoryNotice } from '@/components/billing/ProPaywall';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const today = () => {
@@ -47,6 +48,7 @@ export default function Bodyweight() {
 
   return (
     <Screen title={t('a.bw.title')} back>
+      <ProHistoryNotice />
       <Async query={history}>
         {(h) =>
           h.hidden ? (

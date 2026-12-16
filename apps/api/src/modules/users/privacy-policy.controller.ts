@@ -100,7 +100,8 @@ export class PrivacyPolicyController {
   <li><b>Expo</b>, <b>Apple</b> and <b>Google</b>: deliver push notifications.</li>
   <li><b>Resend</b>: sends account emails.</li>
   <li><b>Google Maps</b> (Android) and <b>Apple Maps</b> (iOS): draw route maps on your phone.</li>
-  <li><b>Apple</b> and <b>Google</b>: app downloads and payments. We do not receive your card details.</li>
+  <li><b>Apple</b> and <b>Google</b>: app downloads and in-app purchases. We do not receive your card details.</li>
+  <li><b>RevenueCat</b>: keeps track of your Pro, Coach and Organisations purchases, linked to your account id, so the app knows what you have.</li>
 </ul>
 <p>Some of these providers process data outside the European Economic Area, including in the United States. Those transfers are protected by the European Commission's Standard Contractual Clauses or an adequacy decision.</p>
 <p>We share data with authorities only when the law requires it.</p>

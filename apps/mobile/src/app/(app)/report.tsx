@@ -11,6 +11,7 @@ import { formatAssessmentValue, formatDuration } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 import { trMaybe, dateLocale } from '@/lib/i18n';
+import { ProHistoryNotice, useHistoryFloor } from '@/components/billing/ProPaywall';
 
 const minutes = (m: number) => (m <= 0 ? '0 min' : formatDuration(m * 60));
 
@@ -38,6 +39,10 @@ export default function ReportScreen() {
   const params = useLocalSearchParams<{ period?: string }>();
   const [period, setPeriod] = useState<string | undefined>(params.period);
   const report = useReport(period);
+  // Free accounts: monthly reviews that reach into the last 60 days. Years and older months are Pro.
+  const floor = useHistoryFloor();
+  const monthEnd = (p: string) => { const [y, m] = p.split('-').map(Number) as [number, number]; return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+  const canOpen = (p: string) => !floor || (p.length === 7 && monthEnd(p) >= floor);
   const invite = useInvite();
   const units = useUnits();
 
@@ -55,6 +60,7 @@ export default function ReportScreen() {
 
   return (
     <Screen title="Review" back refreshing={report.isRefetching} onRefresh={() => void report.refetch()}>
+      <ProHistoryNotice />
       <Async query={report}>
         {(r) => {
           const prevLabel = r.kind === 'year' ? r.previous.period : new Date(`${r.previous.period}-15T12:00:00`).toLocaleDateString(dateLocale(), { month: 'long' });
@@ -63,7 +69,7 @@ export default function ReportScreen() {
           return (
             <>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Previous period')} hitSlop={12} onPress={() => setPeriod(step(r.period, -1))}><Icon name="chevronLeft" color={colors.textMuted} /></Pressable>
+                {canOpen(step(r.period, -1)) ? <Pressable accessibilityRole="button" accessibilityLabel={trMaybe('Previous period')} hitSlop={12} onPress={() => setPeriod(step(r.period, -1))}><Icon name="chevronLeft" color={colors.textMuted} /></Pressable> : <View style={{ width: 24 }} />}
                 <View style={{ alignItems: 'center' }}>
                   <T variant="title">{label(r.period)}</T>
                   <T variant="small">{r.complete ? (r.kind === 'year' ? 'Year in review' : 'Month in review') : 'So far'}</T>
@@ -72,7 +78,7 @@ export default function ReportScreen() {
               </Row>
               <Row gap={space.sm} style={{ justifyContent: 'center', marginTop: space.md }}>
                 <Button label="Month" small variant={r.kind === 'month' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.kind === 'month' ? r.period : `${r.period}-${r.to.slice(5, 7)}`)} />
-                <Button label="Year" small variant={r.kind === 'year' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.period.slice(0, 4))} />
+                {floor ? null : <Button label="Year" small variant={r.kind === 'year' ? 'primary' : 'secondary'} onPress={() => setPeriod(r.period.slice(0, 4))} />}
               </Row>
 
               {r.sessions === 0 ? (

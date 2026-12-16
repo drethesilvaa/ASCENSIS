@@ -137,7 +137,8 @@ export interface Overview {
   rank: RankEvaluation;
   potential: PotentialEstimate;
   attributes: AttributeResult[];
-  classes: ClassAffinity[];
+  /** `locked: 'pro'`: a free account gets this class without its path (drivers and requirement). */
+  classes: (ClassAffinity & { locked?: 'pro'; measured?: boolean; unlockAffinity?: number })[];
   evolutions: EvolutionOption[];
   /** Every profile with its requirements. Empty until the snapshot is next recalculated. */
   evolutionPath: EvolutionPathStep[];
@@ -966,6 +967,8 @@ export interface GameSummary {
 
 export interface GamesOverview {
   games: GameSummary[];
+  /** Practice games today against the free limit (Ascensis Pro); limit null means none. Missing on older APIs. */
+  practice?: { today: number; limit: number | null };
   traits: { key: 'logic' | 'quickness' | 'focus'; name: string; description: string; current: number | null; peak: number | null }[];
   window: { days: number; pointsForFull: number; daysForFull: number; daysPlayed: number };
   streak: { current: number; best: number; doneToday: boolean };
@@ -992,22 +995,46 @@ export interface DailyBoard {
 
 // ── Billing ──
 
-/** Monthly subscriptions for professionals. Everything else comes with the paid download. */
-export type PaidFeature = 'coach' | 'organisations';
+/** Coach and Organisations (professionals) and Pro (athletes: subscription or Lifetime). */
+export type PaidFeature = 'coach' | 'organisations' | 'pro';
+/** The two professional plans. */
+export type ProfessionalFeature = Exclude<PaidFeature, 'pro'>;
+
+/** Free limits Pro removes (API `FREE_LIMITS`). */
+export interface FreeLimits {
+  historyDays: number;
+  activeRivalries: number;
+  activeChallengesCreated: number;
+  guildsJoined: number;
+  guildsCreated: number;
+  savedRoutes: number;
+  progressPhotos: number;
+  practiceGamesPerDay: number;
+}
 
 export interface FeatureAccess {
   feature: PaidFeature;
   active: boolean;
   /** 'staff' for admins; 'comp' for free grants (creators, partners); 'store' for subscribers. 'beta' came from older API versions. */
-  source: 'store' | 'comp' | 'beta' | 'staff' | null;
+  /** Pro only: 'plan' when it comes with Coach or Organisations; 'open' while Pro isn't on sale. */
+  source: 'store' | 'comp' | 'beta' | 'staff' | 'plan' | 'open' | null;
   expiresAt: string | null;
   /** No access, and the plan can't be bought yet: show "coming soon" instead of the store. */
   comingSoon?: boolean;
+  /** Pro bought once. */
+  lifetime?: boolean;
+  /** A renewing store Pro subscription: warn before Lifetime so nobody pays twice. */
+  storeSubscription?: boolean;
 }
 
 export interface Entitlements {
   enforced: boolean;
-  features: Record<PaidFeature, FeatureAccess>;
+  /** Older APIs leave these out: treat as Pro not on sale. */
+  proEnforced?: boolean;
+  founderLifetimeUntil?: string | null;
+  freeLimits?: FreeLimits | null;
+  /** `pro` is missing from older APIs. */
+  features: Record<ProfessionalFeature, FeatureAccess> & { pro?: FeatureAccess };
 }
 
 // ── Profile statistics ──

@@ -4,14 +4,18 @@ import { createAthlete, createTestApp, makeAdmin, type TestApp } from './helpers
 describe('paid features', () => {
   let t: TestApp;
   let enforce: (on: boolean) => void;
+  let enforcePro: (on: boolean) => void;
   beforeAll(async () => {
     t = await createTestApp();
     const service = t.app.get(EntitlementsService);
     let on = false;
+    let proOn = false;
     vi.spyOn(service, 'enforced', 'get').mockImplementation(() => on);
+    vi.spyOn(service, 'proEnforced', 'get').mockImplementation(() => proOn);
     enforce = (value) => { on = value; };
+    enforcePro = (value) => { proOn = value; };
   });
-  afterEach(() => enforce(false));
+  afterEach(() => { enforce(false); enforcePro(false); });
   afterAll(() => t.close());
 
   it('keeps Coach and new organisations to admins and free grants while the plans are not on sale', async () => {
@@ -95,5 +99,73 @@ describe('paid features', () => {
     expect(lapsed).toMatchObject({ code: 'subscription_required', feature: 'organisations' });
     await t.api().get(`/api/v1/organisations/${org.id}/roster.csv`).set(owner.auth).expect(402);
     await t.api().get(`/api/v1/organisations/${org.id}`).set(member.auth).expect(200);
+  });
+
+  describe('Pro', () => {
+    const pro = async (auth: Record<string, string>) => (await t.api().get('/api/v1/me/entitlements').set(auth).expect(200)).body;
+    const store = (userId: string, expiresAt: Date | null) =>
+      t.prisma.entitlement.upsert({
+        where: { userId_feature_source: { userId, feature: 'pro', source: 'store' } },
+        create: { userId, feature: 'pro', source: 'store', expiresAt, reference: expiresAt ? 'ascensis.pro.yearly' : 'ascensis.pro.lifetime' },
+        update: { expiresAt },
+      });
+
+    it('is open to everyone with no limits while PRO_ENFORCED is off', async () => {
+      const ana = await createAthlete(t, 'ProOpen');
+      const me = await pro(ana.auth);
+      expect(me).toMatchObject({ proEnforced: false, freeLimits: null, features: { pro: { active: true, source: 'open', comingSoon: false, lifetime: false } } });
+    });
+
+    it('needs a purchase, a grant or a plan once enforced, and shows the free limits', async () => {
+      enforcePro(true);
+      const ana = await createAthlete(t, 'ProFree');
+      const me = await pro(ana.auth);
+      expect(me.features.pro).toMatchObject({ active: false, source: null });
+      expect(me.freeLimits).toMatchObject({ historyDays: 60, activeRivalries: 2, progressPhotos: 10 });
+
+      await store(ana.id, new Date(Date.now() + 86_400_000));
+      expect((await pro(ana.auth)).features.pro).toMatchObject({ active: true, source: 'store', lifetime: false, storeSubscription: true });
+
+      // An ended subscription no longer counts.
+      await store(ana.id, new Date(Date.now() - 60_000));
+      expect((await pro(ana.auth)).features.pro.active).toBe(false);
+    });
+
+    it('treats Lifetime as never ending, ahead of an ended subscription and a comp grant', async () => {
+      enforcePro(true);
+      const ana = await createAthlete(t, 'ProLifetime');
+      const admin = await makeAdmin(t, 'ProStaff');
+      await t.api().post('/api/v1/admin/entitlements/comp').set(admin.auth).send({ userId: ana.id, features: ['pro'], expiresAt: new Date(Date.now() + 86_400_000).toISOString(), note: 'tester' }).expect(201);
+      await store(ana.id, null);
+      const me = (await pro(ana.auth)).features.pro;
+      expect(me).toMatchObject({ active: true, source: 'store', expiresAt: null, lifetime: true, storeSubscription: false });
+      // The comp grant expiring changes nothing.
+      await t.prisma.entitlement.updateMany({ where: { userId: ana.id, feature: 'pro', source: 'comp' }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+      expect((await pro(ana.auth)).features.pro).toMatchObject({ active: true, lifetime: true });
+    });
+
+    it('comes with a Coach or Organisations plan, but not to organisation members', async () => {
+      enforcePro(true);
+      const coach = await createAthlete(t, 'ProCoach');
+      const owner = await createAthlete(t, 'ProOwner');
+      const member = await createAthlete(t, 'ProMember');
+      const admin = await makeAdmin(t, 'ProStaff2');
+      await t.api().post('/api/v1/admin/entitlements/comp').set(admin.auth).send({ userId: coach.id, features: ['coach'] }).expect(201);
+      await t.api().post('/api/v1/admin/entitlements/comp').set(admin.auth).send({ userId: owner.id, features: ['organisations'] }).expect(201);
+      expect((await pro(coach.auth)).features.pro).toMatchObject({ active: true, source: 'plan' });
+      expect((await pro(owner.auth)).features.pro).toMatchObject({ active: true, source: 'plan' });
+      const org = (await t.api().post('/api/v1/organisations').set(owner.auth).send({ name: 'Pro Club' }).expect(201)).body.organisation;
+      await t.prisma.organisationMember.create({ data: { organisationId: org.id, userId: member.id, role: 'member' } });
+      expect((await pro(member.auth)).features.pro.active).toBe(false);
+    });
+
+    it('shows the Founder\'s Lifetime end only while the offer runs', async () => {
+      const service = t.app.get(EntitlementsService);
+      const until = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      const spy = vi.spyOn(service, 'founderLifetimeUntil', 'get').mockReturnValue(until);
+      const ana = await createAthlete(t, 'ProFounder');
+      expect((await pro(ana.auth)).founderLifetimeUntil).toBe(until);
+      spy.mockRestore();
+    });
   });
 });
