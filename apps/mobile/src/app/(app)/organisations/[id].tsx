@@ -3,6 +3,7 @@ import { useMe } from '@/api/hooks';
 import { type OrganisationDetail, useDeleteOrganisation, useOrganisation, useOrganisationTotals, useRemoveMember } from '@/api/community';
 import { Stat } from '@/components/game';
 import { ChallengeHero, ClubHero, ClubLeaderboardSection, ClubPosts, clubAccent, featuredChallenge } from '@/components/game/Club';
+import { WodBoardSection } from '@/components/game/WodBoard';
 import { ClubGuilds, OrgChallenges, OrgInvited, OrgMembers, OrgRoster, OrgTemplates } from '@/components/game/OrgAdmin';
 import { Async, Button, Card, ListItem, Pill, Row, Screen, Section, T } from '@/components/ui';
 import { colors, space } from '@/theme';
@@ -47,6 +48,7 @@ function ClubHome({ org }: { org: OrganisationDetail }) {
         </Card>
       ) : null}
       <ClubLeaderboardSection org={org} accent={accent} />
+      <WodBoardSection organisationId={org.organisation.id} />
       <ClubPosts org={org} accent={accent} />
       <ClubGuilds org={org} />
       {others.length ? (
@@ -90,6 +92,7 @@ function OrganisationHome({ org, totals }: { org: OrganisationDetail; totals?: {
         </Card>
       ) : null}
 
+      <WodBoardSection organisationId={org.organisation.id} />
       <ClubPosts org={org} accent={colors.gold} />
       <OrgChallenges org={org} />
       {org.canManage ? <OrgTemplates org={org} /> : null}

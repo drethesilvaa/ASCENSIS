@@ -1,3 +1,4 @@
+import { setGround } from '@ascensis/engine';
 import { getActivityType, getExercise, sourceAppName } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment } from 'react';
@@ -9,7 +10,8 @@ import { Avatar } from '@/components/art/Avatar';
 import { BjjPostBlock } from '@/components/game/Bjj';
 import { EventPhoto } from '@/components/game/EventPhoto';
 import { postTitle } from '@/components/game/ActivityPost';
-import { distanceStats } from '@/components/share/logic';
+import { distanceStats, exerciseTotal } from '@/components/share/logic';
+import { useWodSummary } from '@/components/game/WodFields';
 import { KudosBar } from '@/components/game/Kudos';
 import { ContentMenu } from '@/components/game/ReportContent';
 import { RoutePreview } from '@/components/game/RouteMap';
@@ -36,6 +38,7 @@ export default function FriendSession() {
   const units = useUnits();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const wodSummary = useWodSummary();
   const s = query.data;
 
   if (!s) {
@@ -98,6 +101,11 @@ export default function FriendSession() {
         {!isMe ? <ContentMenu target={{ userId: s.player.userId, name: s.player.name, activityId: s.id, photoId: s.photo?.photoId }} onBlocked={() => router.back()} /> : null}
       </Row>
 
+      {a.wod ? (
+        <SessionSection label="WOD">
+          <SessionCard><T variant="heading" style={{ fontVariant: ['tabular-nums'] }}>{wodSummary(a.wod, a.stats?.rounds)}</T></SessionCard>
+        </SessionSection>
+      ) : null}
       {a.durationSec ? <SummaryRing label={tr('DURATION')} value={formatClock(a.durationSec)} /> : null}
       {isDistanceSport ? (
         <SessionCard style={styles.runSummary}>
@@ -150,7 +158,7 @@ const load = (kg: number, u: WeightUnit, withUnit = false) => (withUnit ? format
 
 /** One set as text: "70" (reps), "45s" (a hold), "12 × 60" (reps × load; the unit only on the best set). */
 const setText = (set: PublicSet, u: WeightUnit, best = false) =>
-  set.holdSec ? `${set.holdSec}s` : set.weightKg ? `${set.reps} × ${load(set.weightKg, u, best)}` : String(set.reps);
+  set.holdSec ? `${set.holdSec}s` : set.distanceM || set.calories ? `${set.weightKg ? `${load(set.weightKg, u, true)} · ` : ''}${setGround(set)}` : set.weightKg ? `${set.reps} × ${load(set.weightKg, u, best)}` : String(set.reps);
 
 /**
  * One exercise as a ledger row: the name and its total on one line (reps, volume, or hold
@@ -159,14 +167,13 @@ const setText = (set: PublicSet, u: WeightUnit, best = false) =>
  */
 function ExerciseRow({ exercise, last, weightUnit: u }: { exercise: PublicExercise; last: boolean; weightUnit: WeightUnit }) {
   const sets = exercise.sets;
-  const loaded = sets.filter((set) => set.weightKg > 0);
+  const loaded = sets.filter((set) => set.weightKg > 0 && !set.distanceM && !set.calories);
   const top = loaded.reduce<PublicSet | null>((best, set) => (!best || set.weightKg > best.weightKg || (set.weightKg === best.weightKg && set.reps > best.reps) ? set : best), null);
-  const volume = loaded.reduce((sum, set) => sum + set.reps * set.weightKg, 0);
-  const holds = sets.reduce((sum, set) => sum + (set.holdSec ?? 0), 0);
-  const reps = sets.reduce((sum, set) => sum + set.reps, 0);
-  const total = volume
-    ? { value: formatNumber(Math.round(weightIn(volume, u))), unit: u }
-    : holds ? { value: formatNumber(holds), unit: 's' } : { value: formatNumber(reps), unit: tr('reps') };
+  const sum = exerciseTotal(sets);
+  const total = {
+    value: formatNumber(sum.kind === 'volume' ? Math.round(weightIn(sum.value, u)) : sum.value),
+    unit: sum.kind === 'volume' ? u : sum.kind === 'metres' ? 'm' : sum.kind === 'calories' ? 'cal' : sum.kind === 'seconds' ? 's' : tr('reps'),
+  };
   const texts = sets.map((set) => setText(set, u));
   const same = sets.length > 1 && texts.every((t) => t === texts[0]);
   const name = trMaybe(getExercise(exercise.exerciseKey)?.name ?? exercise.exerciseKey);

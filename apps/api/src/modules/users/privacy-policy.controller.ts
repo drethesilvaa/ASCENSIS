@@ -85,7 +85,7 @@ export class PrivacyPolicyController {
 
 <h2>Who can see it</h2>
 <ul>
-  <li><b>Other athletes:</b> your display name, picture, level and rank can appear in search, leaderboards and challenges. You can hide yourself from search and leaderboards in Settings → Privacy.</li>
+  <li><b>Other athletes:</b> your display name, picture, level and rank can appear in search, leaderboards and challenges. You can hide yourself from search and leaderboards in Settings → Privacy. In an organisation, your benchmark WOD bests are shown to its other members, grouped by the sex on your profile, only if you turn that on there, and you can turn it off at any time.</li>
   <li><b>Friends</b> you accept see what your Privacy settings allow: activity summaries, achievements, sticker book, recent activities, photos, personal records and routes (with the first and last 200 m cut off). Routes and records are off by default.</li>
   <li><b>Coaches and organisations:</b> only those you accept or join see the training data they need, and you can leave at any time.</li>
 </ul>

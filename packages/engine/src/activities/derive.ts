@@ -1,4 +1,6 @@
+import { hasOneRepMax } from '../config/exercises.js';
 import { estimateOneRepMax, getExercise } from '../config/exercises.js';
+import { hasWodScore, wodRecord } from './wod.js';
 import { evidenceSourceForActivity } from './sources.js';
 import type { ActivityInput, AthleteProfile, EvidenceSource } from '../types.js';
 import { mean, round, stdDev } from '../util/math.js';
@@ -64,7 +66,7 @@ export function deriveFromActivity(activity: ActivityInput, profile: AthleteProf
     const source = evidenceSourceFor(activity, true);
     const byExercise = new Map<string, typeof m.sets>();
     for (const set of m.sets) {
-      if (set.isWarmup) continue;
+      if (set.isWarmup || set.style === 'missed' || set.fromWod) continue;
       const list = byExercise.get(set.exerciseKey) ?? [];
       list.push(set);
       byExercise.set(set.exerciseKey, list);
@@ -73,7 +75,7 @@ export function deriveFromActivity(activity: ActivityInput, profile: AthleteProf
       const exercise = getExercise(exerciseKey);
       if (!exercise) continue;
 
-      if (exercise.mode === 'load') {
+      if (hasOneRepMax(exercise)) {
         let best = 0;
         let bestSet = '';
         for (const s of sets) {
@@ -92,14 +94,17 @@ export function deriveFromActivity(activity: ActivityInput, profile: AthleteProf
         }
       } else if (exercise.mode === 'bodyweight') {
         // Only unweighted sets count toward a max-reps benchmark.
-        const reps = Math.max(0, ...sets.filter((s) => !s.weightKg).map((s) => s.reps));
+        const unweighted = sets.filter((s) => !s.weightKg);
+        const reps = Math.max(0, ...unweighted.map((s) => s.reps));
+        // The max-reps benchmark is a test of strict work: a kip is a record, not that test.
+        const strictReps = Math.max(0, ...unweighted.filter((s) => s.style !== 'kipping' && s.style !== 'butterfly').map((s) => s.reps));
         if (reps > 0) {
           records.push({ key: `reps:${exerciseKey}`, label: `${exercise.name} max reps`, value: reps, unit: 'reps', better: 'higher' });
-          if (exercise.benchmark?.maxReps) {
-            measurements.push({ assessmentType: exercise.benchmark.maxReps, rawValue: reps, unit: 'reps', source, note: 'Best unbroken set in a logged session' });
+          if (exercise.benchmark?.maxReps && strictReps > 0) {
+            measurements.push({ assessmentType: exercise.benchmark.maxReps, rawValue: strictReps, unit: 'reps', source, note: 'Best unbroken set in a logged session' });
           }
         }
-      } else {
+      } else if (exercise.mode === 'hold') {
         const hold = Math.max(0, ...sets.map((s) => s.holdSec ?? 0));
         if (hold > 0) {
           records.push({ key: `hold:${exerciseKey}`, label: `${exercise.name} longest hold`, value: hold, unit: 'sec', better: 'higher' });
@@ -109,6 +114,12 @@ export function deriveFromActivity(activity: ActivityInput, profile: AthleteProf
         }
       }
     }
+  }
+
+  // ── benchmark WODs ──
+  if (hasWodScore(activity.typeKey)) {
+    const record = wodRecord(m.label, m.wod, m.rounds);
+    if (record) records.push(record);
   }
 
   // An indoor ride's "distance" is the trainer's estimate, not ground covered.

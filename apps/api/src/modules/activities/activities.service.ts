@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { keepSetDetails, withoutEchoed } from './keep-set-details.js';
 import {
   cleanMatch,
   deriveFromActivity,
@@ -25,6 +26,10 @@ import {
   submittedRouteProblem,
   topTiers,
   trophyWeight,
+  cleanWod,
+  hasWodScore,
+  wodSets,
+  type WodResult,
 } from '@ascensis/engine';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Clock } from '../../common/dates.js';
@@ -88,6 +93,15 @@ export interface ActivityWriteResponse {
 
 export const summarise = (o: RecalcOutcome): ActivityWriteResponse['progress'] => ({ events: o.events, xp: o.xp, level: o.level, power: o.power, rank: o.rank });
 
+/** The WOD score as stored; a 400 when the activity cannot carry one. */
+function storedWod(typeKey: string, wod: WodResult | null | undefined): WodResult | null {
+  try {
+    return cleanWod(typeKey, wod);
+  } catch (error) {
+    throw new BadRequestException((error as Error).message);
+  }
+}
+
 /** The match result as stored: cleaned for the sport, or a 400 saying why it cannot be. */
 function storedMatch(typeKey: string, match: MatchDetails | null | undefined): MatchDetails | null {
   try {
@@ -144,10 +158,13 @@ export class ActivitiesService {
       throw new ConflictException({ message: 'This looks like an activity you have already logged.', duplicateOfId: duplicate.existingId, code: 'duplicate_activity' });
     }
 
-    const { sets, ...metrics } = input.metrics;
+    const { sets: typedSets, ...metrics } = input.metrics;
+    const logged = typedSets ?? [];
     // A BJJ session keeps the belt worn that day, so the card shows it even after a promotion.
     if (type.key === 'bjj') metrics.bjj = await storedBjj(tx, userId, metrics.bjj, { at: start });
     if (metrics.match) metrics.match = storedMatch(type.key, metrics.match);
+    if (metrics.wod) metrics.wod = storedWod(type.key, metrics.wod);
+    const sets = [...logged.map((s) => ({ ...s, fromWod: false })), ...wodSets(metrics.wod, metrics.rounds, logged)];
     const activity = await tx.activity.create({
       data: {
         userId,
@@ -171,7 +188,7 @@ export class ActivitiesService {
         status: duplicate ? 'duplicate' : validation.status,
         validationIssues: validation.issues.length > 0 ? json(validation.issues) : undefined,
         duplicateOfId: duplicate?.existingId,
-        sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
+        sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, distanceM: s.distanceM ?? null, calories: s.calories ?? null, style: s.style ?? null, tempo: s.tempo ?? null, percent1rm: s.percent1rm ?? null, heightCm: s.heightCm ?? null, complex: s.complex ?? null, isWarmup: s.isWarmup ?? false, fromWod: s.fromWod ?? false })) } : undefined,
       },
     });
     if (duplicate) {
@@ -438,7 +455,7 @@ export class ActivitiesService {
   async update(userId: string, id: string, dto: UpdateActivityDto): Promise<ActivityWriteResponse> {
     const { value, outcome } = await this.progression.mutate(userId, async (tx) => {
       const { profile, athlete } = await this.athlete(tx, userId);
-      const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null }, include: { sets: true } });
+      const existing = await tx.activity.findFirst({ where: { id, userId, deletedAt: null }, include: { sets: { orderBy: { position: 'asc' } } } });
       if (!existing) throw new NotFoundException('Activity not found.');
       // Imported records keep the measurements their source reported; only the note is yours to edit.
       const classifyingImportedOther = existing.typeKey === 'other_sport' && dto.typeKey !== undefined;
@@ -450,6 +467,14 @@ export class ActivitiesService {
       const metrics: ActivityMetrics = dto.metrics ? { ...dto.metrics } : current.metrics;
       // The edit form does not carry the match result: keep the one already stored.
       if (dto.metrics && dto.metrics.match === undefined && current.metrics.match) metrics.match = current.metrics.match;
+      // Same for the WOD score, which older app builds do not know about. Null clears it.
+      if (dto.metrics && dto.metrics.wod === undefined && current.metrics.wod && hasWodScore(dto.typeKey ?? existing.typeKey)) metrics.wod = current.metrics.wod;
+      // Sets written from the WOD's movements are rebuilt below, never edited.
+      const fromWod = (current.metrics.sets ?? []).filter((s) => s.fromWod);
+      const typed = current.metrics.sets?.filter((s) => !s.fromWod);
+      if (metrics.sets) {
+        metrics.sets = dto.metrics?.sets ? keepSetDetails(withoutEchoed(dto.metrics.sets, fromWod), typed ?? []) : typed;
+      }
       const startedAt = dto.startedAt ?? current.startedAt;
       const durationSec = dto.durationSec ?? current.durationSec;
       const typeKey = dto.typeKey ?? existing.typeKey;
@@ -472,9 +497,12 @@ export class ActivitiesService {
       await tx.recordEntry.deleteMany({ where: { activityId: id } });
       await tx.activitySet.deleteMany({ where: { activityId: id } });
 
-      const { sets, ...rest } = metrics;
+      const { sets: typedSets, ...rest } = metrics;
+      const logged = typedSets ?? [];
       if (typeKey === 'bjj') rest.bjj = await storedBjj(tx, userId, rest.bjj, { keepBelt: current.metrics.bjj?.belt ?? null });
       if (rest.match) rest.match = storedMatch(typeKey, rest.match);
+      if (rest.wod) rest.wod = hasWodScore(typeKey) || dto.metrics?.wod ? storedWod(typeKey, rest.wod) : null;
+      const sets = [...logged.map((s) => ({ ...s, fromWod: false })), ...wodSets(rest.wod, rest.rounds, logged)];
       const activity = await tx.activity.update({
         where: { id },
         data: {
@@ -494,7 +522,7 @@ export class ActivitiesService {
           editedAt: this.clock.now(),
           // A recorded session whose time or GPS numbers were changed by hand is no longer what was recorded.
           ...(existing.source === 'live' && changesRecording(current, { startedAt, durationSec, metrics }) ? { source: 'manual' as const } : {}),
-          sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, isWarmup: s.isWarmup ?? false })) } : undefined,
+          sets: sets?.length ? { create: sets.map((s, i) => ({ position: i, exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, rpe: s.rpe ?? null, restSec: s.restSec ?? null, distanceM: s.distanceM ?? null, calories: s.calories ?? null, style: s.style ?? null, tempo: s.tempo ?? null, percent1rm: s.percent1rm ?? null, heightCm: s.heightCm ?? null, complex: s.complex ?? null, isWarmup: s.isWarmup ?? false, fromWod: s.fromWod ?? false })) } : undefined,
         },
       });
       const newKeys = await this.writeDerived(tx, userId, activity, engineInput, athlete);

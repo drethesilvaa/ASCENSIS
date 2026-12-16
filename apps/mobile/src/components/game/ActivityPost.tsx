@@ -1,3 +1,4 @@
+import { setGround } from '@ascensis/engine';
 import { getActivityType, getExercise, kgTo, METRIC_UNITS, sourceAppName } from '@ascensis/engine';
 import { distanceStats } from '@/components/share/logic';
 import { router } from 'expo-router';
@@ -13,6 +14,7 @@ import { KudosBar } from './Kudos';
 import { RouteOutline, RoutePreview } from './RouteMap';
 import { SaveRouteButton } from './SaveRouteButton';
 import { BjjPostBlock } from './Bjj';
+import { useWodSummary } from './WodFields';
 import { ContentMenu } from './ReportContent';
 import { dateLocale, tr, trMaybe } from '@/lib/i18n';
 import { formatElevation, formatWeight, useUnits, type UnitPrefs, type WeightUnit } from '@/lib/units';
@@ -67,6 +69,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
 }) {
   const [width, setWidth] = useState(0);
   const units = useUnits();
+  const wodSummary = useWodSummary();
   const a = item.activity;
   const title = postTitle(a);
   const numbers = postNumbers(a);
@@ -116,6 +119,12 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
             </View>
           ))}
         </View>
+      ) : null}
+      {a.wod ? (
+        <Row style={{ marginTop: space.md }}>
+          <T variant="label" color={colors.gold}>WOD</T>
+          <T variant="bodyStrong" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{wodSummary(a.wod, a.stats?.rounds)}</T>
+        </Row>
       ) : null}
       {best ? (
         <View style={styles.best} accessible accessibilityLabel={tr('Best set: {exercise}, {set}', { exercise: best.name, set: best.set })}>
@@ -176,7 +185,8 @@ export function bestSet(exercises: PublicExercise[] | undefined, u: WeightUnit):
     for (const e of exercises ?? []) {
       if (!only(e.exerciseKey)) continue;
       for (const set of e.sets) {
-        if (set.weightKg <= 0) continue;
+        // A carry or sled load is not a lift: "1 × 32 kg" would read as a single.
+        if (set.weightKg <= 0 || set.distanceM || set.calories) continue;
         const heavier = !top || set.weightKg > top.weightKg;
         const moreReps = !!top && top.key === e.exerciseKey && set.weightKg === top.weightKg && set.reps > top.reps;
         if (heavier || moreReps) top = { key: e.exerciseKey, reps: set.reps, weightKg: set.weightKg };
@@ -207,6 +217,7 @@ const styles = StyleSheet.create({
 /** One set as text: "10 × 40 kg", "15 reps" or "45s". */
 function setText(set: PublicExercise['sets'][number], units: UnitPrefs): string {
   if (set.holdSec) return `${set.holdSec}s`;
+  if (set.distanceM || set.calories) return `${set.weightKg ? `${set.weightKg} kg · ` : ''}${setGround(set)}`;
   return set.weightKg > 0 ? `${set.reps} × ${formatWeight(set.weightKg, units.weight)}` : `${set.reps} reps`;
 }
 

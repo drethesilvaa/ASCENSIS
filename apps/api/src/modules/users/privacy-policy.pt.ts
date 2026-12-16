@@ -46,7 +46,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 
 <h2>Quem os pode ver</h2>
 <ul>
-  <li><b>Outros atletas:</b> o teu nome de apresentação, foto, nível e rank podem aparecer na pesquisa, nas classificações e nos desafios. Podes esconder-te da pesquisa e das classificações em Definições → Privacidade.</li>
+  <li><b>Outros atletas:</b> o teu nome de apresentação, foto, nível e rank podem aparecer na pesquisa, nas classificações e nos desafios. Podes esconder-te da pesquisa e das classificações em Definições → Privacidade. Numa organização, os teus melhores resultados em WODs de referência só são mostrados aos outros membros, agrupados pelo sexo do teu perfil, se o ativares lá, e podes desativá-lo a qualquer momento.</li>
   <li><b>Os amigos</b> que aceitas veem o que as tuas definições de Privacidade permitem: resumos de atividade, conquistas, atividades recentes, fotos, recordes pessoais e percursos (com os primeiros e últimos 200 m cortados). Os percursos e os recordes estão desativados por predefinição.</li>
   <li><b>Treinadores e organizações:</b> só aqueles que aceitas ou a que te juntas veem os dados de treino de que precisam, e podes sair a qualquer momento.</li>
 </ul>

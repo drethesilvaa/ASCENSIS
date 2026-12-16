@@ -1,6 +1,8 @@
+import { benchmarkName, hasWodScore, WOD_LIMITS } from './wod.js';
+import { WOD_PLAUSIBLE } from '../config/benchmarks-wod.js';
 import { ACTIVITY_LIMITS, getActivityType } from '../config/activities.js';
 import { speedCeilings } from '../config/pace.js';
-import { estimateOneRepMax, getExercise } from '../config/exercises.js';
+import { estimateOneRepMax, getExercise, SET_LIMITS, TEMPO_PATTERN, hasOneRepMax } from '../config/exercises.js';
 import type {
   ActivityInput,
   ActivityRecord,
@@ -140,8 +142,29 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
   if (m.caloriesKcal != null && (!isFiniteNumber(m.caloriesKcal) || m.caloriesKcal < 0 || m.caloriesKcal > 20000)) {
     error('calories_out_of_range', 'Calories must be between 0 and 20 000 kcal.', 'caloriesKcal');
   }
-  if (m.rounds != null && (!isFiniteNumber(m.rounds) || m.rounds < 0 || m.rounds > 60)) {
-    error('rounds_out_of_range', 'Rounds must be between 0 and 60.', 'rounds');
+  const roundsMax = hasWodScore(input.typeKey) ? WOD_LIMITS.roundsMax : 60;
+  if (m.rounds != null && (!isFiniteNumber(m.rounds) || m.rounds < 0 || m.rounds > roundsMax)) {
+    error('rounds_out_of_range', `Rounds must be between 0 and ${roundsMax}.`, 'rounds');
+  }
+
+  // ── WOD score ──
+  const wod = hasWodScore(input.typeKey) ? m.wod : null;
+  if (wod) {
+    if (wod.format === 'for_time' && !wod.capped && wod.timeSec && isFiniteNumber(duration) && wod.timeSec > duration + WOD_PLAUSIBLE.timeSlackSec) {
+      error('wod_time_exceeds_session', 'The WOD time is longer than the whole session.', 'wod');
+    }
+    // Only a result that would set a record is checked: named benchmark, Rx or scaled chosen.
+    const name = benchmarkName(m.label);
+    if (name && wod.division) {
+      const room = wod.division === 'scaled' ? 2 : 1;
+      const load = ctx.profile.bodyweightKg ? Math.min(WOD_PLAUSIBLE.maxLoadKg, ctx.profile.bodyweightKg * ACTIVITY_LIMITS.flagRelativeLoad) : WOD_PLAUSIBLE.maxLoadKg;
+      const implausible =
+        (wod.format === 'for_time' && !wod.capped && !!wod.timeSec && wod.timeSec < (WOD_PLAUSIBLE.minSec[name] ?? WOD_PLAUSIBLE.defaultMinSec) / room) ||
+        (wod.format === 'amrap' && (m.rounds ?? 0) > (WOD_PLAUSIBLE.maxRounds[name] ?? WOD_PLAUSIBLE.defaultMaxRounds) * room) ||
+        (wod.format === 'max_load' && (wod.loadKg ?? 0) > load) ||
+        (wod.format !== 'amrap' && (wod.totalReps ?? 0) > (WOD_PLAUSIBLE.maxReps[name] ?? WOD_PLAUSIBLE.defaultMaxReps) * room);
+      if (implausible) warn('wod_score_extraordinary', 'This benchmark score is beyond what top athletes manage. It is recorded and held for review.', 'wod');
+    }
   }
 
   // ── splits ──
@@ -177,13 +200,21 @@ export function validateActivity(input: ActivityInput, ctx: ValidationContext): 
       if (set.holdSec != null && (!isFiniteNumber(set.holdSec) || set.holdSec < 0 || set.holdSec > ACTIVITY_LIMITS.maxHoldSec)) {
         error('invalid_hold', 'A hold must be between 0 and 60 minutes.', field);
       }
+      for (const [name, max] of [['distanceM', SET_LIMITS.distanceMMax], ['calories', SET_LIMITS.caloriesMax], ['percent1rm', SET_LIMITS.percent1rmMax], ['heightCm', SET_LIMITS.heightCmMax]] as const) {
+        const value = set[name];
+        if (value != null && (!isFiniteNumber(value) || value < 0 || value > max)) error('invalid_set_value', `${name} must be between 0 and ${max}.`, field);
+      }
+      if (set.tempo && !TEMPO_PATTERN.test(set.tempo)) error('invalid_tempo', 'Write tempo as three or four digits, like 31X1.', field);
+      if (exercise.mode === 'cardio' && !set.distanceM && !set.calories) {
+        error('empty_set', `${exercise.name} needs metres or calories.`, field);
+      }
       if (set.rpe != null && (!isFiniteNumber(set.rpe) || set.rpe < 1 || set.rpe > 10)) {
         error('rpe_out_of_range', 'Set RPE must be between 1 and 10.', field);
       }
       if (exercise.mode === 'hold' && !(set.holdSec && set.holdSec > 0)) {
         warn('hold_without_time', `${exercise.name} is a timed hold. Add the seconds held to have it count.`, field);
       }
-      if (exercise.mode === 'load' && isFiniteNumber(set.weightKg) && isFiniteNumber(set.reps) && ctx.profile.bodyweightKg) {
+      if (hasOneRepMax(exercise) && set.style !== 'missed' && isFiniteNumber(set.weightKg) && isFiniteNumber(set.reps) && ctx.profile.bodyweightKg) {
         const e1rm = estimateOneRepMax(set.weightKg, set.reps);
         if (e1rm && e1rm / ctx.profile.bodyweightKg > ACTIVITY_LIMITS.flagRelativeLoad) {
           warn('load_extraordinary', `${exercise.name}: an estimated max above ${ACTIVITY_LIMITS.flagRelativeLoad}× bodyweight is held for review.`, field);

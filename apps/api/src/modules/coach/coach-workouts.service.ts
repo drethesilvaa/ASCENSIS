@@ -11,7 +11,7 @@ const COMPLETES: Record<WorkoutKind, readonly string[]> = {
   run: ['running'],
   ride: ['cycling'],
   swim: ['swimming'],
-  hybrid: ['wod', 'hiit'],
+  hybrid: ['wod', 'crossfit', 'hiit'],
   bjj: ['bjj'],
 };
 
@@ -25,6 +25,12 @@ export class CoachWorkoutsService {
   /** Athlete ids this coach has a verified relationship with (any sport). */
   async athletesOf(coachId: string): Promise<Set<string>> {
     const rows = await this.prisma.coachAttestation.findMany({ where: { coachId, status: 'verified' }, select: { athleteId: true } });
+    return new Set(rows.map((r) => r.athleteId));
+  }
+
+  /** Of these athletes, the ones this coach coaches in CrossFit: their hybrid workouts are logged as CrossFit. */
+  async crossfitAthletes(coachId: string, athleteIds: string[]): Promise<Set<string>> {
+    const rows = await this.prisma.coachAttestation.findMany({ where: { coachId, athleteId: { in: athleteIds }, status: 'verified', disciplineKey: 'crossfit' }, select: { athleteId: true } });
     return new Set(rows.map((r) => r.athleteId));
   }
 

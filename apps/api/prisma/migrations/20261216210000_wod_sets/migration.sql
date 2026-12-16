@@ -1,0 +1,1 @@
+ALTER TABLE "ActivitySet" ADD COLUMN "fromWod" BOOLEAN NOT NULL DEFAULT false;

@@ -1,4 +1,5 @@
-import { canHavePhoto, getActivityType, hasMatch, isEditableSource, KM_PER_MI, sourceAppName, type ActivityField, type BjjSession, type MatchDetails, type Meal, type StrengthSet } from '@ascensis/engine';
+import { isWorkingSet } from '@ascensis/engine';
+import { canHavePhoto, getActivityType, hasMatch, hasWodScore, isEditableSource, KM_PER_MI, sourceAppName, WOD_LIMITS, type ActivityField, type BjjSession, type MatchDetails, type Meal, type StrengthSet } from '@ascensis/engine';
 import { askForReviewAfter, noteGoodMoment } from '@/services/review';
 import { dateLocale, tr, useT, trMaybe } from '@/lib/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,6 +14,7 @@ import { LogReward } from '@/components/game/LogReward';
 import { SessionRecap } from '@/components/game/SessionRecap';
 import { BaselineNudge } from '@/components/game/BaselineCard';
 import { BjjEditor, cleanBjj, partnerFriendIds } from '@/components/game/BjjEditor';
+import { WodFields, wodFromDraft, type WodDraft } from '@/components/game/WodFields';
 import { MatchFields, matchFromDraft } from '@/components/game/MatchFields';
 import { isSetFilled, SetsEditor } from '@/components/game/SetsEditor';
 import { setsFromTemplate, TemplateBar } from '@/components/game/TemplateBar';
@@ -21,6 +23,7 @@ import { WorkoutView } from '@/components/coach/WorkoutView';
 import { activityIcon, Button, Card, Chip, DateField, DurationField, EmptyState, Field, Icon, Loading, Notice, NumberField, Row, Screen, Section, T, TimeField, Toggle } from '@/components/ui';
 import { MetricGrid, RouteTraceCard, sessionKicker, sessionMetrics, SessionPage, SessionSection, SplitsCard, SummaryRing, ValueSheet } from '@/components/session/SessionKit';
 import { formatClock, sourceLabel } from '@/lib/format';
+import { repeatWod } from '@/lib/repeatWod';
 import { distanceIn, formatPaceIn, hintForDistance, parseDistance, parseSwim, swimIn, useUnits } from '@/lib/units';
 import { useOutbox } from '@/stores/outbox';
 import { tracksPhoneGps, useLiveActivity } from '@/stores/liveActivity';
@@ -134,6 +137,8 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const [bjj, setBjj] = useState<BjjSession>(() => m0.bjj ?? { gi: 'gi', kind: 'class', rolls: [] });
   // Team and racket sports: how the match went (the result and score also decide each other).
   const [match, setMatch] = useState<MatchDetails>(() => m0.match ?? {});
+  // WOD format, scaling and score. A coach's workout brings its format with it.
+  const [wod, setWod] = useState<WodDraft>(() => m0.wod ?? (coachWorkout?.kind === 'hybrid' ? { format: coachFormat(coachWorkout.payload), blocks: coachBlocks(coachWorkout.payload) } : {}));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   // Friends who trained too (new workouts and sports only).
   const canTag = !existing && type.isTraining;
@@ -166,7 +171,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const mileSplits = units.distance === 'mi';
   const [splits, setSplits] = useState((m0.splitsSecPerKm ?? pendingRun?.splitsSecPerKm)?.map((s) => formatClock(mileSplits ? s * KM_PER_MI : s)).join(', ') ?? '');
   const [sets, setSets] = useState<StrengthSet[]>(() => {
-    if (existing?.sets) return existing.sets.map(({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup }));
+    if (existing?.sets) return existing.sets.filter((s) => !s.fromWod).map(({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup, distanceM, calories, style, tempo, percent1rm, heightCm, complex }) => ({ exerciseKey, reps, weightKg, holdSec, effort, isWarmup, distanceM, calories, style, tempo, percent1rm, heightCm, complex }));
     if (coachWorkout?.kind === 'strength') return setsFromTemplate({ payload: coachWorkout.payload } as never);
     if (!startedSets) return [];
     try {
@@ -191,8 +196,14 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     if (lastSession.metrics.rpe) setRpe(lastSession.metrics.rpe);
     setIndoor(!!lastSession.indoor);
     setAssisted(!!lastSession.assisted);
+    if (hasWodScore(typeKey)) {
+      const again = repeatWod(lastSession.metrics as Parameters<typeof repeatWod>[0]);
+      setLabel(again.label);
+      setRounds(again.rounds);
+      setWod(again.wod);
+    }
     if (isBjj && lastSession.metrics.bjj) setBjj((b) => ({ ...b, gi: lastSession.metrics.bjj?.gi ?? b.gi, kind: lastSession.metrics.bjj?.kind === 'competition' ? b.kind : lastSession.metrics.bjj?.kind ?? b.kind }));
-    if (lastSession.sets.length) setSets(lastSession.sets.map(({ exerciseKey, reps, weightKg, holdSec, isWarmup }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup })));
+    if (lastSession.sets.length) setSets(lastSession.sets.filter((s) => !s.fromWod).map(({ exerciseKey, reps, weightKg, holdSec, isWarmup, distanceM, calories, style, tempo, percent1rm, heightCm, complex }) => ({ exerciseKey, reps, weightKg, holdSec, isWarmup, distanceM, calories, style, tempo, percent1rm, heightCm, complex })));
   };
   const [localError, setLocalError] = useState<string | null>(null);
   const [force, setForce] = useState(false);
@@ -261,6 +272,12 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       put('bjj', cleaned);
       put('rounds', cleaned.rolls?.length || rounds);
     } else if (has('rounds')) put('rounds', rounds);
+    if (hasWodScore(typeKey)) {
+      const score = wodFromDraft(wod);
+      if (score) metrics.wod = score;
+      // Clearing it on an edit has to say so: a form without a score keeps the stored one.
+      else if (existing?.metrics?.wod) metrics.wod = null;
+    }
     if (hasMatch(typeKey)) {
       const cleaned = matchFromDraft(match);
       if (cleaned) metrics.match = cleaned;
@@ -268,7 +285,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       else if (existing?.metrics?.match) metrics.match = null;
     }
     if (has('splits') && splitsParsed.length && !touchedRecording) put('splitsSecPerKm', mileSplits ? splitsParsed.map((x) => Math.round(x / KM_PER_MI)) : splitsParsed);
-    if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled));
+    if (has('sets') && sets.length) put('sets', sets.filter(isSetFilled).map((s) => ({ ...s, distanceM: s.distanceM ?? null, calories: s.calories ?? null, style: s.style ?? null, tempo: s.tempo ?? null, percent1rm: s.percent1rm ?? null, heightCm: s.heightCm ?? null, complex: s.complex ?? null })));
     if (has('sleepQuality')) put('sleepQuality', sleepQuality);
     if (has('water')) put('waterMl', waterMl);
     if (has('steps')) put('steps', steps);
@@ -469,7 +486,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     return minutes <= 0 ? minutes + 1440 : minutes;
   })();
   const tileKeys = [has('elevation') ? 'elevation' : null, has('heartRate') ? 'heartRate' : null, has('heartRate') ? 'maxHeartRate' : null, has('power') ? 'power' : null, has('rounds') && !isBjj ? 'rounds' : null, has('steps') ? 'steps' : null].filter((k): k is string => !!k);
-  const volumeKg = sets.reduce((sum, set) => sum + (set.isWarmup ? 0 : (set.reps ?? 0) * (set.weightKg ?? 0)), 0);
+  const volumeKg = sets.reduce((sum, set) => sum + (isWorkingSet(set) ? (set.reps ?? 0) * (set.weightKg ?? 0) : 0), 0);
   const grid = (instant && !has('steps')) || isSleep ? [] : sessionMetrics(
     { typeKey, durationSec, distanceKm: has('distance') ? distanceKm : null, elevationGainM, avgHeartRate, maxHeartRate, avgPowerW, energyKcal: m0.caloriesKcal, rounds: isBjj ? null : rounds, steps, setCount: sets.filter(isSetFilled).length || null, volumeKg: volumeKg || null },
     units,
@@ -577,7 +594,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
           ) : null}
           {has('label') ? (
             <View>
-              <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} />
+              <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} hint={hasWodScore(typeKey) ? t('a.wod.nameHint') : undefined} />
               {typeKey === 'recovery' ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: -space.sm }}>
                   {RECOVERY_KINDS.map((k) => { const name = t(`a.form.rec.${k}`); return <Chip key={k} label={name} selected={label === name} onPress={() => setLabel(name)} />; })}
@@ -585,6 +602,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
               ) : null}
             </View>
           ) : null}
+          {hasWodScore(typeKey) && !imported ? <WodFields value={wod} onChange={setWod} onBenchmark={setLabel} /> : null}
           {isBjj ? <BjjEditor value={bjj} onChange={setBjj} /> : null}
           {hasMatch(typeKey) && !imported ? <MatchFields typeKey={typeKey} value={match} onChange={setMatch} /> : null}
           {editable && INDOOR_TYPES.has(typeKey) && !(fromLive && pendingRun?.route) ? (
@@ -699,6 +717,18 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
       </ValueSheet>
     </SessionPage>
   );
+}
+
+/** The log form's format for a coach's hybrid workout; "rounds" is rounds for time. */
+function coachFormat(payload: unknown): WodDraft['format'] {
+  const format = (payload as { format?: string } | null)?.format;
+  return format === 'amrap' || format === 'emom' ? format : 'for_time';
+}
+
+/** A coach's "rounds" workout writes one round: repeat it, so every round is logged. */
+function coachBlocks(payload: unknown): WodDraft['blocks'] {
+  const { format, rounds, blocks } = (payload ?? {}) as { format?: string; rounds?: number; blocks?: NonNullable<WodDraft['blocks']> };
+  return blocks && format === 'rounds' && rounds ? Array.from({ length: rounds }, () => blocks).flat().slice(0, WOD_LIMITS.blocksMax) : blocks;
 }
 
 type SheetKey = 'distance' | 'elevation' | 'heartRate' | 'maxHeartRate' | 'power' | 'rounds' | 'steps';

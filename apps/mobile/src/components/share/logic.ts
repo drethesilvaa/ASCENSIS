@@ -1,3 +1,4 @@
+import { isWorkingSet, setGround } from '@ascensis/engine';
 /** The rules behind the share designs, kept free of React Native so they can be tested. */
 import { getExercise, kgTo, kmTo, LIFTING_TYPES, metresTo, paceTo, type UnitPrefs, type WeightUnit } from '@ascensis/engine';
 
@@ -113,7 +114,23 @@ export function fitLabel(text: string, size: number, spacing: number, room: numb
   return { size: Math.min(size, (room - tight * text.length) / ems), spacing: tight };
 }
 
-export type LiftExercise = { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec?: number | null }[] };
+/**
+ * The one number that sums up an exercise's sets. Rows, bikes and carries count the ground
+ * covered (their `reps` is only a marker), then lifts their volume, holds their seconds.
+ */
+export function exerciseTotal(sets: { reps: number; weightKg: number; holdSec?: number | null; distanceM?: number | null; calories?: number | null }[]): { kind: 'metres' | 'calories' | 'volume' | 'seconds' | 'reps'; value: number } {
+  const sum = (of: (set: (typeof sets)[number]) => number) => sets.reduce((n, set) => n + of(set), 0);
+  const metres = sum((s) => s.distanceM ?? 0);
+  if (metres) return { kind: 'metres', value: metres };
+  const calories = sum((s) => s.calories ?? 0);
+  if (calories) return { kind: 'calories', value: calories };
+  const volume = sum((s) => (s.weightKg > 0 ? s.reps * s.weightKg : 0));
+  if (volume) return { kind: 'volume', value: volume };
+  const seconds = sum((s) => s.holdSec ?? 0);
+  return seconds ? { kind: 'seconds', value: seconds } : { kind: 'reps', value: sum((s) => s.reps) };
+}
+
+export type LiftExercise = { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec?: number | null; distanceM?: number | null; calories?: number | null }[] };
 /** One exercise on a lift sheet. `top` is the best set; when the sets differ it is marked as such. */
 export type LiftRow = { key: string; name: string; sets: number; top: string; varied: boolean };
 
@@ -121,12 +138,12 @@ export type LiftRow = { key: string; name: string; sets: number; top: string; va
 export const hasLiftSheet = (typeKey: string): boolean => LIFTING_TYPES.includes(typeKey) || typeKey === 'core_training';
 
 /** Working sets grouped by exercise, in logged order. */
-export function groupSets(sets: (LiftExercise['sets'][number] & { exerciseKey: string; isWarmup?: boolean | null })[]): LiftExercise[] {
+export function groupSets(sets: (LiftExercise['sets'][number] & { exerciseKey: string; isWarmup?: boolean | null; style?: string | null })[]): LiftExercise[] {
   const out = new Map<string, LiftExercise['sets']>();
   for (const s of sets) {
-    if (s.isWarmup) continue;
+    if (!isWorkingSet(s)) continue;
     const list = out.get(s.exerciseKey) ?? [];
-    list.push({ reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec });
+    list.push({ reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, ...(s.distanceM ? { distanceM: s.distanceM } : {}), ...(s.calories ? { calories: s.calories } : {}) });
     out.set(s.exerciseKey, list);
   }
   return [...out].map(([exerciseKey, list]) => ({ exerciseKey, sets: list }));
@@ -141,6 +158,9 @@ export function liftRows(exercises: LiftExercise[], unit: WeightUnit, locale: st
     const text = (s: LiftExercise['sets'][number]) => {
       const load = weighed(s) > 0 ? `${def?.mode === 'load' ? '' : '+'}${(Math.round(kgTo(s.weightKg, unit) * 10) / 10).toLocaleString(locale)} ${unit}` : null;
       if (s.holdSec) return load ? `${clock(s.holdSec)} · ${load}` : clock(s.holdSec);
+      // Metres and calories say more than the single rep such a set is stored as.
+      const ground = setGround(s);
+      if (ground) return load ? `${ground} · ${load}` : ground;
       return load ? `${s.reps} × ${load}` : `${s.reps} reps`;
     };
     const varied = e.sets.some((s) => text(s) !== text(best));
@@ -167,12 +187,12 @@ const SCHEME_MAX = 5;
 export function wodRows(movements: LiftExercise[], unit: WeightUnit, locale: string, showWeights: boolean): WodRow[] {
   return movements.filter((e) => e.sets.length > 0).map((e) => {
     const def = getExercise(e.exerciseKey);
-    const done = e.sets.map((s) => (s.holdSec ? clock(s.holdSec) : String(s.reps)));
+    const done = e.sets.map((s) => (s.holdSec ? clock(s.holdSec) : setGround(s) || String(s.reps)));
     const same = done.every((d) => d === done[0]);
     const total = e.sets.reduce((sum, s) => sum + (s.holdSec ?? s.reps), 0);
     const scheme = same
       ? done.length > 1 ? `${done.length} × ${done[0]}` : done[0]!
-      : done.length <= SCHEME_MAX ? done.join('-') : e.sets.every((s) => s.holdSec) ? clock(total) : String(e.sets.reduce((sum, s) => sum + (s.holdSec ? 0 : s.reps), 0));
+      : done.length <= SCHEME_MAX ? done.join(e.sets.some((s) => setGround(s)) ? ', ' : '-') : e.sets.some((s) => setGround(s)) ? setGround({ distanceM: e.sets.reduce((n, s) => n + (s.distanceM ?? 0), 0), calories: e.sets.reduce((n, s) => n + (s.calories ?? 0), 0) }) : e.sets.every((s) => s.holdSec) ? clock(total) : String(e.sets.reduce((sum, s) => sum + (s.holdSec ? 0 : s.reps), 0));
     const loads = showWeights ? e.sets.map((s) => s.weightKg || 0).filter((w) => w > 0) : [];
     const written = (kg: number) => (Math.round(kgTo(kg, unit) * 10) / 10).toLocaleString(locale);
     const [low, high] = [Math.min(...loads), Math.max(...loads)];

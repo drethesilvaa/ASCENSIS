@@ -115,7 +115,7 @@ export class ActivityTagsService {
     if (bjj && typeof bjj === 'object') metrics.bjj = { gi: bjj.gi ?? null, kind: bjj.kind ?? null, technique: bjj.technique ?? null };
     if (source.typeKey === 'bjj') delete metrics.rounds;
     if (source.sets.length) {
-      metrics.sets = source.sets.map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, restSec: s.restSec, isWarmup: s.isWarmup }));
+      metrics.sets = source.sets.filter((s) => !s.fromWod).map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, restSec: s.restSec, distanceM: s.distanceM, calories: s.calories, style: s.style, tempo: s.tempo, percent1rm: s.percent1rm, heightCm: s.heightCm, complex: s.complex, isWarmup: s.isWarmup }));
     }
     const dto: CreateActivityDto = {
       typeKey: source.typeKey,

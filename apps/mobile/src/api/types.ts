@@ -1,4 +1,5 @@
 import type {
+  WodResult,
   ActivityMetrics,
   PublicBjj,
   Muscle,
@@ -257,14 +258,16 @@ export interface ActivityPhoto {
     /** Working sets by exercise, in logged order: a WOD's movements or the lifts. */
     exercises?: PublicExercise[];
     /** Match result and score, only when the athlete shares match results with friends. Never the opponent. */
-    match?: { result: 'win' | 'draw' | 'loss' | null; scoreFor: number | null; scoreAgainst: number | null } | null;
+    match?: { result: 'win' | 'draw' | 'loss' | null; scoreFor: number | null; scoreAgainst: number | null; sets?: [number, number][] } | null;
     /** BJJ sessions: counts and belt colours, never a partner. */
     bjj?: PublicBjj | null;
+    /** WOD sessions: the score, without the note on what was changed. */
+    wod?: WodResult | null;
   };
 }
 
 /** One exercise of a session as friends see it: no per-set effort. */
-export interface PublicExercise { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }
+export interface PublicExercise { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null; distanceM?: number | null; calories?: number | null }[] }
 
 export interface ActivityWriteResponse {
   activity: Activity;

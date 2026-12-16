@@ -1,3 +1,4 @@
+import { hasOneRepMax, isWorkingSet } from '../config/exercises.js';
 /**
  * Signature trophies: one per sport feat (first marathon, a 100 kg bench,
  * a hundred open mats), counted from what the athlete already logs. IDs
@@ -256,7 +257,7 @@ export function signatureMetrics(activities: readonly ActivityRecord[], extras: 
 
     const d = m.distanceKm && m.distanceKm > 0 ? m.distanceKm : 0;
     if (a.typeKey === 'running') runItems.push({ id: a.id, startedAt: a.startedAt, localDate: a.localDate, durationSec: a.durationSec, distanceKm: d || null });
-    if (m.sets?.length) liftItems.push({ id: a.id, startedAt: a.startedAt, localDate: a.localDate, durationSec: a.durationSec, typeKey: a.typeKey, sets: m.sets.map((x) => ({ exerciseKey: x.exerciseKey, reps: x.reps, weightKg: x.weightKg, isWarmup: !!x.isWarmup })) });
+    if (m.sets?.length) liftItems.push({ id: a.id, startedAt: a.startedAt, localDate: a.localDate, durationSec: a.durationSec, typeKey: a.typeKey, sets: m.sets.filter((x) => !x.fromWod).map((x) => ({ exerciseKey: x.exerciseKey, reps: x.reps, weightKg: x.weightKg, isWarmup: !!x.isWarmup, style: x.style })) });
     const climb = m.elevationGainM && m.elevationGainM > 0 ? m.elevationGainM : 0;
     switch (a.typeKey) {
       case 'running':
@@ -292,12 +293,14 @@ export function signatureMetrics(activities: readonly ActivityRecord[], extras: 
     }
 
     for (const s of m.sets ?? []) {
-      if (s.isWarmup) continue;
+      if (!isWorkingSet(s)) continue;
       tonnageKg += Math.max(0, s.weightKg) * Math.max(0, s.reps);
+      // Volume yes, a best no: these were not done as one set.
+      if (s.fromWod) continue;
       if (s.exerciseKey === 'pull_up') max('pullups', s.reps);
       if (s.exerciseKey === 'push_up') max('pushups', s.reps);
       if (s.exerciseKey === 'plank') max('plank_sec', s.holdSec ?? 0);
-      if (getExercise(s.exerciseKey)?.mode !== 'load') continue;
+      if (!hasOneRepMax(getExercise(s.exerciseKey))) continue;
       const e1rm = estimateOneRepMax(s.weightKg, s.reps);
       if (e1rm && e1rm > (lifts.get(s.exerciseKey) ?? 0)) lifts.set(s.exerciseKey, e1rm);
     }

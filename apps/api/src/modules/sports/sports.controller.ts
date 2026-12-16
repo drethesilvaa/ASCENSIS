@@ -83,7 +83,7 @@ export class SportsController {
     const rows = await this.prisma.activity.findMany({
       where: { userId, deletedAt: null, status: 'accepted', OR: [{ typeKey: { in: [...LIFTING_TYPES] } }, { sets: { some: {} } }] },
       orderBy: { startedAt: 'asc' },
-      select: { id: true, startedAt: true, localDate: true, durationSec: true, typeKey: true, assisted: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, isWarmup: true } } },
+      select: { id: true, startedAt: true, localDate: true, durationSec: true, typeKey: true, assisted: true, sets: { where: { fromWod: false }, orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, isWarmup: true } } },
     });
     return rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString() }));
   }

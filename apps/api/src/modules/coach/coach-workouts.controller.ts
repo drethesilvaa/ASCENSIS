@@ -16,10 +16,10 @@ import { CoachWorkoutsService } from './coach-workouts.service.js';
 import type { z } from 'zod';
 
 const OPEN = ['assigned', 'skipped'];
-const fields = (w: WorkoutInput) => ({
+const fields = (w: WorkoutInput, crossfit = false) => ({
   kind: w.kind,
   name: w.name,
-  typeKey: TYPE_FOR_KIND[w.kind],
+  typeKey: w.kind === 'hybrid' && crossfit ? 'crossfit' : TYPE_FOR_KIND[w.kind],
   payload: w.payload as Prisma.InputJsonValue,
   note: w.note ?? null,
   dueOn: w.dueOn ?? null,
@@ -49,7 +49,8 @@ export class CoachWorkoutsController {
     checkWorkout(body.workout);
     const to = await this.workouts.recipients(coach.id, body.athleteIds, body.organisationId);
     const organisationId = body.organisationId ?? null;
-    const created = await this.prisma.$transaction(to.map((athleteId) => this.prisma.coachWorkout.create({ data: { coachId: coach.id, athleteId, organisationId, ...fields(body.workout) } })));
+    const crossfit = await this.workouts.crossfitAthletes(coach.id, to);
+    const created = await this.prisma.$transaction(to.map((athleteId) => this.prisma.coachWorkout.create({ data: { coachId: coach.id, athleteId, organisationId, ...fields(body.workout, crossfit.has(athleteId)) } })));
     const from = await this.senderName(coach.id, organisationId);
     void this.notifications.push(await this.notifications.create(created.map((w) => ({
       userId: w.athleteId,
@@ -79,7 +80,8 @@ export class CoachWorkoutsController {
     const row = await this.prisma.coachWorkout.findFirst({ where: { id, coachId: coach.id } });
     if (!row) throw new NotFoundException('Workout not found.');
     if (!OPEN.includes(row.status)) throw new ConflictException('This workout is already done, so it can no longer be changed.');
-    const updated = await this.prisma.coachWorkout.update({ where: { id }, data: { ...fields(body), status: 'assigned', editedAt: new Date() } });
+    const crossfit = await this.workouts.crossfitAthletes(coach.id, [row.athleteId]);
+    const updated = await this.prisma.coachWorkout.update({ where: { id }, data: { ...fields(body, crossfit.has(row.athleteId)), status: 'assigned', editedAt: new Date() } });
     const from = await this.senderName(coach.id, row.organisationId);
     void this.notifications.push(await this.notifications.create([{
       userId: row.athleteId,
@@ -111,7 +113,7 @@ export class CoachWorkoutsController {
     await this.workouts.reopenDeleted({ coachId: coach.id });
     const row = await this.prisma.coachWorkout.findFirst({
       where: { id, coachId: coach.id },
-      include: { activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, notes: true, deletedAt: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, rpe: true, isWarmup: true } } } } },
+      include: { activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, notes: true, deletedAt: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, rpe: true, distanceM: true, calories: true, isWarmup: true } } } } },
     });
     if (!row) throw new NotFoundException('Workout not found.');
     const cards = await cardsFor(this.prisma, [row.athleteId]);
@@ -128,6 +130,7 @@ export class CoachWorkoutsController {
     for (const item of body.plan.items) checkWorkout(item.workout);
     const to = await this.workouts.recipients(coach.id, body.athleteIds, body.organisationId);
     const organisationId = body.organisationId ?? null;
+    const crossfit = await this.workouts.crossfitAthletes(coach.id, to);
     const plans = await this.prisma.$transaction(async (tx) => {
       const out = [];
       for (const athleteId of to) {
@@ -135,7 +138,7 @@ export class CoachWorkoutsController {
         await tx.coachWorkout.createMany({
           data: body.plan.items.map((i) => ({
             coachId: coach.id, athleteId, organisationId, planId: plan.id, week: i.week, day: i.day,
-            ...fields({ ...i.workout, dueOn: addDays(body.startsOn, (i.week - 1) * 7 + i.day) }),
+            ...fields({ ...i.workout, dueOn: addDays(body.startsOn, (i.week - 1) * 7 + i.day) }, crossfit.has(athleteId)),
           })),
         });
         out.push(plan);

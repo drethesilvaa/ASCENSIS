@@ -1,3 +1,4 @@
+import { isWorkingSet } from '@ascensis/engine';
 import { bjjSubmissionName, friendVisibleRoute, getActivityType, METRIC_UNITS, publicBjj, type PublicBjj, type UnitPrefs, type WeightUnit } from '@ascensis/engine';
 import type { ActivityDetail, ActivityPhoto } from '@/api/types';
 import { photoStats } from '@/components/game/ActivityPost';
@@ -195,7 +196,7 @@ function trainingData(typeKey: string, label: string | null | undefined, exercis
 /** The card from the activity screen, where the full session is known. */
 export function shareDataFromDetail(a: ActivityDetail, athlete?: ShareCardData['athlete'], units: UnitPrefs = METRIC_UNITS): ShareCardData {
   const m = a.metrics ?? {};
-  const sets = (a.sets ?? []).filter((s) => !s.isWarmup);
+  const sets = (a.sets ?? []).filter(isWorkingSet);
   const volume = sets.reduce((sum, s) => sum + (s.weightKg ?? 0) * (s.reps ?? 0), 0);
   const stats = photoStats({
     typeKey: a.typeKey, startedAt: a.startedAt, localDate: a.localDate, durationSec: a.durationSec,

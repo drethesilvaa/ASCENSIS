@@ -1,5 +1,60 @@
 # Status
 
+## 2026-12-16: WOD movements count as training (engine 1.11.0)
+
+- Benchmark and builder movements are stored as sets (`fromWod`): volume, muscles, tonnage, share image and friends' view. No max, record or assessment from them.
+- "Sets won't count twice": a movement also logged by hand is skipped, and an older app echoing the sets back does not duplicate them.
+- A coach's "rounds" workout now logs every round (capped at 30 movements).
+- Additive migration `20261216210000_wod_sets`: deploy the API first.
+- Verified: typecheck, lint (no errors), engine (496), API unit (85), mobile (195) and API e2e (455) tests.
+- Not verified: the app screens, a phone or watch. "Repeat last session" now copies the WOD (name, format, Rx/scaled, movements), not the result. Seen on Expo web (English, local API): repeating a Fran, logging it, its movements and volume on the share card, no record without a WOD time, and the club board split into women and men. Not seen: a held score, pt-PT, a phone or watch.
+
+## 2026-12-16: CrossFit scoring fixes (engine 1.10.1)
+
+- A for-time benchmark record now needs the WOD time; the session length is no longer used.
+- Impossible benchmark scores are held for review; a WOD time longer than the session is refused (`WOD_PLAUSIBLE` in `config/benchmarks-wod.ts`, limits written from memory: check them).
+- The club WOD board has separate tables for women, men and sex not set. The privacy policy says so (en and pt-PT).
+- Review: [plan/crossfit-system-review.md](plan/crossfit-system-review.md), items 1 to 3.
+- Verified: typecheck, lint (no errors), engine (492), API unit (85), mobile (195) and API e2e (454) tests.
+- Not verified: the app screens, a phone or watch.
+
+## 2026-12-16 CrossFit review fixes
+
+- Missed lifts no longer count in volume, the strength summary, signature stats, muscle sets, friends' feed or share images. Carries and sleds give no one-rep max.
+- Movements written without a WOD format are kept (saved as "Other"). The set options panel closes when sets are added or removed.
+- Share images write metres and calories. pt-PT for the set styles.
+- Editing a session in an older app keeps the new set details (`keep-set-details.ts`).
+
+Verified: typecheck, lint (no errors), engine, API, mobile and integration tests. Not verified: these fixes on screen or on a device.
+
+## 2026-12-16 CrossFit: distance and calorie sets, set options, benchmarks, WOD timer, club WOD board
+
+The rest of `docs/plan/crossfit-audit.md`.
+
+- Exercise mode `cardio` (metres or calories): rowing, SkiErg, bike, run, shuttle run, swim, handstand walk, bear crawl. Carries and sleds also take metres. Cardio sets earn no strength records and no muscle volume.
+- Set options: strict, kipping, butterfly, unbroken, touch-and-go, pause, deficit, missed; tempo; % of 1RM; box height; rest of a complex. A missed set never makes a record; kipping or butterfly reps never count as the strict max-reps test.
+- WOD logging: benchmark list with Rx loads, movement builder (the coach's hybrid editor), its own WOD time, and a clock (for time, countdown, EMOM, Tabata).
+- Organisations: a WOD board of each member's best per benchmark and Rx/scaled. Off until the member turns it on (`showOnWodBoard`, separate from the XP table). The privacy policy says so.
+- Fixes to the previous CrossFit entry: a benchmark time no longer has to be the whole session's length.
+- Additive migration `20261216120000_crossfit_sets_and_board`. Engine 1.10.0.
+
+Verified: typecheck, lint (no errors), engine, API unit and mobile tests; API integration tests except one in `match.e2e-spec.ts` (heat map work in progress in the same tree). In the browser against a local API: picked Grace, ran and stopped the clock, saved, added a rowing set, saw the club board.
+
+Not verified: phone and watch, haptics, timer sound (there is none) and behaviour with the screen locked, pt-PT on screen, coach screens, AMRAP, EMOM and Tabata on screen, set options panel on screen. Benchmark loads: written from memory; a web search agreed on Fran, Diane, Elizabeth, Helen, Nancy and DT, mostly from third-party pages, and gave conflicting figures for Karen. Grace, Isabel, Kelly, Murph, Annie, Angie and the AMRAPs were not checked. The plan's "ask 3 to 5 athletes" step was not done.
+
+## 2026-12-16: CrossFit: movements, search abbreviations, WOD score and records
+
+From `docs/plan/crossfit-audit.md` (steps 1 and 2).
+- 38 movements added (weightlifting, dumbbell and kettlebell, gymnastics, jumps, odd objects). Exercise search also matches abbreviations (T2B, C2B, HSPU, OHS, SDHP, DU). Monostructural work (row, ski, bike, run) is not added: it needs distance and calorie exercises (step 3).
+- `wod` and `crossfit` sessions can store `metrics.wod`: format, Rx+ / Rx / Scaled, time cap, extra reps, total reps, load, what was changed. Rounds limit for these is now 500.
+- Personal records for named benchmarks, per format and division (needs the exact benchmark name and a chosen division). The first result is the baseline, as elsewhere.
+- A coach's hybrid workout for an athlete they coach in CrossFit is now `crossfit`, not `wod`.
+- API is additive, no migration: an edit from an older app keeps the stored score; `wod: null` clears it. Engine 1.9.5.
+- Release: API first. Older apps show a new movement by its key and an AMRAP record as a decimal.
+- Verified: typecheck, lint (no errors), engine WOD and validation tests, API e2e `wod.e2e-spec.ts` (4); full API e2e 443 of 444 before the one test fix, then the WOD file re-run; API unit (85), mobile (189). On Expo web against a local API: the form, the "t2b" search, logging a For time Rx "Fran" and its detail page.
+- Not verified: anything on a phone or watch, haptics, pt-PT on screen, the coach screens, AMRAP entry in the browser. One engine test, `heatmap.test.ts`, failed once during this work (part of the pitch heat map change, not this one).
+- Not done: WOD score on imported (watch) sessions, the friends' view and share cards.
+
 ## 2026-12-16: Test duel ledger and block fix
 
 **Changed.** In a test duel both athletes can now see every attempt at the test inside the week: result, points, day and time, and why one does not count (estimate, held, rejected, from training, or your own from the day before day 1). Above the list, the result that draws level and the one that takes the lead, on your own scoring scale. Audit and remaining phases: [plan/rivalry-duels-audit.md](plan/rivalry-duels-audit.md).

@@ -1,0 +1,2 @@
+ALTER TABLE "ActivitySet" ADD COLUMN "distanceM" INTEGER, ADD COLUMN "calories" INTEGER, ADD COLUMN "style" TEXT, ADD COLUMN "tempo" TEXT, ADD COLUMN "percent1rm" INTEGER, ADD COLUMN "heightCm" INTEGER, ADD COLUMN "complex" TEXT;
+ALTER TABLE "OrganisationMember" ADD COLUMN "showOnWodBoard" BOOLEAN NOT NULL DEFAULT false;

@@ -125,6 +125,52 @@ export const EXERCISE_MUSCLES: Record<string, ExerciseMuscles> = {
   wall_sit: m(['quads']),
   l_sit: m(['abs'], ['triceps']),
   handstand_hold: m(['shoulders'], ['triceps']),
+  overhead_squat: m(['quads', 'glutes', 'shoulders'], ['abs', 'upper_back']),
+  clean: m(['quads', 'glutes', 'upper_back'], ['hamstrings', 'forearms']),
+  hang_power_clean: m(['glutes', 'hamstrings', 'upper_back'], ['quads', 'forearms']),
+  hang_snatch: m(['glutes', 'shoulders', 'upper_back'], ['hamstrings', 'quads']),
+  hang_power_snatch: m(['glutes', 'shoulders', 'upper_back'], ['hamstrings']),
+  push_jerk: m(['shoulders', 'quads'], ['triceps', 'glutes']),
+  split_jerk: m(['shoulders', 'quads'], ['triceps', 'glutes']),
+  sumo_deadlift_high_pull: m(['glutes', 'upper_back'], ['quads', 'shoulders']),
+  cluster: m(['quads', 'shoulders', 'glutes'], ['upper_back', 'triceps']),
+  front_rack_lunge: m(['quads', 'glutes'], ['abs', 'upper_back']),
+  overhead_lunge: m(['quads', 'glutes'], ['shoulders', 'abs']),
+  dumbbell_snatch: m(['glutes', 'shoulders'], ['hamstrings', 'upper_back']),
+  dumbbell_clean_and_jerk: m(['glutes', 'shoulders'], ['quads', 'triceps']),
+  dumbbell_thruster: m(['quads', 'shoulders'], ['glutes', 'triceps']),
+  devil_press: m(['shoulders', 'glutes', 'chest'], ['triceps', 'hamstrings']),
+  man_maker: m(['shoulders', 'chest', 'quads'], ['upper_back', 'triceps']),
+  kettlebell_clean: m(['glutes', 'hamstrings'], ['upper_back', 'forearms']),
+  kettlebell_snatch: m(['glutes', 'shoulders'], ['hamstrings', 'forearms']),
+  toes_to_bar: m(['abs'], ['forearms', 'upper_back']),
+  knees_to_elbows: m(['abs'], ['forearms']),
+  chest_to_bar_pull_up: m(['upper_back'], ['biceps', 'forearms']),
+  bar_muscle_up: m(['upper_back', 'triceps'], ['biceps', 'chest']),
+  ring_muscle_up: m(['upper_back', 'triceps'], ['biceps', 'chest']),
+  ring_dip: m(['chest', 'triceps'], ['shoulders']),
+  wall_walk: m(['shoulders'], ['abs', 'triceps']),
+  rope_climb: m(['upper_back', 'biceps', 'forearms'], ['abs']),
+  ghd_sit_up: m(['abs'], ['quads']),
+  double_under: m(['calves'], ['forearms', 'shoulders']),
+  single_under: m(['calves'], ['forearms']),
+  box_step_over: m(['quads', 'glutes'], ['calves']),
+  box_jump_over: m(['quads', 'calves'], ['glutes']),
+  burpee_over_bar: m(['quads', 'chest'], ['shoulders', 'abs']),
+  burpee_box_jump_over: m(['quads', 'chest'], ['calves', 'shoulders']),
+  broad_jump: m(['quads', 'glutes'], ['calves']),
+  sled_pull: m(['upper_back', 'hamstrings'], ['glutes', 'forearms']),
+  sandbag_clean: m(['glutes', 'upper_back'], ['hamstrings', 'biceps']),
+  ball_over_shoulder: m(['glutes', 'lower_back'], ['upper_back', 'biceps']),
+  yoke_carry: m(['quads', 'upper_back'], ['abs', 'glutes']),
+  row: m(['upper_back', 'quads'], ['glutes', 'hamstrings', 'biceps']),
+  ski_erg: m(['upper_back', 'triceps'], ['abs']),
+  assault_bike: m(['quads'], ['glutes', 'shoulders']),
+  run: m(['quads', 'calves'], ['hamstrings', 'glutes']),
+  shuttle_run: m(['quads', 'calves'], ['glutes']),
+  swim: m(['upper_back', 'shoulders'], ['abs', 'triceps']),
+  handstand_walk: m(['shoulders'], ['triceps', 'abs']),
+  bear_crawl: m(['shoulders', 'abs'], ['quads']),
 };
 
 /** What a movement group works, for custom exercises whose owner picked no muscles. */
@@ -168,10 +214,10 @@ export function musclesFor(exerciseKey: string, picked?: PickedMuscles | null): 
  * works, half a set for each one that helps. Warm-ups don't count.
  * `custom` maps a custom exercise key to the muscles its owner picked.
  */
-export function muscleSets(sets: readonly { exerciseKey: string; isWarmup: boolean }[], custom: ReadonlyMap<string, PickedMuscles> = new Map()): Record<Muscle, number> {
+export function muscleSets(sets: readonly { exerciseKey: string; isWarmup: boolean; style?: string | null }[], custom: ReadonlyMap<string, PickedMuscles> = new Map()): Record<Muscle, number> {
   const out = Object.fromEntries(MUSCLES.map((k) => [k, 0])) as Record<Muscle, number>;
   for (const s of sets) {
-    if (s.isWarmup) continue;
+    if (s.isWarmup || s.style === 'missed' || getExercise(s.exerciseKey)?.mode === 'cardio') continue;
     const worked = musclesFor(s.exerciseKey, custom.get(s.exerciseKey));
     if (!worked) continue;
     for (const k of worked.primary) out[k] += 1;

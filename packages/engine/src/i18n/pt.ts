@@ -9,6 +9,12 @@ import { PT_PRACTICE } from './pt-practice.js';
 import { PT_SIGNATURE } from '../content/signature.js';
 
 export const PT: Record<string, string> = {
+  'Strict': 'Estrito',
+  'Kipping': 'Kipping',
+  'Butterfly': 'Butterfly',
+  'Unbroken': 'Sem parar',
+  'Touch-and-go': 'Touch-and-go',
+  'Deficit': 'Défice',
   ...PT_PRACTICE,
   ...PT_SIGNATURE,
   'Sessions': 'Sessões',
@@ -89,6 +95,8 @@ export const PT: Record<string, string> = {
   // engine/src/belts/journey.ts
   'Youth belts end at {0}. From 16, athletes wear adult belts. It is recorded and held for review.': 'Os cintos juvenis terminam em {0}. A partir dos 16, os atletas usam cintos de adulto. Fica registado e em revisão.',
   'The usual minimum is {0} before this{1}; your record shows {2}. It is recorded and held for review, or counts in full once your coach confirms it.': 'O mínimo habitual é {0} antes disto{1}; o teu registo mostra {2}. Fica registado e em revisão, ou conta por inteiro quando o teu treinador o confirmar.',
+  'The WOD time is longer than the whole session.': 'O tempo do WOD é maior do que o treino todo.',
+  'This benchmark score is beyond what top athletes manage. It is recorded and held for review.': 'Este resultado está acima do que os melhores atletas conseguem. Fica registado e em revisão.',
   'This is lower than a grade you recorded earlier. Your current grade is always the most recent entry.': 'Isto é inferior a uma graduação que registaste antes. A tua graduação atual é sempre a entrada mais recente.',
   'This skips a belt. If you held the one in between, record it too so your timeline is complete.': 'Isto salta um cinto. Se tiveste o intermédio, regista-o também para o teu percurso ficar completo.',
   // engine/src/config/activities.ts
@@ -1468,6 +1476,9 @@ export const PT: Record<string, string> = {
   'approved': 'aprovado',
   'A review of this result is already waiting.': 'Já há uma revisão deste resultado à espera.',
   'A staff reviewer will check the evidence and update this result. Until then it remains flagged and does not award normal progression.': 'Um revisor da equipa vai verificar as provas e atualizar este resultado. Até lá continua sinalizado e não dá progressão normal.',
+  'This activity could not be added.': 'Não foi possível adicionar esta atividade.',
+  'This activity was already added.': 'Esta atividade já foi adicionada.',
+  'This activity was discarded.': 'Esta atividade foi descartada.',
   'Review request not found or already decided.': 'Pedido de revisão não encontrado ou já decidido.',
   'Review item not found.': 'Item de revisão não encontrado.',
   'This review has already been decided.': 'Esta revisão já foi decidida.',
@@ -2337,6 +2348,7 @@ export const PT: Record<string, string> = {
   'Event name': 'Nome do evento',
   'Porto Half Marathon 2026': 'Meia Maratona do Porto 2026',
   'Result': 'Resultado',
+  'HARDEST GRADE': 'GRAU MAIS DIFÍCIL',
   '1:24:10, or Gold, under 73 kg': '1:24:10, ou Ouro, -73 kg',
   'Date': 'Data',
   'Placing (optional)': 'Classificação (opcional)',

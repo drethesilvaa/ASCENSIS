@@ -1,9 +1,9 @@
-import { EXERCISES, getExercise, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
+import { EXERCISES, getExercise, matchesExercise, SET_LIMITS, SET_STYLE_NAMES, stylesFor, TEMPO_PATTERN, type ExerciseDef, type ExerciseMode, type StrengthSet } from '@ascensis/engine';
 import { useT, trMaybe } from '@/lib/i18n';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useScreenInsets } from '@/lib/screenInsets';
-import { Button, Chip, Field, Icon, IconButton, Row, T } from '@/components/ui';
+import { Button, Chip, Field, Icon, IconButton, NumberField, Row, T } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 import { fetchLastSets } from '@/api/training';
 import type { TrackAKey } from '@/locales/track-a';
@@ -17,7 +17,10 @@ import { focusTarget, insertSet, type FocusRequest } from '@/lib/setRows';
 const GROUP_LABEL: Record<string, TrackAKey> = { legs: 'a.sets.group.legs', push: 'a.sets.group.push', pull: 'a.sets.group.pull', core: 'a.sets.group.core', olympic: 'a.sets.group.olympic', full_body: 'a.sets.group.full_body' };
 
 /** A set counts once it has reps, or seconds for a hold. Empty sets are never saved. */
-export const isSetFilled = (s: StrengthSet) => (s.holdSec != null ? s.holdSec > 0 : s.reps > 0);
+export const isSetFilled = (s: StrengthSet) => {
+  if (getExercise(s.exerciseKey)?.mode === 'cardio') return !!(s.distanceM || s.calories);
+  return s.holdSec != null ? s.holdSec > 0 : s.reps > 0;
+};
 
 /**
  * Reads a set count and reps typed into a custom exercise name, so
@@ -125,6 +128,27 @@ function RestTimer({ until, total, onDone, onAdjust }: { until: number; total: n
   );
 }
 
+/** The details CrossFit boards write next to a set. All optional. */
+function SetOptions({ set, mode, tall, onChange }: { set: StrengthSet; mode: ExerciseMode; tall: boolean; onChange: (p: Partial<StrengthSet>) => void }) {
+  const { t } = useT();
+  const [tempo, setTempo] = useState(set.tempo ?? '');
+  return (
+    <View style={{ marginBottom: space.md, gap: space.sm }}>
+      <View style={styles.chips}>
+        {stylesFor(mode).map((style) => <Chip key={style} label={SET_STYLE_NAMES[style]} selected={set.style === style} onPress={() => onChange({ style: set.style === style ? null : style })} />)}
+      </View>
+      {mode === 'load' ? (
+        <Row gap={space.sm} align="flex-start">
+          <View style={{ flex: 1 }}><NumberField label={t('a.sets.percent')} unit="%" value={set.percent1rm ?? null} onChange={(v) => onChange({ percent1rm: v ? Math.min(SET_LIMITS.percent1rmMax, v) : null })} decimals={false} /></View>
+          <View style={{ flex: 1 }}><Field label={t('a.sets.tempo')} value={tempo} onChangeText={(text) => { const next = text.toUpperCase(); setTempo(next); onChange({ tempo: TEMPO_PATTERN.test(next) ? next : null }); }} placeholder="31X1" maxLength={4} autoCapitalize="characters" /></View>
+        </Row>
+      ) : null}
+      {tall ? <NumberField label={t('a.sets.height')} unit="cm" value={set.heightCm ?? null} onChange={(v) => onChange({ heightCm: v ? Math.min(SET_LIMITS.heightCmMax, v) : null })} decimals={false} /> : null}
+      {mode === 'load' ? <Field label={t('a.sets.complex')} value={set.complex ?? ''} onChangeText={(complex) => onChange({ complex: complex || null })} placeholder={t('a.sets.complexPlaceholder')} maxLength={SET_LIMITS.complexMax} /> : null}
+    </View>
+  );
+}
+
 /**
  * Strength set editor: pick an exercise, then add sets. "Add set" copies the
  * previous set, so a typical 3×5 is three taps. A newly picked exercise is
@@ -145,6 +169,8 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
 }) {
   const { t } = useT();
   const [picking, setPicking] = useState(false);
+  /** The set whose options (style, tempo, %1RM, height, complex) are open. */
+  const [detail, setDetail] = useState<number | null>(null);
   const units = useUnits();
   const insets = useScreenInsets();
   const [search, setSearch] = useState('');
@@ -231,6 +257,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
     const last = [...sets].reverse().find((s) => s.exerciseKey === exerciseKey);
     const mode = getExercise(exerciseKey)?.mode ?? customExercises.find((e) => e.key === exerciseKey)?.mode;
     const next: StrengthSet = last ? { ...last, isWarmup: false } : { exerciseKey, reps: mode === 'hold' ? 1 : 0, weightKg: 0, holdSec: mode === 'hold' ? 0 : null };
+    setDetail(null);
     // Keep sets of one exercise together.
     const added = insertSet(sets, next);
     onChange(added.sets);
@@ -247,7 +274,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
         const prev = exercises[exerciseKey];
         if (!prev?.sets.length) return;
         // Replaces the blank set just added. The lookup is one quick request; edits made in that instant are overwritten.
-        onChange([...before, ...prev.sets.map((p) => ({ exerciseKey, reps: p.reps, weightKg: p.weightKg, holdSec: p.holdSec, isWarmup: false }))]);
+        onChange([...before, ...prev.sets.map((p) => ({ exerciseKey, reps: p.reps, weightKg: p.weightKg, holdSec: p.holdSec, distanceM: p.distanceM, calories: p.calories, isWarmup: false }))]);
         setLastTime((m) => ({ ...m, [exerciseKey]: prev.startedAt.slice(0, 10) }));
       })
       .catch(() => undefined);
@@ -258,7 +285,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
     else firstInputs.current.delete(index);
   };
 
-  const options = [...EXERCISES, ...customExercises].filter((e) => (!bodyweightOnly || e.mode !== 'load') && e.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const options = [...EXERCISES, ...customExercises].filter((e) => (!bodyweightOnly || e.mode !== 'load') && matchesExercise(e, search));
   const groups = [...new Set(options.map((e) => e.group))];
 
   return (
@@ -274,11 +301,12 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
           <View key={key} style={styles.exercise}>
             <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
               <T variant="heading" style={{ flex: 1 }}>{exercise?.name ?? key}</T>
-              <IconButton name="trash" label={t('a.sets.removeExercise', { name: exercise?.name ?? key })} onPress={() => onChange(sets.filter((s) => s.exerciseKey !== key))} color={colors.textFaint} />
+              <IconButton name="trash" label={t('a.sets.removeExercise', { name: exercise?.name ?? key })} onPress={() => { setDetail(null); onChange(sets.filter((s) => s.exerciseKey !== key)); }} color={colors.textFaint} />
             </Row>
             {sets.map((set, index) =>
               set.exerciseKey !== key ? null : (
-                <Row key={index} gap={space.sm} align="flex-start" style={{ marginBottom: space.sm }}>
+                <View key={index}>
+                <Row gap={space.sm} align="flex-start" style={{ marginBottom: space.sm }}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={trMaybe(set.isWarmup ? t('a.sets.warmupSet') : t('a.sets.workingSet'))}
@@ -288,18 +316,27 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                   </Pressable>
                   {exercise?.mode === 'hold' ? (
                     <Cell label={t('a.sets.seconds')} value={set.holdSec ? String(set.holdSec) : ''} onChange={(v) => update(index, { holdSec: Number(v) || 0, reps: 1 })} missing={!isSetFilled(set)} inputRef={firstInputRef(index)} />
+                  ) : exercise?.mode === 'cardio' ? (
+                    <>
+                      <Cell label={t('a.sets.metres')} value={set.distanceM ? String(set.distanceM) : ''} onChange={(v) => update(index, { distanceM: Number(v) || null, reps: Number(v) || set.calories ? 1 : 0 })} missing={!isSetFilled(set)} inputRef={firstInputRef(index)} />
+                      <Cell label={t('a.sets.cals')} value={set.calories ? String(set.calories) : ''} onChange={(v) => update(index, { calories: Number(v) || null, reps: Number(v) || set.distanceM ? 1 : 0 })} missing={!isSetFilled(set)} />
+                    </>
                   ) : (
                     <>
                       <Cell label={t('a.sets.reps')} value={set.reps ? String(set.reps) : ''} onChange={(v) => update(index, { reps: Number(v) || 0 })} missing={!isSetFilled(set)} inputRef={firstInputRef(index)} />
                       <Cell label={weightLabel(units.weight, exercise?.mode === 'bodyweight')} value={set.weightKg ? String(weightIn(set.weightKg, units.weight, 2)) : ''} onChange={(v) => update(index, { weightKg: parseWeight(Number(v) || 0, units.weight) })} decimal />
+                      {getExercise(set.exerciseKey)?.carry ? <Cell label={t('a.sets.metres')} value={set.distanceM ? String(set.distanceM) : ''} onChange={(v) => update(index, { distanceM: Number(v) || null, reps: set.reps || (Number(v) ? 1 : 0) })} /> : null}
                     </>
                   )}
                   <Cell label={t('a.sets.rpe')} value={set.effort != null ? String(set.effort) : ''} onChange={(v) => update(index, { effort: parseEffort(v), rpe: undefined })} flex={0.75} />
-                  <IconButton name="close" label={t('a.sets.removeSet')} onPress={() => onChange(sets.filter((_, i) => i !== index))} color={colors.textFaint} />
+                  {exercise?.mode !== 'cardio' ? <IconButton name="edit" label={t('a.sets.options')} onPress={() => setDetail(detail === index ? null : index)} color={set.style || set.tempo || set.percent1rm || set.heightCm || set.complex ? colors.gold : colors.textFaint} /> : null}
+                  <IconButton name="close" label={t('a.sets.removeSet')} onPress={() => { setDetail(null); onChange(sets.filter((_, i) => i !== index)); }} color={colors.textFaint} />
                 </Row>
+                {detail === index ? <SetOptions set={set} mode={exercise?.mode ?? 'load'} tall={key.includes('box')} onChange={(p) => update(index, p)} /> : null}
+                </View>
               ),
             )}
-            {sets.some((s) => s.exerciseKey === key && !isSetFilled(s)) ? <T variant="tiny" color={colors.warning} style={{ marginBottom: space.xs }}>{exercise?.mode === 'hold' ? t('a.sets.emptyHold') : t('a.sets.emptyReps')}</T> : null}
+            {sets.some((s) => s.exerciseKey === key && !isSetFilled(s)) ? <T variant="tiny" color={colors.warning} style={{ marginBottom: space.xs }}>{exercise?.mode === 'hold' ? t('a.sets.emptyHold') : exercise?.mode === 'cardio' ? t('a.sets.emptyCardio') : t('a.sets.emptyReps')}</T> : null}
             {lastTime[key] ? <T variant="tiny" style={{ marginBottom: space.xs }}>{t('a.sets.prefilled', { date: lastTime[key] })}</T> : null}
             <Button label={t('a.sets.addSet')} icon="plus" variant="ghost" small onPress={() => addSet(key)} style={{ alignSelf: 'flex-start' }} />
           </View>
@@ -351,7 +388,7 @@ export function SetsEditor({ sets, onChange, bodyweightOnly, compactPicker = fal
                 </View>
                 <T variant="label" style={{ marginBottom: space.sm, marginTop: space.md }}>{t('a.sets.trackAs')}</T>
                 <View style={styles.chips}>
-                  {(['load', 'bodyweight', 'hold'] as const).map((mode) => <Chip key={mode} label={t(`a.sets.mode.${mode}`)} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
+                  {(['load', 'bodyweight', 'hold', 'cardio'] as const).map((mode) => <Chip key={mode} label={t(`a.sets.mode.${mode}`)} selected={customMode === mode} onPress={() => setCustomMode(mode)} />)}
                 </View>
                 <View style={{ marginTop: space.lg }}>
                   <MusclePicker value={customMuscles} onChange={setCustomMuscles} />

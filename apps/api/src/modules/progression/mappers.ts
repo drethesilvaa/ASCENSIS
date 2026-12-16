@@ -10,7 +10,7 @@ export function toEngineActivity(row: Activity & { sets?: ActivitySet[] }): Acti
   if (row.sets && row.sets.length > 0) {
     metrics.sets = [...row.sets]
       .sort((a, b) => a.position - b.position)
-      .map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, rpe: s.rpe, restSec: s.restSec, isWarmup: s.isWarmup }));
+      .map((s) => ({ exerciseKey: s.exerciseKey, reps: s.reps, weightKg: s.weightKg, holdSec: s.holdSec, rpe: s.rpe, restSec: s.restSec, distanceM: s.distanceM, calories: s.calories, style: s.style, tempo: s.tempo, percent1rm: s.percent1rm, heightCm: s.heightCm, complex: s.complex, isWarmup: s.isWarmup, ...(s.fromWod ? { fromWod: true } : {}) }));
   }
   return {
     id: row.id,

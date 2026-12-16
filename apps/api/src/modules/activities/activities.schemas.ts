@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BJJ_LIMITS, MATCH_LIMITS, ROUTE_MAX_LENGTH } from '@ascensis/engine';
+import { BJJ_LIMITS, MATCH_LIMITS, ROUTE_MAX_LENGTH, SET_LIMITS, SET_STYLES, TEMPO_PATTERN, WOD_DIVISIONS, WOD_FORMATS, WOD_LIMITS } from '@ascensis/engine';
 import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
@@ -17,6 +17,13 @@ export const setSchema = z.object({
   /** Effort on the app's 0–100 scale. Converted to `rpe` (1–10) here and not stored itself; it wins over `rpe` when both are sent. */
   effort: num(0, 100).nullish(),
   restSec: z.number().int().min(0).max(7200).nullish(),
+  distanceM: z.number().int().min(0).max(SET_LIMITS.distanceMMax).nullish(),
+  calories: z.number().int().min(0).max(SET_LIMITS.caloriesMax).nullish(),
+  style: z.enum(SET_STYLES).nullish(),
+  tempo: z.string().trim().toUpperCase().regex(TEMPO_PATTERN).nullish(),
+  percent1rm: z.number().int().min(1).max(SET_LIMITS.percent1rmMax).nullish(),
+  heightCm: z.number().int().min(1).max(SET_LIMITS.heightCmMax).nullish(),
+  complex: z.string().trim().max(SET_LIMITS.complexMax).nullish(),
   isWarmup: z.boolean().default(false),
 }).transform(({ effort, ...set }) => (effort == null ? set : { ...set, rpe: effortToRpe(effort) }));
 
@@ -64,6 +71,29 @@ export const matchSchema = z.object({
   opponent: z.string().trim().max(MATCH_LIMITS.opponentMax).nullish(),
 });
 
+const wodBlockSchema = z.object({
+  kind: z.enum(['run', 'station']),
+  name: z.string().trim().max(60).optional(),
+  exerciseKey: z.string().max(80).optional(),
+  reps: z.number().int().min(1).max(1000).optional(),
+  weightKg: z.number().min(0).max(2000).optional(),
+  distanceM: z.number().int().min(1).max(50_000).optional(),
+  durationSec: z.number().int().min(1).max(7200).optional(),
+  calories: z.number().int().min(1).max(1000).optional(),
+});
+
+const wodSchema = z.object({
+  format: z.enum(WOD_FORMATS),
+  division: z.enum(WOD_DIVISIONS).nullish(),
+  capped: z.boolean().nullish(),
+  extraReps: z.number().int().min(0).max(WOD_LIMITS.extraRepsMax).nullish(),
+  totalReps: z.number().int().min(0).max(WOD_LIMITS.totalRepsMax).nullish(),
+  loadKg: z.number().min(0).max(WOD_LIMITS.loadKgMax).nullish(),
+  scalingNote: z.string().trim().max(WOD_LIMITS.noteMax).nullish(),
+  timeSec: z.number().int().min(1).max(WOD_LIMITS.timeSecMax).nullish(),
+  blocks: z.array(wodBlockSchema).max(WOD_LIMITS.blocksMax).nullish(),
+});
+
 const metricsObject = z
   .object({
     steps: num(0, 2_000_000).nullish(),
@@ -84,6 +114,7 @@ const metricsObject = z
     rounds: num(0, 500).nullish(),
     bjj: bjjSchema.nullish(),
     match: matchSchema.nullish(),
+    wod: wodSchema.nullish(),
   });
 
 /** Metrics of a new activity: absent means "none". */

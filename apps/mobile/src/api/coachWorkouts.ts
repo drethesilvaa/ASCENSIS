@@ -83,7 +83,7 @@ export interface WorkoutResult {
     durationSec: number;
     metrics: Record<string, unknown> | null;
     notes: string | null;
-    sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; rpe: number | null; isWarmup: boolean }[];
+    sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; rpe: number | null; distanceM?: number | null; calories?: number | null; isWarmup: boolean }[];
   } | null;
 }
 

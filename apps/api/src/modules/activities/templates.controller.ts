@@ -11,6 +11,8 @@ const templateSet = z.object({
   reps: z.number().int().min(0).max(ACTIVITY_LIMITS.maxSetReps),
   weightKg: z.number().min(0).max(ACTIVITY_LIMITS.maxSetWeightKg).optional(),
   holdSec: z.number().int().min(0).max(ACTIVITY_LIMITS.maxHoldSec).optional(),
+  distanceM: z.number().int().min(0).max(100_000).optional(),
+  calories: z.number().int().min(0).max(5000).optional(),
 });
 const payloadSchema = z.object({
   exercises: z.array(z.object({ exerciseKey: z.string().min(1).max(80), sets: z.array(templateSet).min(1).max(20) })).min(1).max(20),
@@ -85,16 +87,16 @@ export class TemplatesController {
   /** The working sets from the most recent session of each exercise. */
   @Get('exercises/last')
   async lastSets(@CurrentUser() user: AuthUser, @Query(new ZodPipe(lastSetsQuery)) query: z.infer<typeof lastSetsQuery>) {
-    const out: Record<string, { activityId: string; startedAt: Date; sets: { reps: number; weightKg: number; holdSec: number | null }[] }> = {};
+    const out: Record<string, { activityId: string; startedAt: Date; sets: { reps: number; weightKg: number; holdSec: number | null; distanceM?: number; calories?: number }[] }> = {};
     for (const key of query.keys) {
       const latest = await this.prisma.activitySet.findFirst({
-        where: { exerciseKey: key, isWarmup: false, activity: { userId: user.id, deletedAt: null, status: { in: ['accepted', 'flagged'] } } },
+        where: { exerciseKey: key, isWarmup: false, fromWod: false, activity: { userId: user.id, deletedAt: null, status: { in: ['accepted', 'flagged'] } } },
         orderBy: [{ activity: { startedAt: 'desc' } }],
         select: { activityId: true, activity: { select: { startedAt: true } } },
       });
       if (!latest) continue;
-      const sets = await this.prisma.activitySet.findMany({ where: { activityId: latest.activityId, exerciseKey: key, isWarmup: false }, orderBy: { position: 'asc' }, select: { reps: true, weightKg: true, holdSec: true } });
-      out[key] = { activityId: latest.activityId, startedAt: latest.activity.startedAt, sets };
+      const sets = await this.prisma.activitySet.findMany({ where: { activityId: latest.activityId, exerciseKey: key, isWarmup: false, fromWod: false }, orderBy: { position: 'asc' }, select: { reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true } });
+      out[key] = { activityId: latest.activityId, startedAt: latest.activity.startedAt, sets: sets.map(({ distanceM, calories, ...set }) => ({ ...set, ...(distanceM ? { distanceM } : {}), ...(calories ? { calories } : {}) })) };
     }
     return { exercises: out };
   }

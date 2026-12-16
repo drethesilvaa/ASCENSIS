@@ -7,15 +7,16 @@ import { formatAssessmentValue, formatDate, relativeTime } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, space } from '@/theme';
 
-type Category = 'strength' | 'running' | 'cycling' | 'swimming' | 'other';
+type Category = 'strength' | 'running' | 'cycling' | 'swimming' | 'wod' | 'other';
 const CATEGORY: Record<Category, { label: string; icon: IconName }> = {
   strength: { label: 'Strength', icon: 'dumbbell' },
   running: { label: 'Running', icon: 'run' },
   cycling: { label: 'Cycling', icon: 'bike' },
   swimming: { label: 'Swimming', icon: 'swim' },
+  wod: { label: 'WODs', icon: 'bolt' },
   other: { label: 'Other', icon: 'bolt' },
 };
-const ORDER: Category[] = ['strength', 'running', 'cycling', 'swimming', 'other'];
+const ORDER: Category[] = ['strength', 'running', 'cycling', 'swimming', 'wod', 'other'];
 
 /** Record keys carry their family as a prefix: e1rm:, reps:, hold:, run…, ride…, swim…. */
 function categoryOf(key: string): Category {
@@ -23,6 +24,7 @@ function categoryOf(key: string): Category {
   if (key.startsWith('run')) return 'running';
   if (key.startsWith('ride')) return 'cycling';
   if (key.startsWith('swim')) return 'swimming';
+  if (key.startsWith('wod:')) return 'wod';
   return 'other';
 }
 
@@ -50,7 +52,8 @@ export default function Records() {
             const prev = (recent).slice(i + 1).find((x) => x.key === e.key);
             if (!prev) return null;
             const d = Math.abs(e.value - prev.value);
-            if (d === 0) return null;
+            // A difference between two AMRAP scores is not a number of rounds.
+            if (d === 0 || e.unit === 'rounds') return null;
             return `${lowerIsBetter(e.unit) ? '−' : '+'}${formatAssessmentValue(d, e.unit, units)}`;
           };
           const month = recent.filter((r) => Date.parse(r.achievedAt) >= now - 30 * DAY).length;

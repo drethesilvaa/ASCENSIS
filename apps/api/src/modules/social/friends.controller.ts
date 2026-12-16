@@ -1,5 +1,6 @@
+import { isWorkingSet } from '@ascensis/engine';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { attributesForAssessment, getAssessmentType, type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor } from '@ascensis/engine';
+import { attributesForAssessment, getAssessmentType, type BjjSession, publicBjj, CORE_ATTRIBUTES, friendVisibleRoute, getDiscipline, getGame, LIFESTYLE_ATTRIBUTES, MIND_ATTRIBUTES, getRace, getRank, localDateFor, type WodResult } from '@ascensis/engine';
 import { earnedTrophyTiles, trophyTileTotal } from './trophyCounts.js';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../../common/auth.js';
@@ -20,7 +21,7 @@ const challengeKind = (objective: unknown): string => {
 export type PhotoActivityRow = {
   typeKey: string; startedAt: Date; localDate: string; durationSec: number; metrics: unknown;
   source: string; sourceApp: string | null; sourceDevice: string | null;
-  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; isWarmup: boolean }[];
+  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; distanceM?: number | null; calories?: number | null; style?: string | null; isWarmup: boolean }[];
 };
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
@@ -34,7 +35,7 @@ export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; he
   const base = { typeKey: a.typeKey, startedAt: a.startedAt, localDate: a.localDate };
   if (!allow.details) return base;
   const m = (a.metrics ?? {}) as Record<string, unknown>;
-  const working = a.sets.filter((set) => !set.isWarmup);
+  const working = a.sets.filter(isWorkingSet);
   return {
     ...base,
     durationSec: a.durationSec,
@@ -52,10 +53,12 @@ export function photoActivity(a: PhotoActivityRow, allow: { details: boolean; he
       avgHeartRate: allow.heartRate ? num(m.avgHeartRate) : null,
       maxHeartRate: allow.heartRate ? num(m.maxHeartRate) : null,
       sets: working.length || null,
-      volumeKg: num(working.reduce((sum, set) => sum + set.reps * set.weightKg, 0)),
+      // A carry or sled load is not lifted volume: those sets are told by their distance.
+      volumeKg: num(working.reduce((sum, set) => sum + (set.distanceM || set.calories ? 0 : set.reps * set.weightKg), 0)),
     },
     // The result and score only, and only when the athlete shares match results: the opponent's name stays private.
     ...(allow.match ? publicMatch(m.match) : {}),
+    ...publicWod(m.wod),
     // What was done, exercise by exercise (working sets only, in logged order): the WOD's movements
     // or the lifts. Per-set effort stays private, like the session's own RPE.
     exercises: exerciseBreakdown(working),
@@ -72,9 +75,19 @@ export function publicMatch(raw: unknown): { match: { result: string | null; sco
   return { match: { result: m.result, scoreFor: score(m.scoreFor), scoreAgainst: score(m.scoreAgainst) } };
 }
 
+/** A WOD's score as friends see it: never the free-text note on what was changed. */
+export function publicWod(raw: unknown): { wod: Pick<WodResult, 'format' | 'division' | 'capped' | 'extraReps' | 'totalReps' | 'loadKg' | 'timeSec'> } | Record<string, never> {
+  const w = raw as WodResult | null | undefined;
+  if (!w?.format) return {};
+  const { format, division, capped, extraReps, totalReps, loadKg, timeSec } = w;
+  return { wod: { format, division, capped, extraReps, totalReps, loadKg, timeSec } };
+}
+
 /** Working sets grouped by exercise, keeping the order the athlete logged them in. */
 function exerciseBreakdown(sets: PhotoActivityRow['sets']) {
-  const out: { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }[] = [];
+  /** Only the sets that have them carry distance or calories. */
+  const ground = (s: { distanceM?: number | null; calories?: number | null }) => ({ ...(s.distanceM ? { distanceM: s.distanceM } : {}), ...(s.calories ? { calories: s.calories } : {}) });
+  const out: { exerciseKey: string; sets: { reps: number; weightKg: number; holdSec: number | null; distanceM?: number | null; calories?: number | null }[] }[] = [];
   for (const set of sets) {
     let entry = out.find((e) => e.exerciseKey === set.exerciseKey);
     if (!entry) out.push(entry = { exerciseKey: set.exerciseKey, sets: [] });
@@ -204,7 +217,7 @@ export class FriendsController {
       take: query.limit + 1,
       select: {
         id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
-        sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
+        sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true, style: true, isWarmup: true } },
         photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
         route: { select: { polyline: true } },
       },
@@ -413,7 +426,7 @@ export class FriendsController {
         where: { id: activityId, userId, status: 'accepted', deletedAt: null, category: { in: ['fitness', 'sport'] } },
         select: {
           id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
-          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
+          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true, style: true, isWarmup: true } },
           photos: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } },
           route: { select: { polyline: true } },
         },
@@ -509,7 +522,7 @@ export class FriendsController {
       this.prisma.activity.groupBy({ by: ['disciplineKey'], where: { ...activityWhere, disciplineKey: { not: null } }, _count: { _all: true }, orderBy: { _count: { disciplineKey: 'desc' } }, take: 5 }),
       this.prisma.userAchievement.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' }, take: 3, include: { achievement: { select: { title: true, description: true, icon: true } } } }),
       this.prisma.recordEntry.findMany({ where: { userId, isRecord: true }, orderBy: { achievedAt: 'desc' }, take: 3, select: { label: true, value: true, unit: true, achievedAt: true } }),
-      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } } } } } }) : Promise.resolve([]),
+      visibility.photos ? this.prisma.activityPhoto.findMany({ where: photoWhere, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, caption: true, createdAt: true, activity: { select: { id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true, style: true, isWarmup: true } } } } } }) : Promise.resolve([]),
       visibility.photos ? this.prisma.activityPhoto.count({ where: photoWhere }) : Promise.resolve(0),
       friendIds(this.prisma, viewerId),
       friendIds(this.prisma, userId),
@@ -527,7 +540,7 @@ export class FriendsController {
         take: 20,
         select: {
           id: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true,
-          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } },
+          sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true, style: true, isWarmup: true } },
           photos: visibility.photos ? { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, caption: true, createdAt: true } } : false,
         },
       }) : Promise.resolve([]),

@@ -600,6 +600,8 @@ model OrganisationMember {
   joinedAt          DateTime     @default(now())
   /// Creator clubs: the member chose to appear, by character name, on the club leaderboard. Off until they turn it on.
   showOnLeaderboard Boolean      @default(false)
+  /// The member chose to share their benchmark WOD bests with this organisation. Separate from the XP table: a different thing to agree to.
+  showOnWodBoard    Boolean      @default(false)
   organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1054,6 +1056,14 @@ model ActivitySet {
   rpe         Float?
   restSec     Int?
   isWarmup    Boolean @default(false)
+  distanceM   Int?
+  calories    Int?
+  style       String?
+  tempo       String?
+  percent1rm  Int?
+  heightCm    Int?
+  complex     String?
+  fromWod     Boolean @default(false)
 
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 

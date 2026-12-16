@@ -203,7 +203,6 @@ function StepEditor({ sport, step, onChange, canRemove }: { sport: EnduranceKind
 // ───────────── Hybrid ─────────────
 
 function HybridEditor({ value, onChange, onPreset }: { value: HybridPayload; onChange: (p: HybridPayload) => void; onPreset: (p: (typeof HYBRID_PRESETS)[number]) => void }) {
-  const setBlock = (i: number, b: HybridBlock | null) => onChange({ ...value, blocks: b ? value.blocks.map((x, k) => (k === i ? b : x)) : value.blocks.filter((_, k) => k !== i) });
   return (
     <View>
       <T variant="label" style={{ marginBottom: space.sm }}>Start from</T>
@@ -221,13 +220,24 @@ function HybridEditor({ value, onChange, onPreset }: { value: HybridPayload; onC
         <DurationField label={value.format === 'for_time' ? 'Time cap (optional)' : 'Time'} seconds={value.timeCapSec ?? null} onChange={(s) => onChange({ ...value, timeCapSec: s ?? undefined })} />
       ) : null}
 
-      {value.blocks.map((b, i) => (
+      <BlocksEditor blocks={value.blocks} onChange={(blocks) => onChange({ ...value, blocks })} />
+      <T variant="tiny" color={colors.textMuted} style={{ marginBottom: space.md }}>Your athlete logs it as a WOD, with their time and rounds.</T>
+    </View>
+  );
+}
+
+/** Runs and stations, in order. Also how athletes write down a WOD's prescription. */
+export function BlocksEditor({ blocks, onChange, min = 1 }: { blocks: HybridBlock[]; onChange: (blocks: HybridBlock[]) => void; min?: number }) {
+  const setBlock = (i: number, b: HybridBlock | null) => onChange(b ? blocks.map((x, k) => (k === i ? b : x)) : blocks.filter((_, k) => k !== i));
+  return (
+    <>
+      {blocks.map((b, i) => (
         <Card key={i} style={{ marginBottom: space.md }}>
           <Row style={{ marginBottom: space.sm }} gap={space.xs}>
             <Chip label="Run" icon="run" selected={b.kind === 'run'} onPress={() => setBlock(i, { kind: 'run', distanceM: b.distanceM ?? 1000 })} />
             <Chip label="Station" icon="dumbbell" selected={b.kind === 'station'} onPress={() => setBlock(i, { kind: 'station', name: b.name ?? '', reps: b.reps ?? 10 })} />
             <View style={{ flex: 1 }} />
-            {value.blocks.length > 1 ? <IconButton name="trash" label="Remove" onPress={() => setBlock(i, null)} /> : null}
+            {blocks.length > min ? <IconButton name="trash" label="Remove" onPress={() => setBlock(i, null)} /> : null}
           </Row>
           {b.kind === 'station' ? <Field label="Exercise" value={b.name ?? ''} onChangeText={(name) => setBlock(i, { ...b, name })} placeholder="e.g. Wall balls, Sled push, Row" maxLength={60} /> : null}
           <Row gap={space.sm} align="flex-start">
@@ -243,11 +253,10 @@ function HybridEditor({ value, onChange, onPreset }: { value: HybridPayload; onC
         </Card>
       ))}
       <Row gap={space.sm} style={{ marginBottom: space.md }}>
-        <Button label="Add a run" icon="run" variant="secondary" small onPress={() => onChange({ ...value, blocks: [...value.blocks, { kind: 'run', distanceM: 1000 }] })} style={{ flex: 1 }} />
-        <Button label="Add a station" icon="dumbbell" variant="secondary" small onPress={() => onChange({ ...value, blocks: [...value.blocks, { kind: 'station', name: '', reps: 10 }] })} style={{ flex: 1 }} />
+        <Button label="Add a run" icon="run" variant="secondary" small onPress={() => onChange([...blocks, { kind: 'run', distanceM: 1000 }])} style={{ flex: 1 }} />
+        <Button label="Add a station" icon="dumbbell" variant="secondary" small onPress={() => onChange([...blocks, { kind: 'station', name: '', reps: 10 }])} style={{ flex: 1 }} />
       </Row>
-      <T variant="tiny" color={colors.textMuted} style={{ marginBottom: space.md }}>Your athlete logs it as a WOD, with their time and rounds.</T>
-    </View>
+    </>
   );
 }
 

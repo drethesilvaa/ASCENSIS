@@ -92,6 +92,7 @@ describe('friends feed', () => {
       durationSec: 20 * 60,
       metrics: {
         label: 'Cindy', rounds: 12,
+        wod: { format: 'amrap', division: 'scaled', extraReps: 4, scalingNote: 'banded pull-ups' },
         sets: [
           { exerciseKey: 'pull_up', reps: 5, weightKg: 0, rpe: 9 },
           { exerciseKey: 'air_squat', reps: 15, weightKg: 0 },
@@ -107,6 +108,9 @@ describe('friends feed', () => {
       { exerciseKey: 'air_squat', sets: [{ reps: 15, weightKg: 0, holdSec: null }] },
     ]);
     expect(JSON.stringify(wod.activity.exercises)).not.toContain('rpe');
+    // The score is shared; the note on what was changed is not.
+    expect(wod.activity.wod).toEqual({ format: 'amrap', division: 'scaled', extraReps: 4 });
+    expect(JSON.stringify(wod)).not.toContain('banded');
   });
 
   it("opens a friend's session without a photo in full, and only for friends who share it", async () => {

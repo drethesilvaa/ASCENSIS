@@ -9,7 +9,7 @@ import { colors, space } from '@/theme';
 
 /** Template payload → editable sets. */
 export function setsFromTemplate(t: WorkoutTemplate): StrengthSet[] {
-  return t.payload.exercises.flatMap((e) => e.sets.map((s) => ({ exerciseKey: e.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, isWarmup: false })));
+  return t.payload.exercises.flatMap((e) => e.sets.map((s) => ({ exerciseKey: e.exerciseKey, reps: s.reps, weightKg: s.weightKg ?? 0, holdSec: s.holdSec ?? null, distanceM: s.distanceM ?? null, calories: s.calories ?? null, isWarmup: false })));
 }
 
 export function payloadFrom(sets: StrengthSet[]): WorkoutTemplate['payload'] {
@@ -17,7 +17,7 @@ export function payloadFrom(sets: StrengthSet[]): WorkoutTemplate['payload'] {
   return {
     exercises: order.map((exerciseKey) => ({
       exerciseKey,
-      sets: sets.filter((s) => s.exerciseKey === exerciseKey && !s.isWarmup).map((s) => ({ reps: s.reps, ...(s.weightKg ? { weightKg: s.weightKg } : {}), ...(s.holdSec ? { holdSec: s.holdSec } : {}) })),
+      sets: sets.filter((s) => s.exerciseKey === exerciseKey && !s.isWarmup).map((s) => ({ reps: s.reps, ...(s.weightKg ? { weightKg: s.weightKg } : {}), ...(s.holdSec ? { holdSec: s.holdSec } : {}), ...(s.distanceM ? { distanceM: s.distanceM } : {}), ...(s.calories ? { calories: s.calories } : {}) })),
     })).filter((e) => e.sets.length > 0),
   };
 }

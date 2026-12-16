@@ -233,6 +233,12 @@ export const useJoinCreatorClub = () =>
 export const useClubPreview = (code: string | undefined) =>
   useQuery<ClubPreview, Error>({ queryKey: ['club-preview', code], queryFn: () => api<ClubPreview>(`/creators/codes/${encodeURIComponent(code ?? '')}`, { anonymous: true }), enabled: !!code && /^[A-Z0-9]{3,20}$/.test(code) });
 export const useClubLeaderboard = (id: string | undefined) => get<ClubLeaderboard>(['club-leaderboard', id], `/organisations/${id}/leaderboard`, undefined, !!id);
+export interface WodBoard {
+  shown: boolean;
+  boards: { key: string; category?: 'female' | 'male' | 'unspecified'; label: string; unit: string; better: string; entries: { position: number; value: number; isMe: boolean; player: { name: string } }[] }[];
+}
+export const useWodBoard = (id: string | undefined) => get<WodBoard>(['wod-board', id], `/organisations/${id}/wod-board`, undefined, !!id);
+export const useSetWodBoard = (id: string) => useApiMutation<boolean, { shown: boolean }>((show) => ({ path: `/organisations/${id}/wod-board`, method: 'PUT', body: { show } }));
 export const useSetClubLeaderboard = (id: string) => useApiMutation<boolean, { shown: boolean }>((show) => ({ path: `/organisations/${id}/leaderboard`, method: 'PUT', body: { show } }));
 export const useClubPosts = (id: string | undefined) => get<{ posts: ClubPost[]; canPost: boolean; next: string | null }>(['club-posts', id], `/organisations/${id}/posts`, undefined, !!id);
 export const useCreateClubPost = (id: string) => useApiMutation<{ body: string; pinned: boolean; notify: boolean }, ClubPost>((body) => ({ path: `/organisations/${id}/posts`, method: 'POST', body }));

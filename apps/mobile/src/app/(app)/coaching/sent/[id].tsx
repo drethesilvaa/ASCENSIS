@@ -1,9 +1,12 @@
+import { setGround } from '@ascensis/engine';
 import { getExercise } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { useDeleteWorkout, useWorkoutResult, type RunPayload, type WorkoutResult } from '@/api/coachWorkouts';
 import { PaidGate } from '@/components/billing/PaidGate';
+import type { ActivityMetrics } from '@ascensis/engine';
+import { useWodSummary } from '@/components/game/WodFields';
 import { KIND_ICON, KIND_LABEL, WorkoutView } from '@/components/coach/WorkoutView';
 import { PlayerRow } from '@/components/game';
 import { Async, Button, Card, Icon, Notice, Pill, Row, Screen, Section, T } from '@/components/ui';
@@ -72,6 +75,8 @@ function SentWorkoutScreen() {
 function ResultCard({ result: { workout: w, activity: a } }: { result: WorkoutResult & { activity: NonNullable<WorkoutResult['activity']> } }) {
   const units = useUnits();
   const m = a.metrics ?? {};
+  const wodSummary = useWodSummary();
+  const wod = (m as ActivityMetrics).wod;
   const distanceKm = typeof m.distanceKm === 'number' ? m.distanceKm : null;
   const splits = Array.isArray(m.splitsSecPerKm) ? (m.splitsSecPerKm as number[]) : [];
   const rpe = typeof m.rpe === 'number' ? m.rpe : null;
@@ -97,6 +102,8 @@ function ResultCard({ result: { workout: w, activity: a } }: { result: WorkoutRe
           ))}
         </Row>
 
+        {wod ? <T variant="body" style={{ marginTop: space.md }}>{wodSummary(wod, rounds)}</T> : null}
+
         {splits.length ? (
           <View style={{ marginTop: space.md }}>
             <T variant="label">{target ? `Splits (target ${formatPaceIn(1, target, units.distance)})` : 'Splits'}</T>
@@ -112,7 +119,7 @@ function ResultCard({ result: { workout: w, activity: a } }: { result: WorkoutRe
             {[...new Set(a.sets.map((s) => s.exerciseKey))].map((key) => (
               <View key={key} style={{ paddingVertical: space.xs }}>
                 <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
-                <T variant="small">{a.sets.filter((s) => s.exerciseKey === key && !s.isWarmup).map((s) => `${s.holdSec ? formatDuration(s.holdSec) : s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`).join(' · ')}</T>
+                <T variant="small">{a.sets.filter((s) => s.exerciseKey === key && !s.isWarmup).map((s) => `${s.holdSec ? formatDuration(s.holdSec) : getExercise(s.exerciseKey)?.mode === 'cardio' ? setGround(s) : s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`).join(' · ')}</T>
               </View>
             ))}
           </View>

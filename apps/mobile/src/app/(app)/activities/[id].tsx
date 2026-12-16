@@ -1,4 +1,5 @@
-import { ACTIVITY_TYPES, canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, maxHeartRateForAge, shortSessionNote, sourceAppName } from '@ascensis/engine';
+import { isWorkingSet } from '@ascensis/engine';
+import { SET_STYLE_NAMES, setGround, type SetStyle, ACTIVITY_TYPES, canHavePhoto, confirmableResult, explainActivityXp, getActivityType, getExercise, isEditableSource, maxHeartRateForAge, shortSessionNote, sourceAppName } from '@ascensis/engine';
 import { tr, trMaybe, useT } from '@/lib/i18n';
 import { useQueuedMutation, useTrainingPreferences } from '@/api/training';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -17,6 +18,8 @@ import { ShareActivitySheet, shareDataFromDetail, type ShareCardData } from '@/c
 import { rankName } from '@/lib/names';
 import { confirmHref, trackPromptTap, usePromptSeen } from '@/lib/assessmentLinks';
 import { canShareImages } from '@/services/shareImage';
+import { describeBlock } from '@/components/coach/WorkoutView';
+import { useWodSummary } from '@/components/game/WodFields';
 import { MatchCard, matchCardApplies } from '@/components/game/MatchCard';
 import { HeartRateMissingNotice, heartRateMissing } from '@/components/game/HeartRateMissingNotice';
 import { RouteAccessNotice, routeCouldShow } from '@/components/game/RouteAccessNotice';
@@ -44,6 +47,7 @@ function Line({ label, value }: { label: string; value: string | null | undefine
 export default function ActivityDetail() {
   const { t } = useT();
   const units = useUnits();
+  const wodSummary = useWodSummary();
   const { id, share } = useLocalSearchParams<{ id: string; share?: string }>();
   const activity = useActivity(id);
   const remove = useQueuedMutation(useDeleteActivity(), (activityId: string) => ({ kind: 'delete', method: 'DELETE', path: `/activities/${activityId}`, label: t('a.act.deleteQueued') }));
@@ -133,7 +137,7 @@ export default function ActivityDetail() {
   const hero = a.photos?.[0];
   const xp = a.xp ?? 0;
   const rolls = !!m.bjj?.rolls?.length;
-  const workSets = (a.sets ?? []).filter((s) => !s.isWarmup);
+  const workSets = (a.sets ?? []).filter(isWorkingSet);
   const volumeKg = workSets.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
   const grid = sessionMetrics(
     { typeKey: a.typeKey, durationSec: a.durationSec, distanceKm: m.distanceKm, elevationGainM: m.elevationGainM, avgHeartRate: m.avgHeartRate, maxHeartRate: m.maxHeartRate, rounds: rolls ? null : m.rounds, setCount: workSets.length || null, volumeKg: volumeKg || null, rpe: m.rpe, avgPowerW: m.avgPowerW, energyKcal: m.caloriesKcal, steps: m.steps },
@@ -211,6 +215,13 @@ export default function ActivityDetail() {
       {m.splitsSecPerKm?.length ? <SplitsCard splitsSecPerKm={m.splitsSecPerKm} units={units} /> : null}
       {m.hrSeries && m.hrSeries.length >= 3 ? <HeartRateCurveCard series={m.hrSeries} avg={m.avgHeartRate} max={m.maxHeartRate} maxHeartRate={zoneMax} /> : m.avgHeartRate ? <ZoneCard heartRate={m.avgHeartRate} max={m.maxHeartRate} caption={tr('Average heart rate')} zoneMax={zoneMax} /> : heartRateMissing(a) ? <HeartRateMissingNotice activity={a} onLoaded={() => void activity.refetch()} /> : null}
 
+      {m.wod ? (
+        <SessionSection label="WOD">
+          <T variant="body">{wodSummary(m.wod, m.rounds)}</T>
+          {m.wod.blocks?.map((b, i) => <T key={i} variant="small">{describeBlock(b, units)}</T>)}
+        </SessionSection>
+      ) : null}
+
       {matchCardApplies(a) ? <MatchCard activity={a} onSaved={() => void activity.refetch()} /> : null}
 
       <Together activity={a} />
@@ -223,7 +234,7 @@ export default function ActivityDetail() {
               <View key={key} style={{ marginBottom: space.sm }}>
                 <T variant="bodyStrong">{getExercise(key)?.name ?? key}</T>
                 <T variant="small">
-                  {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}`}${s.effort != null ? ` · ${t('a.sets.rpe')} ${s.effort}` : ''}`).join('   ·   ')}
+                  {(a.sets ?? []).filter((s) => s.exerciseKey === key).map((s) => `${s.isWarmup ? 'W ' : ''}${s.holdSec ? `${s.holdSec}s` : getExercise(s.exerciseKey)?.mode === 'cardio' ? setGround(s) : `${s.reps}${s.weightKg ? ` × ${formatWeight(s.weightKg, units.weight)}` : ''}${s.distanceM ? ` · ${setGround(s)}` : ''}`}${[s.style ? trMaybe(SET_STYLE_NAMES[s.style as SetStyle]) : null, s.tempo, s.percent1rm ? `${s.percent1rm}%` : null, s.heightCm ? `${s.heightCm} cm` : null, s.complex].filter(Boolean).map((x) => ` · ${x}`).join('')}${s.effort != null ? ` · ${t('a.sets.rpe')} ${s.effort}` : ''}`).join('   ·   ')}
                 </T>
               </View>
             ))}

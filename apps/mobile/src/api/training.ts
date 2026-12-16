@@ -91,7 +91,7 @@ export interface ActivityDetailLite {
   metrics: Record<string, unknown> & { distanceKm?: number | null; rpe?: number | null; bjj?: BjjSession | null };
   indoor?: boolean;
   assisted?: boolean;
-  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; isWarmup: boolean }[];
+  sets: { exerciseKey: string; reps: number; weightKg: number; holdSec: number | null; distanceM?: number | null; calories?: number | null; style?: string | null; tempo?: string | null; percent1rm?: number | null; heightCm?: number | null; complex?: string | null; isWarmup: boolean; fromWod?: boolean }[];
 }
 
 export interface BatchItem {
@@ -155,6 +155,8 @@ export interface TemplateSet {
   reps: number;
   weightKg?: number;
   holdSec?: number;
+  distanceM?: number;
+  calories?: number;
 }
 export interface WorkoutTemplate {
   id: string;
@@ -171,7 +173,7 @@ export const useCreateTemplate = () =>
 export const useUseTemplate = () => useApiMutation<string, WorkoutTemplate>((id) => ({ path: `/activities/templates/${id}`, method: 'PATCH', body: { used: true } }));
 export const useDeleteTemplate = () => useApiMutation<string, void>((id) => ({ path: `/activities/templates/${id}`, method: 'DELETE' }));
 export const fetchLastSets = (keys: string[]) =>
-  api<{ exercises: Record<string, { startedAt: string; sets: { reps: number; weightKg: number; holdSec: number | null }[] }> }>('/activities/exercises/last', { query: { keys: keys.join(',') } });
+  api<{ exercises: Record<string, { startedAt: string; sets: { reps: number; weightKg: number; holdSec: number | null; distanceM?: number | null; calories?: number | null }[] }> }>('/activities/exercises/last', { query: { keys: keys.join(',') } });
 
 /** A13: a write that is kept in the outbox when the device is offline. */
 export interface QueuedOp {

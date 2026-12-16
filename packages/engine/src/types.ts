@@ -37,6 +37,20 @@ export interface StrengthSet {
   weightKg: number;
   /** Seconds, for isometric holds (plank, dead hang). */
   holdSec?: number | null;
+  /** Metres covered: rowing, running, carries, sleds. A cardio or carry set stores 1 rep. */
+  distanceM?: number | null;
+  /** Calories on an erg or bike. */
+  calories?: number | null;
+  /** How the set was done (SET_STYLES). */
+  style?: string | null;
+  /** Tempo, "31X1". */
+  tempo?: string | null;
+  /** Load as a percentage of the athlete's one-rep max, as prescribed. */
+  percent1rm?: number | null;
+  /** Box or target height. */
+  heightCm?: number | null;
+  /** The rest of a barbell complex ("+ 2 front squats + 1 jerk"). */
+  complex?: string | null;
   rpe?: number | null;
   /**
    * Effort on the app's 0–100 scale. The API converts it to `rpe` on write and
@@ -45,6 +59,8 @@ export interface StrengthSet {
   effort?: number | null;
   restSec?: number | null;
   isWarmup?: boolean;
+  /** Written by the server from a WOD's movements (activities/wod-sets.ts). */
+  fromWod?: boolean;
 }
 
 export interface FoodEntry {
@@ -85,7 +101,11 @@ export interface ActivityMetrics {
   waterMl?: number | null;
   /** Free label for "other sport", recovery modality or a custom habit. */
   label?: string | null;
+  /** Climbing: the hardest grade of the session, as the athlete writes it. */
+  grade?: string | null;
   rounds?: number | null;
+  /** WOD format, scaling and score (activities/wod.ts). */
+  wod?: import('./activities/wod.js').WodResult | null;
   /** Brazilian Jiu-Jitsu: rolls, gi or no-gi, technique of the day, competition (bjj/bjj.ts). */
   bjj?: BjjSession | null;
 }

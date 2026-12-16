@@ -14,6 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { utcToday, weekOf } from '../social/guild-rules.js';
 import { cardsFor } from '../social/players.js';
 import { decodePhoto, organisationPhotoPath, photoUploadSchema } from '../users/photo.js';
+import { wodBoards } from './wod-board.js';
 import { cleanLinks, clubProfileSchema, clubWeekXp, postSchema, rankClub } from './club.js';
 import { assertOrgOrganiser, notifyMembers, orgMember } from './org-access.js';
 
@@ -122,6 +123,38 @@ export class ClubsController {
   async setLeaderboard(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(leaderboardSchema)) body: z.infer<typeof leaderboardSchema>) {
     await orgMember(this.prisma, id, user.id);
     await this.prisma.organisationMember.update({ where: { organisationId_userId: { organisationId: id, userId: user.id } }, data: { showOnLeaderboard: body.show } });
+    return { shown: body.show };
+  }
+
+  // ───────────── WOD board ─────────────
+
+  /**
+   * Each member's best on each benchmark WOD (per format and Rx/scaled), for
+   * those who chose to share it. The caller always sees their own.
+   */
+  @Get(':id/wod-board')
+  async wodBoard(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const me = await orgMember(this.prisma, id, user.id);
+    const shown = await this.prisma.organisationMember.findMany({ where: { organisationId: id, showOnWodBoard: true }, select: { userId: true } });
+    const userIds = [...new Set([...shown.map((r) => r.userId), user.id])];
+    const entries = await this.prisma.recordEntry.findMany({
+      where: { userId: { in: userIds }, key: { startsWith: 'wod:' }, activity: { deletedAt: null, status: 'accepted' } },
+      select: { userId: true, key: true, label: true, value: true, unit: true, better: true },
+    });
+    const profiles = await this.prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, sex: true } });
+    const boards = wodBoards(entries, new Set(shown.map((r) => r.userId)), user.id, LEADERBOARD_SIZE, new Map(profiles.map((p) => [p.userId, p.sex])));
+    const cards = await cardsFor(this.prisma, [...new Set(boards.flatMap((b) => b.entries.map((e) => e.userId)))]);
+    return {
+      shown: me.showOnWodBoard,
+      boards: boards.map(({ entries: rows, ...b }) => ({ ...b, entries: rows.map(({ userId, ...e }) => ({ ...e, isMe: userId === user.id, player: cards.get(userId) ?? null })).filter((e) => e.player) })).filter((b) => b.entries.length),
+    };
+  }
+
+  /** Share or stop sharing your benchmark bests with this organisation. */
+  @Put(':id/wod-board')
+  async setWodBoard(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(leaderboardSchema)) body: z.infer<typeof leaderboardSchema>) {
+    await orgMember(this.prisma, id, user.id);
+    await this.prisma.organisationMember.update({ where: { organisationId_userId: { organisationId: id, userId: user.id } }, data: { showOnWodBoard: body.show } });
     return { shown: body.show };
   }
 

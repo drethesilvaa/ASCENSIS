@@ -1,3 +1,4 @@
+import { hasOneRepMax, isWorkingSet } from '../config/exercises.js';
 /**
  * Sport hubs: everything a sport's logs add up to, in one view, the way
  * "Your game" does for Brazilian Jiu-Jitsu (bjj/bjj.ts). Each hub has the
@@ -70,7 +71,7 @@ export interface LiftSessionItem {
   typeKey: string;
   /** Machine- or band-assisted: never counts towards a lift's best. */
   assisted?: boolean;
-  sets: { exerciseKey: string; reps: number; weightKg: number; isWarmup: boolean }[];
+  sets: { exerciseKey: string; reps: number; weightKg: number; isWarmup: boolean; style?: string | null }[];
 }
 
 /** Sessions that are lifting by type: the ones worth a nudge when they have no sets. */
@@ -126,10 +127,10 @@ function liftDays(items: readonly LiftSessionItem[]): LiftDay[] {
     let tonnage = 0;
     let working = 0;
     for (const s of item.sets) {
-      if (s.isWarmup) continue;
+      if (!isWorkingSet(s)) continue;
       working++;
       tonnage += Math.max(0, s.weightKg) * Math.max(0, s.reps);
-      if (item.assisted || getExercise(s.exerciseKey)?.mode !== 'load') continue;
+      if (item.assisted || !hasOneRepMax(getExercise(s.exerciseKey))) continue;
       const e1rm = estimateOneRepMax(s.weightKg, s.reps);
       if (e1rm && e1rm > (best.get(s.exerciseKey) ?? 0)) best.set(s.exerciseKey, e1rm);
     }
