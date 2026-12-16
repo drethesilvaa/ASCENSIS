@@ -1,5 +1,19 @@
 # Status
 
+## 2026-12-16: Test duel ledger and block fix
+
+**Changed.** In a test duel both athletes can now see every attempt at the test inside the week: result, points, day and time, and why one does not count (estimate, held, rejected, from training, or your own from the day before day 1). Above the list, the result that draws level and the one that takes the lead, on your own scoring scale. Audit and remaining phases: [plan/rivalry-duels-audit.md](plan/rivalry-duels-audit.md).
+
+- **Consent:** `Rivalry.shareValues` (migration `20261216200000_rivalry_share_values`, additive, default false) is true only when the challenge was sent and accepted by an app that shows the notice. Running duels and older builds stay points-only. The rival's attempts are also hidden if the friendship ends or either blocks the other. Bodyweight, notes and protocol details are never sent. Per-bodyweight tests are never shared (no test duel uses one today).
+- **Block fix:** across a block, `GET /rivalries/:id` returns no day-by-day, no message and no rival attempts. Totals stay, since an active rivalry still runs its course.
+- **API first:** deploy the API before the app.
+
+Verified: engine tests (490), mobile tests (194), API unit (85) and e2e (452), typecheck, lint (warnings only). On web against a local API at 375 px: the accept notice, accepting, and the ledger in English. Not verified: pt-PT on screen, the send screen, a finished duel, lower-is-better and timed tests on screen, iOS and Android.
+
+Review fixes (same day): the rival's attempts are only those taken as tests (no values from their training, milestones or health imports); accepting a sharing duel from the rivalry list, the Social list or the Today card opens the duel screen, where the notice is; a result approved after settlement reads "approved after the duel ended"; no target once your last day is over. Verified: typecheck, lint, mobile and API unit tests, API e2e. On this change alone (without other uncommitted work): engine 465, mobile 188, API unit 85, API e2e 440, all passing. The three accept buttons were not tried on screen.
+
+Not done: "counts for your duel" on the test screen, a push when the rival records a result, re-settling after a review, tie-breaks, video proof.
+
 ## 2026-12-15: Release: iOS 40, Android 41, Wear OS 1000041
 
 Built locally from a clean worktree of `main` at `469d024` (team-sport tracking, heart-rate curve, match results, opt-in match sharing). The API with the three new migrations was deployed first.

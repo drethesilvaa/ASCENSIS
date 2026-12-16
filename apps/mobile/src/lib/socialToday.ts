@@ -6,7 +6,7 @@ export type SocialSegment = 'friends' | 'compete' | 'play';
 
 export type TodayItem =
   | { kind: 'friendRequest'; id: string; userId: string; name: string }
-  | { kind: 'rivalryInvite'; id: string; name: string; metricName: string }
+  | { kind: 'rivalryInvite'; id: string; name: string; metricName: string; shareValues?: boolean }
   | { kind: 'challengeInvite'; id: string; title: string }
   | { kind: 'tagged'; count: number }
   | { kind: 'dare'; gameKey: string; title: string }
@@ -15,7 +15,7 @@ export type TodayItem =
 
 export interface TodayInput {
   friendRequests: { id: string; userId: string; name: string }[];
-  rivalryInvites: { id: string; name: string; metricName: string }[];
+  rivalryInvites: { id: string; name: string; metricName: string; shareValues?: boolean }[];
   challengeInvites: { id: string; title: string }[];
   taggedWorkouts: number;
   dare: { gameKey: string; title: string } | null;
@@ -89,7 +89,7 @@ export const FRESH_SESSION_MS = 48 * 3600 * 1000;
 /** What the screen has loaded, in the shape the API gives it, trimmed to what the ranking reads. Any part may still be missing. */
 export interface TodaySource {
   incomingFriends?: { id: string; player: { userId: string; name: string } }[];
-  incomingRivalries?: { id: string; metricName: string; rival?: { name: string } | null }[];
+  incomingRivalries?: { id: string; metricName: string; shareValues?: boolean; rival?: { name: string } | null }[];
   activeRivalries?: { id: string; metricName: string; notStarted?: boolean; myScore: number; rivalScore: number; rival?: { name: string } | null }[];
   challengeInvitations?: { id: string; title: string }[];
   taggedWorkouts?: number;
@@ -105,7 +105,7 @@ export function buildTodayInput(src: TodaySource): TodayInput {
   const session = (src.feedItems ?? []).find((i) => i.kind !== 'daily' && i.kind !== 'test' && !i.reactions?.mine && !!i.activity && src.now - Date.parse(i.activity.startedAt) < FRESH_SESSION_MS);
   return {
     friendRequests: (src.incomingFriends ?? []).map((r) => ({ id: r.id, userId: r.player.userId, name: r.player.name })),
-    rivalryInvites: (src.incomingRivalries ?? []).map((r) => ({ id: r.id, name: r.rival?.name ?? 'Someone', metricName: r.metricName })),
+    rivalryInvites: (src.incomingRivalries ?? []).map((r) => ({ id: r.id, name: r.rival?.name ?? 'Someone', metricName: r.metricName, ...(r.shareValues ? { shareValues: true } : {}) })),
     challengeInvites: (src.challengeInvitations ?? []).map((c) => ({ id: c.id, title: c.title })),
     taggedWorkouts: src.taggedWorkouts ?? 0,
     dare: src.dare ? { gameKey: src.dare.game.key, title: src.dare.title } : null,
@@ -125,7 +125,8 @@ export interface TodayAction { label: string; post?: string; href?: string; play
 export function todayAction(item: TodayItem): TodayAction {
   switch (item.kind) {
     case 'friendRequest': return { label: 'Accept', post: `/friends/requests/${item.id}/accept` };
-    case 'rivalryInvite': return { label: 'Accept', post: `/rivalries/${item.id}/accept` };
+    // A duel that shares values is accepted on its screen, where the notice is.
+    case 'rivalryInvite': return item.shareValues ? { label: 'Open', href: `/rivalries/${item.id}` } : { label: 'Accept', post: `/rivalries/${item.id}/accept` };
     case 'challengeInvite': return { label: 'Accept', post: `/challenges/${item.id}/join` };
     case 'tagged': return { label: 'Review', href: '/activity-tags' };
     case 'dare': return { label: 'Play', play: item.gameKey };

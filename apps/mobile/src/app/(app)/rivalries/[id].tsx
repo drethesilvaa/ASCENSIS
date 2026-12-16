@@ -8,6 +8,7 @@ import type { RivalryDetail as Detail } from '@/api/types';
 import { Avatar } from '@/components/art/Avatar';
 import { RIVALRY_HEADER } from '@/components/art/sportHeaders';
 import { CardRecap, useCardAthlete } from '@/components/game/CardRecap';
+import { DuelLedger } from '@/components/game/DuelLedger';
 import { formatRivalryScore, RaceChart, RIVAL_COLORS, TugBar } from '@/components/game/Rivalry';
 import { ShareActivitySheet, type ShareCardData } from '@/components/game/ShareCard';
 import { shareDataFromRivalry } from '@/components/share/rivalry';
@@ -17,7 +18,7 @@ import { testHref } from '@/lib/assessmentLinks';
 import { formatDate, formatTime } from '@/lib/format';
 import { shareText } from '@/lib/share';
 import { canShareImages } from '@/services/shareImage';
-import { tr, trMaybe } from '@/lib/i18n';
+import { tr, trMaybe, useT } from '@/lib/i18n';
 import { colors, space } from '@/theme';
 import { dialog } from '@/lib/dialog';
 
@@ -64,9 +65,15 @@ export default function RivalryDetail() {
   const rivalry = useRivalry(id);
   const athlete = useCardAthlete();
   const [sharing, setSharing] = useState<ShareCardData | null>(null);
-  const respond = useApiMutation<'accept' | 'decline' | 'cancel'>((action) => ({ path: `/rivalries/${id}/${action}`, method: 'POST' }));
+  const respond = useApiMutation<'accept' | 'decline' | 'cancel'>((action) => ({
+    path: `/rivalries/${id}/${action}`,
+    method: 'POST',
+    // Accepting a duel that shares values says this screen showed the notice.
+    ...(action === 'accept' && rivalry.data?.shareValues ? { body: { shareValues: true } } : {}),
+  }));
   const cheer = useApiMutation<void>(() => ({ path: `/rivalries/${id}/cheer`, method: 'POST' }));
   const [rulesOpen, setRulesOpen] = useState(false);
+  const { t } = useT();
   const r = rivalry.data;
   // The finished rivalry's card: shown in the page and shared from the footer.
   const card = useMemo(() => (r && athlete !== undefined ? shareDataFromRivalry(r, athlete) : null), [r, athlete]);
@@ -110,10 +117,13 @@ export default function RivalryDetail() {
       action = <Button label={tr('Withdraw challenge')} variant="danger" loading={busy} onPress={confirmWithdraw} />;
     } else if (r.status === 'pending') {
       action = (
-        <Row>
-          <Button label={tr('Decline')} variant="ghost" disabled={busy} loading={busy && respond.variables === 'decline'} onPress={confirmDecline} style={{ flex: 1 }} />
-          <Button label={tr('Accept challenge')} icon="swords" disabled={busy} loading={busy && respond.variables === 'accept'} onPress={() => respond.mutate('accept')} style={{ flex: 1.4 }} />
-        </Row>
+        <View>
+          {isDuel(r) ? <T variant="small" center color={colors.text} style={{ marginBottom: space.sm }}>{t(r.shareValues ? 'a.duel.shares' : 'a.duel.pointsOnly')}</T> : null}
+          <Row>
+            <Button label={tr('Decline')} variant="ghost" disabled={busy} loading={busy && respond.variables === 'decline'} onPress={confirmDecline} style={{ flex: 1 }} />
+            <Button label={tr('Accept challenge')} icon="swords" disabled={busy} loading={busy && respond.variables === 'accept'} onPress={() => respond.mutate('accept')} style={{ flex: 1.4 }} />
+          </Row>
+        </View>
       );
     } else if (r.status === 'active' && !r.notStarted && !r.settling) {
       const sent = r.cheeredToday || cheer.isSuccess;
@@ -222,6 +232,8 @@ function Body({ r, rivalName, rivalShort, rulesOpen, toggleRules, card, openShar
           <MetricGrid items={[todayTile('me', tr('YOU')), todayTile('rival', rivalShort.toUpperCase())]} />
         </SessionSection>
       ) : null}
+
+      {isDuel(r) && (r.status === 'active' || r.status === 'completed') ? <DuelLedger r={r} rivalName={rivalShort} /> : null}
 
       {scored && r.daily.length >= 2 ? (
         <SessionSection label={tr('Day by day')}>

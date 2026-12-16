@@ -82,7 +82,7 @@ export default function Rivalries() {
                         <T variant="tiny" style={{ marginTop: space.sm }}>{x.metricDescription}</T>
                         <Row style={{ marginTop: space.md }}>
                           <Button label="Decline" variant="ghost" small disabled={respond.isPending} onPress={() => decline(x)} style={{ flex: 1 }} />
-                          <Button label="Accept" small disabled={respond.isPending} loading={respond.isPending && respond.variables?.id === x.id && respond.variables.action === 'accept'} onPress={() => respond.mutate({ id: x.id, action: 'accept' })} style={{ flex: 1 }} />
+                          <Button label="Accept" small disabled={respond.isPending} loading={respond.isPending && respond.variables?.id === x.id && respond.variables.action === 'accept'} onPress={() => (x.shareValues ? router.push(`/rivalries/${x.id}`) : respond.mutate({ id: x.id, action: 'accept' }))} style={{ flex: 1 }} />
                         </Row>
                       </RivalryCard>
                     </Appear>

@@ -1,4 +1,4 @@
-import { addDays, DISCIPLINES, editionCopy, getAssessmentType, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS, TEST_DUEL } from '@ascensis/engine';
+import { addDays, countsForDuel, DISCIPLINES, duelTarget, duelValuesShareable, editionCopy, getAssessmentType, getDiscipline, RIVALRY_LIMITS, RIVALRY_METRICS, TEST_DUEL } from '@ascensis/engine';
 import { Feature } from '../../common/features.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
@@ -8,8 +8,9 @@ import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { Prisma, type Rivalry } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { assertNotBlocked } from '../moderation/safety.js';
+import { assertNotBlocked, isBlockedBetween } from '../moderation/safety.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { toAthleteProfile } from '../progression/mappers.js';
 import { rivalryScore, rivalrySeries } from '../progression/social-sync.js';
 import { cardsFor } from './players.js';
 
@@ -31,10 +32,24 @@ const createSchema = z
     /** A test duel always runs for `TEST_DUEL.days`; any value sent is ignored. */
     durationDays: z.number().int().min(RIVALRY_LIMITS.minDays).max(RIVALRY_LIMITS.maxDays).optional(),
     message: z.string().trim().max(200).optional(),
+    /** Test duel: the sender was told the other will see their values and attempts. */
+    shareValues: z.boolean().optional(),
   })
   .refine((v) => v.metric !== 'discipline_minutes' || !!v.disciplineKey, { message: 'Choose the discipline to compete in.', path: ['disciplineKey'] })
   .refine((v) => v.metric !== TEST_DUEL.metric || !!getAssessmentType(v.testKey ?? '')?.standardized, { message: 'Choose a standardized test to duel on.', path: ['testKey'] })
   .refine((v) => v.metric === TEST_DUEL.metric || v.durationDays !== undefined, { message: 'Choose how many days the rivalry runs.', path: ['durationDays'] });
+
+const acceptSchema = z.object({ shareValues: z.boolean().optional() });
+
+/** Why an attempt at the duel's test does not count, or null when it does. */
+function uncounted(a: { localDate: string; source: string; status: string; activityId: string | null; milestoneId: string | null }, startsOn: string) {
+  if (a.localDate < startsOn) return 'before_start';
+  if (a.activityId || a.milestoneId) return 'from_session';
+  if (a.status === 'flagged') return 'held';
+  if (a.status === 'rejected') return 'rejected';
+  if (a.source === 'self_reported') return 'estimate';
+  return countsForDuel(a as Parameters<typeof countsForDuel>[0]) ? null : 'not_protocol';
+}
 
 /** Name, description and unit of a rivalry's measure; a test duel names its test. */
 function measureOf(r: Pick<Rivalry, 'metric' | 'testKey'>) {
@@ -164,6 +179,7 @@ export class RivalriesController {
       data: {
         challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null,
         testKey: duel ? body.testKey! : null, durationDays, message: body.message,
+        shareValues: duel && body.shareValues === true && duelValuesShareable(body.testKey!),
       },
     });
     const measure = measureOf(rivalry);
@@ -178,7 +194,7 @@ export class RivalriesController {
 
   @HttpCode(200)
   @Post(':id/accept')
-  async accept(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  async accept(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(acceptSchema)) body: z.infer<typeof acceptSchema>) {
     const rivalry = await this.prisma.rivalry.findFirst({ where: { id, opponentId: user.id, status: 'pending' } });
     if (!rivalry) throw new NotFoundException('Challenge not found.');
     // A friendship ended since the duel was sent: it cannot start.
@@ -198,6 +214,8 @@ export class RivalriesController {
     const updated = await this.prisma.rivalry.update({
       where: { id },
       data: {
+        // Shared only when both agreed: an older app accepts without the flag.
+        shareValues: rivalry.shareValues && body.shareValues === true,
         status: 'active', startsOn, endsOn: addDays(startsOn, rivalry.durationDays - 1), baseline,
         narrative: narrative(cards.get(rivalry.challengerId)?.name ?? 'One climber', cards.get(rivalry.opponentId)?.name ?? 'another', measure.testName ?? measure.name, rivalry.durationDays, id),
       },
@@ -241,18 +259,72 @@ export class RivalriesController {
       this.prisma.rivalry.count({ where: { status: 'completed', winnerId: rivalId, OR: [{ challengerId: me, opponentId: rivalId }, { challengerId: rivalId, opponentId: me }] } }),
       this.prisma.rivalry.count({ where: { status: 'completed', winnerId: null, OR: [{ challengerId: me, opponentId: rivalId }, { challengerId: rivalId, opponentId: me }] } }),
     ]);
+    // A live rivalry runs its course after a block, but neither sees the other's detail.
+    const blocked = await isBlockedBetween(this.prisma, me, rivalId);
     let daily: { date: string; me: number; rival: number }[] = [];
     let cheeredToday = false;
     if ((r.status === 'active' || r.status === 'completed') && r.startsOn) {
+      // Days are only listed with both sides, so nothing is listed across a block.
       const profile = await this.prisma.profile.findUnique({ where: { userId: me }, select: { utcOffsetMinutes: true } });
       const today = todayFor(profile?.utcOffsetMinutes ?? 0);
       const until = r.status === 'completed' ? r.endsOn! : today;
       const [mine, theirs] = await Promise.all([rivalrySeries(this.prisma, r, me, until), rivalrySeries(this.prisma, r, rivalId, until)]);
-      daily = mine.map((d, i) => ({ date: d.date, me: d.score, rival: theirs[i]?.score ?? 0 }));
+      daily = blocked ? [] : mine.map((d, i) => ({ date: d.date, me: d.score, rival: theirs[i]?.score ?? 0 }));
       if (r.status === 'active') cheeredToday = !!(await this.prisma.reminderLog.findFirst({ where: { userId: me, kind: `rivalry-cheer:${r.id}`, localDate: today }, select: { id: true } }));
     }
     const xp = r.status === 'completed' ? await this.prisma.xpEntry.findFirst({ where: { userId: me, sourceType: 'rivalry', sourceId: r.id }, select: { amount: true } }) : null;
-    return { daily, headToHead: { won, lost, drawn }, cheeredToday, xpEarned: xp?.amount ?? 0 };
+    return {
+      daily, headToHead: { won, lost, drawn }, cheeredToday, xpEarned: xp?.amount ?? 0,
+      ...(await this.ledger(r, me, rivalId, blocked)),
+      ...(blocked ? { message: null } : {}),
+    };
+  }
+
+  /**
+   * Test duel only: every attempt at the duel's test, and the value that would
+   * catch the rival. My own attempts are always listed; the rival's only when
+   * both agreed to share, they are still friends and neither has blocked.
+   */
+  private async ledger(r: Rivalry, me: string, rivalId: string, blocked: boolean) {
+    const nothing = { attempts: [], rivalAttemptsVisible: false, target: null };
+    if (r.metric !== TEST_DUEL.metric || !r.testKey || !r.startsOn || !r.endsOn || (r.status !== 'active' && r.status !== 'completed')) return nothing;
+    const visible = r.shareValues && !blocked && (await areFriends(this.prisma, me, rivalId));
+    const rows = await this.prisma.assessment.findMany({
+      where: {
+        typeKey: r.testKey, deletedAt: null,
+        // A settled duel's list does not grow afterwards.
+        ...(r.completedAt ? { createdAt: { lte: r.completedAt } } : {}),
+        OR: [
+          // My own from the day before too, to explain a test taken on the day of acceptance.
+          { userId: me, localDate: { gte: addDays(r.startsOn, -1), lte: r.endsOn } },
+          // The rival's only when taken as a test: never values from their training, milestones or health imports.
+          ...(visible ? [{ userId: rivalId, localDate: { gte: r.startsOn, lte: r.endsOn }, activityId: null, milestoneId: null, source: { in: ['standardized_test' as const, 'self_reported' as const, 'verified_competition' as const] } }] : []),
+        ],
+      },
+      orderBy: { measuredAt: 'desc' },
+      take: 100,
+      // Never the bodyweight, note or protocol details.
+      select: { userId: true, rawValue: true, unit: true, score: true, measuredAt: true, localDate: true, source: true, status: true, activityId: true, milestoneId: true },
+    });
+    const attempts = rows.map((a) => {
+      let reason: ReturnType<typeof uncounted> | 'after_settlement' = uncounted(a, r.startsOn!);
+      // Approved after the result was settled: it beats the stored final score, so it was not in it.
+      const final = a.userId === r.challengerId ? r.challengerScore : r.opponentScore;
+      if (!reason && r.status === 'completed' && Math.round(a.score) > final) reason = 'after_settlement';
+      return { mine: a.userId === me, date: a.localDate, measuredAt: a.measuredAt, value: a.rawValue, unit: a.unit, points: reason ? null : Math.round(a.score), reason };
+    });
+
+    let target: { draw: number | null; lead: number | null } | null = null;
+    const profile = await this.prisma.profile.findUnique({ where: { userId: me } });
+    // Nothing left to chase once my last day is over.
+    if (r.status === 'active' && profile && todayFor(profile.utcOffsetMinutes) <= r.endsOn) {
+      const [mine, theirs] = [await rivalryScore(this.prisma, r, me), await rivalryScore(this.prisma, r, rivalId)];
+      if (theirs > 0 && mine <= theirs) {
+        const ctx = { profile: toAthleteProfile(profile), source: 'standardized_test' as const, bodyweightKg: profile.bodyweightKg };
+        target = { draw: mine < theirs ? duelTarget(r.testKey, theirs, ctx) : null, lead: duelTarget(r.testKey, theirs + 1, ctx) };
+      }
+    }
+    return { attempts, rivalAttemptsVisible: visible, target };
   }
 
   private async view(r: Rivalry, me: string) {
@@ -281,9 +353,11 @@ export class RivalriesController {
       metricDescription: measure.description,
       unit: measure.unit,
       disciplineKey: r.disciplineKey,
-      /** Test duel: the test both take, by key and name. Scores only, never measured values. */
+      /** Test duel: the test both take, by key and name. Measured values appear only in the detail's `attempts`. */
       testKey: r.testKey,
       testName: measure.testName,
+      shareValues: r.shareValues,
+      valuesShareable: r.metric === TEST_DUEL.metric && duelValuesShareable(r.testKey ?? ''),
       rivalId,
       disciplineName: r.disciplineKey ? getDiscipline(r.disciplineKey)?.name : null,
       durationDays: r.durationDays,

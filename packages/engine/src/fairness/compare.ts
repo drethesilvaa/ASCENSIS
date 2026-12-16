@@ -1,3 +1,5 @@
+import { scoreAssessment, type ScoreContext } from '../assessments/score.js';
+import { getAssessmentType } from '../config/assessments.js';
 import { getActivityType } from '../config/activities.js';
 import type { ActivityRecord, ConfidenceLevel, EvidenceSource, EvidenceValidationStatus } from '../types.js';
 import { clamp, round } from '../util/math.js';
@@ -48,7 +50,7 @@ export const RIVALRY_METRICS: readonly { key: RivalryMetric; name: string; descr
 export const TEST_DUEL = {
   metric: 'test',
   name: 'Test duel',
-  description: 'Both take the same standardized test within the 7 days. The best score each of you records wins. Only scores are compared: your measured values stay private.',
+  description: 'Both take the same standardized test within the 7 days. The best score each of you records wins. The 0–100 scores decide who wins.',
   unit: 'pts',
   days: 7,
   sources: ['standardized_test', 'verified_competition'] as const,
@@ -83,6 +85,44 @@ export function duelScore(results: readonly DuelResult[], typeKey: string, start
     best = Math.max(best, Math.round(clamp(r.score, 0, 100)));
   }
   return best;
+}
+
+/**
+ * Whether the two sides of a duel may show each other their measured values.
+ * Not for tests scored per bodyweight: the value beside the score would give
+ * the bodyweight away.
+ */
+export function duelValuesShareable(typeKey: string): boolean {
+  const def = getAssessmentType(typeKey);
+  return !!def && def.normalize !== 'per_bodyweight';
+}
+
+/**
+ * The easiest measured value that reaches `goal` duel points for this athlete:
+ * the fewest reps (or the slowest time, when lower is better). Null when no
+ * value gets there, or only one that would be held for review.
+ */
+export function duelTarget(typeKey: string, goal: number, ctx: ScoreContext): number | null {
+  const def = getAssessmentType(typeKey);
+  if (!def) return null;
+  const whole = def.unit === 'reps' || def.unit === 'm' || def.unit === 'bpm' || (def.unit === 'sec' && (def.better === 'higher' || def.bounds.min >= 60));
+  const scale = whole ? 1 : def.unit === 'sec' ? 100 : 10;
+  // Search in steps of `1 / scale`, ordered from the worst result to the best.
+  const sign = def.better === 'higher' ? 1 : -1;
+  const at = (n: number) => scoreAssessment(typeKey, (sign * n) / scale, ctx);
+  const reaches = (n: number) => {
+    const r = at(n);
+    return r.ok && Math.round(r.score ?? 0) >= goal;
+  };
+  let lo = sign > 0 ? Math.ceil(def.bounds.min * scale) : -Math.floor(def.bounds.max * scale);
+  let hi = sign > 0 ? Math.floor(def.bounds.max * scale) : -Math.ceil(def.bounds.min * scale);
+  if (!reaches(hi)) return null;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (reaches(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return at(lo).status === 'flagged' ? null : (sign * lo) / scale;
 }
 
 /** The winning side, or null for a tie (including neither taking the test). */

@@ -1811,6 +1811,8 @@ model Rivalry {
   disciplineKey   String?
   /// Test duel (metric `test`): the standardized assessment both athletes take.
   testKey         String?
+  /// Test duel: both saw, and agreed, that the other sees their measured values and attempts.
+  shareValues     Boolean       @default(false)
   durationDays    Int
   message         String?
   status          RivalryStatus @default(pending)

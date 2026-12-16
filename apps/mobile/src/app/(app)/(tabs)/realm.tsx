@@ -268,7 +268,7 @@ function WaitingForYou({ segment, friendRequests, rivalries, invitations, tagged
               </View>
             </Pressable>
             <Button label="Decline" variant="ghost" small disabled={answerRivalry.isPending} onPress={() => answerRivalry.mutate({ id: r.id, decision: 'decline' })} />
-            <Button label="Accept" small disabled={answerRivalry.isPending} loading={answerRivalry.isPending && answerRivalry.variables?.id === r.id && answerRivalry.variables.decision === 'accept'} onPress={() => answerRivalry.mutate({ id: r.id, decision: 'accept' })} />
+            <Button label="Accept" small disabled={answerRivalry.isPending} loading={answerRivalry.isPending && answerRivalry.variables?.id === r.id && answerRivalry.variables.decision === 'accept'} onPress={() => (r.shareValues ? router.push(`/rivalries/${r.id}`) : answerRivalry.mutate({ id: r.id, decision: 'accept' }))} />
           </Row>
         ))}
         {invitations.map((c) => (

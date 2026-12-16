@@ -121,6 +121,58 @@ describe('test duels', () => {
     expect(await view(ana, noShow)).toMatchObject({ status: 'completed', outcome: 'draw', myScore: 0, rivalScore: 0, xpEarned: 0 });
   });
 
+  it('shows both sides every attempt only when both agreed, and hides it all across a block', async () => {
+    const dora = await createAthlete(t, 'Dora');
+    await befriend(ana, dora);
+    const start = async (accept: object) => {
+      const sent = (await t.api().post('/api/v1/rivalries').set(ana.auth).send({ opponentId: dora.id, metric: 'test', testKey: 'max_pushups', shareValues: true }).expect(201)).body;
+      await t.api().post(`/api/v1/rivalries/${sent.id}/accept`).set(dora.auth).send(accept).expect(200);
+      await t.prisma.rivalry.update({ where: { id: sent.id }, data: { startsOn: localDay(3), endsOn: localDay(-3) } });
+      return sent.id as string;
+    };
+    await t.prisma.rivalry.updateMany({ where: { status: { in: ['pending', 'active'] } }, data: { status: 'cancelled' } });
+
+    // An older app accepts without the flag: points only.
+    const old = await start({});
+    await record(ana, 41, 1);
+    await record(dora, 38, 1);
+    await record(dora, 45, 1, 'self_reported');
+    let mine = await view(dora, old);
+    expect(mine).toMatchObject({ shareValues: false, rivalAttemptsVisible: false });
+    expect(mine.attempts.map((a: { value: number }) => a.value).sort()).toEqual([38, 45]);
+    // The target really is enough.
+    expect(mine.target.draw).toBeLessThanOrEqual(41);
+    expect(mine.target.lead).toBeGreaterThan(38);
+    await t.prisma.rivalry.update({ where: { id: old }, data: { status: 'cancelled' } });
+
+    const id = await start({ shareValues: true });
+    mine = await view(dora, id);
+    expect(mine).toMatchObject({ shareValues: true, rivalAttemptsVisible: true });
+    expect(mine.attempts).toHaveLength(3);
+    expect(mine.attempts.find((a: { value: number }) => a.value === 45)).toMatchObject({ mine: true, points: null, reason: 'estimate' });
+    expect(mine.attempts.find((a: { value: number }) => a.value === 41)).toMatchObject({ mine: false, reason: null });
+    expect(JSON.stringify(mine)).not.toMatch(/bodyweight|protocolDetails/);
+    // A value from the rival's health data or training is never theirs to hand over.
+    await t.prisma.assessment.updateMany({ where: { userId: ana.id, typeKey: 'max_pushups' }, data: { source: 'wearable_import' } });
+    expect((await view(dora, id)).attempts.filter((a: { mine: boolean }) => !a.mine)).toHaveLength(0);
+    await t.prisma.assessment.updateMany({ where: { userId: ana.id, typeKey: 'max_pushups' }, data: { source: 'standardized_test' } });
+    // Once my last day is over there is nothing left to chase.
+    await t.prisma.rivalry.update({ where: { id }, data: { endsOn: localDay(1) } });
+    expect((await view(dora, id)).target).toBeNull();
+    // Approved after settlement: it was not in the result, and says so.
+    await t.prisma.rivalry.update({ where: { id }, data: { status: 'completed', completedAt: new Date(), challengerScore: 10, opponentScore: 61 } });
+    expect((await view(dora, id)).attempts.find((a: { value: number }) => a.value === 41)).toMatchObject({ points: null, reason: 'after_settlement' });
+    await t.prisma.rivalry.update({ where: { id }, data: { status: 'active', completedAt: null, endsOn: localDay(-3) } });
+
+    await t.api().post('/api/v1/safety/block').set(ana.auth).send({ userId: dora.id }).expect(204);
+    for (const who of [ana, dora]) {
+      const after = await view(who, id);
+      expect(after).toMatchObject({ rivalAttemptsVisible: false, daily: [], message: null });
+      expect(after.attempts.every((a: { mine: boolean }) => a.mine)).toBe(true);
+    }
+    await clearTests();
+  });
+
   it('cannot start once the friendship has ended', async () => {
     const sent = (await t.api().post('/api/v1/rivalries').set(bruno.auth).send({ opponentId: ana.id, metric: 'test', testKey: 'plank_hold' }).expect(201)).body;
     await t.prisma.friendship.deleteMany({ where: { OR: [{ requesterId: ana.id, addresseeId: bruno.id }, { requesterId: bruno.id, addresseeId: ana.id }] } });

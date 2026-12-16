@@ -1758,7 +1758,7 @@ export const PT: Record<string, string> = {
   'At most {0} rivalries can run at once.': 'Podem decorrer no máximo {0} rivalidades ao mesmo tempo.',
   // Test duel (R9): engine TEST_DUEL, rivalries.controller.ts, social-sync.ts, app rivalry screens
   'Test duel': 'Duelo de teste',
-  'Both take the same standardized test within the 7 days. The best score each of you records wins. Only scores are compared: your measured values stay private.': 'Os dois fazem o mesmo teste padronizado nos 7 dias. Ganha a melhor pontuação que cada um registar. Só se comparam pontuações: os teus valores medidos ficam privados.',
+  'Both take the same standardized test within the 7 days. The best score each of you records wins. The 0–100 scores decide who wins.': 'Os dois fazem o mesmo teste padronizado nos 7 dias. Ganha a melhor pontuação que cada um registar. As pontuações de 0 a 100 decidem quem ganha.',
   'A test duel': 'Um duelo de teste',
   '{0} challenges you to a duel on {1}: best score in {2} days wins.': '{0} desafia-te para um duelo em {1}: ganha a melhor pontuação em {2} dias.',
   'Test duel won': 'Duelo de teste ganho',

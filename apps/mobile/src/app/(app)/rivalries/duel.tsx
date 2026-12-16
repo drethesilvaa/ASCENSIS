@@ -1,4 +1,4 @@
-import { getAssessmentType, TEST_DUEL } from '@ascensis/engine';
+import { duelValuesShareable, getAssessmentType, TEST_DUEL } from '@ascensis/engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -50,7 +50,7 @@ export default function TestDuel() {
             icon="swords"
             loading={send.isPending}
             disabled={!!blocker}
-            onPress={() => send.mutate({ opponentId: picked!.userId, metric: TEST_DUEL.metric, testKey: def.key, message: message.trim() || undefined }, { onSuccess: (r) => { track('test_duel_sent', { typeKey: def.key }); router.replace(`/rivalries/${r.id}`); } })}
+            onPress={() => send.mutate({ opponentId: picked!.userId, metric: TEST_DUEL.metric, testKey: def.key, shareValues: duelValuesShareable(def.key), message: message.trim() || undefined }, { onSuccess: (r) => { track('test_duel_sent', { typeKey: def.key }); router.replace(`/rivalries/${r.id}`); } })}
           />
         </View>
       }>
@@ -61,6 +61,7 @@ export default function TestDuel() {
         </Row>
         <T variant="body" style={{ marginTop: space.sm }}>{t('a.duel.rules', { test: trMaybe(def.name), days: TEST_DUEL.days })}</T>
         <T variant="tiny" style={{ marginTop: space.sm }}>{t('a.duel.counts')}</T>
+        <T variant="small" color={colors.text} style={{ marginTop: space.sm }}>{t(duelValuesShareable(def.key) ? 'a.duel.shares' : 'a.duel.pointsOnly')}</T>
       </Card>
 
       <Section title={t('a.duel.friend')} style={{ marginTop: space.lg }}>

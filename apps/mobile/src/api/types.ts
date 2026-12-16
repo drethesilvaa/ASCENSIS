@@ -631,6 +631,10 @@ export interface RivalryView {
   /** Test duel (metric `test`): the test both take. Scores only, never measured values. */
   testKey?: string | null;
   testName?: string | null;
+  /** Test duel: both sides see each other's values and attempts (agreed, or asked while pending). */
+  shareValues?: boolean;
+  /** Test duel: whether this test's values may be shared at all. */
+  valuesShareable?: boolean;
   rivalId: string;
   durationDays: number;
   message: string | null;
@@ -650,8 +654,24 @@ export interface RivalryView {
   outcome: 'won' | 'lost' | 'draw' | null;
 }
 
+export interface DuelAttempt {
+  mine: boolean;
+  date: string;
+  measuredAt: string;
+  value: number;
+  unit: string;
+  /** Null when the attempt does not count; `reason` says why. */
+  points: number | null;
+  reason: 'before_start' | 'from_session' | 'held' | 'rejected' | 'estimate' | 'not_protocol' | 'after_settlement' | null;
+}
+
 /** The detail screen's extra data. */
 export interface RivalryDetail extends RivalryView {
+  /** Test duel: newest first. */
+  attempts?: DuelAttempt[];
+  rivalAttemptsVisible?: boolean;
+  /** Test duel: the value that draws level with, or passes, the rival. */
+  target?: { draw: number | null; lead: number | null } | null;
   /** Running score of both athletes at the end of each day so far. */
   daily: { date: string; me: number; rival: number }[];
   headToHead: { won: number; lost: number; drawn: number };

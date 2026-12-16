@@ -195,8 +195,8 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 Weekly settlement runs in the scheduler 14 hours after each Monday 00:00 UTC: league moves (top / bottom 20% of ranked guilds), guild streaks (60% of members trained), finished duels, and an inbox note per member. Rewards (promotion, duel, group session) are ledger entries with `sourceType: guild`, paid and revoked during each athlete's own recalculation.
 | GET | `/rivalries/metrics` | Available measures and limits |
 | GET / POST | `/rivalries` | Board; challenge `{ opponentId, metric, disciplineKey?, durationDays (7–56), message? }` |
-| GET | `/rivalries/:id` | Participants only |
-| POST | `/rivalries/:id/accept` \| `decline` \| `cancel` | |
+| GET | `/rivalries/:id` | Participants only. Test duels add `attempts`, `rivalAttemptsVisible` and `target { draw, lead }`; rival attempts need `shareValues`, friendship and no block. Across a block `daily` is empty and `message` null |
+| POST | `/rivalries/:id/accept` \| `decline` \| `cancel` | Test duels: `shareValues: true` on both challenge and accept shares measured values; otherwise points only |
 | GET / POST | `/challenges` | Board; create `{ scope: individual \| friends \| guild, title, description?, objective, durationDays (7–31), inviteUserIds? }` |
 | GET | `/challenges/:id` | Standings, `myStatus`, `myProgress`, `myCompletedAt` (when you reached the goal; null before). Standings are the top 100 |
 | POST | `/challenges/:id/join` \| `leave` | |
