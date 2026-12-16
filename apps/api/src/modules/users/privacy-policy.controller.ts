@@ -125,7 +125,7 @@ export class PrivacyPolicyController {
 <p>Depending on where you live (for example under the GDPR), you also have the right to object to or restrict processing and to data portability. To use any of these rights, contact us at ${contact}. You can also complain to the data protection authority in your country.</p>
 
 <h2>Children</h2>
-<p>You must be at least 13 to use ${product}, or older where your country's law requires it. You can hide yourself from people search and leaderboards in Settings → Privacy. If you believe a child under 13 has an account, contact us and we will delete it.</p>
+<p>You must be at least 13 to use ${product}, or older where your country's law requires it. Accounts of athletes under 18 do not appear in people search. If you believe a child under 13 has an account, contact us and we will delete it.</p>
 
 <h2>Security</h2>
 <p>All data is encrypted in transit (HTTPS). Passwords are stored only as secure hashes. No system is perfectly secure, but we work to protect your data and will tell you about a breach that affects you as the law requires.</p>

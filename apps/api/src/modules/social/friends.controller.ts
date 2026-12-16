@@ -170,7 +170,8 @@ export class FriendsController {
   ) {}
 
   /**
-   * Find other characters by name. Athletes who hid themselves from leaderboards are not listed.
+   * Find other characters by name. Athletes under 18 and athletes who hid themselves from
+   * leaderboards are not listed.
    * Only friends' results carry their profile photo; everyone else shows the default character portrait.
    */
   @Get('players/search')
@@ -178,7 +179,8 @@ export class FriendsController {
     const visible = {
       userId: { not: user.id },
       user: {
-        profile: { leaderboardVisible: true, discoverable: true },
+        // No birth year given counts as an adult.
+        profile: { leaderboardVisible: true, discoverable: true, OR: [{ birthYear: null }, { birthYear: { lte: new Date().getUTCFullYear() - 18 } }] },
         blocksReceived: { none: { blockerId: user.id } },
         blocksGiven: { none: { blockedId: user.id } },
       },

@@ -86,7 +86,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <p>Nos termos do RGPD, tens também o direito de te opores ao tratamento ou de o limitar, e o direito à portabilidade dos dados. Para exerceres qualquer um destes direitos, contacta-nos através de ${contact}. Podes também apresentar reclamação à autoridade de proteção de dados do teu país (em Portugal, a Comissão Nacional de Proteção de Dados, <a href="https://www.cnpd.pt">cnpd.pt</a>).</p>
 
 <h2>Crianças</h2>
-<p>Tens de ter pelo menos 13 anos para usar o ${product}, ou mais se a lei do teu país o exigir. Podes esconder-te da pesquisa de pessoas e das classificações em Definições → Privacidade. Se achares que uma criança com menos de 13 anos tem conta, contacta-nos e eliminamo-la.</p>
+<p>Tens de ter pelo menos 13 anos para usar o ${product}, ou mais se a lei do teu país o exigir. As contas de atletas com menos de 18 anos não aparecem na pesquisa de pessoas. Se achares que uma criança com menos de 13 anos tem conta, contacta-nos e eliminamo-la.</p>
 
 <h2>Segurança</h2>
 <p>Todos os dados são cifrados em trânsito (HTTPS). As palavras-passe são guardadas apenas como hashes seguros. Nenhum sistema é perfeitamente seguro, mas trabalhamos para proteger os teus dados e informamos-te de qualquer violação que te afete, conforme exigido por lei.</p>

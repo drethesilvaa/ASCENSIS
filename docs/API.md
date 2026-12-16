@@ -161,7 +161,7 @@ Fitness and sport activities can have one JPEG event photo. `POST /activities/:i
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/players/search?q=` | By character name; hidden athletes excluded |
+| GET | `/players/search?q=` | By character name; hidden athletes and under-18s excluded |
 | GET | `/players/:userId` | Public card, friendship, head-to-head and (for self/accepted friends) privacy-controlled journey summary, recognition, records and mutual-friend count |
 | GET | `/players/:userId/stickers` | Sticker book (self, or a friend who shows recognition): `{ visible: true, owned, pinned }` or `{ visible: false }`; non-friends get 404. |
 | GET | `/players/:userId/trophies` | Trophy room (self, or a friend who shows recognition): `badges`, `achievements` and finished `challenges`, each with `objective` and `progress` for its share card |

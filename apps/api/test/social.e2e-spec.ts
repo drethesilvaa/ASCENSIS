@@ -42,6 +42,17 @@ describe('social systems', () => {
       await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ leaderboardVisible: true }).expect(200);
     });
 
+    it('never lists athletes under 18', async () => {
+      const name = (await overview(t, bruno)).character.name as string;
+      const listed = async () => ((await t.api().get('/api/v1/players/search').query({ q: name }).set(ana.auth).expect(200)).body.players as { userId: string }[]).some((p) => p.userId === bruno.id);
+      const year = new Date().getUTCFullYear();
+      await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ birthYear: year - 17 }).expect(200);
+      expect(await listed()).toBe(false);
+      await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ birthYear: year - 18 }).expect(200);
+      expect(await listed()).toBe(true);
+      await t.api().patch('/api/v1/me/profile').set(bruno.auth).send({ birthYear: 1995 }).expect(200);
+    });
+
     it('lists names that start with the query before other matches', async () => {
       const name = (await overview(t, carla)).character.name as string;
       const q = name.slice(0, 3);
