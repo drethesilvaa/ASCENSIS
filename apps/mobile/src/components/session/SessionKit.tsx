@@ -35,6 +35,7 @@ export type HeaderPill = { label: string; tone: string };
 export function SessionHeader({
   typeKey,
   title,
+  verbatimTitle,
   kicker,
   pill,
   leading = 'close',
@@ -50,6 +51,8 @@ export function SessionHeader({
   /** Art in place of the sport's photo (the rivalry screen has its own). */
   art?: { dark: ImageSourcePropType; light: ImageSourcePropType };
   title: string;
+  /** The title is what someone typed: don’t translate it. */
+  verbatimTitle?: boolean;
   /** Upper-case line above the title: "OUTDOOR · GPS · SUN 29 NOV · 19:17". */
   kicker: string;
   pill?: HeaderPill | null;
@@ -104,7 +107,7 @@ export function SessionHeader({
       </View>
       {!compact ? <View style={styles.headerTitle}>
         <Text style={styles.kicker} numberOfLines={1}>{kicker}</Text>
-        <T style={styles.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</T>
+        <T style={styles.title} verbatim={verbatimTitle} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</T>
       </View> : null}
     </View>
   );
@@ -354,6 +357,8 @@ export function sessionMetrics(n: SessionNumbers, units: UnitPrefs, opts: { dist
     items.push({ key: 'distance', label: tr('DISTANCE'), ...splitUnit(km > 0 ? (swim ? formatSwim(km * 1000, units.swim) : formatDistance(km, units.distance, 2)) : null) });
     if (show('elevation', !!n.elevationGainM)) items.push({ key: 'elevation', label: tr('CLIMB'), ...(n.elevationGainM ? { value: String(Math.round(n.elevationGainM)), unit: 'm' } : { value: '—' }) });
   }
+  // Other sports (football, a hike logged as something else) show the climb they have, with or without distance.
+  if (!opts.distanceSport && n.elevationGainM) items.push({ key: 'elevation', label: tr('CLIMB'), value: String(Math.round(n.elevationGainM)), unit: 'm' });
   if (show('rounds', !!n.rounds)) items.push({ key: 'rounds', label: tr('ROUNDS'), value: n.rounds ? String(n.rounds) : '—' });
   if (n.setCount) items.push({ key: 'sets', label: tr('SETS'), value: String(n.setCount) });
   if (n.volumeKg) items.push({ key: 'volume', label: tr('VOLUME'), value: String(Math.round(n.volumeKg)), unit: 'kg' });

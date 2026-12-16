@@ -1,4 +1,4 @@
-import { decodePolyline, type LatLng } from '@ascensis/engine';
+import { decodePolyline, fitPitch, heatmapPoints, isPitchSport, type FootballFormat, type Heatmap, type LatLng, type PitchSport } from '@ascensis/engine';
 import Constants from 'expo-constants';
 import { type ComponentType, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, TurboModuleRegistry, View } from 'react-native';
@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, isDark, radius } from '@/theme';
 import { trMaybe } from '@/lib/i18n';
+import { PitchView } from '@/components/game/PitchView';
 import { Icon, T } from '@/components/ui';
 
 type MapsLib = typeof import('react-native-maps');
@@ -83,13 +84,30 @@ function clampRegion(region: Region, limits: ReturnType<typeof routeLimits>): Re
   return moved ? { latitude, longitude, latitudeDelta, longitudeDelta } : null;
 }
 
-export function RouteMap({ route, height = 220, interactive = true, label = 'Route map' }: { route: string | null | undefined; height?: number; interactive?: boolean; label?: string }) {
+/** A field sport's route on a drawn pitch: a street map says nothing about where you were on it. */
+function PitchRoute({ points, sport, heatmap, format, height, label }: { points: LatLng[]; sport: PitchSport; heatmap?: Heatmap | null; format?: FootballFormat | null; height: number; label: string }) {
+  const pitch = useMemo(() => fitPitch(heatmap ? heatmapPoints(heatmap) : points, sport, format), [points, heatmap, sport, format]);
+  if (!pitch) return null;
+  const at = points.map(pitch.project);
+  const d = at.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const r = pitch.length / 75;
+  return (
+    <PitchView sport={sport} pitch={pitch} height={height} label={label} note={!heatmap && height >= 200}>
+      <Path d={d} stroke="#FFD966" strokeWidth={r * 0.45} strokeOpacity={0.9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={at[0]!.x} cy={at[0]!.y} r={r} fill={colors.success} stroke="#FFFFFF" strokeWidth={r / 3} />
+      <Circle cx={at[at.length - 1]!.x} cy={at[at.length - 1]!.y} r={r} fill={colors.danger} stroke="#FFFFFF" strokeWidth={r / 3} />
+    </PitchView>
+  );
+}
+
+export function RouteMap({ route, height = 220, interactive = true, label = 'Route map', sport, heatmap, pitchFormat }: { route: string | null | undefined; height?: number; interactive?: boolean; label?: string; /** The session's type: football and rugby are drawn on a pitch. */ sport?: string; /** Places the pitch the same way as the session's heat map. */ heatmap?: Heatmap | null; /** Football: 5, 7 or 11-a-side, when the athlete said. */ pitchFormat?: FootballFormat | null }) {
   const points = useRoute(route);
   const ref = useRef<MapHandle | null>(null);
   const limits = useMemo(() => (points ? routeLimits(points) : null), [points]);
   // Zooming out stops a little past the view that fits the whole route.
   const [minZoom, setMinZoom] = useState<number | undefined>(undefined);
   if (!points || !limits) return null;
+  if (isPitchSport(sport)) return <PitchRoute points={points} sport={sport} heatmap={heatmap} format={pitchFormat} height={height} label={label} />;
   const lib = loadMaps();
   if (!lib) return <RouteOutline route={route} height={height} label={label} />;
 
@@ -200,7 +218,7 @@ export function RouteOutline({ route, height = 140, width, label = 'Route outlin
  * native map is available) that opens a full-screen map to pan and zoom.
  * `route` is what friends may see, ends already trimmed.
  */
-export function RoutePreview({ route, height = 170, title }: { route: string | null | undefined; height?: number; title: string }) {
+export function RoutePreview({ route, height = 170, title, sport, heatmap, pitchFormat }: { route: string | null | undefined; height?: number; title: string; sport?: string; heatmap?: Heatmap | null; pitchFormat?: FootballFormat | null }) {
   const [open, setOpen] = useState(false);
   const points = useRoute(route);
   if (!points) return null;
@@ -208,7 +226,7 @@ export function RoutePreview({ route, height = 170, title }: { route: string | n
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={trMaybe(`Open the map of ${title}`)} onPress={() => setOpen(true)}>
-        <RouteMap route={route} height={height} interactive={false} label={label} />
+        <RouteMap route={route} height={height} interactive={false} label={label} sport={sport} heatmap={heatmap} pitchFormat={pitchFormat} />
       </Pressable>
       {open ? (
         <Modal animationType="slide" presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined} visible onRequestClose={() => setOpen(false)}>
@@ -220,7 +238,7 @@ export function RoutePreview({ route, height = 170, title }: { route: string | n
               </Pressable>
             </View>
             <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
-              <FullMap route={route} label={label} />
+              <FullMap route={route} label={label} sport={sport} heatmap={heatmap} pitchFormat={pitchFormat} />
             </View>
           </SafeAreaView>
         </Modal>
@@ -230,11 +248,11 @@ export function RoutePreview({ route, height = 170, title }: { route: string | n
 }
 
 /** The interactive map filling the space it is given. */
-function FullMap({ route, label }: { route: string | null | undefined; label: string }) {
+function FullMap({ route, label, sport, heatmap, pitchFormat }: { route: string | null | undefined; label: string; sport?: string; heatmap?: Heatmap | null; pitchFormat?: FootballFormat | null }) {
   const [height, setHeight] = useState(0);
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-      {height > 0 ? <RouteMap route={route} height={height} label={label} /> : null}
+      {height > 0 ? <RouteMap route={route} height={height} label={label} sport={sport} heatmap={heatmap} pitchFormat={pitchFormat} /> : null}
     </View>
   );
 }

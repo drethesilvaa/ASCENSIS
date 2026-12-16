@@ -107,7 +107,7 @@ export class BjjController {
     if (memberships.length === 0) return { recap: null };
     const friends = await friendIds(this.prisma, user.id);
     const teammates = await this.prisma.organisationMember.findMany({
-      where: { organisationId: { in: memberships.map((m) => m.organisationId) }, userId: { in: friends }, user: { profile: { publicRecentActivities: true }, blocksGiven: { none: { blockedId: user.id } }, blocksReceived: { none: { blockerId: user.id } } } },
+      where: { organisationId: { in: memberships.map((m) => m.organisationId) }, userId: { in: friends }, user: { profile: { publicRecentActivities: true, publicSessionDetails: true }, blocksGiven: { none: { blockedId: user.id } }, blocksReceived: { none: { blockerId: user.id } } } },
       select: { userId: true, organisationId: true },
     });
     if (teammates.length === 0) return { recap: null };

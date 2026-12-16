@@ -75,10 +75,12 @@ describe('match results and heart-rate series', () => {
     const view = async () => (await t.api().get(`/api/v1/players/${ana.id}/activities/${session.id}`).set(friend.auth).expect(200)).body;
     const feedItem = async () => (await t.api().get('/api/v1/feed').set(friend.auth).expect(200)).body.items.find((i: { id: string }) => i.id === session.id);
 
+    // On for new accounts; turning it off hides the result.
+    expect((await t.api().get('/api/v1/me').set(ana.auth).expect(200)).body.profile.publicMatchResults).toBe(true);
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicMatchResults: false }).expect(200);
     expect((await view()).activity.match).toBeUndefined();
     expect((await feedItem()).activity.match).toBeUndefined();
 
-    expect((await t.api().get('/api/v1/me').set(ana.auth).expect(200)).body.profile.publicMatchResults).toBe(false);
     await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicMatchResults: true }).expect(200);
     expect((await view()).activity.match).toEqual({ result: 'win', scoreFor: 4, scoreAgainst: 2 });
     expect((await feedItem()).activity.match).toEqual({ result: 'win', scoreFor: 4, scoreAgainst: 2 });
@@ -88,6 +90,31 @@ describe('match results and heart-rate series', () => {
     expect((await view()).activity.match).toBeUndefined();
   });
 
+  it('stores set scores, keeps them through an older app’s save, and shares them with the splits and grade', async () => {
+    const pal = await createAthlete(t, 'Ines');
+    await t.api().post('/api/v1/friends/requests').set(pal.auth).send({ userId: rui.id }).expect(201);
+    const incoming = (await t.api().get('/api/v1/friends').set(rui.auth).expect(200)).body.incoming;
+    await t.api().post(`/api/v1/friends/requests/${incoming.at(-1).id}/accept`).set(rui.auth).expect(200);
+    const tennis = await watchSession(rui, 'hc-sets-1', 'tennis', {}, 12);
+    const put = (match: unknown) => t.api().put(`/api/v1/activities/${tennis.id}/match`).set(rui.auth).send({ match }).expect(200);
+    const stored = async () => ((await t.prisma.activity.findUniqueOrThrow({ where: { id: tennis.id } })).metrics as { match?: { sets?: unknown; scoreFor?: number } }).match;
+    await put({ sets: [[6, 4], [6, 3]] });
+    expect(await stored()).toMatchObject({ scoreFor: 2, sets: [[6, 4], [6, 3]] });
+    // An older build saves the same score without knowing about sets.
+    await put({ scoreFor: 2, scoreAgainst: 0 });
+    expect((await stored())?.sets).toEqual([[6, 4], [6, 3]]);
+    const run = await log(t, rui, { typeKey: 'running', startedAt: ago(13, 2), durationSec: 1800, metrics: { distanceKm: 5, splitsSecPerKm: [360, 355, 350, 365, 370] } });
+    const climb = await log(t, rui, { typeKey: 'climbing', startedAt: ago(14, 2), durationSec: 3600, metrics: { grade: '6b+' } });
+    const view = async (id: string) => (await t.api().get(`/api/v1/players/${rui.id}/activities/${id}`).set(pal.auth).expect(200)).body;
+    expect((await view(tennis.id)).activity.match.sets).toEqual([[6, 4], [6, 3]]);
+    expect((await view(run.activity.id)).splits).toEqual([360, 355, 350, 365, 370]);
+    expect((await view(climb.activity.id)).activity.stats.grade).toBe('6b+');
+    await t.api().patch('/api/v1/me/profile').set(rui.auth).send({ publicSessionDetails: false }).expect(200);
+    expect((await view(run.activity.id)).splits).toBeNull();
+    expect((await view(climb.activity.id)).activity.stats.grade).toBeNull();
+    expect((await view(tennis.id)).activity.match).toBeUndefined();
+  });
+
   it('stores the heart-rate series of an import and fills it in on a later read', async () => {
     const series = [[0, 100], [600, 140], [1200, 165], [1800, 150]];
     const first = await watchSession(ana, 'hc-hr-1', 'football');
@@ -95,5 +122,44 @@ describe('match results and heart-rate series', () => {
     await watchSession(ana, 'hc-hr-1', 'football', { hrSeries: series });
     const filled = await t.prisma.activity.findUniqueOrThrow({ where: { id: first.id } });
     expect((filled.metrics as { hrSeries?: unknown }).hrSeries).toEqual(series);
+  });
+
+  it('fills distance, climb and the heat map into an import that lacked them, and keeps them private', async () => {
+    const heatmap = { cellM: 5, lat: 38.7, lng: -9.1, cells: [[0, 0, 90], [1, 0, 40]] };
+    const first = await watchSession(ana, 'hc-heat-1', 'football', {}, 10);
+    await watchSession(ana, 'hc-heat-1', 'football', { distanceKm: 8.4, elevationGainM: 32, heatmap }, 10);
+    const filled = await t.prisma.activity.findUniqueOrThrow({ where: { id: first.id } });
+    expect(filled.metrics).toMatchObject({ distanceKm: 8.4, elevationGainM: 32, heatmap });
+    // A later read never replaces what is stored.
+    await watchSession(ana, 'hc-heat-1', 'football', { distanceKm: 9.9, heatmap: { ...heatmap, cellM: 10 } }, 10);
+    expect((await t.prisma.activity.findUniqueOrThrow({ where: { id: first.id } })).metrics).toMatchObject({ distanceKm: 8.4, heatmap: { cellM: 5 } });
+
+    const mia = await createAthlete(t, 'Eva');
+    await t.api().post('/api/v1/friends/requests').set(mia.auth).send({ userId: ana.id }).expect(201);
+    const incoming = (await t.api().get('/api/v1/friends').set(ana.auth).expect(200)).body.incoming;
+    await t.api().post(`/api/v1/friends/requests/${incoming[0].id}/accept`).set(ana.auth).expect(200);
+    const seen = (await t.api().get(`/api/v1/players/${ana.id}/activities/${first.id}`).set(mia.auth).expect(200)).body;
+    // Off by default; with route maps shared, the area of play and the pitch size are shown, never heart rate.
+    expect(seen.heatmap).toBeNull();
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicActivityRoutes: true }).expect(200);
+    const shared = (await t.api().get(`/api/v1/players/${ana.id}/activities/${first.id}`).set(mia.auth).expect(200)).body;
+    expect(shared.heatmap).toMatchObject({ cellM: 5, cells: [[0, 0, 90], [1, 0, 40]] });
+    expect(shared.activity.stats).toMatchObject({ distanceKm: 8.4, elevationGainM: 32, avgHeartRate: null });
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicActivityRoutes: false }).expect(200);
+    const feed = (await t.api().get('/api/v1/feed').set(mia.auth).expect(200)).body;
+    expect(JSON.stringify(feed)).not.toContain('heatmap');
+  });
+
+  it('remembers which football layout was played', async () => {
+    const football = await watchSession(ana, 'hc-pitch-1', 'football', {}, 12);
+    const put = (athlete: Athlete, id: string, format: unknown) => t.api().put(`/api/v1/activities/${id}/pitch`).set(athlete.auth).send({ format });
+    await put(ana, football.id, 7).expect(200);
+    expect((await t.prisma.activity.findUniqueOrThrow({ where: { id: football.id } })).metrics).toMatchObject({ pitchFormat: 7, avgHeartRate: 150 });
+    await put(ana, football.id, null).expect(200);
+    expect((await t.prisma.activity.findUniqueOrThrow({ where: { id: football.id } })).metrics).not.toHaveProperty('pitchFormat');
+    await put(ana, football.id, 9).expect(400);
+    await put(rui, football.id, 5).expect(404);
+    const rugby = await watchSession(ana, 'hc-pitch-2', 'rugby', {}, 13);
+    await put(ana, rugby.id, 5).expect(409);
   });
 });

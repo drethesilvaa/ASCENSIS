@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BJJ_LIMITS, MATCH_LIMITS, ROUTE_MAX_LENGTH, SET_LIMITS, SET_STYLES, TEMPO_PATTERN, WOD_DIVISIONS, WOD_FORMATS, WOD_LIMITS } from '@ascensis/engine';
+import { BJJ_LIMITS, HEATMAP_MAX_CELLS, MATCH_LIMITS, ROUTE_MAX_LENGTH, SET_LIMITS, SET_STYLES, TEMPO_PATTERN, WOD_DIVISIONS, WOD_FORMATS, WOD_LIMITS } from '@ascensis/engine';
 import { effortToRpe } from './effort.js';
 
 // Shape and generous outer bounds only. Plausibility (impossible pace,
@@ -69,6 +69,8 @@ export const matchSchema = z.object({
   scoreFor: z.number().int().min(0).max(MATCH_LIMITS.scoreMax).nullish(),
   scoreAgainst: z.number().int().min(0).max(MATCH_LIMITS.scoreMax).nullish(),
   opponent: z.string().trim().max(MATCH_LIMITS.opponentMax).nullish(),
+  /** Set by set, [ours, theirs]. */
+  sets: z.array(z.tuple([z.number().int().min(0).max(MATCH_LIMITS.setScoreMax), z.number().int().min(0).max(MATCH_LIMITS.setScoreMax)])).max(MATCH_LIMITS.setsMax).nullish(),
 });
 
 const wodBlockSchema = z.object({
@@ -101,6 +103,14 @@ const metricsObject = z
     avgHeartRate: num(0, 400).nullish(),
     maxHeartRate: num(0, 400).nullish(),
     hrSeries: z.array(z.tuple([num(0, 7 * 86_400), num(0, 400)])).max(400).nullish(),
+    heatmap: z
+      .object({
+        cellM: num(1, 1000),
+        lat: num(-90, 90),
+        lng: num(-180, 180),
+        cells: z.array(z.tuple([z.number().int().min(0).max(100_000), z.number().int().min(0).max(100_000), num(0, 7 * 86_400)])).max(HEATMAP_MAX_CELLS),
+      })
+      .nullish(),
     rpe: num(0, 20).nullish(),
     elevationGainM: num(0, 100_000).nullish(),
     avgPowerW: num(0, 10_000).nullish(),
@@ -111,9 +121,11 @@ const metricsObject = z
     meals: z.array(z.object({ name: z.string().trim().max(80), items: z.array(foodSchema).max(40).optional() })).max(30).nullish(),
     waterMl: num(0, 50_000).nullish(),
     label: z.string().trim().max(80).nullish(),
+    grade: z.string().trim().max(12).nullish(),
     rounds: num(0, 500).nullish(),
     bjj: bjjSchema.nullish(),
     match: matchSchema.nullish(),
+    pitchFormat: z.union([z.literal(5), z.literal(7), z.literal(11)]).nullish(),
     wod: wodSchema.nullish(),
   });
 
@@ -206,6 +218,8 @@ export const bjjUpdateSchema = z.object({ bjj: bjjSchema });
 
 /** The match result on its own: like rolls, it can be added to an imported session. Null clears it. */
 export const matchUpdateSchema = z.object({ match: matchSchema.nullable() });
+/** Which football layout was played. Null goes back to the app's guess. */
+export const pitchUpdateSchema = z.object({ format: z.union([z.literal(5), z.literal(7), z.literal(11)]).nullable() });
 
 export type CreateActivityDto = z.infer<typeof createActivitySchema>;
 export type UpdateActivityDto = z.infer<typeof updateActivitySchema>;

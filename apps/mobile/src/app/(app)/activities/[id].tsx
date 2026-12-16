@@ -9,6 +9,8 @@ import { errorMessage } from '@/api/client';
 import { useActivities, useActivity, useActivityReactions, useMe, usePlayer, useDeleteActivity, useRemoveActivityPhoto, useReplaceActivityPhoto, useUploadActivityPhoto, useUpdateActivity } from '@/api/hooks';
 import { activitySummary, EventPhoto } from '@/components/game';
 import { ReactionCount } from '@/components/game/Kudos';
+import { HeatmapSection } from '@/components/game/HeatmapCard';
+import { PitchFormatPicker } from '@/components/game/PitchFormatPicker';
 import { RouteMap } from '@/components/game/RouteMap';
 import { SaveRouteButton } from '@/components/game/SaveRouteButton';
 import { RouteSharingNote } from '@/components/game/RouteSharingNote';
@@ -201,7 +203,7 @@ export default function ActivityDetail() {
 
       {a.route ? (
         <SessionSection label={tr('ROUTE')}>
-          <RouteMap route={a.route} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
+          <RouteMap route={a.route} sport={a.typeKey} heatmap={m.heatmap} pitchFormat={m.pitchFormat} height={260} label={`${t('a.act.route')}: ${type?.name ?? a.typeKey}, ${formatDate(a.startedAt, false)}`} />
           <RouteSharingNote />
           {a.savedRoute && a.savedRoute.id !== a.savedAs ? (
             <T variant="small" color={colors.gold} style={{ marginTop: space.sm }} onPress={() => router.push(`/routes/${a.savedRoute!.id}`)}>{tr('Followed {name}', { name: a.savedRoute.name })}</T>
@@ -211,6 +213,9 @@ export default function ActivityDetail() {
       ) : routeCouldShow(a) ? (
         <RouteAccessNotice activity={a} onLoaded={() => void activity.refetch()} />
       ) : null}
+
+      <PitchFormatPicker activity={a} onSaved={() => void activity.refetch()} />
+      <HeatmapSection activity={a} onLoaded={() => void activity.refetch()} />
 
       {m.splitsSecPerKm?.length ? <SplitsCard splitsSecPerKm={m.splitsSecPerKm} units={units} /> : null}
       {m.hrSeries && m.hrSeries.length >= 3 ? <HeartRateCurveCard series={m.hrSeries} avg={m.avgHeartRate} max={m.maxHeartRate} maxHeartRate={zoneMax} /> : m.avgHeartRate ? <ZoneCard heartRate={m.avgHeartRate} max={m.maxHeartRate} caption={tr('Average heart rate')} zoneMax={zoneMax} /> : heartRateMissing(a) ? <HeartRateMissingNotice activity={a} onLoaded={() => void activity.refetch()} /> : null}
@@ -222,9 +227,18 @@ export default function ActivityDetail() {
         </SessionSection>
       ) : null}
 
+      {m.grade ? (
+        <SessionSection label={tr('HARDEST GRADE')}>
+          <SessionCard><T variant="heading" verbatim>{m.grade}</T></SessionCard>
+        </SessionSection>
+      ) : null}
+
       {matchCardApplies(a) ? <MatchCard activity={a} onSaved={() => void activity.refetch()} /> : null}
 
       <Together activity={a} />
+      {a.status === 'accepted' && type && type.category !== 'lifestyle' && me.data ? (
+        <Button label={tr('See what friends see')} icon="lock" variant="secondary" small onPress={() => router.push(`/sessions/${a.id}?userId=${me.data!.id}`)} />
+      ) : null}
       {a.typeKey === 'bjj' ? <BjjSessionDetail activity={a} /> : null}
 
       {exercises.length > 0 ? (

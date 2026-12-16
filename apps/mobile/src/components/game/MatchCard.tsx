@@ -1,4 +1,4 @@
-import { hasMatch, type MatchDetails, type MatchResult } from '@ascensis/engine';
+import { formatSetScores, hasMatch, type MatchDetails, type MatchResult } from '@ascensis/engine';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -47,6 +47,7 @@ export function MatchCard({ activity: a, onSaved }: { activity: ActivityDetail; 
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>
               {match.result ? <T variant="heading" color={RESULT_TONE[match.result]}>{t(`a.match.${match.result}`)}</T> : null}
+              {match.sets?.length ? <T variant="small" color={colors.text}>{formatSetScores(match.sets)}</T> : null}
               {match.opponent ? <T variant="small" color={colors.textMuted}>{t('a.match.vs', { name: match.opponent })}</T> : null}
             </View>
             {score ? <T variant="numberSmall" color={colors.text}>{score}</T> : null}

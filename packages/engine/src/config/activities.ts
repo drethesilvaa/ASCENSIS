@@ -22,6 +22,8 @@ export type ActivityField =
   | 'meals'
   | 'water'
   | 'label'
+  /** The hardest grade climbed, in the athlete's own scale ("V4", "6b+"). */
+  | 'grade'
   | 'rounds'
   | 'steps';
 
@@ -230,7 +232,7 @@ export const ACTIVITY_TYPES: readonly ActivityTypeDef[] = [
   },
   {
     key: 'climbing', name: 'Climbing / bouldering', category: 'sport', verb: 'Log climbing',
-    fields: ['duration', 'rpe', 'label'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 150, isTraining: true,
+    fields: ['duration', 'rpe', 'label', 'grade'], requiresDuration: true, xpPerMinute: 1.3, xpCapMinutes: 150, isTraining: true,
     affinity: { strength: 0.35, mobility: 0.2, coordination: 0.2 },
     limits: { minDurationSec: 10 * 60, maxDurationSec: 12 * HOURS },
     healthKitTypes: ['climbing'], healthConnectTypes: ['ROCK_CLIMBING'],

@@ -1,5 +1,5 @@
 /** Formatting helpers. Units follow the athlete's preference where one exists. */
-import { KG_PER_LB, KM_PER_MI, type UnitPrefs } from '@ascensis/engine';
+import { formatAmrap, KG_PER_LB, KM_PER_MI, type UnitPrefs } from '@ascensis/engine';
 import { dateLocale, getLocale, tr as translateLabel } from '@/lib/i18n';
 
 /** Thousands separators in the app's language: 12,345 in English, 12 345 in Portuguese. */
@@ -71,6 +71,9 @@ export function formatAssessmentValue(value: number, unit: string, units?: Pick<
   if (unit === 'kg' && units?.weight === 'lb') return `${Math.round((value / KG_PER_LB) * 10) / 10} lb`;
   if (unit === 'km' && units?.distance === 'mi') return `${Math.round((value / KM_PER_MI) * 100) / 100} mi`;
   switch (unit) {
+    case 'rounds':
+      // An AMRAP record: full rounds plus reps.
+      return `${formatAmrap(value)} ${pt ? 'rondas' : 'rounds'}`;
     case 'sec':
       return value >= 60 ? formatClock(value) : `${Math.round(value * 100) / 100} s`;
     case 'kg':

@@ -71,7 +71,7 @@ export class HealthImportService {
     // Routes ride along on the session; re-syncs fill in routes for sessions imported before routes were read.
     if (route && result.outcome !== 'rejected') await this.storeRoute(tx, userId, provider, w.externalId, route);
     if (savedRouteId && result.outcome !== 'rejected' && result.outcome !== 'duplicate') await this.linkRoute(tx, userId, provider, w.externalId, savedRouteId);
-    // Same for per-km splits and calories: sessions imported before they were read get them on the next sync.
+    // Same for distance, climb, the heat map, per-km splits and calories: sessions imported before they were read get them on the next sync.
     if (result.outcome === 'already_imported') await this.backfill(tx, userId, provider, w.externalId, w.metrics);
 
     const { summary } = tally;
@@ -126,13 +126,14 @@ export class HealthImportService {
 
   /** Adds what the stored session lacks; nothing it already has is changed. */
   private async backfill(tx: Tx, userId: string, source: HealthProviderKey, externalId: string, read: HealthWorkoutInput['metrics']) {
-    if (!read.splitsSecPerKm?.length && !read.caloriesKcal && !read.hrSeries?.length) return;
+    const { distanceKm, elevationGainM, heatmap, splitsSecPerKm, caloriesKcal, hrSeries } = read;
+    if (!distanceKm && !elevationGainM && !heatmap && !splitsSecPerKm?.length && !caloriesKcal && !hrSeries?.length) return;
     const activity = await tx.activity.findFirst({ where: { userId, source, externalId, deletedAt: null }, select: { id: true, metrics: true, durationSec: true } });
     if (!activity) return;
     const metrics = (activity.metrics ?? {}) as ActivityMetrics;
-    const { metrics: next, filled } = fillFromDuplicate(metrics, { splitsSecPerKm: read.splitsSecPerKm, caloriesKcal: read.caloriesKcal, hrSeries: read.hrSeries }, activity.durationSec);
-    // The same bound a new session is held to.
-    if (!filled.length || (next.caloriesKcal ?? 0) > 20_000) return;
+    const { metrics: next, filled } = fillFromDuplicate(metrics, { distanceKm, elevationGainM, heatmap, splitsSecPerKm, caloriesKcal, hrSeries }, activity.durationSec);
+    // The same bounds a new session is held to.
+    if (!filled.length || (next.caloriesKcal ?? 0) > 20_000 || (next.elevationGainM ?? 0) > 20_000 || (next.distanceKm ?? 0) > 1000) return;
     await tx.activity.update({ where: { id: activity.id }, data: { metrics: json(next) } });
   }
 }

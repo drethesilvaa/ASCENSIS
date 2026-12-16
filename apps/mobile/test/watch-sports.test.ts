@@ -22,6 +22,14 @@ describe('Apple Watch sports', () => {
     }
   });
 
+  it('phone and both watches agree on which field sports record GPS outdoors', () => {
+    const phone = Object.entries(WATCH_SPORTS).filter(([, s]) => 'outdoorTracking' in s).map(([k]) => k).sort();
+    const flagged = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]).sort();
+    expect(phone).toEqual(['football', 'rugby']);
+    expect(flagged(swift, /typeKey: "([a-z_]+)".*outdoorTracking: true/g)).toEqual(phone);
+    expect(flagged(readFileSync(join(root, 'wear/src/main/java/com/ascensis/wear/Sports.kt'), 'utf8'), /typeKey = "([a-z_]+)".*outdoorTracking = true/g)).toEqual(phone);
+  });
+
   it('each is an Ascensis type that imports back from Health as itself', () => {
     for (const [key, sport] of Object.entries(WATCH_SPORTS)) {
       const type = ACTIVITY_TYPES.find((t) => t.key === key);

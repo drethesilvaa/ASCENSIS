@@ -3,7 +3,8 @@ import { router, usePathname } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Platform, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useConfirmAllDetected, useDetectedActivities } from '@/api/hooks';
+import { errorMessage } from '@/api/client';
+import { useConfirmAllDetected, useConfirmDetected, useDetectedActivities } from '@/api/hooks';
 import { activityIcon, Button, Icon, motion, Row, T, useLinger } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { formatDate, formatDuration } from '@/lib/format';
@@ -34,6 +35,8 @@ export function DetectedActivitiesPrompt() {
   const tutorialDone = useTutorial((s) => s.settled && !s.open);
   const list = useDetectedActivities(Platform.OS !== 'web' && !!healthProvider.key);
   const addAll = useConfirmAllDetected();
+  const addOne = useConfirmDetected();
+  const adding = addAll.isPending || addOne.isPending;
   // Bumped when the athlete answers, so the render below re-reads `announced`.
   const [, setAnswered] = useState(0);
   const items = list.data?.items ?? [];
@@ -46,9 +49,29 @@ export function DetectedActivitiesPrompt() {
     markDetectedSeen(items.map((i) => i.id));
     setAnswered((n) => n + 1);
   };
-  const review = () => {
+  const review = (problem?: string) => {
     close();
-    router.push('/activities/detected');
+    router.push(problem ? { pathname: '/activities/detected', params: { problem } } : '/activities/detected');
+  };
+  // Whatever was not added is said on the review screen, where it can be fixed. Not in a dialog:
+  // iOS can drop a second modal presented while this one is still closing.
+  const failed = (message: string) => {
+    void list.refetch();
+    review(message);
+  };
+  const add = () => {
+    const only = items.length === 1 ? items[0] : undefined;
+    if (only) {
+      addOne.mutate({ id: only.id }, {
+        onSuccess: (res) => { close(); if (res.activityId) router.push(`/activities/${res.activityId}`); },
+        onError: (e) => failed(errorMessage(e)),
+      });
+    } else {
+      addAll.mutate(undefined, {
+        onSuccess: (res) => (res.skipped > 0 ? failed(t('a.detected.skipped')) : close()),
+        onError: (e) => failed(errorMessage(e)),
+      });
+    }
   };
 
   return (
@@ -77,15 +100,15 @@ export function DetectedActivitiesPrompt() {
             {items.length > SHOWN_ROWS ? <T variant="tiny">+{items.length - SHOWN_ROWS}</T> : null}
           </View>
 
-          <Button label={t('a.detected.review')} onPress={review} style={{ marginTop: space.lg }} />
+          <Button label={t('a.detected.review')} disabled={adding} onPress={() => review()} style={{ marginTop: space.lg }} />
           <Button
             label={items.length === 1 ? t('a.detected.addIt') : t('a.detected.addAll')}
             variant="secondary"
-            loading={addAll.isPending}
-            onPress={() => addAll.mutate(undefined, { onSettled: close })}
+            loading={adding}
+            onPress={add}
             style={{ marginTop: space.sm }}
           />
-          <Button label={t('a.detected.later')} variant="ghost" disabled={addAll.isPending} onPress={close} style={{ marginTop: space.xs }} />
+          <Button label={t('a.detected.later')} variant="ghost" disabled={adding} onPress={close} style={{ marginTop: space.xs }} />
         </Animated.View>
       </View>
     </Modal>

@@ -12,7 +12,7 @@ import {
   type BatchActivitiesDto,
   batchActivitiesSchema,
   bjjUpdateSchema,
-  matchUpdateSchema,
+  matchUpdateSchema, pitchUpdateSchema,
   type CreateActivityDto,
   createActivitySchema,
   type ListActivitiesDto,
@@ -124,6 +124,12 @@ export class ActivitiesController {
     return { activity: await this.activities.setMatch(user.id, id, body.match) };
   }
 
+  /** 5, 7 or 11-a-side, for the drawn pitch of a football session. */
+  @Put(':id/pitch')
+  async setPitch(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(pitchUpdateSchema)) body: z.infer<typeof pitchUpdateSchema>) {
+    return { activity: await this.activities.setPitchFormat(user.id, id, body.format) };
+  }
+
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Feature('photo_uploads')
   @Put(':id/photo')
@@ -179,9 +185,9 @@ export class ActivitiesController {
     if (photo.userId !== user.id && user.role !== 'ADMIN') {
       const [friendship, profile] = await Promise.all([
         this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: user.id, addresseeId: photo.userId }, { requesterId: photo.userId, addresseeId: user.id }] }, select: { id: true } }),
-        this.prisma.profile.findUnique({ where: { userId: photo.userId }, select: { publicActivityPhotos: true } }),
+        this.prisma.profile.findUnique({ where: { userId: photo.userId }, select: { publicActivityPhotos: true, publicSessionDetails: true } }),
       ]);
-      if (!friendship || !profile?.publicActivityPhotos) throw new NotFoundException('Photo not found.');
+      if (!friendship || !profile?.publicActivityPhotos || !profile.publicSessionDetails) throw new NotFoundException('Photo not found.');
     }
     if (photo.storageKey && this.storage.enabled) {
       if (as === 'url') {

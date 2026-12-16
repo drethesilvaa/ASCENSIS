@@ -125,6 +125,30 @@ describe('detected activities (review before posting)', () => {
     expect(await pending(d)).toHaveLength(0);
   });
 
+  it('a card that is rejected when added stays pending instead of being discarded', async () => {
+    const f = await createAthlete(t, 'Rejected');
+    await sync(f, [{ ...huaweiRun, externalId: 'reject-1' }]);
+    const row = await t.prisma.detectedActivity.findFirstOrThrow({ where: { userId: f.id } });
+    // What was held no longer passes the rules.
+    await t.prisma.detectedActivity.update({ where: { id: row.id }, data: { payload: { ...(row.payload as object), metrics: { distanceKm: 40 } }, createdAt: new Date(Date.now() - 49 * 3600_000) } });
+
+    const res = (await t.api().post('/api/v1/integrations/health/detected/confirm-all').set(f.auth).expect(200)).body;
+    expect(res).toMatchObject({ confirmed: 0, skipped: 1 });
+    expect(await counted(f)).toBe(0);
+    expect(await pending(f)).toEqual([expect.objectContaining({ id: row.id, needsAttention: true })]);
+    // Auto-confirm leaves it alone from now on.
+    const marked = await t.prisma.detectedActivity.findUniqueOrThrow({ where: { id: row.id } });
+    await t.app.get(DetectedActivitiesService).autoConfirmDue(new Date());
+    expect((await t.prisma.detectedActivity.findUniqueOrThrow({ where: { id: row.id } })).addFailedAt).toEqual(marked.addFailedAt);
+    await t.api().post(`/api/v1/integrations/health/detected/${row.id}/confirm`).set(f.auth).send({}).expect(422);
+    // The same record again keeps the mark; a corrected one clears it.
+    const bad = { ...huaweiRun, externalId: 'reject-1', metrics: { distanceKm: 40 } };
+    await sync(f, [bad]);
+    expect((await pending(f))[0].needsAttention).toBe(true);
+    await sync(f, [{ ...bad, metrics: { distanceKm: 5.1 } }]);
+    expect((await pending(f))[0].needsAttention).toBe(false);
+  });
+
   it('cards nobody answers are added as they came after 48 hours', async () => {
     const e = await createAthlete(t, 'Busy');
     await sync(e, [{ ...huaweiRun, externalId: 'auto-1' }, { ...huaweiWorkout, externalId: 'auto-2' }]);

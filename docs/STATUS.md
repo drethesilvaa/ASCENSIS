@@ -1,5 +1,26 @@
 # Status
 
+## 2026-12-16 — Feed and profile cards: speed and pace no longer cut off
+
+- Cards label cycling speed “Speed”, and put a long unit (“/100 m”) under its number.
+- Verified on Expo web at 375 px in pt-PT: ride, swim and row cards. Not verified: a device.
+
+## 2026-12-16 — Friend views: follow-up checks (engine 1.11.1)
+
+- Your own session page now shows the climbing grade. Privacy policy (EN and PT) mentions splits, set scores and grade. Engine version 1.11.1 (new log field, no scoring change).
+- Verified on Expo web in pt-PT: set scores typed on the log form and saved from the match card; a grade saved by editing a session; WOD score on a friend’s profile card; typed title in the photo viewer. Set scores and grade confirmed in the local database.
+- Not verified: the duration wheel could not be driven in the web test browser (not investigated), a device, haptics.
+
+## 2026-12-16 — Friend views: results first, set scores, splits, climbing grade
+
+- The friend session page shows the WOD score, result, climbing grade and duration in compact cards instead of the large ring; a WOD drops the “Sets” tile and one-set rows no longer repeat their total.
+- Tennis, padel and volleyball take optional set scores (“6-4, 3-6, 7-5”), which fill in the sets won. Friends see them with the result. Older app builds saving the same score keep them.
+- Friends who get the full session see kilometre splits.
+- Climbing has an optional “hardest grade”.
+- API changes are additive (`metrics.match.sets`, `metrics.grade`, `splits` on the player session); no migration. Route maps need nothing: phones already draw them on a map, only web shows the bare line.
+- Verified: typecheck, lint (no errors), unit tests (engine 496, API 85, mobile 196), API e2e 456; on Expo web in pt-PT: tennis, CrossFit, climbing, run splits, the climbing and padel log fields.
+- Not verified: typing and saving sets or a grade in the form, the own-session match card, a device.
+
 ## 2026-12-16: WOD movements count as training (engine 1.11.0)
 
 - Benchmark and builder movements are stored as sets (`fromWod`): volume, muscles, tonnage, share image and friends' view. No max, record or assessment from them.
@@ -9,6 +30,14 @@
 - Verified: typecheck, lint (no errors), engine (496), API unit (85), mobile (195) and API e2e (455) tests.
 - Not verified: the app screens, a phone or watch. "Repeat last session" now copies the WOD (name, format, Rx/scaled, movements), not the result. Seen on Expo web (English, local API): repeating a Fran, logging it, its movements and volume on the share card, no record without a WOD time, and the club board split into women and men. Not seen: a held score, pt-PT, a phone or watch.
 
+## 2026-12-16 — Friend views: long times, typed titles, WOD score
+
+- The session summary no longer cuts off times over an hour or breaks “Velocidade média” (labelled “Velocidade” there).
+- A title someone typed (“Boulder V4 session”) is shown as written instead of translated, on the session page, the feed card and the photo viewer.
+- Feed and profile cards show a WOD’s score (“AMRAP · Rx · 12 + 4”).
+- Verified: typecheck, lint (no errors), 195 mobile tests; on Expo web at 375 px in pt-PT: a 1:35:00 ride, the typed climbing title and a Cindy feed card.
+- Not verified: the photo viewer title, profile cards, a device.
+
 ## 2026-12-16: CrossFit scoring fixes (engine 1.10.1)
 
 - A for-time benchmark record now needs the WOD time; the session length is no longer used.
@@ -17,6 +46,39 @@
 - Review: [plan/crossfit-system-review.md](plan/crossfit-system-review.md), items 1 to 3.
 - Verified: typecheck, lint (no errors), engine (492), API unit (85), mobile (195) and API e2e (454) tests.
 - Not verified: the app screens, a phone or watch.
+
+## 2026-12-16: Test duel ledger and block fix
+
+**Changed.** In a test duel both athletes can now see every attempt at the test inside the week: result, points, day and time, and why one does not count (estimate, held, rejected, from training, or your own from the day before day 1). Above the list, the result that draws level and the one that takes the lead, on your own scoring scale. Audit and remaining phases: [plan/rivalry-duels-audit.md](plan/rivalry-duels-audit.md).
+
+- **Consent:** `Rivalry.shareValues` (migration `20261216200000_rivalry_share_values`, additive, default false) is true only when the challenge was sent and accepted by an app that shows the notice. Running duels and older builds stay points-only. The rival's attempts are also hidden if the friendship ends or either blocks the other. Bodyweight, notes and protocol details are never sent. Per-bodyweight tests are never shared (no test duel uses one today).
+- **Block fix:** across a block, `GET /rivalries/:id` returns no day-by-day, no message and no rival attempts. Totals stay, since an active rivalry still runs its course.
+- **API first:** deploy the API before the app.
+
+Verified: engine tests (490), mobile tests (194), API unit (85) and e2e (452), typecheck, lint (warnings only). On web against a local API at 375 px: the accept notice, accepting, and the ledger in English. Not verified: pt-PT on screen, the send screen, a finished duel, lower-is-better and timed tests on screen, iOS and Android.
+
+Review fixes (same day): the rival's attempts are only those taken as tests (no values from their training, milestones or health imports); accepting a sharing duel from the rivalry list, the Social list or the Today card opens the duel screen, where the notice is; a result approved after settlement reads "approved after the duel ended"; no target once your last day is over. Verified: typecheck, lint, mobile and API unit tests, API e2e. On this change alone (without other uncommitted work): engine 465, mobile 188, API unit 85, API e2e 440, all passing. The three accept buttons were not tried on screen.
+
+Not done: "counts for your duel" on the test screen, a push when the rival records a result, re-settling after a review, tie-breaks, video proof.
+
+## 2026-12-16: One "What friends see" choice
+
+- Settings, Privacy: Summary (sport, date, duration), Full session, or Full session and maps. "See what friends see" on your own session. Accounts that existed before are asked once, on Home, and keep what they share until they choose.
+- New accounts share match results by default. API additive (`publicSessionDetails`, `sharingPromptPending`, `?as=friend`; migration `20261216180000_sharing_choice`): deploy the API first. Older apps keep their switches and cannot choose Summary.
+- Summary also applies to guild feeds, photos, saving a route and kudos on a photo. Privacy policy updated.
+- Review fixes: the BJJ class recap and the route note now respect Summary; no level is ticked when photos or match results are off, and choosing one asks before turning them on; Portuguese privacy policy updated.
+- Verified: typecheck, lint (no errors), engine, API unit, mobile (195) and API e2e (453) tests. On Expo web: the choice, Summary, the confirmation, the custom-mix line, the Home card and “Keep what I share now”, the preview of a run, and pt-PT on the Privacy screen and confirmation.
+- Not verified: haptics, a device.
+
+## 2026-12-16: What friends see on a session, fixes from an audit
+
+- The friend session page now shows the match result (with "Share match results" on) and the WOD score (format, Rx/scaled, rounds and reps, time, load; never the note on what was changed). API `activity.wod` is additive: deploy the API first.
+- Effort (RPE) is no longer sent to friends; `stats.rpe` is null for them.
+- Rows, bikes and carries show metres or calories instead of a count of "reps", carry loads are shown, and they no longer count as lifted volume or "best set".
+- Distance sports: one summary (distance, pace or speed, time) in the athlete's language, without the duration ring and the repeated tiles.
+- Guild feeds still never show match results (as documented in API.md).
+- Verified: typecheck, lint (no errors), engine, API unit, mobile (192) and API e2e (450) tests. On Expo web at phone width against a local API: padel result, CrossFit score and sets, running summary.
+- Not verified: a device, pt-PT on screen. Not done: the top volume tile is still in kg for lb users; no splits for friends.
 
 ## 2026-12-16 CrossFit review fixes
 
@@ -42,6 +104,27 @@ Verified: typecheck, lint (no errors), engine, API unit and mobile tests; API in
 
 Not verified: phone and watch, haptics, timer sound (there is none) and behaviour with the screen locked, pt-PT on screen, coach screens, AMRAP, EMOM and Tabata on screen, set options panel on screen. Benchmark loads: written from memory; a web search agreed on Fran, Diane, Elizabeth, Helen, Nancy and DT, mostly from third-party pages, and gave conflicting figures for Karen. Grace, Isabel, Kelly, Murph, Annie, Angie and the AMRAPs were not checked. The plan's "ask 3 to 5 athletes" step was not done.
 
+## 2026-12-16: Friends see the football and rugby heat map; no Save route for them
+
+- With "Share route maps" on (still off by default), friends see the heat map (area of play only, 100 m around the main position) and pitch size on a session, with the route, distance and climb. Heart rate stays private. Consent and privacy texts updated.
+- No "Save route" button on football or rugby (app only; the API still accepts it from older builds).
+
+## 2026-12-16: Adding detected activities from the pop-up
+
+User report: "Add it" on the pop-up did not take them to the log.
+- "Add it" with one card opens the new activity. A failed or partial add opens the review screen and says why there (it used to close silently).
+- "Add all" and the 48-hour auto-add keep a rejected card pending instead of discarding it for good; auto-add then stops retrying it (`DetectedActivity.addFailedAt`, additive migration; deploy the API first). A later sync clears the mark only if the record changed.
+- Older app builds keep such a card on the review screen, but may show an "added at" time that has passed.
+- Verified: `detected-activities.e2e-spec.ts` (11 tests, including a rejected card), typecheck, lint (warnings only), mobile unit tests.
+- Not verified: a device, haptics, the reporter's own data.
+
+## 2026-12-16: Football 5, 7 and 11-a-side pitches; rugby layout
+
+- Pitches are drawn at typical real size: football 40×20 (futsal areas), 60×40 and 105×68; rugby 100×70 with in-goal areas and posts. The app guesses the football format from the ground covered; the athlete picks it on the activity screen (`PUT /activities/:id/pitch`, additive; deploy the API first). Heat map squares start at 2.5 m.
+- Friends' view, feed and detected cards use the guess, not the athlete's choice.
+- Verified: unit tests, typecheck, lint, API e2e (443; the 2 `migrations.e2e-spec.ts` tests fail on the local test database, which has a migration from other work), football and rugby on Expo web with seeded GPS.
+- Not verified: a device, the haptics on choosing a size, real match GPS.
+
 ## 2026-12-16: CrossFit: movements, search abbreviations, WOD score and records
 
 From `docs/plan/crossfit-audit.md` (steps 1 and 2).
@@ -55,19 +138,22 @@ From `docs/plan/crossfit-audit.md` (steps 1 and 2).
 - Not verified: anything on a phone or watch, haptics, pt-PT on screen, the coach screens, AMRAP entry in the browser. One engine test, `heatmap.test.ts`, failed once during this work (part of the pitch heat map change, not this one).
 - Not done: WOD score on imported (watch) sessions, the friends' view and share cards.
 
-## 2026-12-16: Test duel ledger and block fix
+## 2026-12-16: Football and rugby routes on a drawn pitch
 
-**Changed.** In a test duel both athletes can now see every attempt at the test inside the week: result, points, day and time, and why one does not count (estimate, held, rejected, from training, or your own from the day before day 1). Above the list, the result that draws level and the one that takes the lead, on your own scoring scale. Audit and remaining phases: [plan/rivalry-duels-audit.md](plan/rivalry-duels-audit.md).
+- The route and heat map of football and rugby sessions are drawn on a simulated pitch with that sport's markings, not a street or satellite map (activity screen, friend session, feed preview, detected card). Engine `geo/pitch.ts` turns and sizes the pitch to fit the movement; it is not the real pitch position. Supersedes the satellite map in the entry below.
+- Verified: engine and mobile tests, typecheck, lint; activity screen on Expo web with seeded GPS.
+- Not verified: a device; how well the pitch lines up with real match GPS. Unchanged: share cards, the small feed thumbnail and the live screen still draw the plain shape.
 
-- **Consent:** `Rivalry.shareValues` (migration `20261216200000_rivalry_share_values`, additive, default false) is true only when the challenge was sent and accepted by an app that shows the notice. Running duels and older builds stay points-only. The rival's attempts are also hidden if the friendship ends or either blocks the other. Bodyweight, notes and protocol details are never sent. Per-bodyweight tests are never shared (no test duel uses one today).
-- **Block fix:** across a block, `GET /rivalries/:id` returns no day-by-day, no message and no rival attempts. Totals stay, since an active rivalry still runs its course.
-- **API first:** deploy the API before the app.
+## 2026-12-16: Football distance, climb and GPS; pitch heat map
 
-Verified: engine tests (490), mobile tests (194), API unit (85) and e2e (452), typecheck, lint (warnings only). On web against a local API at 375 px: the accept notice, accepting, and the ledger in English. Not verified: pt-PT on screen, the send screen, a finished duel, lower-is-better and timed tests on screen, iOS and Android.
-
-Review fixes (same day): the rival's attempts are only those taken as tests (no values from their training, milestones or health imports); accepting a sharing duel from the rivalry list, the Social list or the Today card opens the duel screen, where the notice is; a result approved after settlement reads "approved after the duel ended"; no target once your last day is over. Verified: typecheck, lint, mobile and API unit tests, API e2e. On this change alone (without other uncommitted work): engine 465, mobile 188, API unit 85, API e2e 440, all passing. The three accept buttons were not tried on screen.
-
-Not done: "counts for your duel" on the test screen, a push when the rival records a result, re-settling after a review, tie-breaks, video proof.
+An athlete saw distance and elevation on their watch and none of it in the app.
+- Apple Watch: football and rugby now offer Outdoor / Indoor; outdoors they record GPS, distance and climb (new distance and map pages). Phone start: field sports start both watches outdoors (it sent indoors before, also to Wear OS).
+- Imports: iOS falls back to the distance samples when the workout has no total; Android reads `ElevationGained` (new permission `READ_ELEVATION_GAINED`); a re-sync now fills distance and climb into sessions that lack them.
+- Activity screen: climb shows without a distance.
+- Heat map: engine `geo/heatmap.ts` (5 m squares with seconds, at most 400), captured on import for football, rugby and unclassified sports as `metrics.heatmap`, drawn on a satellite map (plain squares without native maps). Owner only. Older imports with a route get a "Load heat map" button. No rules or coefficients changed, so no version bump.
+- Release: deploy the API first (old API drops `heatmap`), then new phone, Apple Watch and Wear OS builds. Before the Android release, add Elevation gained to the Health apps declaration in the Play Console.
+- Verified: engine (473), API unit (85) and e2e (444), mobile tests (189), typecheck, lint (no errors), Swift type-check of the watch app; the heat map and climb on Expo web against the local API with seeded GPS.
+- Not verified: anything on a phone or watch (GPS on the pitch, distance collection on Apple Watch, permission prompts, the satellite map, pt-PT on screen); a full watch or native app build. Not done: heat map from phone-only recording (football has no phone GPS), sharing it, separating the halves.
 
 ## 2026-12-15: Release: iOS 40, Android 41, Wear OS 1000041
 

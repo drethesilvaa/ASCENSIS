@@ -1,3 +1,4 @@
+import { fakeJpeg } from './fixtures/jpeg.js';
 import { dailySeed, generateMathSprint } from '@ascensis/engine';
 import { createAthlete, localDay, createTestApp, log, resetData, run, type Athlete, type TestApp } from './helpers.js';
 
@@ -91,7 +92,7 @@ describe('friends feed', () => {
       startedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
       durationSec: 20 * 60,
       metrics: {
-        label: 'Cindy', rounds: 12,
+        label: 'Cindy', rounds: 12, rpe: 8,
         wod: { format: 'amrap', division: 'scaled', extraReps: 4, scalingNote: 'banded pull-ups' },
         sets: [
           { exerciseKey: 'pull_up', reps: 5, weightKg: 0, rpe: 9 },
@@ -108,9 +109,43 @@ describe('friends feed', () => {
       { exerciseKey: 'air_squat', sets: [{ reps: 15, weightKg: 0, holdSec: null }] },
     ]);
     expect(JSON.stringify(wod.activity.exercises)).not.toContain('rpe');
-    // The score is shared; the note on what was changed is not.
+    // The score is shared; effort and the note on what was changed are not.
     expect(wod.activity.wod).toEqual({ format: 'amrap', division: 'scaled', extraReps: 4 });
+    expect(wod.activity.stats.rpe).toBeNull();
     expect(JSON.stringify(wod)).not.toContain('banded');
+  });
+
+  it('shares only sport, date and duration on "summary", and lets the owner preview it', async () => {
+    const wod = (await feed()).items.find((i: { activity: { typeKey: string } }) => i.activity.typeKey === 'wod');
+    const path = `/api/v1/players/${ana.id}/activities/${wod.id}`;
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicSessionDetails: false, publicActivityRoutes: true }).expect(200);
+    for (const seen of [(await t.api().get(path).set(me.auth).expect(200)).body, (await t.api().get(`${path}?as=friend`).set(ana.auth).expect(200)).body]) {
+      expect(seen).toMatchObject({ photo: null, route: null, heatmap: null });
+      expect(seen.activity).toMatchObject({ typeKey: 'wod', durationSec: 20 * 60, exercises: [] });
+      expect(seen.activity.stats).toMatchObject({ label: null, rounds: null, sets: null });
+      expect(seen.activity).not.toHaveProperty('wod');
+    }
+    // The owner's own view, without the preview, is unchanged.
+    expect((await t.api().get(path).set(ana.auth).expect(200)).body.activity.exercises).toHaveLength(2);
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicSessionDetails: true, publicActivityRoutes: false }).expect(200);
+  });
+
+  it('keeps "summary" to the summary on the profile, in guild feeds and for photos', async () => {
+    const wod = (await feed()).items.find((i: { activity: { typeKey: string } }) => i.activity.typeKey === 'wod');
+    const photoId = (await t.api().post(`/api/v1/activities/${wod.id}/photos`).set(ana.auth).send({ mimeType: 'image/jpeg', data: fakeJpeg({}).toString('base64') }).expect(201)).body.photo.photoId as string;
+    const guildId = (await t.api().post('/api/v1/guilds').set(me.auth).send({ name: 'Summary Club', tag: 'SUMM', focus: ['general'] }).expect(201)).body.guild.id;
+    await t.api().post(`/api/v1/guilds/${guildId}/join`).set(ana.auth).send({}).expect(201);
+    await t.api().get(`/api/v1/activities/photos/${photoId}`).set(me.auth).expect(200);
+
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicSessionDetails: false }).expect(200);
+    await t.api().get(`/api/v1/activities/photos/${photoId}`).set(me.auth).expect(404);
+    const profile = (await t.api().get(`/api/v1/players/${ana.id}`).set(me.auth).expect(200)).body.publicSummary;
+    expect(profile.photos).toBeNull();
+    const onProfile = profile.recentActivities.find((r: { id: string }) => r.id === wod.id);
+    const inGuild = (await t.api().get(`/api/v1/guilds/${guildId}/feed`).set(me.auth).expect(200)).body.items.find((i: { id: string }) => i.id === wod.id);
+    for (const seen of [onProfile, inGuild]) expect(seen.activity).toMatchObject({ durationSec: 20 * 60, exercises: [], stats: { label: null, sets: null } });
+    await t.api().patch('/api/v1/me/profile').set(ana.auth).send({ publicSessionDetails: true }).expect(200);
+    await t.api().delete(`/api/v1/activities/${wod.id}/photos/${photoId}`).set(ana.auth).expect((r) => expect(r.status).toBeLessThan(300));
   });
 
   it("opens a friend's session without a photo in full, and only for friends who share it", async () => {

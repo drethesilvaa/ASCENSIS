@@ -121,5 +121,9 @@ describe('brazilian jiu-jitsu sessions', () => {
     expect(recap.attendees.map((a: { player: { userId: string } }) => a.player.userId)).toEqual([rui.id]);
     expect(recap).toMatchObject({ techniques: ['Spider guard', 'Spider guard sweeps'], rolls: 3 });
     await t.api().get(`/api/v1/bjj/class/${mine.activity.id}`).set(rui.auth).expect(404);
+
+    // Sharing only a summary keeps rolls, belt and technique out of the recap.
+    await t.api().patch('/api/v1/me/profile').set(rui.auth).send({ publicSessionDetails: false }).expect(200);
+    expect((await t.api().get(`/api/v1/bjj/class/${mine.activity.id}`).set(ana.auth).expect(200)).body.recap).toBeNull();
   });
 });

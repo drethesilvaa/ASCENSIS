@@ -67,9 +67,9 @@ export class RoutesController {
       const [friends, blocked, owner] = await Promise.all([
         friendIds(this.prisma, user.id),
         isBlockedBetween(this.prisma, user.id, activity.userId),
-        this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityRoutes: true } }),
+        this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityRoutes: true, publicSessionDetails: true } }),
       ]);
-      if (!friends.includes(activity.userId) || blocked || !owner?.publicRecentActivities || !owner.publicActivityRoutes) throw missing;
+      if (!friends.includes(activity.userId) || blocked || !owner?.publicRecentActivities || !owner.publicActivityRoutes || !owner.publicSessionDetails) throw missing;
       polyline = friendVisibleRoute(polyline);
     }
     const points = polyline ? decodePolyline(polyline) : null;

@@ -13,9 +13,30 @@ export interface MatchDetails {
   /** Against. */
   scoreAgainst?: number | null;
   opponent?: string | null;
+  /** Each set as [ours, theirs], in the order played: tennis, padel and volleyball. */
+  sets?: [number, number][] | null;
 }
 
-export const MATCH_LIMITS = { scoreMax: 999, opponentMax: 40 } as const;
+export const MATCH_LIMITS = { scoreMax: 999, opponentMax: 40, setsMax: 7, setScoreMax: 99 } as const;
+
+/** "6-4, 3-6, 7-5" as sets. Empty text is no sets; null when any part cannot be read. */
+export function parseSetScores(text: string): [number, number][] | null {
+  const parts = text.split(/[,;/\s]+/).filter(Boolean);
+  if (parts.length > MATCH_LIMITS.setsMax) return null;
+  const sets: [number, number][] = [];
+  for (const part of parts) {
+    const match = /^(\d{1,2})[-–:](\d{1,2})$/.exec(part);
+    if (!match) return null;
+    sets.push([Number(match[1]), Number(match[2])]);
+  }
+  return sets;
+}
+
+/** "6-4 · 3-6 · 7-5". */
+export const formatSetScores = (sets: readonly (readonly [number, number])[], separator = ' · '): string => sets.map(([a, b]) => `${a}-${b}`).join(separator);
+
+/** Sets won by each side; a level set counts for neither. */
+export const setsWon = (sets: readonly (readonly [number, number])[]): [number, number] => [sets.filter(([a, b]) => a > b).length, sets.filter(([a, b]) => b > a).length];
 
 /** Sports that are played as matches against an opponent. */
 export const MATCH_SPORTS: readonly string[] = [
@@ -50,8 +71,14 @@ const wholeScore = (v: unknown): number | null => (typeof v === 'number' && Numb
 export function cleanMatch(typeKey: string, input: MatchDetails | null | undefined): MatchDetails | null {
   if (!input) return null;
   if (!hasMatch(typeKey)) throw new Error('This sport has no match result.');
-  const scoreFor = wholeScore(input.scoreFor);
-  const scoreAgainst = wholeScore(input.scoreAgainst);
+  const inRange = (v: number) => Number.isInteger(v) && v >= 0 && v <= MATCH_LIMITS.setScoreMax;
+  const sets = matchScoreUnit(typeKey) === 'sets'
+    ? (input.sets ?? []).filter(([a, b]) => inRange(a) && inRange(b)).slice(0, MATCH_LIMITS.setsMax)
+    : [];
+  // The sets decide the score, unless they come out level (a match stopped part-way).
+  const [won, lost] = setsWon(sets);
+  const scoreFor = won !== lost ? won : wholeScore(input.scoreFor);
+  const scoreAgainst = won !== lost ? lost : wholeScore(input.scoreAgainst);
   const both = scoreFor !== null && scoreAgainst !== null;
   const opponent = input.opponent?.trim().slice(0, MATCH_LIMITS.opponentMax) || null;
   let result: MatchResult | null = input.result === 'win' || input.result === 'draw' || input.result === 'loss' ? input.result : null;
@@ -61,9 +88,9 @@ export function cleanMatch(typeKey: string, input: MatchDetails | null | undefin
     result = implied;
   }
   if (result === 'draw' && !matchCanDraw(typeKey)) throw new Error('This sport has no draws.');
-  if (!result && scoreFor === null && scoreAgainst === null && !opponent) return null;
+  if (!result && scoreFor === null && scoreAgainst === null && !opponent && !sets.length) return null;
   // One side of a score alone says nothing.
-  return { result, scoreFor: both ? scoreFor : null, scoreAgainst: both ? scoreAgainst : null, opponent };
+  return { result, scoreFor: both ? scoreFor : null, scoreAgainst: both ? scoreAgainst : null, opponent, ...(sets.length ? { sets } : {}) };
 }
 
 export interface MatchRecordItem {

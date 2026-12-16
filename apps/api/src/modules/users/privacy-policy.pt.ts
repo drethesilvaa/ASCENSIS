@@ -3,7 +3,7 @@
  * text in privacy-policy.controller.ts: same sections, same substance.
  * `product`, `who` and `contact` arrive already escaped.
  */
-export const PRIVACY_UPDATED_PT = '8 de dezembro de 2026';
+export const PRIVACY_UPDATED_PT = '16 de dezembro de 2026';
 
 export function privacyPolicyPt(p: { product: string; who: string; contact: string }): string {
   const { product, who, contact } = p;
@@ -47,7 +47,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <h2>Quem os pode ver</h2>
 <ul>
   <li><b>Outros atletas:</b> o teu nome de apresentação, foto, nível e rank podem aparecer na pesquisa, nas classificações e nos desafios. Podes esconder-te da pesquisa e das classificações em Definições → Privacidade. Numa organização, os teus melhores resultados em WODs de referência só são mostrados aos outros membros, agrupados pelo sexo do teu perfil, se o ativares lá, e podes desativá-lo a qualquer momento.</li>
-  <li><b>Os amigos</b> que aceitas veem o que as tuas definições de Privacidade permitem: resumos de atividade, conquistas, atividades recentes, fotos, recordes pessoais e percursos (com os primeiros e últimos 200 m cortados). Os percursos e os recordes estão desativados por predefinição.</li>
+  <li><b>Os amigos</b> que aceitas veem o que as tuas definições de Privacidade permitem: resumos de atividade, conquistas, atividades recentes, fotos, recordes pessoais e percursos (com os primeiros e últimos 200 m cortados). Numa só escolha em Definições → Privacidade decides quanto de cada sessão os amigos veem: apenas o desporto, a data e a duração; a sessão completa, com os números, parciais por quilómetro, exercícios, fotos, resultado do jogo (com os sets) e grau de escalada; ou a sessão completa com mapas. As contas novas começam com a sessão completa; os percursos e os recordes estão desativados por predefinição. A frequência cardíaca, o esforço e as notas nunca são partilhados.</li>
   <li><b>Treinadores e organizações:</b> só aqueles que aceitas ou a que te juntas veem os dados de treino de que precisam, e podes sair a qualquer momento.</li>
 </ul>
 

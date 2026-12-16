@@ -715,8 +715,12 @@ model Profile {
   publicActivityPhotos    Boolean   @default(true)
   /// Controls whether accepted friends can see GPS route maps (ends trimmed). Off by default: a route shows where someone lives.
   publicActivityRoutes    Boolean   @default(false)
-  /// Accepted friends see the result and score of matches (not the opponent). Off by default.
-  publicMatchResults      Boolean   @default(false)
+  /// Accepted friends see the result and score of matches (not the opponent). On for new accounts since 2026-12-16.
+  publicMatchResults      Boolean   @default(true)
+  /// False = friends and guild mates see only the sport, date and duration of a session.
+  publicSessionDetails    Boolean   @default(true)
+  /// Accounts from before the single sharing choice are asked once.
+  sharingPromptPending    Boolean   @default(false)
   /// Controls whether accepted friends can see a list of recent fitness and sport events (no notes, heart rate or location).
   publicRecentActivities  Boolean   @default(true)
   /// Accepted friends see this athlete's standardized test scores (feed item, "friends who took this test"). Never raw values. Off by default.
@@ -2053,6 +2057,8 @@ model DetectedActivity {
   /// The session it became, once confirmed.
   activityId  String?                @db.Uuid
   decidedAt   DateTime?
+  /// Set when adding it as it came was rejected: it stays pending for the athlete, and auto-confirm stops retrying it.
+  addFailedAt DateTime?
   createdAt   DateTime               @default(now())
 
   user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)

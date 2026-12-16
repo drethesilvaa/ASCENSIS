@@ -88,5 +88,7 @@ export * from './progression.js';
 export * from './edition/index.js';
 
 export * from './geo/route.js';
+export * from './geo/heatmap.js';
+export * from './geo/pitch.js';
 
 export * from './i18n/index.js';

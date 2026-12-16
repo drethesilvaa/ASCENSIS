@@ -8,6 +8,7 @@ import {
   ENGINE_VERSION,
   explainActivityXp,
   fillFromDuplicate,
+  type FootballFormat,
   findDuplicate,
   getActivityType,
   getAssessmentType,
@@ -467,6 +468,13 @@ export class ActivitiesService {
       const metrics: ActivityMetrics = dto.metrics ? { ...dto.metrics } : current.metrics;
       // The edit form does not carry the match result: keep the one already stored.
       if (dto.metrics && dto.metrics.match === undefined && current.metrics.match) metrics.match = current.metrics.match;
+      // Older app builds send the score without the sets or the grade they do not know: keep them.
+      const kept = current.metrics.match;
+      if (dto.metrics?.match && dto.metrics.match.sets === undefined && kept?.sets && dto.metrics.match.scoreFor === kept.scoreFor && dto.metrics.match.scoreAgainst === kept.scoreAgainst) metrics.match = { ...dto.metrics.match, sets: kept.sets };
+      if (dto.metrics && dto.metrics.grade === undefined && current.metrics.grade) metrics.grade = current.metrics.grade;
+      // The app's edit form does not send the heat map back.
+      if (dto.metrics && dto.metrics.heatmap === undefined && current.metrics.heatmap) metrics.heatmap = current.metrics.heatmap;
+      if (dto.metrics && dto.metrics.pitchFormat === undefined && current.metrics.pitchFormat) metrics.pitchFormat = current.metrics.pitchFormat;
       // Same for the WOD score, which older app builds do not know about. Null clears it.
       if (dto.metrics && dto.metrics.wod === undefined && current.metrics.wod && hasWodScore(dto.typeKey ?? existing.typeKey)) metrics.wod = current.metrics.wod;
       // Sets written from the WOD's movements are rebuilt below, never edited.
@@ -559,8 +567,20 @@ export class ActivitiesService {
     if (!existing) throw new NotFoundException('Activity not found.');
     if (!hasMatch(existing.typeKey)) throw new ConflictException('This sport has no match result.');
     const { match: _old, ...metrics } = (existing.metrics ?? {}) as ActivityMetrics;
-    const stored = storedMatch(existing.typeKey, match);
+    // An older app build does not send the sets back: keep them while the score is the same.
+    const before = _old as MatchDetails | null | undefined;
+    const same = !!match && match.sets === undefined && !!before?.sets && match.scoreFor === before.scoreFor && match.scoreAgainst === before.scoreAgainst;
+    const stored = storedMatch(existing.typeKey, same ? { ...match, sets: before!.sets } : match);
     return this.prisma.activity.update({ where: { id }, data: { metrics: json(stored ? { ...metrics, match: stored } : metrics), editedAt: this.clock.now() } });
+  }
+
+  async setPitchFormat(userId: string, id: string, format: FootballFormat | null): Promise<Activity> {
+    const existing = await this.prisma.activity.findFirst({ where: { id, userId, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Activity not found.');
+    if (existing.typeKey !== 'football') throw new ConflictException('Only football has pitch formats.');
+    const { pitchFormat: _old, ...metrics } = (existing.metrics ?? {}) as ActivityMetrics;
+    // How the session is drawn, not what was recorded: it is not marked as edited.
+    return this.prisma.activity.update({ where: { id }, data: { metrics: json(format ? { ...metrics, pitchFormat: format } : metrics) } });
   }
 
   /**

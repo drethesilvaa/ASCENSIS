@@ -9,7 +9,7 @@ import type { Env } from '../../config/env.js';
 import { privacyPolicyPt } from './privacy-policy.pt.js';
 
 /** Bump when the text below changes in substance. */
-const UPDATED = '13 December 2026';
+const UPDATED = '16 December 2026';
 
 /**
  * The public privacy policy (the link in the App Store and Google Play listings and in
@@ -63,9 +63,9 @@ export class PrivacyPolicyController {
   <li><b>Account:</b> email address, password (stored only as a secure hash), display name and an account ID.</li>
   <li><b>Profile:</b> sex, birth year, height, bodyweight, timezone, units and the sports you practise. Sex, birth year, height and weight are optional; they make scores fair across ages and body sizes.</li>
   <li><b>Training:</b> the activities, workouts, sets, distances, durations, personal records, assessments and notes you log or import.</li>
-  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, heart rate, resting heart rate, heart rate variability, sleep, water and calories burned. We only read; we never write to Apple Health or Health Connect.</li>
+  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, elevation gained, heart rate, resting heart rate, heart rate variability, sleep, water and calories burned. We only read; we never write to Apple Health or Health Connect.</li>
   <li><b>Cycle tracking</b>, only if you turn it on: the days you log your period (flow), symptoms and short notes, and your settings for the feature. It is off by default.</li>
-  <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. The app does not track your location in the background. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
+  <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. For football and rugby it is also turned into a map of the time spent in each part of the pitch, which friends can see only if you share route maps. The app does not track your location in the background. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
   <li><b>Photos:</b> your profile picture and the photos you attach to activities. The app only receives the photos you pick.</li>
   <li><b>Social activity:</b> friends, guilds, challenges, reactions, tags, blocks and reports you make.</li>
   <li><b>Imports:</b> workout history files you import from FitNotes, Hevy or Strong.</li>
@@ -86,7 +86,7 @@ export class PrivacyPolicyController {
 <h2>Who can see it</h2>
 <ul>
   <li><b>Other athletes:</b> your display name, picture, level and rank can appear in search, leaderboards and challenges. You can hide yourself from search and leaderboards in Settings → Privacy. In an organisation, your benchmark WOD bests are shown to its other members, grouped by the sex on your profile, only if you turn that on there, and you can turn it off at any time.</li>
-  <li><b>Friends</b> you accept see what your Privacy settings allow: activity summaries, achievements, sticker book, recent activities, photos, personal records and routes (with the first and last 200 m cut off). Routes and records are off by default.</li>
+  <li><b>Friends</b> you accept see what your Privacy settings allow: activity summaries, achievements, sticker book, recent activities, photos, personal records and routes (with the first and last 200 m cut off). One choice in Settings → Privacy sets how much of a session friends see: only the sport, date and duration; the full session with its numbers, kilometre splits, exercises, photos, match result (with set scores) and climbing grade; or the full session with maps. New accounts start with the full session; routes and records are off by default. Heart rate, effort and notes are never shared.</li>
   <li><b>Coaches and organisations:</b> only those you accept or join see the training data they need, and you can leave at any time.</li>
 </ul>
 

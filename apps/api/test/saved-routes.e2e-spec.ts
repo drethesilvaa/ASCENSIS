@@ -67,6 +67,9 @@ describe('Saved routes', () => {
     await t.api().post('/api/v1/routes').set(friend.auth).send({ activityId: sourceId }).expect(404);
     await t.api().patch('/api/v1/me/profile').set(runner.auth).send({ publicActivityRoutes: true }).expect(200);
     await t.api().post('/api/v1/routes').set(stranger.auth).send({ activityId: sourceId }).expect(404);
+    await t.api().patch('/api/v1/me/profile').set(runner.auth).send({ publicSessionDetails: false }).expect(200);
+    await t.api().post('/api/v1/routes').set(friend.auth).send({ activityId: sourceId }).expect(404);
+    await t.api().patch('/api/v1/me/profile').set(runner.auth).send({ publicSessionDetails: true }).expect(200);
     const saved = (await t.api().post('/api/v1/routes').set(friend.auth).send({ activityId: sourceId, name: 'Runner’s loop' }).expect(201)).body;
     expect(saved).toMatchObject({ fromFriend: true, attempts: 0, bestSec: null });
     expect(saved.polyline).not.toBe(route);

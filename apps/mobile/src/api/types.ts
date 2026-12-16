@@ -79,6 +79,10 @@ export interface Profile {
   /** Friends see the result and score of your matches (not the opponent). Off by default. */
   publicMatchResults?: boolean;
   publicRecentActivities: boolean;
+  /** False = friends see only sport, date and duration. Absent on API builds before 2026-12-16. */
+  publicSessionDetails?: boolean;
+  /** An account from before the single sharing choice that has not answered yet. */
+  sharingPromptPending?: boolean;
   discoverable: boolean;
   hideFromMinors: boolean;
   ageBracketVisible: boolean;
@@ -249,6 +253,9 @@ export interface ActivityPhoto {
       rounds: number | null;
       rpe: number | null;
       label: string | null;
+      /** Climbing only; absent from older APIs. */
+      grade?: string | null;
+      pitchFormat?: import('@ascensis/engine').FootballFormat | null;
       /** Only ever sent to the athlete themselves. */
       avgHeartRate: number | null;
       maxHeartRate: number | null;
@@ -421,6 +428,10 @@ export interface ActivityFeedItem extends RecentActivity {
   player: PlayerCard;
   /** The route with its ends trimmed, when the friend shares routes. */
   route?: string | null;
+  /** Football and rugby, when route maps are shared. */
+  heatmap?: import('@ascensis/engine').Heatmap | null;
+  /** Seconds per kilometre, when the session has them and it is shared in full. */
+  splits?: number[] | null;
 }
 /** A daily puzzle result in the friends feed: a friend's, or the athlete's own (`me`). */
 export interface DailyFeedItem {
@@ -889,6 +900,8 @@ export interface DetectedActivity {
   detectedAt: string;
   /** Added as it came at this time if the athlete does not decide. */
   autoConfirmAt: string;
+  /** Adding it as it came was rejected: it is not added on its own. Missing from older API versions. */
+  needsAttention?: boolean;
 }
 
 export interface DetectedActivities {

@@ -55,6 +55,7 @@
 "Waiting for GPS" = "À espera do GPS";
 "GPS route and distance" = "Percurso GPS e distância";
 "Distance from motion" = "Distância pelo movimento";
+"No GPS" = "Sem GPS";
 
 /* Saved routes */
 "Routes" = "Percursos";

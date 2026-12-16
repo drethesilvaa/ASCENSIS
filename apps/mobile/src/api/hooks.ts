@@ -160,7 +160,7 @@ export const usePlayer = (id: string | undefined) =>
   get<{ player: PlayerCard; isMe: boolean; friendship: { id: string; status: string; outgoing: boolean } | null; headToHead: { won: number; lost: number; drawn: number }; publicSummary: PublicJourneySummary | null; joinedWith?: { code: string; name: string } | null; organisations?: { id: string; name: string; kind: string }[] }>(['player', id], `/players/${id}`, undefined, { enabled: !!id });
 /** One of a friend's sessions in full, photo or not (same shape as a feed item). */
 export const usePlayerActivity = (userId: string | undefined, activityId: string | undefined) =>
-  get<ActivityFeedItem>(['player-activity', userId, activityId], `/players/${userId}/activities/${activityId}`, undefined, { enabled: !!userId && !!activityId });
+  get<ActivityFeedItem>(['player-activity', userId, activityId], `/players/${userId}/activities/${activityId}`, { as: 'friend' }, { enabled: !!userId && !!activityId });
 /** Friends' recent sessions, newest first; `limit` per page, loading more on demand. */
 export const useFeed = (limit = 20) =>
   useInfiniteQuery<FeedPage, Error>({

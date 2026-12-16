@@ -1,3 +1,4 @@
+import { formatAssessmentValue } from '@/lib/format';
 import { getRank } from '@ascensis/engine';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -112,7 +113,7 @@ function scene(event: GameEvent): Scene {
     case 'rediscovery_started':
       return { eyebrow: copy.rekindleEyebrow, title: String(p.name ?? 'Welcome back'), body: copy.rekindleBody, color: colors.warning, art: <Icon name="ember" size={88} color={colors.warning} strokeWidth={1.2} /> };
     default:
-      return { eyebrow: 'Personal record', title: String(p.label ?? 'A line crossed'), body: p.value !== undefined ? `${p.value} ${p.unit ?? ''}` : undefined, color: colors.gold, art: <Icon name="bolt" size={88} color={colors.gold} strokeWidth={1.2} /> };
+      return { eyebrow: 'Personal record', title: String(p.label ?? 'A line crossed'), body: p.value !== undefined ? formatAssessmentValue(Number(p.value), String(p.unit ?? '')) : undefined, color: colors.gold, art: <Icon name="bolt" size={88} color={colors.gold} strokeWidth={1.2} /> };
   }
 }
 

@@ -60,7 +60,7 @@ export function findDuplicate(candidate: ActivityInput, existing: readonly Activ
 }
 
 /** Measurements a second recording of the same session can add to the one that was kept. */
-const FILLABLE = ['distanceKm', 'avgHeartRate', 'maxHeartRate', 'elevationGainM', 'avgPowerW', 'caloriesKcal', 'splitsSecPerKm', 'hrSeries'] as const;
+const FILLABLE = ['distanceKm', 'avgHeartRate', 'maxHeartRate', 'elevationGainM', 'avgPowerW', 'caloriesKcal', 'splitsSecPerKm', 'hrSeries', 'heatmap'] as const;
 export type FillableMetric = (typeof FILLABLE)[number];
 
 const missing = (v: unknown) => v === undefined || v === null || v === 0 || (Array.isArray(v) && v.length === 0);
@@ -86,6 +86,8 @@ export function fillFromDuplicate(kept: ActivityMetrics, other: ActivityMetrics,
     if (key === 'splitsSecPerKm') {
       const splits = value as number[];
       if (splits.some((v) => !Number.isFinite(v) || v < 130 || v > 1800) || splits.reduce((a, b) => a + b, 0) > keptDurationSec * 1.05) continue;
+    } else if (key === 'heatmap') {
+      if (!(value as ActivityMetrics['heatmap'])?.cells?.length) continue;
     } else if (key === 'hrSeries') {
       if (!Array.isArray(value) || value.length > 400) continue;
     } else if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue;

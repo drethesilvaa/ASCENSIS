@@ -3,7 +3,7 @@ import { requireOptionalNativeModule, type EventSubscription } from 'expo-module
 
 import { WATCH_SPORTS, type WatchSportKey } from './sports';
 
-export { isWatchSport, WATCH_SPORTS, type WatchSportKey } from './sports';
+export { isWatchSport, startsOutdoors, WATCH_SPORTS, type WatchSportKey } from './sports';
 
 export interface WatchAvailability {
   /** iOS 17+ with HealthKit (mirroring), or Android with Google Play services (Wear OS Data Layer). */

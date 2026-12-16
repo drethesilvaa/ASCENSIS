@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, downsampleHeartRate, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, buildHeatmap, downsampleHeartRate, elevationGainFromSamples, HEATMAP_CAPTURE_TYPES, ROUTE_ACTIVITY_TYPES, routeFromSamples, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthKit from '@kingstinct/react-native-healthkit';
 import { TurboModuleRegistry } from 'react-native';
 import { NOT_IN_BUILD, typeKeyFor, type HealthProvider, type HealthReadResult, type HealthSample, type HealthWorkout } from './types';
@@ -150,6 +150,15 @@ export const healthProvider: HealthProvider = {
         const km = w.totalDistance ? toKm(w.totalDistance.quantity, w.totalDistance.unit) : null;
         if (km && km > 0) metrics.distanceKm = Math.round(km * 1000) / 1000;
         if (label) metrics.label = label;
+        // Some recordings carry distance only as samples, with no total on the workout.
+        if (!metrics.distanceKm) {
+          try {
+            const metres = (await proxy.getStatistic('HKQuantityTypeIdentifierDistanceWalkingRunning', 'm'))?.sumQuantity?.quantity;
+            if (metres && metres > 0) metrics.distanceKm = Math.round(metres) / 1000;
+          } catch {
+            // Distance is optional detail.
+          }
+        }
         try {
           const hr = await proxy.getStatistic('HKQuantityTypeIdentifierHeartRate', 'count/min');
           if (hr?.averageQuantity) metrics.avgHeartRate = Math.round(hr.averageQuantity.quantity);
@@ -186,6 +195,10 @@ export const healthProvider: HealthProvider = {
             const ascended = elevationAscendedM(meta?.HKElevationAscended);
             const climb = ascended ?? elevationGainFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, altitude: l.altitude, accuracy: l.verticalAccuracy })));
             if (climb != null && climb <= 20_000) metrics.elevationGainM = climb;
+            if (HEATMAP_CAPTURE_TYPES.includes(typeKey)) {
+              const heatmap = buildHeatmap(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy, time: new Date(l.date).getTime() })));
+              if (heatmap) metrics.heatmap = heatmap;
+            }
             if (SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
               const splits = splitsFromSamples(locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude, accuracy: l.horizontalAccuracy, time: new Date(l.date).getTime() })), metrics.distanceKm, (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 1000);
               if (splits) metrics.splitsSecPerKm = splits;

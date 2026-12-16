@@ -11,6 +11,9 @@ struct WatchSport: Identifiable, Hashable {
   let activityType: HKWorkoutActivityType
   /// Outdoor sessions of this sport record a GPS route and distance.
   let tracksDistance: Bool
+  /// Field sports (football, rugby): indoors they record like any gym sport, outdoors with GPS and distance.
+  var outdoorTracking: Bool = false
+  var hasOutdoorChoice: Bool { tracksDistance || outdoorTracking }
 
   var id: String { typeKey }
 
@@ -18,7 +21,7 @@ struct WatchSport: Identifiable, Hashable {
     WatchSport(typeKey: "running", name: "Running", symbol: "figure.run", activityType: .running, tracksDistance: true),
     WatchSport(typeKey: "walking", name: "Walking", symbol: "figure.walk", activityType: .walking, tracksDistance: true),
     WatchSport(typeKey: "cycling", name: "Cycling", symbol: "figure.outdoor.cycle", activityType: .cycling, tracksDistance: true),
-    WatchSport(typeKey: "football", name: "Football", symbol: "figure.soccer", activityType: .soccer, tracksDistance: false),
+    WatchSport(typeKey: "football", name: "Football", symbol: "figure.soccer", activityType: .soccer, tracksDistance: false, outdoorTracking: true),
     WatchSport(typeKey: "basketball", name: "Basketball", symbol: "figure.basketball", activityType: .basketball, tracksDistance: false),
     WatchSport(typeKey: "strength_training", name: "Strength training", symbol: "dumbbell", activityType: .traditionalStrengthTraining, tracksDistance: false),
     WatchSport(typeKey: "hiit", name: "HIIT / circuits", symbol: "figure.highintensity.intervaltraining", activityType: .highIntensityIntervalTraining, tracksDistance: false),
@@ -27,7 +30,7 @@ struct WatchSport: Identifiable, Hashable {
     WatchSport(typeKey: "bjj", name: "Brazilian Jiu-Jitsu", symbol: "figure.martial.arts", activityType: .martialArts, tracksDistance: false),
     WatchSport(typeKey: "martial_arts", name: "Striking", symbol: "figure.boxing", activityType: .boxing, tracksDistance: false),
     WatchSport(typeKey: "volleyball", name: "Volleyball", symbol: "figure.volleyball", activityType: .volleyball, tracksDistance: false),
-    WatchSport(typeKey: "rugby", name: "Rugby", symbol: "figure.rugby", activityType: .rugby, tracksDistance: false),
+    WatchSport(typeKey: "rugby", name: "Rugby", symbol: "figure.rugby", activityType: .rugby, tracksDistance: false, outdoorTracking: true),
     WatchSport(typeKey: "handball", name: "Handball", symbol: "figure.handball", activityType: .handball, tracksDistance: false),
     WatchSport(typeKey: "rowing", name: "Rowing", symbol: "figure.rower", activityType: .rowing, tracksDistance: false),
     WatchSport(typeKey: "climbing", name: "Climbing", symbol: "figure.climbing", activityType: .climbing, tracksDistance: false),

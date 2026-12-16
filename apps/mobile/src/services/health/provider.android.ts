@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, correctedPlatformType, downsampleHeartRate, elevationGainFromSamples, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
+import { ACTIVITY_TYPES, buildHeatmap, correctedPlatformType, downsampleHeartRate, elevationGainFromSamples, HEATMAP_CAPTURE_TYPES, ROUTE_ACTIVITY_TYPES, routeFromSamples, sourceAppName, SPLIT_ACTIVITY_TYPES, splitsFromSamples } from '@ascensis/engine';
 import type * as HealthConnect from 'react-native-health-connect';
 import { Linking } from 'react-native';
 import { getSecret, setSecret } from '@/api/storage';
@@ -16,7 +16,7 @@ function load(): HC | null {
   }
 }
 
-const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate', 'ActiveCaloriesBurned'] as const;
+const RECORDS = ['ExerciseSession', 'SleepSession', 'Hydration', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Distance', 'Steps', 'HeartRate', 'ActiveCaloriesBurned', 'ElevationGained'] as const;
 
 /** Record types the permission screen last asked for: tells an update that reads a new type (steps) to ask once. */
 const ASKED_KEY = 'ascensis.healthConnect.askedTypes';
@@ -64,7 +64,7 @@ const activeSeconds = (session: Span & { segments?: (Span & { segmentType: numbe
 export const healthProvider: HealthProvider = {
   key: 'health_connect',
   name: 'Health Connect',
-  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate, distance and calories', 'Exercise routes (GPS)'],
+  reads: ['Exercise sessions', 'Sleep', 'Steps', 'Resting heart rate', 'Heart-rate variability', 'Water', 'Exercise heart rate, distance and calories', 'Exercise routes (GPS)', 'Elevation gained'],
 
   async availability() {
     const hc = load();
@@ -195,12 +195,26 @@ export const healthProvider: HealthProvider = {
         } catch {
           // Energy is optional detail.
         }
+        // The climb the recording app measured (Garmin and others write it, often with no route).
+        try {
+          if (granted.has('ElevationGained')) {
+            let climb = (await hc.aggregateRecord({ recordType: 'ElevationGained', timeRangeFilter: session, dataOriginFilter })).ELEVATION_GAINED_TOTAL?.inMeters ?? 0;
+            // As with distance: sources outside the data-priority list aggregate to 0.
+            if (!(climb > 0)) {
+              const { records: pieces } = await hc.readRecords('ElevationGained', { timeRangeFilter: session, dataOriginFilter });
+              climb = pieces.reduce((sum, p) => sum + (p.elevation?.inMeters ?? 0) * shareInside(p, r), 0);
+            }
+            if (climb > 0 && climb <= 20_000) metrics.elevationGainM = Math.round(climb);
+          }
+        } catch {
+          // Climb is optional detail.
+        }
         // With route access granted, Health Connect returns the route inline; otherwise it is left out.
         const points = ROUTE_ACTIVITY_TYPES.includes(typeKey) ? r.exerciseRoute?.route ?? [] : [];
         // Lengths arrive as { inMeters, … } maps at runtime, whatever the typings say.
         const route = points.length ? routeFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters }))) ?? undefined : undefined;
         // Climb from the route's altitudes (Health Connect keeps them with each point), as Apple Health imports do without a barometer figure.
-        if (points.length) {
+        if (points.length && !metrics.elevationGainM) {
           const meters = (v: unknown) => (v as { inMeters?: number } | undefined)?.inMeters;
           const climb = elevationGainFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, altitude: meters(p.altitude), accuracy: meters(p.verticalAccuracy) ?? meters(p.horizontalAccuracy) })));
           if (climb != null && climb <= 20_000) metrics.elevationGainM = climb;
@@ -208,6 +222,10 @@ export const healthProvider: HealthProvider = {
         if (points.length && SPLIT_ACTIVITY_TYPES.includes(typeKey)) {
           const splits = splitsFromSamples(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters, time: Date.parse(p.time) })), metrics.distanceKm, (Date.parse(r.endTime) - Date.parse(r.startTime)) / 1000);
           if (splits) metrics.splitsSecPerKm = splits;
+        }
+        if (points.length && HEATMAP_CAPTURE_TYPES.includes(typeKey)) {
+          const heatmap = buildHeatmap(points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracy: (p.horizontalAccuracy as { inMeters?: number } | undefined)?.inMeters, time: Date.parse(p.time) })));
+          if (heatmap) metrics.heatmap = heatmap;
         }
         workouts.push({
           externalId: id,

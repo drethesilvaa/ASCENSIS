@@ -760,13 +760,14 @@ export class GuildsController {
     const members = (await this.prisma.guildMember.findMany({ where: { guildId: id }, select: { userId: true } })).map((m) => m.userId);
     const others = members.filter((m) => m !== user.id);
     const [sharing, mutes, blocks, minor] = await Promise.all([
-      this.prisma.profile.findMany({ where: { userId: { in: members }, guildFeedVisible: true }, select: { userId: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: members }, guildFeedVisible: true }, select: { userId: true, publicSessionDetails: true } }),
       this.prisma.mute.findMany({ where: { muterId: user.id, mutedId: { in: others } }, select: { mutedId: true } }),
       this.prisma.block.findMany({ where: { OR: [{ blockerId: user.id, blockedId: { in: others } }, { blockedId: user.id, blockerId: { in: others } }] }, select: { blockerId: true, blockedId: true } }),
       hiddenFromMinor(this.prisma, user.id, others),
     ]);
     const hidden = new Set([...mutes.map((m) => m.mutedId), ...blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId)), ...minor]);
     const visible = sharing.map((p) => p.userId).filter((u) => !hidden.has(u));
+    const summaryOnly = new Set(sharing.filter((p) => !p.publicSessionDetails).map((p) => p.userId));
 
     const [cursorAt, cursorId] = query.cursor ? (query.cursor.split('_') as [string, string]) : [null, null];
     const after = cursorAt ? new Date(cursorAt) : null;
@@ -781,7 +782,7 @@ export class GuildsController {
           },
           orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
           take: query.limit + 1,
-          select: { id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, isWarmup: true } } },
+          select: { id: true, userId: true, typeKey: true, startedAt: true, localDate: true, durationSec: true, metrics: true, source: true, sourceApp: true, sourceDevice: true, sets: { orderBy: { position: 'asc' }, select: { exerciseKey: true, reps: true, weightKg: true, holdSec: true, distanceM: true, calories: true, style: true, isWarmup: true } } },
         })
         : Promise.resolve([]),
       this.prisma.guildLog.findMany({ where: { guildId: id, createdAt: { gte: since }, ...page }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1 }),
@@ -809,7 +810,7 @@ export class GuildsController {
         if (e.kind === 'activity') {
           const player = cards.get(e.row.userId);
           if (!player) return [];
-          return [{ kind: 'activity' as const, id: e.row.id, player, me: e.row.userId === user.id, activity: photoActivity(e.row, { details: true, heartRate: false }), photo: null, route: null, reactions: reactions.get(e.row.id) ?? EMPTY_REACTIONS }];
+          return [{ kind: 'activity' as const, id: e.row.id, player, me: e.row.userId === user.id, activity: photoActivity(e.row, { details: true, heartRate: false, summaryOnly: e.row.userId !== user.id && summaryOnly.has(e.row.userId) }), photo: null, route: null, reactions: reactions.get(e.row.id) ?? EMPTY_REACTIONS }];
         }
         return [{ kind: 'moment' as const, id: e.row.id, type: e.row.kind, at: e.row.createdAt, payload: e.row.payload, player: e.row.actorId ? (cards.get(e.row.actorId) ?? null) : null }];
       }),

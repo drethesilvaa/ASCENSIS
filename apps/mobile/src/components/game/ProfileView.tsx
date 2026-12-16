@@ -18,7 +18,7 @@ import { ProfilePhoto } from '@/components/art/Avatar';
 import { ProgressionBadge } from '@/components/art/ProgressionBadge';
 import { TrophyMedal } from '@/components/art/TrophyMedal';
 import { activityIcon, Button, Card, hasIcon, Icon, Pill, Row, Section, Segmented, T } from '@/components/ui';
-import { formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
+import { formatAssessmentValue, formatDate, formatDuration, formatMonth, formatNumber, formatTime, sourceLabel } from '@/lib/format';
 import { useUnits } from '@/lib/units';
 import { colors, isDark, radius, space } from '@/theme';
 import { ActivityPost, ExerciseList, photoStats, postTitle, PRIVATE_STATS } from './ActivityPost';
@@ -583,7 +583,7 @@ function PhotoPage({ photo, width, isMe, ownerId, bottom, onShare, onClose }: { 
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.xs }}>
         <View style={{ paddingHorizontal: space.sm }}>
           <T style={viewerStyles.kicker} numberOfLines={1}>{sessionKicker([title !== sport ? sport : null, formatDate(a.startedAt), formatTime(a.startedAt), recordedWith])}</T>
-          <T style={viewerStyles.title} accessibilityRole="header" numberOfLines={2}>{title}</T>
+          <T style={viewerStyles.title} accessibilityRole="header" numberOfLines={2} verbatim>{title}</T>
           {photo.caption ? <T variant="body" style={{ marginTop: space.sm }}>{photo.caption}</T> : null}
         </View>
         {stats.length > 0 ? <View style={{ marginTop: space.lg }}><MetricGrid items={stats.map((st) => ({ label: trMaybe(st.label).toUpperCase(), ...splitUnit(st.value) }))} /></View> : null}
@@ -688,7 +688,7 @@ function Journey({ player: p, summary }: { player: PlayerCard; summary: PublicJo
                   <T variant="heading">{record.label}</T>
                   <T variant="tiny">{formatDate(record.achievedAt, false)}</T>
                 </View>
-                <T variant="bodyStrong">{record.value} {record.unit}</T>
+                <T variant="bodyStrong">{formatAssessmentValue(record.value, record.unit)}</T>
               </Row>
             ))}
           </Card>

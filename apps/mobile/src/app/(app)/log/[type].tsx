@@ -132,6 +132,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
   const waterTargetMl = useTrainingPreferences().data?.hydrationTargetResolvedMl ?? null;
   const [waterMl, setWaterMl] = useState<number | null>(m0.waterMl ?? (typeKey === 'hydration' ? 500 : null));
   const [label, setLabel] = useState(m0.label ?? (coachWorkout?.kind === 'hybrid' || coachWorkout?.kind === 'bjj' ? coachWorkout.name : ''));
+  const [grade, setGrade] = useState<string>(m0.grade ?? '');
   // BJJ: rolls, gi or no-gi, technique of the day, competition (replaces the bare rounds count).
   const isBjj = typeKey === 'bjj';
   const [bjj, setBjj] = useState<BjjSession>(() => m0.bjj ?? { gi: 'gi', kind: 'class', rolls: [] });
@@ -291,6 +292,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
     if (has('steps')) put('steps', steps);
     if (has('meals') && meals.length) put('meals', meals.filter((x) => x.name.trim()));
     if (has('label')) put('label', label.trim());
+    if (has('grade')) put('grade', grade.trim());
     // Measured by the device that recorded the session; the form has no field for it, so an edit keeps it.
     put('caloriesKcal', m0.caloriesKcal);
 
@@ -592,6 +594,7 @@ function Form({ typeKey, existing, startedDuration, timerStartedAt, startedSets,
               <SetsEditor sets={sets} onChange={setSets} bodyweightOnly={typeKey === 'bodyweight_training'} />
             </SessionSection>
           ) : null}
+          {has('grade') ? <Field label={t('a.form.grade')} value={grade} onChangeText={setGrade} maxLength={12} placeholder="V4, 6b+" /> : null}
           {has('label') ? (
             <View>
               <Field label={typeKey === 'habit' ? t('a.form.habit') : typeKey === 'recovery' ? t('a.form.whatKind') : typeKey === 'other_sport' ? t('a.form.sport') : t('a.form.labelOptional')} value={label} onChangeText={setLabel} maxLength={80} error={apiError?.issueFor('label')} hint={hasWodScore(typeKey) ? t('a.wod.nameHint') : undefined} />

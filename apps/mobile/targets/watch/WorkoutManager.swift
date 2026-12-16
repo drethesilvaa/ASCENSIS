@@ -36,6 +36,8 @@ final class WorkoutManager: NSObject, ObservableObject {
   @Published private(set) var state: HKWorkoutSessionState = .notStarted
   @Published private(set) var heartRate: Double = 0
   @Published private(set) var distanceM: Double = 0
+  /// Distance is recorded: always for run, walk and ride; for field sports only outdoors.
+  @Published private(set) var recordsDistance = false
   @Published private(set) var energyKcal: Double = 0
   @Published private(set) var startDate: Date?
   @Published var summary: WorkoutSummary?
@@ -163,7 +165,7 @@ final class WorkoutManager: NSObject, ObservableObject {
       var metadata: [String: Any] = [ascensisTypeKeyMetadata: sport.typeKey]
       if let route { metadata[ascensisRouteIdMetadata] = route.id }
       try await builder.addMetadata(metadata)
-      if sport.tracksDistance && configuration.locationType == .outdoor { startRoute() }
+      if sport.hasOutdoorChoice && configuration.locationType == .outdoor { startRoute() }
       // Best effort: without a reachable iPhone the workout still records on the watch.
       try? await session.startMirroringToCompanionDevice()
       sendMetrics(force: true)
@@ -196,6 +198,11 @@ final class WorkoutManager: NSObject, ObservableObject {
     self.session = session
     self.builder = builder
     self.sport = sport
+    recordsDistance = sport.tracksDistance || (sport.outdoorTracking && session.workoutConfiguration.locationType == .outdoor)
+    // HealthKit does not collect distance for a field sport unless asked to.
+    if recordsDistance && !sport.tracksDistance {
+      builder.dataSource?.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil)
+    }
     heartRate = 0
     distanceM = 0
     energyKcal = 0
@@ -319,6 +326,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     builder = nil
     routeBuilder = nil
     sport = nil
+    recordsDistance = false
     startDate = nil
     state = .notStarted
     finishing = false
@@ -342,7 +350,7 @@ final class WorkoutManager: NSObject, ObservableObject {
       "heartRate": heartRate,
       "distanceM": distanceM,
       "energyKcal": energyKcal,
-      "tracksDistance": sport.tracksDistance,
+      "tracksDistance": recordsDistance,
     ]
     // The route so far as an encoded polyline: when it has changed, and always on a forced send (pause, resume).
     if route.count > 1, force || (routeVersion != sentRouteVersion && now.timeIntervalSince(routeSentAt) >= 5) {

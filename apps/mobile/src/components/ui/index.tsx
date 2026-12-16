@@ -155,8 +155,8 @@ export function Appear({ children, style, enter = true, index = 0 }: { children:
 // ───────────────────────── Text ─────────────────────────
 
 /** Every piece of text in these primitives goes through the dictionary, so screens can pass plain English. */
-export function Text(props: TextProps) {
-  return <RNText {...props}>{localizeChildren(props.children)}</RNText>;
+export function Text({ verbatim, ...props }: TextProps & { /** Words someone typed: shown as written. */ verbatim?: boolean }) {
+  return <RNText {...props}>{verbatim ? props.children : localizeChildren(props.children)}</RNText>;
 }
 
 /**
@@ -169,7 +169,7 @@ export function Dotted({ parts }: { parts: (string | null | undefined | false)[]
   return <>{shown.flatMap((p, i) => (i === 0 ? [<Text key={i}>{p}</Text>] : [' · ', <Text key={i}>{p}</Text>]))}</>;
 }
 
-export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean }) {
+export function T({ variant = 'body', color, center, style, ...rest }: TextProps & { variant?: TypeVariant; color?: string; center?: boolean; verbatim?: boolean }) {
   return <Text {...rest} style={[typography[variant] as TextStyle, color ? { color: readable(color) } : null, center ? { textAlign: 'center' } : null, style]} />;
 }
 

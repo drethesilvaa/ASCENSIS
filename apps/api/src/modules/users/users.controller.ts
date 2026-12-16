@@ -34,6 +34,8 @@ const profileSchema = z.object({
   publicActivityPhotos: z.boolean().optional(),
   publicActivityRoutes: z.boolean().optional(),
   publicMatchResults: z.boolean().optional(),
+  publicSessionDetails: z.boolean().optional(),
+  sharingPromptPending: z.boolean().optional(),
   publicRecentActivities: z.boolean().optional(),
   publicTestResults: z.boolean().optional(),
   discoverable: z.boolean().optional(),

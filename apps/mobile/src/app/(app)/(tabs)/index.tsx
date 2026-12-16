@@ -20,6 +20,7 @@ import { useMyCheckIns } from '@/api/community';
 import { useQueuedMutation, type XpDayMeter } from '@/api/training';
 import Animated from 'react-native-reanimated';
 import { DetectedBanner } from '@/components/game/DetectedBanner';
+import { SharingChoiceCard } from '@/components/game/SharingChoice';
 import { Appear, Async, Button, Card, CountUp, EmptyState, Icon, IconButton, motion, Notice, Pill, ProgressBar, Row, Screen, Section, T } from '@/components/ui';
 import type { Activity, Overview, Quest } from '@/api/types';
 import { isReality } from '@/edition';
@@ -139,6 +140,7 @@ export default function Dashboard() {
               {/* Things that need attention, at most a couple, never a wall */}
               <View style={{ marginTop: space.sm }}><OfflineBanner /></View>
               <DetectedBanner />
+              <SharingChoiceCard />
               {pending.some((p) => p.rejection) ? <Notice tone="danger" title={t('a.dash.refusedTitle')}>{t('a.dash.refusedBody')}</Notice> : null}
               <BaselineCard />
               <CoachWorkoutCard />

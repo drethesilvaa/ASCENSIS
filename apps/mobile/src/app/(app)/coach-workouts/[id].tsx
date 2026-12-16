@@ -23,7 +23,7 @@ export default function CoachWorkoutScreen() {
     <Screen title="From your coach" back refreshing={workout.isRefetching} onRefresh={() => void workout.refetch()}
       footer={
         workout.data?.status === 'assigned' ? (
-          <Button label="Start workout" icon="bolt" onPress={() => router.push({ pathname: '/log/[type]', params: { type: LOG_TYPE[workout.data!.kind], coachWorkoutId: workout.data!.id } })} />
+          <Button label="Start workout" icon="bolt" onPress={() => router.push({ pathname: '/log/[type]', params: { type: workout.data!.typeKey || LOG_TYPE[workout.data!.kind], coachWorkoutId: workout.data!.id } })} />
         ) : undefined
       }>
       <Async query={workout}>

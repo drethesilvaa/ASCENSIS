@@ -201,7 +201,7 @@ struct PreStartView: View {
         VStack(spacing: 10) {
           TrackedLabel(LocalizedStringKey(sport.name), color: Theme.gold)
           HStack(spacing: routeChoices.isEmpty ? 14 : 8) {
-            if sport.tracksDistance {
+            if sport.hasOutdoorChoice {
               RoundAction(symbol: outdoor ? "location.fill" : "house.fill", label: outdoor ? "Outdoor" : "Indoor", filled: false) { outdoor.toggle() }
             }
             if !routeChoices.isEmpty {
@@ -209,8 +209,8 @@ struct PreStartView: View {
             }
             RoundAction(symbol: "smallcircle.filled.circle", label: "Start", filled: true) { begin() }
           }
-          if sport.tracksDistance {
-            Text(outdoor ? "GPS route and distance" : "Distance from motion")
+          if sport.hasOutdoorChoice {
+            Text(outdoor ? "GPS route and distance" : sport.tracksDistance ? "Distance from motion" : "No GPS")
               .font(.system(size: 12))
               .foregroundStyle(Theme.textFaint)
           }
@@ -305,6 +305,8 @@ struct RecordingView: View {
 
   private var pages: [MetricPage] {
     guard let sport = workout.sport else { return [.heartRate] }
+    // A field sport outdoors: distance covered and the map, no pace.
+    if !sport.tracksDistance && workout.recordsDistance { return [.heartRate, .distance, .map, .calories, .time] }
     guard sport.tracksDistance else { return [.heartRate, .calories, .time] }
     // Following a route: where you are on it first, then the map.
     if workout.plannedRoute != nil { return [.routeProgress, .map, .averagePace, .currentPace, .heartRate, .distance] }
@@ -470,7 +472,7 @@ struct BottomRow: View {
       }
     } else {
       HStack(alignment: .center) {
-        if workout.sport?.tracksDistance == true {
+        if workout.recordsDistance {
           let distance = Format.distance(workout.distanceM)
           SmallFigure(value: distance.0, unit: distance.1, symbol: nil)
         } else {
@@ -590,7 +592,9 @@ struct SummaryView: View {
           if summary.distanceM > 0 {
             let distance = Format.distance(summary.distanceM)
             GridRow { TrackedLabel("Distance"); SmallFigure(value: distance.0, unit: distance.1, symbol: nil) }
-            GridRow { TrackedLabel("Avg pace"); SmallFigure(value: Format.pace(secPerKm: summary.durationSec / (summary.distanceM / 1000)).0, unit: Format.pace(secPerKm: nil).1, symbol: nil) }
+            if summary.sport.tracksDistance {
+              GridRow { TrackedLabel("Avg pace"); SmallFigure(value: Format.pace(secPerKm: summary.durationSec / (summary.distanceM / 1000)).0, unit: Format.pace(secPerKm: nil).1, symbol: nil) }
+            }
           }
           if let climb = summary.elevationGainM {
             GridRow { TrackedLabel("Climb"); SmallFigure(value: Format.climb(climb), unit: nil, symbol: nil) }

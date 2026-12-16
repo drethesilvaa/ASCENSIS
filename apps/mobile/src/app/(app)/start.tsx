@@ -24,7 +24,7 @@ import { formatDistance, formatElevation, parseDistance, useUnits, type Distance
 import { useSavedRoutes } from '@/api/routes';
 import { useActivities } from '@/api/hooks';
 import { isTimedType, lastSessionOf, noRouteLabel, recentFirst, recentSportKeys, TIMED_TYPES } from '@/lib/recentSports';
-import { isWatchSport, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
+import { isWatchSport, startsOutdoors, watch, WATCH_SPORTS } from '../../../modules/ascensis-watch';
 
 const QUICK_TYPES = ['strength_training', 'wod', 'crossfit', 'bodyweight_training', 'core_training', 'running', 'cycling', 'swimming', 'bjj', 'martial_arts', 'football', 'basketball', 'mobility'];
 /** How many sports the start screen shows before "All sports". */
@@ -270,8 +270,8 @@ export default function StartActivity() {
     setElapsed(0);
     if (startOn === 'watch' && isWatchSport(typeKey)) {
       useLiveActivity.getState().beginOnWatch(typeKey, startTarget);
-      // Distance sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
-      watch.start(typeKey, WATCH_SPORTS[typeKey].tracksDistance, chosenRoute?.id ?? null).catch((error: unknown) => {
+      // Distance and field sports start outdoors so the watch records a route; the lock-screen activity starts once the watch answers.
+      watch.start(typeKey, startsOutdoors(typeKey), chosenRoute?.id ?? null).catch((error: unknown) => {
         setRunError(error instanceof Error ? error.message : tr(WATCH_TEXT.startFailed));
         useLiveActivity.getState().clear();
       });

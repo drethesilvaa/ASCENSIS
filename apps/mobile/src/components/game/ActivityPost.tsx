@@ -1,6 +1,6 @@
 import { setGround } from '@ascensis/engine';
 import { getActivityType, getExercise, kgTo, METRIC_UNITS, sourceAppName } from '@ascensis/engine';
-import { distanceStats } from '@/components/share/logic';
+import { distanceStats, tileLabel } from '@/components/share/logic';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -35,7 +35,8 @@ export interface PostItem {
  */
 export function postTitle(a: ActivityPhoto['activity']): string {
   if (a.typeKey === 'steps') return tr('Total steps');
-  return a.stats?.label ? trMaybe(a.stats.label) : trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
+  // A label is what the athlete (or their app) called it: never translated. Show it with `verbatim`.
+  return a.stats?.label ? a.stats.label : trMaybe(getActivityType(a.typeKey)?.name ?? a.typeKey);
 }
 
 /** Never shown to anyone else: these describe the athlete's body, not the session. */
@@ -73,6 +74,8 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
   const a = item.activity;
   const title = postTitle(a);
   const numbers = postNumbers(a);
+  // One long unit moves them all under, so the row stays level.
+  const longUnit = numbers.some((n) => (n.unit?.length ?? 0) > 4);
   const best = bestSet(a.exercises, units.weight);
   const names = exerciseNames(a.exercises);
   const recordedWith = a.source && a.source !== 'manual' ? sourceAppName(a.sourceApp) ?? sourceLabel[a.source] : null;
@@ -101,7 +104,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
       ) : null}
       <Row align="flex-start">
         <View style={{ flex: 1 }}>
-          <T variant="bodyStrong" numberOfLines={1} style={styles.title}>{title}</T>
+          <T variant="bodyStrong" numberOfLines={1} style={styles.title} verbatim>{title}</T>
           {!player ? <T variant="tiny" numberOfLines={1}>{meta}</T> : null}
         </View>
         {photo && !largePhoto ? <EventPhoto photoId={photo.photoId} width={56} height={56} label={`Photo from ${title}`} square /> : null}
@@ -112,10 +115,12 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
         <View style={styles.grid}>
           {numbers.map((n, i) => (
             <View key={n.label} style={[styles.cell, i > 0 && styles.cellLine]} accessible accessibilityLabel={`${trMaybe(n.label)}: ${n.value}${n.unit ? ` ${n.unit}` : ''}`}>
-              <T variant="label" color={colors.textMuted} numberOfLines={1}>{trMaybe(n.label).toUpperCase()}</T>
+              <T variant="label" color={colors.textMuted} numberOfLines={1} style={styles.cellLabel}>{trMaybe(tileLabel(n.label)).toUpperCase()}</T>
+              {/* A long unit ("/100 m") goes under its number; beside it, it was cut off. */}
               <T numberOfLines={1} adjustsFontSizeToFit style={styles.cellValue}>
-                {n.value}{n.unit ? <T variant="tiny" color={colors.textFaint}>{` ${n.unit}`}</T> : null}
+                {n.value}{n.unit && !longUnit ? <T variant="tiny" color={colors.textFaint}>{` ${n.unit}`}</T> : null}
               </T>
+              {n.unit && longUnit ? <T variant="tiny" color={colors.textFaint} numberOfLines={1}>{n.unit}</T> : null}
             </View>
           ))}
         </View>
@@ -140,7 +145,7 @@ export function ActivityPost({ item, player, canReact, onPress, largePhoto = fal
       {a.bjj ? <BjjPostBlock bjj={a.bjj} /> : null}
       {largePhoto && item.route ? (
         <View style={{ marginTop: space.md }}>
-          <RoutePreview route={item.route} title={title} />
+          <RoutePreview route={item.route} title={title} sport={a.typeKey} pitchFormat={a.stats?.pitchFormat} />
           {player ? <SaveRouteButton activityId={item.id} typeKey={a.typeKey} startedAt={a.startedAt} ownerName={player.name} style={{ marginTop: space.sm }} /> : null}
         </View>
       ) : null}
@@ -210,6 +215,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', marginTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   cell: { flex: 1, paddingVertical: space.sm + 2, paddingRight: space.sm },
   cellLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line, paddingLeft: space.md },
+  cellLabel: { fontSize: 10, letterSpacing: 0.4 },
   cellValue: { fontSize: 21, fontWeight: '300', color: colors.text, marginTop: 4, fontVariant: ['tabular-nums'] },
   best: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.md, backgroundColor: colors.goldSoft, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gold },
 });

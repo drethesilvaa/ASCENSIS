@@ -31,12 +31,12 @@ export class ActivityReactionsController {
     if (!activity || activity.userId === viewerId) throw new NotFoundException('Activity not found.');
     const [friendship, profile, sharedGuild] = await Promise.all([
       this.prisma.friendship.findFirst({ where: { status: 'accepted', OR: [{ requesterId: viewerId, addresseeId: activity.userId }, { requesterId: activity.userId, addresseeId: viewerId }] }, select: { id: true } }),
-      this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, guildFeedVisible: true } }),
+      this.prisma.profile.findUnique({ where: { userId: activity.userId }, select: { publicRecentActivities: true, publicActivityPhotos: true, guildFeedVisible: true, publicSessionDetails: true } }),
       this.prisma.guildMember.findFirst({ where: { userId: viewerId, guild: { members: { some: { userId: activity.userId } } } }, select: { guildId: true } }),
     ]);
     // A meal or recovery session is only seen through its photo, never in recent activities or the guild feed.
     const photoOnly = !(PHOTO_CATEGORIES as readonly string[]).includes(activity.category);
-    const viaPhoto = !!profile?.publicActivityPhotos && activity._count.photos > 0;
+    const viaPhoto = !!profile?.publicActivityPhotos && profile.publicSessionDetails && activity._count.photos > 0;
     const friendVisible = !!friendship && (photoOnly ? viaPhoto : profile?.publicRecentActivities || viaPhoto);
     // Guild mates see (and can react to) a member's sessions in the guild feed, unless the member turned that off.
     const guildVisible = !photoOnly && !!sharedGuild && !!profile?.guildFeedVisible && (await hiddenFromMinor(this.prisma, viewerId, [activity.userId])).size === 0;

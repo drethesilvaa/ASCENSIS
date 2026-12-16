@@ -84,6 +84,10 @@ export interface ActivityMetrics {
   maxHeartRate?: number | null;
   /** Heart rate through the session, [seconds from start, bpm], at most 180 averaged points (activities/heartRate.ts). */
   hrSeries?: ReadonlyArray<readonly [number, number]> | null;
+  /** Time spent across the pitch, from the GPS samples (geo/heatmap.ts). Private to the athlete. */
+  heatmap?: import('./geo/heatmap.js').Heatmap | null;
+  /** Players a side the athlete says was played, for the drawn football pitch (geo/pitch.ts). */
+  pitchFormat?: import('./geo/pitch.js').FootballFormat | null;
   /** How a match went, for team and racket sports (activities/match.ts). */
   match?: import('./activities/match.js').MatchDetails | null;
   /** Rate of perceived exertion, 1–10. */

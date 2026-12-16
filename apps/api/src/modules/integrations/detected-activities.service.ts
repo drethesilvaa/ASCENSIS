@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { findDuplicate, getActivityType, sourceAppName, type ActivityRecord, type AthleteProfile } from '@ascensis/engine';
 import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService, type Tx } from '../../common/prisma.service.js';
@@ -66,7 +67,8 @@ export class DetectedActivitiesService {
     const seen = await tx.detectedActivity.findUnique({ where: { userId_provider_externalId: { userId, provider, externalId: w.externalId } } });
     if (seen) {
       // Still waiting: keep what the device knows now (a route that arrived later, a corrected distance).
-      if (seen.status === 'pending') await tx.detectedActivity.update({ where: { id: seen.id }, data: { payload: json(w), typeKey: w.typeKey, durationSec: w.durationSec, sourceApp: w.sourceApp ?? null } });
+      // A rejected card is only tried again on its own if the device now says something different.
+      if (seen.status === 'pending') await tx.detectedActivity.update({ where: { id: seen.id }, data: { payload: json(w), typeKey: w.typeKey, durationSec: w.durationSec, sourceApp: w.sourceApp ?? null, ...(isDeepStrictEqual(seen.payload, json(w)) ? {} : { addFailedAt: null }) } });
       // Confirmed: the session exists; let the sync refresh it (splits, route) as for any import.
       if (seen.status === 'confirmed') return false;
       tally.summary.alreadyImported++;
@@ -122,6 +124,8 @@ export class DetectedActivitiesService {
           elevationGainM: m.elevationGainM ?? null,
           route: w.route ?? null,
           detectedAt: d.createdAt.toISOString(),
+          /** Adding it as it came was rejected: it waits for the athlete and is not added on its own. */
+          needsAttention: d.addFailedAt !== null,
           autoConfirmAt: new Date(d.createdAt.getTime() + AUTO_CONFIRM_HOURS * 3600_000).toISOString(),
         };
       }),
@@ -167,11 +171,11 @@ export class DetectedActivitiesService {
   /** Scheduler: cards nobody answered for AUTO_CONFIRM_HOURS are added as they came. */
   async autoConfirmDue(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - AUTO_CONFIRM_HOURS * 3600_000);
-    const due = await this.prisma.detectedActivity.findMany({ where: { status: 'pending', primaryId: null, createdAt: { lte: cutoff } }, select: { userId: true }, distinct: ['userId'], take: 200 });
+    const due = await this.prisma.detectedActivity.findMany({ where: { status: 'pending', primaryId: null, addFailedAt: null, createdAt: { lte: cutoff } }, select: { userId: true }, distinct: ['userId'], take: 200 });
     let confirmed = 0;
     for (const { userId } of due) {
       try {
-        confirmed += (await this.confirmMany(userId, { userId, status: 'pending', primaryId: null, createdAt: { lte: cutoff } }, 'detected_activities_auto_confirmed')).confirmed;
+        confirmed += (await this.confirmMany(userId, { userId, status: 'pending', primaryId: null, addFailedAt: null, createdAt: { lte: cutoff } }, 'detected_activities_auto_confirmed')).confirmed;
       } catch (error) {
         this.logger.error(`Auto-confirm failed for ${userId}: ${(error as Error).message}`);
       }
@@ -187,7 +191,7 @@ export class DetectedActivitiesService {
       let confirmed = 0;
       let skipped = 0;
       for (const d of rows) {
-        // A card that can no longer be added as it came (its data now fails validation) is discarded, not retried forever.
+        // A card the rules reject as it came stays pending, so the athlete can change or discard it.
         if (await this.confirmInTx(tx, userId, d, {}, tally, false)) confirmed++;
         else skipped++;
       }
@@ -200,7 +204,7 @@ export class DetectedActivitiesService {
   /**
    * Import a held card (and its copies, after it) with the edits on top. Returns
    * the session id. With `strict`, a card the rules now reject throws, so the
-   * athlete can change it; otherwise it is marked discarded and null returned.
+   * athlete can change it; otherwise it is kept pending, marked, and null returned.
    */
   private async confirmInTx(tx: Tx, userId: string, detected: DetectedActivity & { copies: DetectedActivity[] }, edits: DetectedEdits, tally: ImportTally, strict: boolean): Promise<string | null> {
     const profile = await tx.profile.findUniqueOrThrow({ where: { userId } });
@@ -216,7 +220,7 @@ export class DetectedActivitiesService {
     const decidedAt = new Date();
     if (result.outcome === 'rejected') {
       if (strict) throw new UnprocessableEntityException({ message: 'This activity could not be added.', issues: result.validation.issues, code: 'activity_rejected' });
-      await tx.detectedActivity.updateMany({ where: { userId, OR: [{ id: detected.id }, { primaryId: detected.id }] }, data: { status: 'discarded', decidedAt } });
+      await tx.detectedActivity.update({ where: { id: detected.id }, data: { addFailedAt: decidedAt } });
       return null;
     }
     const activityId =

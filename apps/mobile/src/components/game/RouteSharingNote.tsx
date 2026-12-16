@@ -23,7 +23,7 @@ export function RouteSharingNote() {
   const turnOn = () => {
     dialog.alert(
       tr('Share route maps with friends?'),
-      tr('Accepted friends will see the GPS route of your runs, rides and walks. The first and last 200 m are always cut off so your start and finish stay private. You can turn this off in Privacy.'),
+      tr('Accepted friends will see the GPS route of your sessions, and the pitch heat map of football and rugby. The first and last 200 m of a route are always cut off so your start and finish stay private. You can turn this off in Privacy.'),
       [
         { text: tr('Cancel'), style: 'cancel' },
         {
@@ -39,6 +39,15 @@ export function RouteSharingNote() {
 
   if (shared === undefined) {
     return <T variant="tiny" style={{ marginTop: space.sm }}>{tr('Only you see the full route. Friends see it only if you share routes in Privacy, with the first and last 200 m cut off.')}</T>;
+  }
+
+  if (me.data?.profile.publicSessionDetails === false) {
+    return (
+      <T variant="tiny" style={{ marginTop: space.sm }}>
+        {tr('You share only a summary of your sessions, so friends do not see this route. ')}
+        <T variant="tiny" color={colors.gold} onPress={openPrivacy} accessibilityRole="link">{tr('Privacy settings')}</T>
+      </T>
+    );
   }
 
   // Routes reach friends through recent activities, so both have to be on.

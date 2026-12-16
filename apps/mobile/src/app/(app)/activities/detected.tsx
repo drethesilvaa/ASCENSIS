@@ -1,5 +1,5 @@
 import { ACTIVITY_TYPES, getActivityType } from '@ascensis/engine';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -11,7 +11,7 @@ import { EntryFooter, SheetGroup } from '@/components/session/EntryCard';
 import { MetricGrid, sessionKicker, SessionCard, SessionPage, SessionSection, SummaryRing, ValueSheet } from '@/components/session/SessionKit';
 import { activityIcon, Button, Chip, EmptyState, Field, Icon, Loading, Notice, Row, T, Text } from '@/components/ui';
 import { formatClock, formatDate, formatNumber, formatTime } from '@/lib/format';
-import { tr, useT } from '@/lib/i18n';
+import { tr, trMaybe, useT } from '@/lib/i18n';
 import { distanceIn, useUnits } from '@/lib/units';
 import { healthProvider } from '@/services/health/provider';
 import { colors, space } from '@/theme';
@@ -97,7 +97,7 @@ function DetectedCard({ item, last, recentTypes }: { item: DetectedActivity; las
       <View style={{ marginTop: space.md, marginHorizontal: -space.sm }}>
         <MetricGrid items={metrics} />
       </View>
-      {item.route ? <View style={{ marginTop: space.md }}><RouteMap route={item.route} height={150} interactive={false} label={`${typeName}, ${formatDate(item.startedAt, false)}`} /></View> : null}
+      {item.route ? <View style={{ marginTop: space.md }}><RouteMap route={item.route} sport={item.typeKey} height={150} interactive={false} label={`${typeName}, ${formatDate(item.startedAt, false)}`} /></View> : null}
       {notes.trim() ? <T variant="small" style={{ marginTop: space.sm }}>{notes.trim()}</T> : null}
       {item.alsoFrom.length ? <T variant="tiny" color={colors.textMuted} style={{ marginTop: space.sm }}>{t('a.detected.also', { apps: item.alsoFrom.join(', ') })}</T> : null}
       {error ? <View style={{ marginTop: space.sm }}><Notice tone="danger">{error}</Notice></View> : null}
@@ -124,6 +124,8 @@ export default function DetectedActivities() {
   const { t } = useT();
   const units = useUnits();
   const list = useDetectedActivities();
+  // Why the pop-up could not add it.
+  const { problem } = useLocalSearchParams<{ problem?: string }>();
   const recent = useActivities();
   const recentTypes = useMemo(() => [...new Set((recent.data?.items ?? []).map((a) => a.typeKey))].filter((k) => SESSION_TYPES.some((t) => t.key === k)).slice(0, 6), [recent.data]);
   const addAll = useConfirmAllDetected();
@@ -136,7 +138,7 @@ export default function DetectedActivities() {
   const distance = items.reduce((s, i) => s + (i.distanceKm ?? 0), 0);
   const count = items.length;
   const sessions = count === 1 ? tr('1 session') : tr('{count} sessions', { count });
-  const firstAuto = items.map((i) => i.autoConfirmAt).sort()[0];
+  const firstAuto = items.filter((i) => !i.needsAttention).map((i) => i.autoConfirmAt).sort()[0];
 
   return (
     <SessionPage
@@ -155,10 +157,12 @@ export default function DetectedActivities() {
           <Button label={`${t('a.detected.addAll')} (${count})`} icon="check" loading={addAll.isPending} onPress={() => addAll.mutate()} />
         </EntryFooter>
       ) : undefined}>
+      {problem ? <Notice tone="danger" title={t('a.detected.addFailed')}>{trMaybe(problem)}</Notice> : null}
       {list.isLoading ? <Loading /> : list.error ? <Notice tone="danger">{errorMessage(list.error)}</Notice> : count === 0 ? (
         <EmptyState icon="check" title={t('a.detected.emptyTitle')} body={t('a.detected.emptyBody')} />
       ) : (
         <>
+          {addAll.data?.skipped ? <Notice tone="danger">{t('a.detected.skipped')}</Notice> : null}
           {addAll.error ? <Notice tone="danger">{errorMessage(addAll.error)}</Notice> : null}
           <SummaryRing size={200} label={tr('TOTAL TIME')} value={formatClock(total)} sub={[sessions, distance ? `${formatNumber(distanceIn(distance, units.distance, 1))} ${units.distance}` : null].filter(Boolean).join(' · ')} />
           <SessionSection label={tr('Sessions')}>

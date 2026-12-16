@@ -4,6 +4,7 @@ import { useApiMutation, useMe } from '@/api/hooks';
 import { Async, Card, ListItem, Screen, Section, T, Toggle } from '@/components/ui';
 import { useSafety } from '@/api/community';
 import { space } from '@/theme';
+import { SharingChoice } from '@/components/game/SharingChoice';
 import { analyticsAvailable, analyticsConsent, setAnalyticsConsent } from '@/services/monitoring';
 
 export default function PrivacySettings() {
@@ -27,6 +28,14 @@ export default function PrivacySettings() {
           />
         </Card>
       </Section>
+
+      {me.data?.profile.publicSessionDetails !== undefined ? (
+        <Section title="What friends see">
+          <Card>
+            <SharingChoice />
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title="Visibility">
         <Card>
@@ -71,7 +80,7 @@ export default function PrivacySettings() {
                 />
                 <Toggle
                   label="Share recent activities"
-                  description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes and heart rate stay private; routes only if you share them below."
+                  description="Accepted friends can see your latest workouts and matches: type, date, duration and headline numbers like distance or volume. Notes and heart rate stay private. “What friends see” sets how much of each session they get."
                   value={m.profile.publicRecentActivities}
                   onChange={(v) => saveProfile.mutate({ publicRecentActivities: v })}
                 />
@@ -87,24 +96,30 @@ export default function PrivacySettings() {
                   value={m.profile.guildCheers ?? true}
                   onChange={(v) => saveProfile.mutate({ guildCheers: v })}
                 />
+                {m.profile.publicSessionDetails !== false ? (
                 <Toggle
                   label="Share event photos"
                   description="Accepted friends can see photos attached to your fitness and sport events. They never appear publicly or on leaderboards."
                   value={m.profile.publicActivityPhotos}
                   onChange={(v) => saveProfile.mutate({ publicActivityPhotos: v })}
                 />
+                ) : null}
+                {m.profile.publicSessionDetails === undefined ? (
                 <Toggle
                   label="Share route maps"
-                  description="Accepted friends see the GPS route of runs, rides and walks in your recent activities. The first and last 200 m are always cut off so your start and finish (often your home) stay private."
+                  description="Accepted friends see the GPS route of your recent activities, and the pitch heat map of football and rugby. The first and last 200 m of a route are always cut off so your start and finish (often your home) stay private."
                   value={m.profile.publicActivityRoutes ?? false}
                   onChange={(v) => saveProfile.mutate({ publicActivityRoutes: v })}
                 />
+                ) : null}
+                {m.profile.publicSessionDetails !== false ? (
                 <Toggle
                   label="Share match results"
                   description="Accepted friends see the result and score of your football, basketball, tennis and other match sessions. Needs “Share recent activities” on. The opponent's name and your heart rate stay private."
                   value={m.profile.publicMatchResults ?? false}
                   onChange={(v) => saveProfile.mutate({ publicMatchResults: v })}
                 />
+                ) : null}
               </>
             )}
           </Async>

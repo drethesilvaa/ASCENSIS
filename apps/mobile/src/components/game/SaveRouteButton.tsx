@@ -1,4 +1,4 @@
-import { getActivityType } from '@ascensis/engine';
+import { getActivityType, isPitchSport } from '@ascensis/engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
@@ -27,6 +27,8 @@ export function SaveRouteButton({ activityId, typeKey, startedAt, savedAs, owner
   const [savedId, setSavedId] = useState<string | null>(savedAs ?? null);
   const type = tr(getActivityType(typeKey)?.name ?? 'Route');
   const name = ownerName ? tr("{name}'s {type}", { name: ownerName, type: type.toLowerCase() }) : `${type} · ${formatDate(startedAt, false)}`;
+  // A match is not a route to run again.
+  if (isPitchSport(typeKey)) return null;
   if (savedId) {
     return <Button label={tr('Saved · Open route')} icon="flag" variant="ghost" small onPress={() => router.push(`/routes/${savedId}`)} style={[{ alignSelf: 'flex-start' }, style]} />;
   }
