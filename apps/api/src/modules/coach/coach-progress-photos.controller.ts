@@ -22,12 +22,14 @@ export class CoachProgressPhotosController {
   @Feature('photo_uploads')
   @Post('me/progress-photos')
   async upload(@CurrentUser() athlete: AuthUser, @Body(new ZodPipe(uploadSchema)) body: z.infer<typeof uploadSchema>) {
-    await this.entitlements.assertFreeLimit(athlete, 'progressPhotos', () => this.prisma.progressPhoto.count({ where: { athleteId: athlete.id } }));
     const { bytes } = decodePhoto(body.data);
     const id = randomUUID();
     const columns = await this.storage.stash(PhotoStore.progressKey(athlete.id, id), new Uint8Array(bytes));
     try {
-      const created = await this.prisma.progressPhoto.create({ data: { id, athleteId: athlete.id, takenOn: body.takenOn, label: body.label ?? null, ...columns, mimeType: 'image/jpeg', byteSize: bytes.length }, select: photo });
+      const created = await this.prisma.$transaction(async (tx) => {
+        await this.entitlements.assertFreeLimitLocked(tx, athlete, 'progressPhotos', () => tx.progressPhoto.count({ where: { athleteId: athlete.id } }));
+        return tx.progressPhoto.create({ data: { id, athleteId: athlete.id, takenOn: body.takenOn, label: body.label ?? null, ...columns, mimeType: 'image/jpeg', byteSize: bytes.length }, select: photo });
+      });
       return { ...created, imageData: bytes.toString('base64') };
     } catch (error) {
       await this.storage.discard(columns.storageKey);

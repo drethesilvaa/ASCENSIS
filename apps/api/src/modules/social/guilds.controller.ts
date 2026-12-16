@@ -262,17 +262,19 @@ export class GuildsController {
   async create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     const profile = await this.prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
     if (!(await this.prisma.character.findUnique({ where: { userId: user.id }, select: { id: true } }))) throw new ConflictException('Create your character first.');
-    await this.assertRoomForAnother(user.id, 'found');
-    await this.entitlements.assertFreeLimit(user, 'guildsCreated', () => this.prisma.guild.count({ where: { leaderId: user.id } }));
-    await this.entitlements.assertFreeLimit(user, 'guildsJoined', () => this.prisma.guildMember.count({ where: { userId: user.id } }));
-    if (await this.prisma.guild.findFirst({ where: { OR: [{ name: { equals: body.name, mode: 'insensitive' } }, { tag: body.tag }] } })) throw new ConflictException('A guild with that name or tag already exists.');
-
-    const guild = await this.prisma.guild.create({
-      data: {
-        name: body.name, tag: body.tag, description: body.description, emblem: body.emblem, isOpen: body.isOpen, leaderId: user.id, inviteCode: inviteCode(),
-        focus: body.focus, country: body.country ?? null, language: body.language ?? null,
-        members: { create: { userId: user.id, role: 'leader', joinedLocalOn: todayFor(profile.utcOffsetMinutes) } },
-      },
+    const guild = await this.prisma.$transaction(async (tx) => {
+      const members = await tx.guildMember.count({ where: { userId: user.id } });
+      if (members >= GUILD_LIMITS.maxPerUser) throw new ConflictException(`You can be in at most ${GUILD_LIMITS.maxPerUser} guilds. Leave one to found another.`);
+      await this.entitlements.assertFreeLimitLocked(tx, user, 'guildsCreated', () => tx.guild.count({ where: { leaderId: user.id } }));
+      await this.entitlements.assertFreeLimitLocked(tx, user, 'guildsJoined', () => tx.guildMember.count({ where: { userId: user.id } }));
+      if (await tx.guild.findFirst({ where: { OR: [{ name: { equals: body.name, mode: 'insensitive' } }, { tag: body.tag }] } })) throw new ConflictException('A guild with that name or tag already exists.');
+      return tx.guild.create({
+        data: {
+          name: body.name, tag: body.tag, description: body.description, emblem: body.emblem, isOpen: body.isOpen, leaderId: user.id, inviteCode: inviteCode(),
+          focus: body.focus, country: body.country ?? null, language: body.language ?? null,
+          members: { create: { userId: user.id, role: 'leader', joinedLocalOn: todayFor(profile.utcOffsetMinutes) } },
+        },
+      });
     });
     await logGuild(this.prisma, guild.id, 'founded', {}, user.id);
     await this.progression.recalculate(user.id, { type: 'guild_founded', ref: guild.id });
@@ -467,7 +469,7 @@ export class GuildsController {
     if (count >= GUILD_LIMITS.maxPerUser) throw new ConflictException(`You can be in at most ${GUILD_LIMITS.maxPerUser} guilds. Leave one to join another.`);
     // The joining athlete's free limit (also when a leader accepts their request).
     const joiner = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
-    if (joiner) await this.entitlements.assertFreeLimit(joiner, 'guildsJoined', async () => count);
+    if (joiner) await this.entitlements.assertFreeLimitLocked(tx, joiner, 'guildsJoined', async () => count);
     if (guild._count.members >= guildMemberCap(guild.level)) throw new ConflictException(`This guild is full (${guildMemberCap(guild.level)} members at level ${guild.level}).`);
   }
 

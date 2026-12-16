@@ -175,15 +175,18 @@ export class RivalriesController {
     });
     if (between) throw new ConflictException(duel ? 'You already have an open test duel with this friend.' : 'You already have an open rivalry with this athlete.');
     await this.assertCapacity(user.id, 'self');
-    if (!duel) await this.entitlements.assertFreeLimit(user, 'activeRivalries', () => this.openRivalries(user.id));
 
     const durationDays = duel ? TEST_DUEL.days : body.durationDays!;
-    const rivalry = await this.prisma.rivalry.create({
-      data: {
-        challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null,
-        testKey: duel ? body.testKey! : null, durationDays, message: body.message,
-        shareValues: duel && body.shareValues === true && duelValuesShareable(body.testKey!),
-      },
+    const rivalry = await this.prisma.$transaction(async (tx) => {
+      if (!duel) await this.entitlements.assertFreeLimitLocked(tx, user, 'activeRivalries', () =>
+        tx.rivalry.count({ where: { status: { in: ['pending', 'active'] }, metric: { not: TEST_DUEL.metric }, OR: [{ challengerId: user.id }, { opponentId: user.id }] } }));
+      return tx.rivalry.create({
+        data: {
+          challengerId: user.id, opponentId: body.opponentId, metric: body.metric, disciplineKey: body.metric === 'discipline_minutes' ? body.disciplineKey : null,
+          testKey: duel ? body.testKey! : null, durationDays, message: body.message,
+          shareValues: duel && body.shareValues === true && duelValuesShareable(body.testKey!),
+        },
+      });
     });
     const measure = measureOf(rivalry);
     const pending = await this.notifications.create([
@@ -205,7 +208,6 @@ export class RivalriesController {
     await this.assertCapacity(user.id, 'self');
     await this.assertCapacity(rivalry.challengerId, 'other');
     // The free limit is the accepting athlete's own; the challenger's was checked when they sent it.
-    if (rivalry.metric !== TEST_DUEL.metric) await this.entitlements.assertFreeLimit(user, 'activeRivalries', () => this.openRivalries(user.id, 'active'));
 
     const cards = await cardsFor(this.prisma, [rivalry.challengerId, rivalry.opponentId]);
     const baseline: Record<string, number> = {};
@@ -216,14 +218,20 @@ export class RivalriesController {
     // Starts tomorrow (UTC) so both athletes get the same number of full days.
     const startsOn = addDays(new Date().toISOString().slice(0, 10), 1);
     const measure = measureOf(rivalry);
-    const updated = await this.prisma.rivalry.update({
-      where: { id },
-      data: {
-        // Shared only when both agreed: an older app accepts without the flag.
-        shareValues: rivalry.shareValues && body.shareValues === true,
-        status: 'active', startsOn, endsOn: addDays(startsOn, rivalry.durationDays - 1), baseline,
-        narrative: narrative(cards.get(rivalry.challengerId)?.name ?? 'One climber', cards.get(rivalry.opponentId)?.name ?? 'another', measure.testName ?? measure.name, rivalry.durationDays, id),
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (rivalry.metric !== TEST_DUEL.metric) await this.entitlements.assertFreeLimitLocked(tx, user, 'activeRivalries', () =>
+        tx.rivalry.count({ where: { status: 'active', metric: { not: TEST_DUEL.metric }, OR: [{ challengerId: user.id }, { opponentId: user.id }] } }));
+      const result = await tx.rivalry.updateMany({
+        where: { id, status: 'pending' },
+        data: {
+          // Shared only when both agreed: an older app accepts without the flag.
+          shareValues: rivalry.shareValues && body.shareValues === true,
+          status: 'active', startsOn, endsOn: addDays(startsOn, rivalry.durationDays - 1), baseline,
+          narrative: narrative(cards.get(rivalry.challengerId)?.name ?? 'One climber', cards.get(rivalry.opponentId)?.name ?? 'another', measure.testName ?? measure.name, rivalry.durationDays, id),
+        },
+      });
+      if (result.count !== 1) throw new ConflictException('Challenge is no longer pending.');
+      return tx.rivalry.findUniqueOrThrow({ where: { id } });
     });
     const pending = await this.notifications.create([
       { userId: rivalry.challengerId, category: 'rivalry', title: 'Rivalry accepted', body: `${cards.get(user.id)?.name ?? 'Your rival'} accepted. It begins tomorrow.`, data: { screen: 'rivalry', rivalryId: id }, actorId: user.id },

@@ -633,9 +633,9 @@ export class ActivitiesService {
     };
   }
 
-  async classificationReview(userId: string) {
+  async classificationReview(userId: string, historyFloor: string | null = null) {
     return this.prisma.activity.findMany({
-      where: { userId, deletedAt: null, typeKey: 'other_sport', source: { notIn: ['manual', 'live'] }, status: { in: ['accepted', 'flagged'] } },
+      where: { userId, deletedAt: null, typeKey: 'other_sport', source: { notIn: ['manual', 'live'] }, status: { in: ['accepted', 'flagged'] }, ...(historyFloor ? { localDate: { gte: historyFloor } } : {}) },
       orderBy: { startedAt: 'desc' },
       take: 100,
       select: { id: true, typeKey: true, startedAt: true, durationSec: true, source: true, sourceApp: true, sourceDevice: true, metrics: true, status: true },

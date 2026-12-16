@@ -17,7 +17,7 @@ import { ZodPipe } from '../../common/zod.pipe.js';
 import { ProgressionService } from './progression.service.js';
 import { ageGradedFor } from './age-grade.js';
 import { xpDayFor } from './xp-day.js';
-import { EntitlementsService, proLimitReached } from '../billing/entitlements.service.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 import { trimClassesForFree, trimEvolutionPathForFree } from '../billing/pro-trim.js';
 
 const ALL_ATTRIBUTES = [...CORE_ATTRIBUTES, ...SPECIALIZATION_ATTRIBUTES];

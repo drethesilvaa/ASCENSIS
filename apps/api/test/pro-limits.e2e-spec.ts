@@ -76,6 +76,9 @@ describe('Pro free limits', () => {
     const free = (await t.api().get('/api/v1/activities').set(me.auth).expect(200)).body;
     expect(free.historyFloor).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(free.items.map((a: { id: string }) => a.id)).not.toContain(old);
+    await t.api().get(`/api/v1/activities/${old}`).set(me.auth).expect(404);
+    const stats = (await t.api().get('/api/v1/me/profile-stats').set(me.auth).expect(200)).body;
+    expect(stats.calendar.from).toBe(free.historyFloor);
     expectLimit((await t.api().get('/api/v1/me/report').query({ period: String(new Date().getUTCFullYear()) }).set(me.auth).expect(409)).body, 'historyDays');
     // The default report (last month) stays free.
     await t.api().get('/api/v1/me/report').set(me.auth).expect(200);
@@ -96,6 +99,8 @@ describe('Pro free limits', () => {
     const me = await createAthlete(t, 'StickerFree');
     expectLimit((await t.api().put('/api/v1/me/stickers/pin').set(me.auth).send({ id: 'sport_bjj' }).expect(409)).body, 'stickers');
     await t.api().put('/api/v1/me/stickers/pin').set(me.auth).send({ id: null }).expect(200);
+    expectLimit((await t.api().get('/api/v1/me/stickers').set(me.auth).expect(409)).body, 'stickers');
+    await giveaPro(me);
     await t.api().get('/api/v1/me/stickers').set(me.auth).expect(200);
   });
 

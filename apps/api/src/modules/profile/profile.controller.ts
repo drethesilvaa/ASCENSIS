@@ -45,8 +45,9 @@ export class ProfileController {
     return todayFor(profile?.utcOffsetMinutes ?? 0);
   }
 
-  private async progress(userId: string, today: string) {
-    const from = addDays(today, -Math.max(WEEKS * 7 + 7, CALENDAR_DAYS));
+  private async progress(userId: string, today: string, historyFloor: string | null) {
+    const calendarFrom = addDays(today, -(CALENDAR_DAYS - 1));
+    const from = historyFloor ?? addDays(today, -Math.max(WEEKS * 7 + 7, CALENDAR_DAYS));
     const [activities, xp] = await Promise.all([
       this.prisma.activity.findMany({ where: trainingWhere(userId, from, today), select: activitySelect }),
       this.prisma.xpEntry.findMany({ where: { userId, localDate: { gte: from, lte: today } }, select: { localDate: true, amount: true } }),
@@ -54,7 +55,7 @@ export class ProfileController {
     return {
       today,
       ...weeklyProgress(activities, xp, today, WEEKS),
-      calendar: { from: addDays(today, -(CALENDAR_DAYS - 1)), to: today, days: calendarDays(activities, addDays(today, -(CALENDAR_DAYS - 1)), today) },
+      calendar: { from: historyFloor && historyFloor > calendarFrom ? historyFloor : calendarFrom, to: today, days: calendarDays(activities, historyFloor && historyFloor > calendarFrom ? historyFloor : calendarFrom, today) },
     };
   }
 
@@ -62,8 +63,9 @@ export class ProfileController {
   @Get('me/profile-stats')
   async mine(@CurrentUser() user: AuthUser) {
     const today = await this.today(user.id);
+    const window = await this.entitlements.historyWindow(user);
     const [progress, sets, character, unlocked, definitions, puzzle, custom] = await Promise.all([
-      this.progress(user.id, today),
+      this.progress(user.id, today, window?.floor ?? null),
       this.prisma.activitySet.findMany({ where: { activity: trainingWhere(user.id, addDays(today, -(BODY_DAYS - 1)), today) }, select: { exerciseKey: true, isWarmup: true } }),
       this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true } }),
       this.prisma.userAchievement.findMany({ where: { userId: user.id }, select: { key: true } }),
@@ -101,9 +103,15 @@ export class ProfileController {
    */
   @Get('me/stickers')
   async stickers(@CurrentUser() user: AuthUser) {
+    await this.entitlements.assertPro(user, 'stickers');
+    return this.stickerBook(user.id);
+  }
+
+  /** Computes a sticker book for the owner or for a friend whose stickers are shared. */
+  private async stickerBook(userId: string) {
     const [character, unlocked] = await Promise.all([
-      this.prisma.character.findUnique({ where: { userId: user.id }, select: { achievementFacts: true, pinnedSticker: true } }),
-      this.prisma.userAchievement.findMany({ where: { userId: user.id, key: { startsWith: 'practice_' } }, select: { key: true } }),
+      this.prisma.character.findUnique({ where: { userId }, select: { achievementFacts: true, pinnedSticker: true } }),
+      this.prisma.userAchievement.findMany({ where: { userId, key: { startsWith: 'practice_' } }, select: { key: true } }),
     ]);
     const facts = { sportDays: (character?.achievementFacts as unknown as AchievementFacts | null)?.sportDays ?? {}, trophies: unlocked.map((u) => u.key) };
     const owned = ownedStickerIds(facts);
@@ -118,7 +126,7 @@ export class ProfileController {
     if (body.id) {
       // Pinning is Pro. Taking a pin off is always allowed, and a pin set earlier stays visible.
       await this.entitlements.assertPro(user, 'stickers');
-      const { owned } = await this.stickers(user);
+      const { owned } = await this.stickerBook(user.id);
       if (!owned.includes(body.id)) throw new ForbiddenException('You have not earned this sticker yet.');
     }
     const { count } = await this.prisma.character.updateMany({ where: { userId: user.id }, data: { pinnedSticker: body.id } });
@@ -142,7 +150,7 @@ export class ProfileController {
       if (blocked || !friends.includes(userId)) throw new NotFoundException('Character not found.');
       if (!(profile?.publicRecognition ?? true)) return { visible: false as const };
     }
-    const { owned, pinned } = await this.stickers({ ...user, id: userId });
+    const { owned, pinned } = await this.stickerBook(userId);
     return { visible: true as const, owned, pinned };
   }
 
@@ -160,7 +168,7 @@ export class ProfileController {
     }
     const today = await this.today(userId);
     const [progress, myDailies, theirDailies] = await Promise.all([
-      this.progress(userId, today),
+      this.progress(userId, today, null),
       this.prisma.gameResult.findMany({ where: { userId: user.id, dailyDate: { not: null } }, select: { dailyDate: true } }),
       this.prisma.gameResult.findMany({ where: { userId, dailyDate: { not: null } }, select: { dailyDate: true } }),
     ]);

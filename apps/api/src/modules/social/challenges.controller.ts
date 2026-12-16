@@ -142,13 +142,8 @@ export class ChallengesController {
     const me = await this.prisma.character.findUnique({ where: { userId: user.id }, select: { name: true } });
     if (!me) throw new ConflictException('Create your character first.');
     assertSafeChallenge(body.objective as QuestObjective, body.durationDays, CHALLENGE_RULES.userCreatedRewardXp, false, { minimum: true });
-    await this.assertCapacity(user.id, todayFor(profile.utcOffsetMinutes));
-    const createdThisWeek = await this.prisma.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } });
-    if (createdThisWeek >= CHALLENGE_RULES.maxCreatedPerWeek) throw new ConflictException(`You can create ${CHALLENGE_RULES.maxCreatedPerWeek} challenges a week. Join an open one in the meantime.`);
     // Free: one challenge of your own running at a time. Joining others' is always free.
     const today = todayFor(profile.utcOffsetMinutes);
-    await this.entitlements.assertFreeLimit(user, 'activeChallengesCreated', () =>
-      this.prisma.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, endsOn: { gte: today } } }));
 
     let guildId: string | null = null;
     let invitees: string[] = [];
@@ -173,12 +168,20 @@ export class ChallengesController {
     }
 
     const startsOn = addDays(todayFor(profile.utcOffsetMinutes), body.startsIn);
-    const challenge = await this.prisma.challenge.create({
-      data: {
-        scope: body.scope, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, creatorId: user.id, guildId,
-        startsOn, endsOn: addDays(startsOn, body.durationDays - 1), rewardXp: CHALLENGE_RULES.userCreatedRewardXp,
-        participants: { create: [{ userId: user.id, status: 'joined' }, ...invitees.map((id) => ({ userId: id, status: 'invited' as const }))] },
-      },
+    const challenge = await this.prisma.$transaction(async (tx) => {
+      await this.entitlements.assertFreeLimitLocked(tx, user, 'activeChallengesCreated', () =>
+        tx.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, endsOn: { gte: today } } }));
+      const active = await tx.challengeParticipant.count({ where: { userId: user.id, status: { in: ['joined', 'completed'] }, challenge: { endsOn: { gte: today } } } });
+      if (active >= CHALLENGE_RULES.maxActivePerUser) throw new ConflictException(`You can take part in at most ${CHALLENGE_RULES.maxActivePerUser} challenges at once.`);
+      const createdThisWeek = await tx.challenge.count({ where: { creatorId: user.id, scope: { in: ['individual', 'friends', 'guild'] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } });
+      if (createdThisWeek >= CHALLENGE_RULES.maxCreatedPerWeek) throw new ConflictException(`You can create ${CHALLENGE_RULES.maxCreatedPerWeek} challenges a week. Join an open one in the meantime.`);
+      return tx.challenge.create({
+        data: {
+          scope: body.scope, title: body.title, description: body.description, objective: body.objective as unknown as Prisma.InputJsonValue, creatorId: user.id, guildId,
+          startsOn, endsOn: addDays(startsOn, body.durationDays - 1), rewardXp: CHALLENGE_RULES.userCreatedRewardXp,
+          participants: { create: [{ userId: user.id, status: 'joined' }, ...invitees.map((id) => ({ userId: id, status: 'invited' as const }))] },
+        },
+      });
     });
     if (invitees.length > 0) {
       const pending = await this.notifications.create(

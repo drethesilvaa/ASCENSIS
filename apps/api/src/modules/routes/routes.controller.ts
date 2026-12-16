@@ -78,22 +78,23 @@ export class RoutesController {
 
     const existing = await this.prisma.savedRoute.findFirst({ where: { userId: user.id, sourceActivityId: activity.id }, select: routeSelect });
     if (existing) return view(existing);
-    await this.entitlements.assertFreeLimit(user, 'savedRoutes', () => this.prisma.savedRoute.count({ where: { userId: user.id } }));
-    if ((await this.prisma.savedRoute.count({ where: { userId: user.id } })) >= SAVED_ROUTE_LIMIT) throw new ConflictException(`You can keep up to ${SAVED_ROUTE_LIMIT} routes. Delete one to save another.`);
-
     const elevation = (activity.metrics as { elevationGainM?: unknown } | null)?.elevationGainM;
-    const row = await this.prisma.savedRoute.create({
-      data: {
-        userId: user.id,
-        name: body.name ?? 'Route',
-        typeKey: activity.typeKey,
-        polyline,
-        distanceM: Math.round(routeLengthM(points)),
-        elevationGainM: typeof elevation === 'number' && Number.isFinite(elevation) ? Math.round(elevation) : null,
-        sourceActivityId: activity.id,
-        fromFriend: !own,
-      },
-      select: routeSelect,
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.entitlements.assertFreeLimitLocked(tx, user, 'savedRoutes', () => tx.savedRoute.count({ where: { userId: user.id } }));
+      if ((await tx.savedRoute.count({ where: { userId: user.id } })) >= SAVED_ROUTE_LIMIT) throw new ConflictException(`You can keep up to ${SAVED_ROUTE_LIMIT} routes. Delete one to save another.`);
+      return tx.savedRoute.create({
+        data: {
+          userId: user.id,
+          name: body.name ?? 'Route',
+          typeKey: activity.typeKey,
+          polyline,
+          distanceM: Math.round(routeLengthM(points)),
+          elevationGainM: typeof elevation === 'number' && Number.isFinite(elevation) ? Math.round(elevation) : null,
+          sourceActivityId: activity.id,
+          fromFriend: !own,
+        },
+        select: routeSelect,
+      });
     });
     // The session the route came from is its first attempt (own sessions only).
     if (own) await this.prisma.activity.updateMany({ where: { id: activity.id, savedRouteId: null }, data: { savedRouteId: row.id } });

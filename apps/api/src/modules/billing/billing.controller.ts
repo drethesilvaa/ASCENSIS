@@ -5,7 +5,7 @@ import { type AuthUser, CurrentUser, Public, Roles } from '../../common/auth.js'
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { EntitlementsService } from './entitlements.service.js';
-import { type RevenueCatEvent, RevenueCatService } from './revenuecat.service.js';
+import { RevenueCatService } from './revenuecat.service.js';
 
 const feature = z.enum(['coach', 'organisations', 'pro']);
 const compSchema = z.object({
@@ -15,6 +15,17 @@ const compSchema = z.object({
   expiresAt: z.iso.datetime({ offset: true }).optional(),
   note: z.string().trim().max(200).optional(),
 });
+const revenueCatEventSchema = z.object({
+  id: z.string().max(200).optional(),
+  type: z.string().max(80).optional(),
+  app_user_id: z.string().max(200).optional(),
+  original_app_user_id: z.string().max(200).optional(),
+  aliases: z.array(z.string().max(200)).max(100).optional(),
+  transferred_from: z.array(z.string().max(200)).max(100).optional(),
+  transferred_to: z.array(z.string().max(200)).max(100).optional(),
+  period_type: z.string().max(40).optional(),
+});
+const revenueCatWebhookSchema = z.object({ event: revenueCatEventSchema.optional() });
 
 @Controller()
 export class BillingController {
@@ -46,7 +57,7 @@ export class BillingController {
   @Public()
   @Post('billing/revenuecat/webhook')
   @HttpCode(200)
-  async webhook(@Headers('authorization') authorization: string | undefined, @Body() body: { event?: RevenueCatEvent }) {
+  async webhook(@Headers('authorization') authorization: string | undefined, @Body(new ZodPipe(revenueCatWebhookSchema)) body: z.infer<typeof revenueCatWebhookSchema>) {
     if (!this.revenuecat.authorised(authorization)) throw new UnauthorizedException();
     if (body?.event && body.event.type !== 'TEST') await this.revenuecat.handle(body.event);
     return { ok: true };

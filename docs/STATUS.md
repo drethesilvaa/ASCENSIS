@@ -1,5 +1,17 @@
 # Status
 
+## 2026-12-16 — Ascensis Pro: harden concurrent limits and webhook input
+
+- Count-based Pro limits now use transaction-scoped PostgreSQL advisory locks across challenge creation, rivalry creation/acceptance, guild creation/joining, route saves and progress-photo uploads, preventing concurrent requests from overshooting caps.
+- RevenueCat webhook events now pass through a bounded Zod schema before processing.
+- Verified: API typecheck, all API tests (90), and `git diff --check`. Not verified: multi-instance load testing against production PostgreSQL.
+
+## 2026-12-16 — Ascensis Pro: close history and sticker read gates
+
+- API: the private sticker book now requires Pro while friends can still view shared sticker books; direct session reads (`GET /activities/:id`, `/activities/last` and classification review) respect the free history floor; `/me/profile-stats` no longer returns pre-floor calendar/chart data.
+- Added regression coverage for the sticker read gate, direct old-session access and the profile history floor.
+- Verified: API typecheck and all API tests (90). Not verified: a device or real store purchase.
+
 ## 2026-12-16 — Ascensis Pro: docs and legal texts
 
 - Terms of use (EN `terms.controller.ts`, PT `terms.pt.ts`), updated 16 December 2026: section 3 is now "Price, Ascensis Pro and refunds": free download, Pro monthly/yearly auto-renewing and Lifetime one-time, trial, cancelling, what happens when Pro ends, Lifetime doesn't cancel a running subscription, refunds, EU withdrawal. Section 4: Coach and Organisations on the same terms, Coach includes Pro, Organisations gives Pro to the owner only. The liability cap no longer mentions paying for the app.

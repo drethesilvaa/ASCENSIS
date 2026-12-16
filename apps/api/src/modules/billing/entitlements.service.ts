@@ -1,7 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
-import { PrismaService } from '../../common/prisma.service.js';
+import { PrismaService, type Tx } from '../../common/prisma.service.js';
 import type { EntitlementSource, PaidFeature } from '../../generated/prisma/client.js';
 
 /** What can be bought: Coach and Organisations (professionals) and Pro (athletes). */
@@ -135,6 +135,20 @@ export class EntitlementsService {
   async assertFreeLimit(user: { id: string; role: string }, limit: Exclude<FreeLimitKey, 'historyDays'>, count: () => Promise<number>): Promise<void> {
     if (!(await this.limited(user))) return;
     if ((await count()) >= FREE_LIMITS[limit]) throw proLimitReached(limit);
+  }
+
+  /**
+   * Same check while holding a transaction-scoped per-user advisory lock.
+   * Callers must perform the limited create/join in the same transaction.
+   */
+  async assertFreeLimitLocked(tx: Tx, user: { id: string; role: string }, limit: Exclude<FreeLimitKey, 'historyDays'>, count: () => Promise<number>): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`;
+    if (!this.proEnforced || user.role === 'ADMIN') return;
+    const pro = await tx.entitlement.findFirst({
+      where: { userId: user.id, feature: { in: ['pro', 'coach', 'organisations'] }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      select: { id: true },
+    });
+    if (!pro && (await count()) >= FREE_LIMITS[limit]) throw proLimitReached(limit);
   }
 
   /** Throws `pro_limit` for a Pro-only feature when this user is limited. */

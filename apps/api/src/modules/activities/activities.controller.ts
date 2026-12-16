@@ -66,8 +66,9 @@ export class ActivitiesController {
   /** The most recent session of a type, with its sets, for "repeat last session" (A6). */
   @Get('last')
   async last(@CurrentUser() user: AuthUser, @Query(new ZodPipe(lastQuery)) query: z.infer<typeof lastQuery>) {
+    const window = await this.entitlements.historyWindow(user);
     const activity = await this.prisma.activity.findFirst({
-      where: { userId: user.id, typeKey: query.typeKey, deletedAt: null, status: { in: ['accepted', 'flagged'] } },
+      where: { userId: user.id, typeKey: query.typeKey, deletedAt: null, status: { in: ['accepted', 'flagged'] }, ...(window ? { localDate: { gte: window.floor } } : {}) },
       orderBy: { startedAt: 'desc' },
       include: { sets: { orderBy: { position: 'asc' } } },
     });
@@ -83,8 +84,9 @@ export class ActivitiesController {
   }
 
   @Get('classification-review')
-  classificationReview(@CurrentUser() user: AuthUser) {
-    return this.activities.classificationReview(user.id);
+  async classificationReview(@CurrentUser() user: AuthUser) {
+    const window = await this.entitlements.historyWindow(user);
+    return this.activities.classificationReview(user.id, window?.floor ?? null);
   }
 
   @Post('classification/bulk')
@@ -242,6 +244,11 @@ export class ActivitiesController {
 
   @Get(':id')
   async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const window = await this.entitlements.historyWindow(user);
+    if (window) {
+      const row = await this.prisma.activity.findFirst({ where: { id, userId: user.id, deletedAt: null }, select: { localDate: true } });
+      if (!row || row.localDate < window.floor) throw new NotFoundException('Activity not found.');
+    }
     const activity = await this.activities.get(user.id, id);
     const [together, reactionRows] = await Promise.all([
       this.tags.forActivity(user.id, id),
