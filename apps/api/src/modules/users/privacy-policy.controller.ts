@@ -63,14 +63,14 @@ export class PrivacyPolicyController {
   <li><b>Account:</b> email address, password (stored only as a secure hash), display name and an account ID.</li>
   <li><b>Profile:</b> sex, birth year, height, bodyweight, timezone, units and the sports you practise. Sex, birth year, height and weight are optional; they make scores fair across ages and body sizes.</li>
   <li><b>Training:</b> the activities, workouts, sets, distances, durations, personal records, assessments and notes you log or import.</li>
-  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, elevation gained, heart rate, resting heart rate, heart rate variability, sleep, water and calories burned. We only read; we never write to Apple Health or Health Connect.</li>
+  <li><b>Health data</b>, only if you allow it in Apple Health or Health Connect: workouts, distance, elevation gained, heart rate, resting heart rate, heart rate variability, sleep, steps, water and calories burned. The only thing we write there is the workouts you record with our Apple Watch or Wear OS app, with their route and measurements. The watch app also reads your date of birth from Apple Health to set heart rate zones; it stays on the watch.</li>
   <li><b>Cycle tracking</b>, only if you turn it on: the days you log your period (flow), symptoms and short notes, and your settings for the feature. It is off by default.</li>
-  <li><b>Location:</b> the GPS route of a workout, when Apple Health or Health Connect has one and you allow access to routes. For football and rugby it is also turned into a map of the time spent in each part of the pitch, which friends can see only if you share route maps. The app does not track your location in the background. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
+  <li><b>Location:</b> the GPS route of a workout you record live on your phone or watch, or one that Apple Health or Health Connect has and you allow us to read. For football and rugby it is also turned into a map of the time spent in each part of the pitch, which friends can see only if you share route maps. While you record a live outdoor session, your location is followed even with the screen locked or the app in the background, and this stops when you end the session. We do not follow your location at other times. When you share a session as a sticker, your phone may ask Apple or Google which town one point of the trimmed route is in.</li>
   <li><b>Photos:</b> your profile picture and the photos you attach to activities. The app only receives the photos you pick.</li>
   <li><b>Social activity:</b> friends, guilds, challenges, reactions, tags, blocks and reports you make.</li>
   <li><b>Imports:</b> workout history files you import from FitNotes, Hevy or Strong.</li>
   <li><b>Creator code:</b> if you sign up with a creator's code, which code you used.</li>
-  <li><b>Device and diagnostics:</b> a push notification token for your device, and crash reports (device model, operating system, app version and the error). Crash reports do not include your name or email.</li>
+  <li><b>Device and diagnostics:</b> a push notification token for your device, and crash reports (device model, operating system, app version, the error and your account ID) and samples of how fast screens and requests are. Crash reports do not include your name or email.</li>
 </ul>
 
 <h2>Why we use it</h2>
@@ -79,6 +79,7 @@ export class PrivacyPolicyController {
   <li><b>Health data</b> is used only to count your training and recovery toward your progress, on the basis of your explicit consent, which you give in Apple Health or Health Connect and can withdraw there at any time.</li>
   <li><b>Cycle tracking data</b> is health data (GDPR Art. 9). We process it because you use a feature you asked for (Art. 6(1)(b)) and only with your explicit consent (Art. 9(2)(a)), given in the app when you turn it on. It is used only to show you your own calendar and estimate, to protect your rest days and to offer optional gentle movement. It never changes a score, XP, Power or rank, and it is never shown to friends, guilds, coaches, organisations or our staff, never sent to analytics or crash reports, and never shared. You can withdraw consent at any time by turning the feature off, keeping or deleting your history.</li>
   <li><b>To keep the app safe and working</b> (our legitimate interest): preventing abuse and cheating, reviewing reported content and fixing crashes.</li>
+  <li><b>Usage analytics</b>, only if you turn on “Share usage analytics” (your consent): which screens and actions you use, your account ID and your approximate country and city, never health data, notes, photos, names or emails. You can turn it off at any time in Settings → Privacy.</li>
   <li><b>To email you</b> about your account: verification, password resets and invitations. We do not send marketing email.</li>
 </ul>
 <p>Data from Apple HealthKit and Health Connect is never used for advertising or marketing, never sold, and never shared with third parties except the service providers below that run the app.</p>
@@ -93,8 +94,9 @@ export class PrivacyPolicyController {
 <h2>Service providers</h2>
 <p>These companies process data on our behalf, only to run the app, under contracts that require them to protect it:</p>
 <ul>
-  <li><b>Render</b>: hosts our servers and database.</li>
+  <li><b>Hetzner</b>: hosts our servers and database.</li>
   <li><b>Sentry</b>: crash reports.</li>
+  <li><b>PostHog</b> (hosted in the EU): usage analytics, only if you turn it on.</li>
   <li><b>Expo</b>, <b>Apple</b> and <b>Google</b>: deliver push notifications.</li>
   <li><b>Resend</b>: sends account emails.</li>
   <li><b>Google Maps</b> (Android) and <b>Apple Maps</b> (iOS): draw route maps on your phone.</li>
@@ -123,7 +125,7 @@ export class PrivacyPolicyController {
 <p>Depending on where you live (for example under the GDPR), you also have the right to object to or restrict processing and to data portability. To use any of these rights, contact us at ${contact}. You can also complain to the data protection authority in your country.</p>
 
 <h2>Children</h2>
-<p>You must be at least 13 to use ${product}, or older where your country's law requires it. Accounts of athletes under 18 do not appear in people search by default. If you believe a child under 13 has an account, contact us and we will delete it.</p>
+<p>You must be at least 13 to use ${product}, or older where your country's law requires it. You can hide yourself from people search and leaderboards in Settings → Privacy. If you believe a child under 13 has an account, contact us and we will delete it.</p>
 
 <h2>Security</h2>
 <p>All data is encrypted in transit (HTTPS). Passwords are stored only as secure hashes. No system is perfectly secure, but we work to protect your data and will tell you about a breach that affects you as the law requires.</p>

@@ -152,7 +152,7 @@ export default function Integrations() {
             <T variant="small" style={{ marginTop: space.md }}>{availability.reason}</T>
           ) : (
             <>
-              <T variant="small" style={{ marginTop: space.md }}>Ascensis reads: {healthProvider.reads.join(', ').toLowerCase()}. {Platform.OS === 'android' ? `It writes to ${healthProvider.name} only the workouts your Wear OS watch records with Ascensis.` : `It never writes to ${healthProvider.name}.`}</T>
+              <T variant="small" style={{ marginTop: space.md }}>Ascensis reads: {healthProvider.reads.join(', ').toLowerCase()}. It writes to {healthProvider.name} only the workouts your watch records with Ascensis.</T>
               {error ? <View style={{ marginTop: space.md }}><Notice tone="danger">{error}</Notice></View> : null}
               {summary ? (
                 <View style={{ marginTop: space.md }}>

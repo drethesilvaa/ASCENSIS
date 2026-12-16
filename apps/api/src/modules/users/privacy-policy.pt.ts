@@ -25,13 +25,13 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Perfil:</b> sexo, ano de nascimento, altura, peso corporal, fuso horário, unidades, língua da app e os desportos que praticas. O sexo, o ano de nascimento, a altura e o peso são opcionais; tornam as pontuações justas entre idades e tamanhos corporais.</li>
   <li><b>Treino:</b> as atividades, treinos, séries, distâncias, durações, recordes pessoais, avaliações e notas que registas ou importas.</li>
   <li><b>Registo do ciclo</b>, só se o ativares: os dias em que registas a menstruação (fluxo), sintomas e notas curtas, e as tuas definições da funcionalidade. Está desativado por omissão.</li>
-  <li><b>Dados de saúde</b>, só se o permitires no Apple Health ou no Health Connect: treinos, distância, frequência cardíaca, frequência cardíaca em repouso, variabilidade da frequência cardíaca, sono, água e calorias gastas. Apenas lemos; nunca escrevemos no Apple Health nem no Health Connect.</li>
-  <li><b>Localização:</b> o percurso GPS de um treino, quando o Apple Health ou o Health Connect o tem e permites o acesso aos percursos. A app não acompanha a tua localização em segundo plano. Quando partilhas uma sessão como autocolante, o teu telemóvel pode perguntar à Apple ou à Google em que localidade fica um ponto do percurso já aparado.</li>
+  <li><b>Dados de saúde</b>, só se o permitires no Apple Health ou no Health Connect: treinos, distância, frequência cardíaca, frequência cardíaca em repouso, variabilidade da frequência cardíaca, sono, passos, água e calorias gastas. A única coisa que lá escrevemos são os treinos que registas com a nossa app para Apple Watch ou Wear OS, com o percurso e as medições. A app do relógio lê também a tua data de nascimento no Apple Health para definir as zonas de frequência cardíaca; essa data fica no relógio.</li>
+  <li><b>Localização:</b> o percurso GPS de um treino que registas em direto no telemóvel ou no relógio, ou de um que o Apple Health ou o Health Connect tenha e nos permitas ler. Enquanto registas uma sessão em direto ao ar livre, a tua localização é acompanhada mesmo com o ecrã bloqueado ou a app em segundo plano, e isso termina quando acabas a sessão. Fora disso não acompanhamos a tua localização. Quando partilhas uma sessão como autocolante, o teu telemóvel pode perguntar à Apple ou à Google em que localidade fica um ponto do percurso já aparado.</li>
   <li><b>Fotos:</b> a tua foto de perfil e as fotos que associas às atividades. A app só recebe as fotos que escolhes.</li>
   <li><b>Atividade social:</b> amigos, guildas, desafios, reações, identificações, bloqueios e denúncias que fazes.</li>
   <li><b>Importações:</b> ficheiros de histórico de treino que importas do FitNotes, Hevy ou Strong.</li>
   <li><b>Código de criador:</b> se te registares com o código de um criador, qual o código que usaste.</li>
-  <li><b>Dispositivo e diagnóstico:</b> um token de notificações push do teu dispositivo e relatórios de falhas (modelo do dispositivo, sistema operativo, versão da app e o erro). Os relatórios de falhas não incluem o teu nome nem o teu email.</li>
+  <li><b>Dispositivo e diagnóstico:</b> um token de notificações push do teu dispositivo e relatórios de falhas (modelo do dispositivo, sistema operativo, versão da app, o erro e o ID da tua conta) e amostras da rapidez dos ecrãs e pedidos. Os relatórios de falhas não incluem o teu nome nem o teu email.</li>
 </ul>
 
 <h2>Para que os usamos</h2>
@@ -40,6 +40,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
   <li><b>Os dados de saúde</b> são usados apenas para contar o teu treino e recuperação para o teu progresso, com base no teu consentimento explícito, que dás no Apple Health ou no Health Connect e podes retirar lá a qualquer momento.</li>
   <li><b>Os dados do registo do ciclo</b> são dados de saúde (RGPD, art. 9.º). Tratamo-los porque usas uma funcionalidade que pediste (art. 6.º, n.º 1, alínea b)) e apenas com o teu consentimento explícito (art. 9.º, n.º 2, alínea a)), dado na app quando a ativas. São usados apenas para te mostrar o teu calendário e a estimativa, proteger os teus dias de descanso e sugerir movimento leve opcional. Nunca alteram pontuações, XP, Power ou rank, e nunca são mostrados a amigos, guildas, treinadores, organizações ou à nossa equipa, nem enviados para estatísticas de utilização ou relatórios de falhas, nem partilhados. Podes retirar o consentimento a qualquer momento desativando a funcionalidade, guardando ou apagando o teu histórico.</li>
   <li><b>Para manter a app segura e a funcionar</b> (o nosso interesse legítimo): prevenir abusos e batota, rever conteúdo denunciado e corrigir falhas.</li>
+  <li><b>Estatísticas de utilização</b>, só se ativares “Partilhar dados de utilização” (o teu consentimento): que ecrãs e ações usas, o ID da tua conta e o país e cidade aproximados, nunca dados de saúde, notas, fotografias, nomes ou emails. Podes desativar a qualquer momento em Definições → Privacidade.</li>
   <li><b>Para te enviar emails</b> sobre a tua conta: verificação, reposição da palavra-passe e convites. Não enviamos emails de marketing.</li>
 </ul>
 <p>Os dados do Apple HealthKit e do Health Connect nunca são usados para publicidade ou marketing, nunca são vendidos e nunca são partilhados com terceiros, exceto com os prestadores de serviços abaixo que fazem funcionar a app.</p>
@@ -54,8 +55,9 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <h2>Prestadores de serviços</h2>
 <p>Estas empresas tratam dados em nosso nome, apenas para fazer funcionar a app, ao abrigo de contratos que as obrigam a protegê-los:</p>
 <ul>
-  <li><b>Render</b>: aloja os nossos servidores e a base de dados.</li>
+  <li><b>Hetzner</b>: aloja os nossos servidores e a base de dados.</li>
   <li><b>Sentry</b>: relatórios de falhas.</li>
+  <li><b>PostHog</b> (alojado na UE): estatísticas de utilização, só se as ativares.</li>
   <li><b>Expo</b>, <b>Apple</b> e <b>Google</b>: entregam as notificações push.</li>
   <li><b>Resend</b>: envia os emails da conta.</li>
   <li><b>Google Maps</b> (Android) e <b>Apple Maps</b> (iOS): desenham os mapas dos percursos no teu telemóvel.</li>
@@ -84,7 +86,7 @@ export function privacyPolicyPt(p: { product: string; who: string; contact: stri
 <p>Nos termos do RGPD, tens também o direito de te opores ao tratamento ou de o limitar, e o direito à portabilidade dos dados. Para exerceres qualquer um destes direitos, contacta-nos através de ${contact}. Podes também apresentar reclamação à autoridade de proteção de dados do teu país (em Portugal, a Comissão Nacional de Proteção de Dados, <a href="https://www.cnpd.pt">cnpd.pt</a>).</p>
 
 <h2>Crianças</h2>
-<p>Tens de ter pelo menos 13 anos para usar o ${product}, ou mais se a lei do teu país o exigir. As contas de atletas com menos de 18 anos não aparecem na pesquisa de pessoas por predefinição. Se achares que uma criança com menos de 13 anos tem conta, contacta-nos e eliminamo-la.</p>
+<p>Tens de ter pelo menos 13 anos para usar o ${product}, ou mais se a lei do teu país o exigir. Podes esconder-te da pesquisa de pessoas e das classificações em Definições → Privacidade. Se achares que uma criança com menos de 13 anos tem conta, contacta-nos e eliminamo-la.</p>
 
 <h2>Segurança</h2>
 <p>Todos os dados são cifrados em trânsito (HTTPS). As palavras-passe são guardadas apenas como hashes seguros. Nenhum sistema é perfeitamente seguro, mas trabalhamos para proteger os teus dados e informamos-te de qualquer violação que te afete, conforme exigido por lei.</p>

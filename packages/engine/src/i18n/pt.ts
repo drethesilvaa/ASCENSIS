@@ -3636,7 +3636,7 @@ export const PT: Record<string, string> = {
   'Join one when an organiser invites you or with a creator’s code.': 'Entra numa quando um organizador te convidar ou com o código de um criador.',
   'Connected': 'Ligado',
   'Not connected': 'Não ligado',
-  'Ascensis reads: {0}. It never writes to {1}.': 'O Ascensis lê: {0}. Nunca escreve em {1}.',
+  'Ascensis reads: {0}. It writes to {1} only the workouts your watch records with Ascensis.': 'O Ascensis lê: {0}. Em {1} só escreve os treinos que o teu relógio regista com o Ascensis.',
   'Sync complete': 'Sincronização concluída',
   '· {0} held for review': '· {0} em revisão',
   '· {0} rejected as implausible': '· {0} rejeitados por serem implausíveis',

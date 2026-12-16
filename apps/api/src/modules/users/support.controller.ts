@@ -43,7 +43,7 @@ ${contact}
 <h3>I did not get the verification email</h3>
 <p>Check your spam folder, then open the app and tap <b>Send the email again</b> on the verification notice.</p>
 <h3>My workouts from Apple Health or Health Connect are missing</h3>
-<p>Go to <b>Settings → Health data</b> and check that the connection is on and that ${product} is allowed to read workouts. Imports run when you open the app and once a day. ${product} only reads; it never writes to your health data.</p>
+<p>Go to <b>Settings → Health data</b> and check that the connection is on and that ${product} is allowed to read workouts. Imports run when you open the app and once a day. The only thing ${product} writes to your health data is the workouts you record with its watch app.</p>
 <h3>The session timer is not in my notification bar (Android)</h3>
 <p>Allow notifications and physical activity access for ${product} in your phone's settings. The session keeps running in the app either way.</p>
 <h3>A result was held for review</h3>

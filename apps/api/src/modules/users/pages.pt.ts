@@ -18,7 +18,7 @@ ${contact}
 <h3>Não recebi o email de verificação</h3>
 <p>Procura na pasta de spam, depois abre a app e toca em <b>Enviar o email novamente</b> no aviso de verificação.</p>
 <h3>Faltam os meus treinos do Apple Health ou do Health Connect</h3>
-<p>Vai a <b>Definições → Dados de saúde</b> e confirma que a ligação está ativa e que o ${product} tem permissão para ler treinos. As importações correm quando abres a app e uma vez por dia. O ${product} apenas lê; nunca escreve nos teus dados de saúde.</p>
+<p>Vai a <b>Definições → Dados de saúde</b> e confirma que a ligação está ativa e que o ${product} tem permissão para ler treinos. As importações correm quando abres a app e uma vez por dia. A única coisa que o ${product} escreve nos teus dados de saúde são os treinos que registas com a app do relógio.</p>
 <h3>O cronómetro da sessão não aparece na barra de notificações (Android)</h3>
 <p>Permite as notificações e o acesso à atividade física para o ${product} nas definições do telemóvel. A sessão continua a decorrer na app de qualquer forma.</p>
 <h3>Um resultado ficou em revisão</h3>
@@ -89,7 +89,7 @@ ${support ? `<p class="small">Para pedires a eliminação de outros dados, envia
   <li><b>Registos do servidor e cópias de segurança:</b> removidos no prazo de 30 dias.</li>
   <li><b>Compras nas lojas:</b> a Apple e a Google guardam os seus próprios registos do que compraste. Eliminar a conta não cancela uma subscrição; cancela-a na loja.</li>
 </ul>
-<p class="small">O ${product} nunca escreve no Apple Health nem no Health Connect, por isso nada no teu telemóvel é alterado. Consulta a <a href="privacy?lang=pt">política de privacidade</a> para saberes mais.</p>`;
+<p class="small">Eliminar a conta não apaga nada do Apple Health nem do Health Connect, incluindo os treinos que a app do relógio lá guardou. Consulta a <a href="privacy?lang=pt">política de privacidade</a> para saberes mais.</p>`;
 }
 
 export const accountDeletedPt = (product: string) => `<p>A tua conta ${product} e os dados indicados na página anterior foram eliminados de vez.</p>

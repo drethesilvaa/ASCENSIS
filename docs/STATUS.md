@@ -1,5 +1,10 @@
 # Status
 
+## 2026-12-16 — Privacy policy corrected: health writes, background location
+
+- Policy, support and account-deletion pages and the in-app health texts (EN and PT) now say that watch workouts are written to Apple Health / Health Connect, and that a live outdoor session records location with the screen locked. Hosting provider corrected to Hetzner. Also added opt-in PostHog analytics, account ID and speed samples in crash reports, and removed the claim that under-18s are hidden from people search (the code does not do that).
+- Verified: typecheck, lint (no errors), engine, API and mobile unit tests, account-deletion e2e. Not verified: the pages or app screens viewed, a phone or watch. Not checked: whether Cloudflare R2 (photos, backups) is on in production; if so, add it to the providers.
+
 ## 2026-12-16 — Plans hidden while not on sale (App Store)
 
 - While `BILLING_ENFORCED` is off the app shows no Plans entry, price or “coming soon”: Settings, `/plans` (redirects), Coaching, Organisations and the paywall. App only; no API change.

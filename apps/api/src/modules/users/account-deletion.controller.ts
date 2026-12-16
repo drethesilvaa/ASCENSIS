@@ -141,7 +141,7 @@ ${support ? `<p class="small">To have other data deleted, email <a href="mailto:
   <li><b>Server logs and backups:</b> removed within 30 days.</li>
   <li><b>Store purchases:</b> Apple and Google keep their own records of what you bought. Deleting your account does not cancel a subscription; cancel it in the store.</li>
 </ul>
-<p class="small">${product} never writes to Apple Health or Health Connect, so nothing on your phone is changed. See the <a href="privacy">privacy policy</a> for more.</p>`,
+<p class="small">Deleting your account does not remove anything from Apple Health or Health Connect, including workouts our watch app saved there. See the <a href="privacy">privacy policy</a> for more.</p>`,
     });
   }
 }
